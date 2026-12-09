@@ -8,12 +8,27 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 仓库现状
 
-目前仓库只有文档，**还没有任何代码、构建脚本或测试**。工程骨架由 `task.md` 的 M0 任务创建：
+后端骨架、本地环境与后端 CI 已就绪（BE-001～003）；业务代码从 BE-004 起逐步落地。前端尚未开始（FE-001 工程骨架、FE-002 前端 CI 落地后把前端命令补进本节）。
 
-- 后端：BE-001 解决方案骨架、BE-002 docker compose 本地环境、BE-003 后端 CI
-- 前端：FE-001 工程骨架、FE-002 前端 CI
+## 常用命令（后端）
 
-这些任务落地后，**把真实可用的构建、测试、Lint、运行单个测试的命令补进本文件**；在此之前不要假设任何命令存在。
+需要 .NET SDK 10（`global.json` 锁定）与 Docker。测试运行器为 Microsoft.Testing.Platform（`global.json` 中已启用），因此 `dotnet test` 要用 `--solution` / `--project`，过滤用 `--filter-*` 而不是 `--filter`。
+
+```bash
+dotnet build Mes.slnx                                   # 构建（警告即错误，含禁用 API 检查）
+dotnet test --solution Mes.slnx                         # 全部测试
+dotnet test --project tests/Architecture.Tests          # 只跑架构测试（模块边界）
+dotnet test --project tests/Platform.Kernel.UnitTests --filter-method "*FromModules_WithDuplicateCode_Throws"   # 单个测试
+dotnet format Mes.slnx --verify-no-changes              # 格式检查（CI 同款）；去掉 --verify-no-changes 即自动修复
+dotnet list Mes.slnx package --vulnerable --include-transitive   # 依赖漏洞扫描
+./deploy/dev.sh up                                      # 启动本地依赖：PostgreSQL / Redis / RabbitMQ / MinIO / Jaeger（见 deploy/README.md）
+dotnet run --project src/Platform.Host                  # 宿主 http://localhost:5100，健康检查 /health
+dotnet run --project src/Platform.Gateway               # 网关 http://localhost:5000，/api/** 与 /ops-api/** 转发到宿主
+```
+
+- **新增业务模块**：在 `src/Modules/<模块>/` 下建齐 5 个项目（`<模块>.Contracts / Domain / Application / Infrastructure / Api`），在 `*.Api` 中实现一个 `IAppModule`（`Code` = 模块目录名小写 = schema 名），再 `dotnet sln Mes.slnx add`。宿主与架构测试通过通配符项目引用自动纳入，无需改宿主；数据库 schema 在 `deploy/postgres/init/` 中追加
+- 包版本只写在 `Directory.Packages.props`；禁用 API 清单在 `BannedSymbols.txt`
+- CI：`.github/workflows/backend-ci.yml`（格式、构建、架构测试、测试、漏洞扫描）、`pr-title.yml`（PR 标题符合 Conventional Commits）
 
 ## 文档地图
 
@@ -24,6 +39,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | `task.md` | 开发任务计划：PRE / BE / FE / QA 编号、里程碑 M0–M4、依赖与验收；完成任务后更新状态勾选 |
 | `docs/standards/` | 工程规范（必读） |
 | `docs/adr/` | 架构决策记录 |
+| `deploy/README.md` | 本地开发环境：端口、账号、数据库角色 |
 
 做需求时以 PRD 为准；分支名、提交信息引用 `task.md` 的任务编号（如 `feature/BE-104-user-limit`、`Refs: BE-104`）。
 

@@ -55,9 +55,9 @@
 
 | 编号 | 任务 | 内容要点 | 依赖 | 需求 | 人天 | 状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| BE-001 | 解决方案骨架 | 按 §4.1 建项目；`Directory.Build.props`、中央包版本管理；`IAppModule` 扫描装配 | — | §4 | 2 | [ ] |
-| BE-002 | 本地开发环境 | docker compose：PostgreSQL 16、Redis 7、RabbitMQ、MinIO、Jaeger；一键启动脚本 | — | §9 | 1 | [ ] |
-| BE-003 | 后端 CI | 构建、单元测试、NetArchTest 架构测试（模块边界三条硬规则）、依赖漏洞扫描 | BE-001 | §4.3 §12.2 | 2 | [ ] |
+| BE-001 | 解决方案骨架 | 按 §4.1 建项目；`Directory.Build.props`、中央包版本管理；`IAppModule` 扫描装配 | — | §4 | 2 | [x] |
+| BE-002 | 本地开发环境 | docker compose：PostgreSQL 16、Redis 7、RabbitMQ、MinIO、Jaeger；一键启动脚本 | — | §9 | 1 | [x] |
+| BE-003 | 后端 CI | 构建、单元测试、NetArchTest 架构测试（模块边界三条硬规则）、依赖漏洞扫描 | BE-001 | §4.3 §12.2 | 2 | [x] |
 | BE-004 | 多租户数据层 | `ITenantContext`；EF 全局过滤器 + SaveChanges 自动填 `tenant_id`；RLS 策略；事务内 `set_config(..., true)`；应用角色非表属主；`SystemDbContext`（BYPASSRLS） | BE-001 | §3.2 §3.3 | 4 | [ ] |
 | BE-005 | 网关 | YARP 路由、认证前置、剥离外部租户相关头、按租户 / 用户限流；应用层自行验 JWT | BE-006 | §3.2 | 2 | [ ] |
 | BE-006 | 验证码登录 | OpenIddict；平台层账号表（手机号全局唯一）；短信服务抽象；验证码 5 分钟、5 次；同号 60 秒 1 次 / 日 10 次，IP / 设备上限作为系统参数；访问令牌 15 分钟，会话 7 天 | BE-004 | F-A01 F-A05 | 4 | [ ] |
