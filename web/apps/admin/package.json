@@ -1,0 +1,36 @@
+{
+  "name": "@mes/admin",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "vue-tsc --build",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@mes/shared": "workspace:*",
+    "@vxe-ui/core": "^4.5.18",
+    "element-plus": "^2.14.9",
+    "pinia": "^4.1.0",
+    "vue": "^3.5.47",
+    "vue-i18n": "^11.4.27",
+    "vue-router": "^5.6.1",
+    "vxe-pc-ui": "^4.21.25",
+    "vxe-table": "^4.24.12"
+  },
+  "devDependencies": {
+    "@tsconfig/node22": "^22.0.7",
+    "@types/node": "^22.20.7",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "@vue/test-utils": "^2.6.0",
+    "@vue/tsconfig": "^0.9.1",
+    "jsdom": "^31.0.1",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.1"
+  }
+}
