@@ -1,0 +1,79 @@
+# 前端 CI（task.md FE-002；docs/standards/07 §10）
+name: web-ci
+
+on:
+  pull_request:
+    paths:
+      - 'web/**'
+      - '.github/workflows/web-ci.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - '.github/workflows/web-ci.yml'
+
+concurrency:
+  group: web-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: web
+
+jobs:
+  check:
+    name: 格式 / Lint / 类型检查 / 测试 / 构建
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: web/.nvmrc
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 格式检查（Prettier）
+        run: pnpm format:check
+
+      - name: Lint（含模块边界、多语言）
+        run: pnpm lint
+
+      - name: 类型检查（vue-tsc）
+        run: pnpm typecheck
+
+      - name: 单元测试（Vitest）
+        run: pnpm test
+
+      - name: 构建
+        run: pnpm build
+
+  audit:
+    name: 依赖漏洞扫描
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: web/.nvmrc
+
+      # 高危及以上阻断（07 规范 §10）
+      - name: pnpm audit
+        run: pnpm audit --audit-level high
