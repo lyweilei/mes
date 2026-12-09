@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 把模块边界写成会失败的测试（方案 §4.3、docs/standards/01 §4 §5） -->
+  <ItemGroup>
+    <PackageReference Include="NetArchTest.Rules" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 引用 src 下全部项目：新增项目或模块自动纳入检查 -->
+    <ProjectReference Include="..\..\src\**\*.csproj" />
+  </ItemGroup>
+</Project>

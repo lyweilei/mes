@@ -16,6 +16,7 @@
     <Project Path="src/Modules/BaseData/BaseData.Infrastructure/BaseData.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Architecture.Tests/Architecture.Tests.csproj" />
     <Project Path="tests/Platform.Host.IntegrationTests/Platform.Host.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Kernel.UnitTests/Platform.Kernel.UnitTests.csproj" />
   </Folder>
