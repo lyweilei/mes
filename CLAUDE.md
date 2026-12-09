@@ -8,12 +8,26 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 仓库现状
 
-目前仓库只有文档，**还没有任何代码、构建脚本或测试**。工程骨架由 `task.md` 的 M0 任务创建：
+后端尚无代码（BE-001 解决方案骨架、BE-002 docker compose、BE-003 后端 CI 落地后补充命令，在此之前不要假设任何后端命令存在）。前端骨架（FE-001）与前端 CI（FE-002）已落地。
 
-- 后端：BE-001 解决方案骨架、BE-002 docker compose 本地环境、BE-003 后端 CI
-- 前端：FE-001 工程骨架、FE-002 前端 CI
+### 前端命令（在 `web/` 下执行，Node 22 + pnpm 10）
 
-这些任务落地后，**把真实可用的构建、测试、Lint、运行单个测试的命令补进本文件**；在此之前不要假设任何命令存在。
+```bash
+pnpm install                      # 安装依赖（CI 用 --frozen-lockfile）
+pnpm dev                          # 启动后台端 http://localhost:5173，/api 代理到 localhost:5000
+pnpm lint                         # ESLint（模块边界、禁中文字面量、资源键存在性），--max-warnings 0
+pnpm format:check                 # Prettier 检查；pnpm format 自动格式化
+pnpm typecheck                    # 各包 vue-tsc
+pnpm test                         # 各包 Vitest（packages/shared 带覆盖率门槛 80%）
+pnpm build                        # 构建 apps/*
+pnpm audit                        # 依赖漏洞，高危阻断
+pnpm --filter @mes/admin exec vitest run src/router/index.spec.ts   # 运行单个测试文件
+pnpm --filter @mes/admin exec vitest run -t "未知路径进入 404"       # 按用例名运行
+```
+
+CI：`.github/workflows/web-ci.yml`，按上面顺序执行 format:check → lint → typecheck → test → build，另有 audit 作业。
+
+前端要点：模块在 `apps/admin/src/modules/<模块>/index.ts` 用 `defineModule` 登记「页面 key → 组件」，由 `app/modules.ts` 自动收集；资源文件在 `packages/shared/locales/zh-CN/<模块>.json`（扁平点分键、按键排序，由单元测试校验）。前端技术决策见 `docs/adr/0002`。
 
 ## 文档地图
 

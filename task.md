@@ -74,8 +74,8 @@
 
 | 编号 | 任务 | 内容要点 | 依赖 | 需求 | 人天 | 状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| FE-001 | 后台端工程骨架 | Vue 3.5 + TS + Vite + Pinia + vue-router；Element Plus + vxe-table；目录按 §7.1 | — | §7 | 2 | [ ] |
-| FE-002 | 前端 CI | 构建、类型检查、ESLint（含 `import/no-restricted-paths` 模块边界）、`npm audit` | FE-001 | §7.1 | 1 | [ ] |
+| FE-001 | 后台端工程骨架 | Vue 3.5 + TS + Vite + Pinia + vue-router；Element Plus + vxe-table；目录按 §7.1 | — | §7 | 2 | [x] |
+| FE-002 | 前端 CI | 构建、类型检查、ESLint（含 `import/no-restricted-paths` 模块边界）、`npm audit` | FE-001 | §7.1 | 1 | [x] |
 | FE-003 | API 客户端生成 | NSwag 根据后端 OpenAPI 生成 TS 客户端，纳入 CI；类型不符即编译失败 | FE-001、BE-013 | §7.2 | 1 | [ ] |
 | FE-004 | 后台登录 | 手机号 + 验证码登录页；倒计时与限流提示；令牌存储与自动续期；路由守卫 | FE-003、BE-006 | F-A01 F-A04 | 2 | [ ] |
 | FE-005 | Schema 表单渲染器 MVP | 按后端 Schema 渲染：文本、数字、日期、单选、多选、开关；前端校验与后端一致 | FE-001、BE-009 | F-K02 | 4 | [ ] |
