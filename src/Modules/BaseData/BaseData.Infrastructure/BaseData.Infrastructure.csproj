@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- EF 配置、迁移、仓储实现、Dapper 查询实现 -->
   <ItemGroup>
+    <ProjectReference Include="..\..\..\Platform.Kernel.Data\Platform.Kernel.Data.csproj" />
     <ProjectReference Include="..\BaseData.Application\BaseData.Application.csproj" />
   </ItemGroup>
 </Project>

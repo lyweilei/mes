@@ -5,6 +5,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\..\Platform.Kernel.Web\Platform.Kernel.Web.csproj" />
     <ProjectReference Include="..\BaseData.Application\BaseData.Application.csproj" />
     <ProjectReference Include="..\BaseData.Infrastructure\BaseData.Infrastructure.csproj" />
   </ItemGroup>

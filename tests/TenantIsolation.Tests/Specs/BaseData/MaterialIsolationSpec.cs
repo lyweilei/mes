@@ -1,0 +1,62 @@
+using System.Net;
+using System.Text.Json;
+using TenantIsolation.Tests.Framework;
+
+namespace TenantIsolation.Tests.Specs.BaseData;
+
+/// <summary>物料接口（BE-012）的跨租户用例：其他租户读不到、改不了、删不掉；编码在租户内唯一，不同租户可用同一编码。</summary>
+public sealed class MaterialIsolationSpec : TenantIsolationSpec
+{
+    private const string Materials = "/api/basedata/materials";
+    private const string Material = "/api/basedata/materials/{id:guid}";
+
+    public override IEnumerable<CrossTenantCase> Cases =>
+    [
+        CrossTenantCase.Custom("POST", Materials, async (owner, other, cancellationToken) =>
+        {
+            var code = UniqueCode();
+            var created = await CreateAsync(owner, code, cancellationToken);
+
+            using var response = await other.SendAsync(HttpMethod.Get, $"{Materials}/{created.Id}", null, cancellationToken);
+            response.StatusCode.ShouldBe(HttpStatusCode.NotFound, "本租户新建的物料不应被其他租户读到");
+
+            // 编码唯一性按租户判定：其他租户用同一编码可以新建，且不会看到或撞上本租户的物料
+            var sameCode = await CreateAsync(other, code, cancellationToken);
+            sameCode.Id.ShouldNotBe(created.Id);
+        }),
+
+        CrossTenantCase.NotFound("GET", Material, async (owner, cancellationToken) =>
+        {
+            var created = await CreateAsync(owner, UniqueCode(), cancellationToken);
+            return new CrossTenantRequest($"{Materials}/{created.Id}", Marker: created.Code);
+        }),
+
+        CrossTenantCase.NotFound("PUT", Material, async (owner, cancellationToken) =>
+        {
+            var created = await CreateAsync(owner, UniqueCode(), cancellationToken);
+            return new CrossTenantRequest(
+                $"{Materials}/{created.Id}",
+                new { version = created.Version, values = new { name = "改名" } },
+                Marker: created.Code);
+        }),
+
+        CrossTenantCase.NotFound("DELETE", Material, async (owner, cancellationToken) =>
+        {
+            var created = await CreateAsync(owner, UniqueCode(), cancellationToken);
+            return new CrossTenantRequest($"{Materials}/{created.Id}");
+        }),
+    ];
+
+    private static async Task<CreatedMaterial> CreateAsync(TenantClient owner, string code, CancellationToken cancellationToken)
+    {
+        var record = await owner.PostAsync<JsonElement>(
+            Materials,
+            new { values = new { code, name = "物料-" + code, unitName = "个" } },
+            cancellationToken);
+        return new CreatedMaterial(record.GetProperty("id").GetGuid(), record.GetProperty("version").GetInt64(), code);
+    }
+
+    private static string UniqueCode() => "M-" + Guid.CreateVersion7().ToString("N")[^20..];
+
+    private sealed record CreatedMaterial(Guid Id, long Version, string Code);
+}
