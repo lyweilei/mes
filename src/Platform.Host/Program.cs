@@ -1,4 +1,5 @@
 using Platform.Kernel.Data;
+using Platform.Kernel.Metadata;
 using Platform.Kernel.Modularity;
 using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Web;
@@ -13,6 +14,7 @@ builder.Services.AddHealthChecks();
 builder.Services.AddKernelWeb();
 builder.Services.AddKernelData(builder.Configuration);
 builder.Services.AddAppModules(builder.Configuration, modules);
+builder.Services.AddKernelMetadata();
 
 var app = builder.Build();
 
@@ -22,6 +24,7 @@ app.UseKernelWeb();
 app.UseTenantContext();
 app.MapHealthChecks("/health").ExemptFromTenantIsolation("健康检查不访问租户数据");
 app.MapKernelOpenApi();
+app.MapKernelMetadata();
 app.MapAppModules();
 
 await app.RunAsync();

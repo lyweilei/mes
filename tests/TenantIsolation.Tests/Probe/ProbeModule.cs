@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+using BuildingBlocks.Metadata;
 using BuildingBlocks.MultiTenancy;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -9,6 +11,7 @@ using Platform.Kernel;
 using Platform.Kernel.Data;
 using Platform.Kernel.Modularity;
 using Platform.Kernel.MultiTenancy;
+using Platform.Kernel.Schemas;
 
 namespace TenantIsolation.Tests.Probe;
 
@@ -20,13 +23,22 @@ public sealed class ProbeModule : IAppModule
 {
     public const string ModuleCode = "probe";
 
+    public const string ItemObjectCode = "probe.item";
+
     public string Code => ModuleCode;
 
     public IEnumerable<PermissionDefinition> Permissions => [];
 
     public IEnumerable<MenuDefinition> Menus => [];
 
-    public IEnumerable<BusinessObjectDefinition> BusinessObjects => [];
+    /// <summary>探针对象，供元数据内核（BE-008）的跨租户用例与 ext 列审计使用。</summary>
+    public IEnumerable<BusinessObjectDefinition> BusinessObjects =>
+    [
+        new BusinessObjectDefinition(ItemObjectCode, "probe.probe_item")
+        {
+            SystemFields = [new SystemFieldDefinition("name", FieldType.Text) { Required = true, Filterable = true }],
+        },
+    ];
 
     public void RegisterServices(IServiceCollection services, IConfiguration configuration)
     {
@@ -104,13 +116,15 @@ public sealed record ProbeItemDto(Guid Id, string Name)
     public static ProbeItemDto From(ProbeItem item) => new(item.Id, item.Name);
 }
 
-public sealed class ProbeItem : ITenantOwned
+public sealed class ProbeItem : ITenantOwned, IExtensible
 {
     public Guid Id { get; init; } = Guid.CreateVersion7();
 
     public Guid TenantId { get; private set; }
 
     public required string Name { get; set; }
+
+    public JsonObject Ext { get; private set; } = new();
 }
 
 public sealed class ProbeDbContext(DbContextOptions<ProbeDbContext> options, ITenantContext tenantContext)

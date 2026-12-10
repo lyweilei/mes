@@ -84,6 +84,7 @@ public sealed partial class AppModuleCatalog
             errors.AddRange(CheckCodes(module, "权限项", module.Permissions.Select(permission => permission.Code), prefix));
             errors.AddRange(CheckCodes(module, "菜单", module.Menus.Select(menu => menu.Code), prefix));
             errors.AddRange(CheckCodes(module, "业务对象", module.BusinessObjects.Select(businessObject => businessObject.Code), prefix));
+            errors.AddRange(module.BusinessObjects.SelectMany(businessObject => CheckBusinessObject(module, businessObject)));
 
             var permissionCodes = module.Permissions.Select(permission => permission.Code).ToHashSet(StringComparer.Ordinal);
             var menuCodes = module.Menus.Select(menu => menu.Code).ToHashSet(StringComparer.Ordinal);
@@ -122,8 +123,62 @@ public sealed partial class AppModuleCatalog
         }
     }
 
+    /// <summary>业务对象声明：表在本模块 schema 下；预置字段键合法、不重复，类型配置齐全（ADR 0009）。</summary>
+    private static IEnumerable<string> CheckBusinessObject(IAppModule module, BusinessObjectDefinition businessObject)
+    {
+        var name = $"模块 '{module.Code}' 的业务对象 '{businessObject.Code}'";
+
+        if (businessObject.TableName is null
+            || !businessObject.TableName.StartsWith(module.Code + ".", StringComparison.Ordinal)
+            || !TableNamePattern().IsMatch(businessObject.TableName))
+        {
+            yield return $"{name} 的表名 '{businessObject.TableName}' 不合法：必须是 '{module.Code}.<小写蛇形表名>'。";
+        }
+
+        var fields = businessObject.SystemFields ?? [];
+        foreach (var duplicate in fields.GroupBy(field => field.Key, StringComparer.Ordinal).Where(group => group.Count() > 1))
+        {
+            yield return $"{name} 的预置字段 '{duplicate.Key}' 重复声明。";
+        }
+
+        foreach (var field in fields)
+        {
+            if (field.Key is null || !SystemFieldKeyPattern().IsMatch(field.Key) || field.Key == "ext" || field.Key == "id")
+            {
+                yield return $"{name} 的预置字段键 '{field.Key}' 不合法：必须是 camelCase，且不能是保留的 'id' / 'ext'。";
+            }
+
+            if (field.Type is Schemas.FieldType.Reference or Schemas.FieldType.Attachment or Schemas.FieldType.Formula)
+            {
+                yield return $"{name} 的预置字段 '{field.Key}' 的类型 {field.Type} 暂不支持（BE-110）。";
+            }
+
+            var isOptionType = field.Type is Schemas.FieldType.Select or Schemas.FieldType.MultiSelect;
+            if (isOptionType && (field.Options is null || field.Options.Count == 0))
+            {
+                yield return $"{name} 的预置字段 '{field.Key}' 是选择类型，必须声明选项。";
+            }
+
+            if (!isOptionType && field.Options is not null)
+            {
+                yield return $"{name} 的预置字段 '{field.Key}' 不是选择类型，不能声明选项。";
+            }
+
+            if (field.Scale is not null && (field.Type != Schemas.FieldType.Decimal || field.Scale is < 0 or > 6))
+            {
+                yield return $"{name} 的预置字段 '{field.Key}' 的小数位数只适用于 decimal，取值 0–6。";
+            }
+        }
+    }
+
     [GeneratedRegex("^[a-z][a-z0-9]*$")]
     private static partial Regex ModuleCodePattern();
+
+    [GeneratedRegex(@"^[a-z][a-z0-9]*\.[a-z][a-z0-9_]*$")]
+    private static partial Regex TableNamePattern();
+
+    [GeneratedRegex("^[a-z][a-zA-Z0-9]*$")]
+    private static partial Regex SystemFieldKeyPattern();
 
     [GeneratedRegex(@"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")]
     private static partial Regex DeclarationCodePattern();
