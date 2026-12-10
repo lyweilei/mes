@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 多租户数据层（BE-004）：TenantDbContext、租户拦截器、RLS 迁移生成、SystemDbContext（BYPASSRLS） -->
+  <ItemGroup>
+    <ProjectReference Include="..\Platform.Kernel\Platform.Kernel.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="EFCore.NamingConventions" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Platform.Kernel.Data.UnitTests" />
+    <InternalsVisibleTo Include="Platform.Kernel.Data.IntegrationTests" />
+  </ItemGroup>
+</Project>

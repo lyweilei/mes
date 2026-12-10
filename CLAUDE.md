@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 仓库现状
 
-后端骨架、本地环境与后端 CI（BE-001～003）及前端骨架与前端 CI（FE-001、FE-002）已就绪；表单 / 列表 Schema 契约（CO-001）已定稿；业务代码从 BE-004 起逐步落地。
+后端骨架、本地环境与后端 CI（BE-001～003）及前端骨架与前端 CI（FE-001、FE-002）已就绪；表单 / 列表 Schema 契约（CO-001）已定稿；多租户数据层（BE-004）已就绪（`Platform.Kernel.Data`，决策见 `docs/adr/0005`）。
 
 ### 后端命令（在仓库根目录执行）
 
@@ -27,6 +27,7 @@ dotnet run --project src/Platform.Gateway               # 网关 http://localhos
 ```
 
 - **新增业务模块**：在 `src/Modules/<模块>/` 下建齐 5 个项目（`<模块>.Contracts / Domain / Application / Infrastructure / Api`），在 `*.Api` 中实现一个 `IAppModule`（`Code` = 模块目录名小写 = schema 名），再 `dotnet sln Mes.slnx add`。宿主与架构测试通过通配符项目引用自动纳入，无需改宿主；数据库 schema 在 `deploy/postgres/init/` 中追加
+- **模块数据访问**：在 `*.Infrastructure` 中派生 `TenantDbContext`（实体实现 `ITenantOwned`），在 `IAppModule.RegisterServices` 中 `services.AddTenantDbContext<T>(Code)`；读写都包在事务里（`ExecuteInTransactionAsync`），事务外的 EF 命令会抛异常。集成测试（`tests/*.IntegrationTests`）用 Testcontainers 起 PostgreSQL，需要 Docker
 - 包版本只写在 `Directory.Packages.props`；禁用 API 清单在 `BannedSymbols.txt`
 - CI：`.github/workflows/backend-ci.yml`（格式、构建、架构测试、测试、漏洞扫描）、`pr-title.yml`（PR 标题符合 Conventional Commits）
 - 后端技术决策见 `docs/adr/0003`

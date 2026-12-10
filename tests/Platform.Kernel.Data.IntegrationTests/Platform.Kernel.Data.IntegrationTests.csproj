@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 真实 PostgreSQL（Testcontainers）上验证两层防护（方案 §3.3、docs/standards/01 §8）：禁止用 EF InMemory 代替 -->
+  <ItemGroup>
+    <PackageReference Include="Testcontainers.PostgreSql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Platform.Kernel.Data\Platform.Kernel.Data.csproj" />
+  </ItemGroup>
+
+  <!-- 与本地开发环境共用同一份角色与 schema 初始化脚本，测试的就是线上会用的权限模型 -->
+  <ItemGroup>
+    <None Include="..\..\deploy\postgres\init\*.sh" LinkBase="PostgresInit" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
