@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using BuildingBlocks.Concurrency;
 using BuildingBlocks.Errors;
 using BuildingBlocks.Metadata;
 using BuildingBlocks.MultiTenancy;
@@ -9,7 +10,7 @@ namespace BaseData.Domain.Materials;
 /// 物料（PRD F-B03），表 <c>basedata.material</c>。Phase 0 简化版只有编码、名称、单位文本（task.md BE-012），
 /// 另有自定义字段（<see cref="Ext"/>）。M1 补全分类、物料属性、计量单位引用、状态等。
 /// </summary>
-public sealed class Material : ITenantOwned, IExtensible
+public sealed class Material : ITenantOwned, IExtensible, IVersioned
 {
     /// <summary>物料编码至多字数（与契约样例 <c>material.form.json</c> 一致）。</summary>
     public const int CodeMaxLength = 50;
@@ -48,7 +49,7 @@ public sealed class Material : ITenantOwned, IExtensible
 
     public Guid UpdatedBy { get; private set; }
 
-    /// <summary>乐观并发版本（PostgreSQL <c>xmin</c>，docs/standards/06 §5）。</summary>
+    /// <summary>乐观并发版本（PostgreSQL <c>xmin</c>，由内核数据层映射，docs/standards/06 §5）。</summary>
     public uint Version { get; private set; }
 
     public static Result<Material> Create(string? code, string? name, string? unitName, JsonObject ext, DateTimeOffset now, Guid userId)

@@ -1,3 +1,4 @@
+using BuildingBlocks.Concurrency;
 using BuildingBlocks.Errors;
 using BuildingBlocks.MultiTenancy;
 using Platform.Kernel.Schemas;
@@ -13,7 +14,7 @@ namespace Platform.Kernel.Metadata.Domain;
 /// 兼容规则（方案 §11.1，ADR 0009）在这里定义一次：编码与类型创建后不可改；删除只标记 <c>deleted</c>，
 /// 业务表中的历史值保留但不再展示；已删除字段的编码在本对象内不复用，旧值因此永远不会被按新类型解读。
 /// </remarks>
-internal sealed class FieldDefinition : ITenantOwned
+internal sealed class FieldDefinition : ITenantOwned, IVersioned
 {
     public const string StatusActive = "active";
     public const string StatusDeleted = "deleted";
@@ -67,7 +68,7 @@ internal sealed class FieldDefinition : ITenantOwned
 
     public Guid UpdatedBy { get; private set; }
 
-    /// <summary>乐观并发版本（PostgreSQL <c>xmin</c>，docs/standards/06 §5）。</summary>
+    /// <summary>乐观并发版本（PostgreSQL <c>xmin</c>，由内核数据层映射，docs/standards/06 §5）。</summary>
     public uint Version { get; private set; }
 
     public bool IsDeleted => Status == StatusDeleted;

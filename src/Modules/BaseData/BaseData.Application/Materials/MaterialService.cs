@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using BaseData.Contracts.Materials;
 using BaseData.Domain.Materials;
+using BuildingBlocks.Concurrency;
 using BuildingBlocks.Errors;
 using Platform.Kernel.Errors;
 using Platform.Kernel.Metadata;
@@ -164,13 +165,13 @@ public sealed class MaterialService(
                         return updated.Error;
                     }
 
-                    repository.ExpectVersion(material, checked((uint)version));
+                    repository.ExpectVersion(material, version);
                     await repository.SaveChangesAsync(token).ConfigureAwait(false);
                     return ToRecord(material, fields);
                 },
                 cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception exception) when (exception is MaterialConcurrencyException or OverflowException)
+        catch (ConcurrencyConflictException)
         {
             return CommonErrors.ConcurrencyConflict;
         }
@@ -200,7 +201,7 @@ public sealed class MaterialService(
                 },
                 cancellationToken).ConfigureAwait(false);
         }
-        catch (MaterialConcurrencyException)
+        catch (ConcurrencyConflictException)
         {
             // 同时被他人删除
             return AppError.NotFound();

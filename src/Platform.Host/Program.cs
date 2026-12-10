@@ -1,6 +1,7 @@
 using System.Reflection;
 using Platform.Identity;
 using Platform.Kernel.Data;
+using Platform.Kernel.Idempotency;
 using Platform.Kernel.Metadata;
 using Platform.Kernel.Modularity;
 using Platform.Kernel.MultiTenancy;
@@ -25,6 +26,7 @@ builder.Services.AddKernelData(builder.Configuration);
 builder.Services.AddPlatformIdentity(builder.Configuration, builder.Environment);
 builder.Services.AddAppModules(builder.Configuration, modules);
 builder.Services.AddKernelMetadata();
+builder.Services.AddKernelIdempotency();
 
 var app = builder.Build();
 
@@ -34,6 +36,8 @@ app.UseKernelWeb();
 app.UseAuthentication();
 app.UseTenantContext();
 app.UseAuthorization();
+// 幂等在租户上下文之后：幂等键按租户 + 用户隔离（ADR 0018）
+app.UseKernelIdempotency();
 app.MapHealthChecks("/health").ExemptFromTenantIsolation("健康检查不访问租户数据");
 app.MapKernelOpenApi();
 app.MapPlatformIdentity();

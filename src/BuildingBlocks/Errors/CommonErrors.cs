@@ -13,6 +13,9 @@ public static class CommonErrors
 
     public static readonly ErrorCode RequestDuplicated = new("common.request.duplicated", ErrorKind.Conflict);
 
+    /// <summary>同一 <c>X-Request-Id</c> 被用于内容不同的另一个请求（ADR 0018）。</summary>
+    public static readonly ErrorCode RequestIdReused = new("common.request.id_reused", ErrorKind.BusinessRule);
+
     public static readonly ErrorCode RecordReferenced = new("common.record.referenced", ErrorKind.BusinessRule);
 
     /// <summary>参数：<c>name</c>。</summary>

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 幂等请求（BE-014）：X-Request-Id 中间件、IIdempotencyStore 的 PostgreSQL 实现（kernel.idempotent_request） -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Platform.Kernel\Platform.Kernel.csproj" />
+    <ProjectReference Include="..\Platform.Kernel.Data\Platform.Kernel.Data.csproj" />
+    <ProjectReference Include="..\Platform.Kernel.Web\Platform.Kernel.Web.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Platform.Kernel.Idempotency.UnitTests" />
+    <InternalsVisibleTo Include="Platform.Kernel.Idempotency.IntegrationTests" />
+  </ItemGroup>
+</Project>

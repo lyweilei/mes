@@ -5,7 +5,7 @@ using Platform.Kernel.MultiTenancy;
 
 namespace BaseData.Infrastructure.Persistence;
 
-/// <summary>基础资料模块的租户上下文，schema <c>basedata</c>。<c>tenant_id</c>、全局过滤器、RLS、<c>ext</c> 列与 GIN 索引由内核数据层生成。</summary>
+/// <summary>基础资料模块的租户上下文，schema <c>basedata</c>。<c>tenant_id</c>、全局过滤器、RLS、<c>ext</c> 列与 GIN 索引、<c>xmin</c> 并发令牌由内核数据层生成。</summary>
 public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> options, ITenantContext tenantContext)
     : TenantDbContext(options, tenantContext)
 {
@@ -26,7 +26,6 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
             entity.Property(material => material.Code).IsRequired();
             entity.Property(material => material.Name).IsRequired();
             entity.Property(material => material.UnitName).IsRequired();
-            entity.Property(material => material.Version).IsRowVersion();
 
             // 物料唯一性只以物料编码判定（F-B03），编码在租户内唯一（docs/standards/06 §6）
             entity.HasIndex(material => new { material.TenantId, material.Code })
