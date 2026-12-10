@@ -46,4 +46,26 @@ public class KernelWebTests(WebApplicationFactory<Program> factory) : IClassFixt
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         document.RootElement.GetProperty("components").GetProperty("schemas").TryGetProperty("ProblemDetails", out _).ShouldBeTrue();
     }
+
+    [Fact]
+    public async Task OpenApiDocument_EveryOperationHasUniqueOperationId()
+    {
+        // operationId 是生成的前端客户端（FE-003）的方法名：缺了 NSwag 会按路径拼出难读的名字，重复则互相覆盖
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync(new Uri("/openapi/v1.json", UriKind.Relative), Token);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Token));
+
+        var operations = document.RootElement.GetProperty("paths").EnumerateObject()
+            .SelectMany(path => path.Value.EnumerateObject().Select(operation => (
+                Name: $"{operation.Name.ToUpperInvariant()} {path.Name}",
+                Id: operation.Value.TryGetProperty("operationId", out var id) ? id.GetString() : null)))
+            .ToList();
+
+        operations.ShouldNotBeEmpty();
+        operations.Where(operation => string.IsNullOrEmpty(operation.Id)).Select(operation => operation.Name)
+            .ShouldBeEmpty("每个接口都要用 .WithName(...) 声明 operationId");
+        operations.GroupBy(operation => operation.Id, StringComparer.Ordinal).Where(group => group.Count() > 1).Select(group => group.Key)
+            .ShouldBeEmpty("operationId 必须唯一");
+    }
 }

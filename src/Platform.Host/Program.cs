@@ -1,3 +1,4 @@
+using System.Reflection;
 using Platform.Identity;
 using Platform.Kernel.Data;
 using Platform.Kernel.Metadata;
@@ -6,7 +7,14 @@ using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Web;
 using Platform.Observability;
 
-var builder = WebApplication.CreateBuilder(args);
+// 构建时生成 OpenAPI 文档（FE-003）：dotnet-getdocument 只构建主机、不启动、不处理请求。
+// 它默认按生产环境构建，会触发生产环境的启动检查（如短信发送器），因此改用专门的环境名
+var isGeneratingOpenApi = string.Equals(Assembly.GetEntryAssembly()?.GetName().Name, "GetDocument.Insider", StringComparison.Ordinal);
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    EnvironmentName = isGeneratingOpenApi ? "OpenApiGeneration" : null,
+});
 var modules = AppModuleCatalog.FromDependencyContext();
 
 builder.AddPlatformObservability("mes-host");

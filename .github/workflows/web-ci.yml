@@ -1,4 +1,4 @@
-# 前端 CI（task.md FE-002；docs/standards/07 §10）
+# 前端 CI（task.md FE-002、FE-003；docs/standards/07 §10）
 name: web-ci
 
 on:
@@ -7,6 +7,7 @@ on:
       - 'web/**'
       # Schema 契约样例由前后端测试共用（docs/contracts/schema-contract.md §9）
       - 'docs/contracts/samples/**'
+      - 'dotnet-tools.json'
       - '.github/workflows/web-ci.yml'
   push:
     branches: [main]
@@ -14,6 +15,7 @@ on:
       - 'web/**'
       # Schema 契约样例由前后端测试共用（docs/contracts/schema-contract.md §9）
       - 'docs/contracts/samples/**'
+      - 'dotnet-tools.json'
       - '.github/workflows/web-ci.yml'
 
 concurrency:
@@ -47,6 +49,23 @@ jobs:
 
       - name: 安装依赖
         run: pnpm install --frozen-lockfile
+
+      # API 客户端（FE-003）：NSwag 是 .NET 工具，按 dotnet-tools.json 锁定的版本还原
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - name: 还原 .NET 工具（NSwag）
+        run: dotnet tool restore
+
+      - name: 检查 API 客户端与 OpenAPI 文档一致
+        run: |
+          pnpm api:generate
+          if [ -n "$(git status --porcelain -- packages/api-client)" ]; then
+            git --no-pager diff -- packages/api-client
+            echo "::error::生成的 API 客户端与 OpenAPI 文档不一致：请在 web/ 下执行 pnpm api:generate 并提交 packages/api-client/src/generated"
+            exit 1
+          fi
 
       - name: 格式检查（Prettier）
         run: pnpm format:check

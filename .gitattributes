@@ -13,5 +13,6 @@
 
 # 生成代码：评审时折叠，不计入语言统计
 web/packages/api-client/src/generated/** linguist-generated=true
+web/packages/api-client/openapi/** linguist-generated=true
 **/Migrations/*.Designer.cs linguist-generated=true
 **/Migrations/*ModelSnapshot.cs linguist-generated=true

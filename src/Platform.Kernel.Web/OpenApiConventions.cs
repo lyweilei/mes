@@ -14,6 +14,8 @@ internal static class OpenApiConventions
 
     public const string ProblemSchemaName = "ProblemDetails";
 
+    public const string FieldErrorSchemaName = "ProblemFieldError";
+
     public const string ProblemContentType = "application/problem+json";
 
     private const string DefaultExampleType = ProblemDetailsConventions.DefaultType;
@@ -32,6 +34,9 @@ internal static class OpenApiConventions
 
     public static void Configure(OpenApiOptions options)
     {
+        // NSwag（FE-003）对 OpenAPI 3.0 的可空写法（nullable: true）支持完整，3.1 的类型数组 / oneOf null 会生成多余的联合类型
+        options.OpenApiVersion = OpenApiSpecVersion.OpenApi3_0;
+
         options.AddDocumentTransformer((document, _, _) =>
         {
             document.Info = new OpenApiInfo
@@ -42,7 +47,20 @@ internal static class OpenApiConventions
             };
             document.Components ??= new OpenApiComponents();
             document.Components.Schemas ??= new Dictionary<string, IOpenApiSchema>(StringComparer.Ordinal);
-            document.Components.Schemas[ProblemSchemaName] = BuildProblemSchema();
+            document.Components.Schemas[FieldErrorSchemaName] = BuildFieldErrorSchema();
+            document.Components.Schemas[ProblemSchemaName] = BuildProblemSchema(document);
+            return Task.CompletedTask;
+        });
+
+        // 对象只含声明的属性（additionalProperties: false）：否则 NSwag 给每个类型加 [key: string]: any 索引签名，
+        // 属性名写错也能编译通过，「类型不符即编译失败」就落空了。字典类型自带 additionalProperties，不受影响
+        options.AddSchemaTransformer((schema, _, _) =>
+        {
+            if (schema.Properties is { Count: > 0 } && schema.AdditionalProperties is null)
+            {
+                schema.AdditionalPropertiesAllowed = false;
+            }
+
             return Task.CompletedTask;
         });
 
@@ -70,33 +88,36 @@ internal static class OpenApiConventions
         });
     }
 
-    private static OpenApiSchema BuildProblemSchema()
+    private static OpenApiSchema Text(string description) => new() { Type = JsonSchemaType.String, Description = description };
+
+    private static OpenApiSchema Args() => new()
     {
-        static OpenApiSchema Text(string description) => new() { Type = JsonSchemaType.String, Description = description };
+        Type = JsonSchemaType.Object,
+        Description = "文案占位符参数（docs/standards/05 §3）",
+        AdditionalProperties = new OpenApiSchema(),
+    };
 
-        var argsSchema = new OpenApiSchema
+    private static OpenApiSchema BuildFieldErrorSchema() => new()
+    {
+        Type = JsonSchemaType.Object,
+        Description = "字段级错误（docs/standards/04 §2）",
+        Required = new HashSet<string>(StringComparer.Ordinal) { "field", "code", "messageKey" },
+        AdditionalPropertiesAllowed = false,
+        Properties = new Dictionary<string, IOpenApiSchema>(StringComparer.Ordinal)
         {
-            Type = JsonSchemaType.Object,
-            Description = "文案占位符参数（docs/standards/05 §3）",
-            AdditionalProperties = new OpenApiSchema(),
-        };
+            ["field"] = Text("字段路径，如 lines[3].childMaterialId"),
+            ["code"] = Text("错误码或校验规则键（validation.*）"),
+            ["messageKey"] = Text("资源键"),
+            ["args"] = Args(),
+        },
+    };
 
-        var fieldError = new OpenApiSchema
-        {
-            Type = JsonSchemaType.Object,
-            Required = new HashSet<string>(StringComparer.Ordinal) { "field", "code", "messageKey" },
-            Properties = new Dictionary<string, IOpenApiSchema>(StringComparer.Ordinal)
-            {
-                ["field"] = Text("字段路径，如 lines[3].childMaterialId"),
-                ["code"] = Text("错误码或校验规则键（validation.*）"),
-                ["messageKey"] = Text("资源键"),
-                ["args"] = argsSchema,
-            },
-        };
-
+    private static OpenApiSchema BuildProblemSchema(OpenApiDocument document)
+    {
         return new OpenApiSchema
         {
             Type = JsonSchemaType.Object,
+            AdditionalPropertiesAllowed = false,
             Description = "统一错误响应（docs/standards/04 §2）",
             Required = new HashSet<string>(StringComparer.Ordinal) { "status", "code", "messageKey", "traceId" },
             Properties = new Dictionary<string, IOpenApiSchema>(StringComparer.Ordinal)
@@ -106,10 +127,10 @@ internal static class OpenApiConventions
                 ["status"] = new OpenApiSchema { Type = JsonSchemaType.Integer, Format = "int32" },
                 ["code"] = Text("错误码，前端分支依据"),
                 ["messageKey"] = Text("资源键，固定为 error. + code"),
-                ["args"] = argsSchema,
+                ["args"] = Args(),
                 ["detail"] = Text("面向开发的细节；生产环境不含堆栈"),
                 ["traceId"] = Text("追踪号，用户报障时提供"),
-                ["errors"] = new OpenApiSchema { Type = JsonSchemaType.Array, Items = fieldError, Description = "字段级错误，可为空" },
+                ["errors"] = new OpenApiSchema { Type = JsonSchemaType.Array, Items = new OpenApiSchemaReference(FieldErrorSchemaName, document), Description = "字段级错误，可为空" },
             },
             Examples =
             [

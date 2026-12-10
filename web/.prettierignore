@@ -2,3 +2,5 @@ dist
 coverage
 pnpm-lock.yaml
 packages/api-client/src/generated
+# 由后端构建生成（dotnet build src/Platform.Host）
+packages/api-client/openapi

@@ -26,14 +26,19 @@ public static class KernelWebExtensions
         return services;
     }
 
-    /// <summary>宿主的全部 Web 约定：统一错误响应、JSON 约定（枚举为蛇形字符串，docs/standards/01 §6）、OpenAPI。</summary>
+    /// <summary>宿主的全部 Web 约定：统一错误响应、JSON 约定（枚举为蛇形字符串、数字严格为 JSON 数字，docs/standards/01 §6）、OpenAPI。</summary>
     public static IServiceCollection AddKernelWeb(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddKernelProblemDetails();
         services.ConfigureHttpJsonOptions(options =>
-            options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower, allowIntegerValues: false)));
+        {
+            options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower, allowIntegerValues: false));
+            // 数字只接受 JSON 数字（Web 默认还接受数字字符串）：OpenAPI 文档因此把整数描述为 integer 而不是 integer | string，
+            // 生成的前端客户端（FE-003）类型才准确。需要精确小数的数量、金额本来就以字符串传输（docs/standards/01 §6）
+            options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
+        });
         services.AddOpenApi(OpenApiConventions.DocumentName, OpenApiConventions.Configure);
         return services;
     }

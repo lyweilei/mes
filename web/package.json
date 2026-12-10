@@ -15,7 +15,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "pnpm -r test",
-    "audit": "pnpm audit --audit-level high"
+    "audit": "pnpm audit --audit-level high",
+    "api:generate": "pnpm --filter @mes/api-client generate"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

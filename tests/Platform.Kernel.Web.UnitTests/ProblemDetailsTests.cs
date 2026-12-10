@@ -168,4 +168,16 @@ public class ProblemDetailsTests
         accepted.StatusCode.ShouldBe(HttpStatusCode.OK);
         rejected.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
+
+    [Fact]
+    public async Task Numbers_AreAcceptedOnlyAsJsonNumbers()
+    {
+        await using var app = await TestApp.StartAsync();
+
+        using var accepted = await app.Client.PostAsJsonAsync(new Uri("/count", UriKind.Relative), new { value = 5 }, Token);
+        using var rejected = await app.Client.PostAsJsonAsync(new Uri("/count", UriKind.Relative), new { value = "5" }, Token);
+
+        accepted.StatusCode.ShouldBe(HttpStatusCode.OK);
+        rejected.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
 }

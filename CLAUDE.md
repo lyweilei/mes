@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 仓库现状
 
-后端骨架、本地环境与后端 CI（BE-001～003）及前端骨架与前端 CI（FE-001、FE-002）已就绪；表单 / 列表 Schema 契约（CO-001）已定稿；多租户数据层（BE-004）已就绪（`Platform.Kernel.Data`，决策见 `docs/adr/0005`）；跨租户回归框架与 RLS 专项测试（QA-001、QA-002）已就绪（`tests/TenantIsolation.Tests`，决策见 `docs/adr/0006`）。统一错误响应、OpenAPI 与可观测性（BE-013）已就绪（`Platform.Kernel.Web`、`Platform.Observability`，决策见 `docs/adr/0007`）。手机号 + 验证码登录（BE-006）已就绪（`Platform.Identity`：OpenIddict，`POST /api/auth/sms-codes`、`POST /api/auth/token`（`grant_type=sms_code` / `refresh_token`）、`POST /api/auth/revoke`；平台层账号由 `ITenantUserAccountRegistry` 维护；开发环境验证码打印在日志里；决策见 `docs/adr/0008`）。元数据内核 MVP（BE-008）已就绪（`Platform.Kernel.Metadata`，决策见 `docs/adr/0009`）。
+后端骨架、本地环境与后端 CI（BE-001～003）及前端骨架与前端 CI（FE-001、FE-002）已就绪；表单 / 列表 Schema 契约（CO-001）已定稿；多租户数据层（BE-004）已就绪（`Platform.Kernel.Data`，决策见 `docs/adr/0005`）；跨租户回归框架与 RLS 专项测试（QA-001、QA-002）已就绪（`tests/TenantIsolation.Tests`，决策见 `docs/adr/0006`）。统一错误响应、OpenAPI 与可观测性（BE-013）已就绪（`Platform.Kernel.Web`、`Platform.Observability`，决策见 `docs/adr/0007`）。手机号 + 验证码登录（BE-006）已就绪（`Platform.Identity`：OpenIddict，`POST /api/auth/sms-codes`、`POST /api/auth/token`（`grant_type=sms_code` / `refresh_token`）、`POST /api/auth/revoke`；平台层账号由 `ITenantUserAccountRegistry` 维护；开发环境验证码打印在日志里；决策见 `docs/adr/0008`）。元数据内核 MVP（BE-008）已就绪（`Platform.Kernel.Metadata`，决策见 `docs/adr/0009`）。API 客户端生成（FE-003）已就绪（`web/packages/api-client`，决策见 `docs/adr/0010`）。
 
 ### 后端命令（在仓库根目录执行）
 
@@ -33,6 +33,7 @@ dotnet run --project src/Platform.Gateway               # 网关 http://localhos
 - **错误处理**：错误码在各自项目的 `*Errors` 静态类中声明为 `ErrorCode`（`BuildingBlocks.Errors`），业务失败返回 `Result` / `Result<T>`，端点用 `.ToHttpResult()` 转成 ProblemDetails。新增错误码要同时：登记到规范 04 §5 表、在 `web/packages/shared/locales/zh-CN/<模块>.json` 加 `error.<code>` 文案，否则架构测试 `ErrorCodeTests` 失败（后端直接嵌入前端资源文件渲染 `title`）
 - OpenAPI 文档 `http://localhost:5100/openapi/v1.json`（只在宿主上，网关不转发）；每个响应带 `X-Trace-Id`；日志为 Serilog（配置节 `Serilog`），`Otlp:Endpoint` 有值时追踪导出到 Jaeger（http://localhost:16686）
 - **可扩展业务对象（自定义字段）**：在 `IAppModule.BusinessObjects` 中声明 `BusinessObjectDefinition(代码, "<schema>.<表>") { SystemFields = [...] }`（预置字段显示名键 `field.<对象>.<键的蛇形>`），实体实现 `IExtensible`（`BuildingBlocks.Metadata`）即自动得到 `ext jsonb` 列与 GIN 索引 `gx_<表>_ext`；字段清单（预置 + 自定义 + `revision`）只通过 `IObjectFieldProvider` 读取。字段管理接口在 `/api/kernel/business-objects/{objectCode}/fields[/{fieldKey}]`（自定义字段键 `ext.<编码>`）；删除只做标记、编码不复用
+- **改了接口就要同步前端客户端**（FE-003）：构建宿主会把 OpenAPI 文档写到 `web/packages/api-client/openapi/openapi.json`，再在 `web/` 下 `pnpm api:generate`（NSwag，需先 `dotnet tool restore`）重新生成 `src/generated/client.ts`，两者一起提交，CI 分别检查。每个接口要 `.WithName("<操作名>")`（即客户端方法名，唯一）并用 `.Produces<T>()` 声明响应类型
 - 测试公共库 `tests/Platform.Testing`（`MesPostgresDatabase`：按 `deploy/postgres/init` 初始化的 Testcontainers PostgreSQL），在测试项目中引用即可
 - 包版本只写在 `Directory.Packages.props`；禁用 API 清单在 `BannedSymbols.txt`
 - CI：`.github/workflows/backend-ci.yml`（格式、构建、架构测试、测试、漏洞扫描）、`pr-title.yml`（PR 标题符合 Conventional Commits）
@@ -49,11 +50,12 @@ pnpm typecheck                    # 各包 vue-tsc
 pnpm test                         # 各包 Vitest（packages/shared 带覆盖率门槛 80%）
 pnpm build                        # 构建 apps/*
 pnpm audit                        # 依赖漏洞，高危阻断
+pnpm api:generate                 # 由 packages/api-client/openapi/openapi.json 重新生成 API 客户端（需 .NET SDK 与 dotnet tool restore）
 pnpm --filter @mes/admin exec vitest run src/router/index.spec.ts   # 运行单个测试文件
 pnpm --filter @mes/admin exec vitest run -t "未知路径进入 404"       # 按用例名运行
 ```
 
-CI：`.github/workflows/web-ci.yml`，按上面顺序执行 format:check → lint → typecheck → test → build，另有 audit 作业。
+CI：`.github/workflows/web-ci.yml`，先检查生成的 API 客户端与 OpenAPI 文档一致，再按上面顺序执行 format:check → lint → typecheck → test → build，另有 audit 作业。
 
 前端要点：模块在 `apps/admin/src/modules/<模块>/index.ts` 用 `defineModule` 登记「页面 key → 组件」，由 `app/modules.ts` 自动收集；资源文件在 `packages/shared/locales/zh-CN/<模块>.json`（扁平点分键、按键排序，由单元测试校验）。前端技术决策见 `docs/adr/0002`。
 

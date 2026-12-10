@@ -47,25 +47,43 @@ public static class MetadataExtensions
 
         group.MapGet("/business-objects", (IBusinessObjectRegistry registry) =>
                 Results.Ok(registry.All.Select(item => new BusinessObjectDto(item.Code)).ToList()))
+            .WithName("ListBusinessObjects")
+            .WithSummary("业务对象清单")
+            .Produces<List<BusinessObjectDto>>()
             .ExemptFromTenantIsolation("业务对象由各模块在代码中声明，所有租户相同，不访问租户数据");
 
         var businessObject = group.MapGroup("/business-objects/{objectCode}");
 
         businessObject.MapGet("/fields", async (string objectCode, FieldDefinitionService service, CancellationToken cancellationToken) =>
-            (await service.ListAsync(objectCode, cancellationToken).ConfigureAwait(false)).ToHttpResult());
+            (await service.ListAsync(objectCode, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .WithName("ListFields")
+            .WithSummary("业务对象的字段清单（预置 + 自定义）")
+            .Produces<List<FieldDefinitionDto>>();
 
         businessObject.MapGet("/fields/{fieldKey}", async (string objectCode, string fieldKey, FieldDefinitionService service, CancellationToken cancellationToken) =>
-            (await service.GetFieldAsync(objectCode, fieldKey, cancellationToken).ConfigureAwait(false)).ToHttpResult());
+            (await service.GetFieldAsync(objectCode, fieldKey, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .WithName("GetField")
+            .WithSummary("单个字段")
+            .Produces<FieldDefinitionDto>();
 
         businessObject.MapPost("/fields", async (string objectCode, CreateCustomFieldRequest request, FieldDefinitionService service, CancellationToken cancellationToken) =>
             (await service.CreateAsync(objectCode, request, cancellationToken).ConfigureAwait(false))
-                .ToHttpResult(created => Results.Created($"{RoutePrefix}/business-objects/{objectCode}/fields/{created.Key}", created)));
+                .ToHttpResult(created => Results.Created($"{RoutePrefix}/business-objects/{objectCode}/fields/{created.Key}", created)))
+            .WithName("CreateCustomField")
+            .WithSummary("新增自定义字段")
+            .Produces<FieldDefinitionDto>(StatusCodes.Status201Created);
 
         businessObject.MapPut("/fields/{fieldKey}", async (string objectCode, string fieldKey, UpdateCustomFieldRequest request, FieldDefinitionService service, CancellationToken cancellationToken) =>
-            (await service.UpdateAsync(objectCode, fieldKey, request, cancellationToken).ConfigureAwait(false)).ToHttpResult());
+            (await service.UpdateAsync(objectCode, fieldKey, request, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .WithName("UpdateField")
+            .WithSummary("修改字段")
+            .Produces<FieldDefinitionDto>();
 
         businessObject.MapDelete("/fields/{fieldKey}", async (string objectCode, string fieldKey, FieldDefinitionService service, CancellationToken cancellationToken) =>
-            (await service.DeleteAsync(objectCode, fieldKey, cancellationToken).ConfigureAwait(false)).ToHttpResult());
+            (await service.DeleteAsync(objectCode, fieldKey, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .WithName("DeleteCustomField")
+            .WithSummary("删除自定义字段（只做标记，编码不复用）")
+            .Produces(StatusCodes.Status204NoContent);
 
         return endpoints;
     }
