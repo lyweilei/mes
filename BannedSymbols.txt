@@ -1,0 +1,11 @@
+P:System.DateTime.Now;使用注入的 TimeProvider（docs/standards/01 §7）
+P:System.DateTime.UtcNow;使用注入的 TimeProvider（docs/standards/01 §7）
+P:System.DateTime.Today;使用注入的 TimeProvider（docs/standards/01 §7）
+P:System.DateTimeOffset.Now;使用注入的 TimeProvider（docs/standards/01 §7）
+P:System.DateTimeOffset.UtcNow;使用注入的 TimeProvider（docs/standards/01 §7）
+M:System.Guid.NewGuid;新建实体 ID 使用 Guid.CreateVersion7()（docs/standards/01 §7）
+M:System.Threading.Tasks.Task.Wait;禁止同步等待，使用 await（docs/standards/01 §7）
+P:System.Threading.Tasks.Task`1.Result;禁止同步等待，使用 await（docs/standards/01 §7）
+M:System.Runtime.CompilerServices.TaskAwaiter.GetResult;禁止同步等待，使用 await（docs/standards/01 §7）
+M:System.Runtime.CompilerServices.TaskAwaiter`1.GetResult;禁止同步等待，使用 await（docs/standards/01 §7）
+M:Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.IgnoreQueryFilters``1(System.Linq.IQueryable{``0});租户过滤不得绕过，仅 [PlatformOperation] 类经架构负责人批准可用（docs/standards/01 §5 T3）

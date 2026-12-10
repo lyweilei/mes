@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 用例：命令与查询处理器、事务边界 -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Platform.Kernel\Platform.Kernel.csproj" />
+    <ProjectReference Include="..\BaseData.Contracts\BaseData.Contracts.csproj" />
+    <ProjectReference Include="..\BaseData.Domain\BaseData.Domain.csproj" />
+  </ItemGroup>
+</Project>

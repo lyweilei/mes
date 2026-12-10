@@ -1,0 +1,31 @@
+# PR 标题即合并后的提交信息，必须符合 Conventional Commits（docs/standards/02 §3、§4）
+name: pr-title
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  conventional-commit:
+    name: PR 标题格式
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: 检查标题
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|refactor|perf|test|docs|build|ci|chore)(\([a-z0-9-]+\))?!?: .+[^.。]$'
+          if [[ ! "$TITLE" =~ $pattern ]]; then
+            echo "::error::PR 标题不符合 Conventional Commits：'$TITLE'。格式：<类型>(<范围>): <摘要>，如 feat(basedata): 新增不良品项；摘要不加句号（docs/standards/02 §3）"
+            exit 1
+          fi
+          summary="${TITLE#*: }"
+          if (( ${#summary} > 50 )); then
+            echo "::error::摘要超过 50 字（当前 ${#summary} 字）"
+            exit 1
+          fi
+          echo "标题格式正确：$TITLE"

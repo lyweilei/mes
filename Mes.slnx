@@ -1,0 +1,23 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BuildingBlocks/BuildingBlocks.csproj" />
+    <Project Path="src/Platform.Gateway/Platform.Gateway.csproj" />
+    <Project Path="src/Platform.Host/Platform.Host.csproj" />
+    <Project Path="src/Platform.Identity/Platform.Identity.csproj" />
+    <Project Path="src/Platform.Kernel/Platform.Kernel.csproj" />
+    <Project Path="src/Platform.TenantManagement/Platform.TenantManagement.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/BaseData/">
+    <Project Path="src/Modules/BaseData/BaseData.Api/BaseData.Api.csproj" />
+    <Project Path="src/Modules/BaseData/BaseData.Application/BaseData.Application.csproj" />
+    <Project Path="src/Modules/BaseData/BaseData.Contracts/BaseData.Contracts.csproj" />
+    <Project Path="src/Modules/BaseData/BaseData.Domain/BaseData.Domain.csproj" />
+    <Project Path="src/Modules/BaseData/BaseData.Infrastructure/BaseData.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Architecture.Tests/Architecture.Tests.csproj" />
+    <Project Path="tests/Platform.Host.IntegrationTests/Platform.Host.IntegrationTests.csproj" />
+    <Project Path="tests/Platform.Kernel.UnitTests/Platform.Kernel.UnitTests.csproj" />
+  </Folder>
+</Solution>

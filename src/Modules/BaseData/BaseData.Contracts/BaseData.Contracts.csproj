@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 对外契约：集成事件、只读查询接口与 DTO。唯一允许被其他模块引用的项目 -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Platform.Kernel\Platform.Kernel.csproj" />
+  </ItemGroup>
+</Project>

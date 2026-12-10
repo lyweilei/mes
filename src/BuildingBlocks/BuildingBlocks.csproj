@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 通用积木：Result、分页、异常、幂等、审计拦截器。不依赖内核与任何模块 -->
+</Project>

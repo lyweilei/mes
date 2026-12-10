@@ -1,0 +1,34 @@
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Platform.Kernel.Modularity;
+
+/// <summary>
+/// 业务模块契约（方案 §4.2）。每个业务模块在自己的 <c>*.Api</c> 项目中实现一次，宿主启动时扫描装配。
+/// 权限项、菜单、可扩展业务对象、租户初始化数据都由模块自己声明，不写在全局配置里。
+/// </summary>
+/// <remarks>实现类必须是公开的、具有无参构造函数的非抽象类：它在依赖注入容器建立之前被实例化。</remarks>
+public interface IAppModule
+{
+    /// <summary>模块代码：小写字母与数字，同时作为数据库 schema 名与路由段，如 <c>basedata</c>。</summary>
+    string Code { get; }
+
+    /// <summary>功能权限项。代码必须以 <c>{Code}.</c> 开头。</summary>
+    IEnumerable<PermissionDefinition> Permissions { get; }
+
+    /// <summary>菜单树节点。代码必须以 <c>{Code}.</c> 开头。</summary>
+    IEnumerable<MenuDefinition> Menus { get; }
+
+    /// <summary>可扩展业务对象，注册给元数据内核。代码必须以 <c>{Code}.</c> 开头。</summary>
+    IEnumerable<BusinessObjectDefinition> BusinessObjects { get; }
+
+    /// <summary>注册本模块的服务。</summary>
+    void RegisterServices(IServiceCollection services, IConfiguration configuration);
+
+    /// <summary>注册本模块的端点，路由前缀 <c>/api/{Code}</c>。</summary>
+    void RegisterEndpoints(IEndpointRouteBuilder endpoints);
+
+    /// <summary>租户开通时写入本模块的初始化数据。</summary>
+    Task OnTenantProvisionedAsync(TenantProvisionContext context, CancellationToken cancellationToken);
+}

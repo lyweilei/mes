@@ -25,6 +25,14 @@ csharp_style_prefer_primary_constructors = true:suggestion
 dotnet_style_readonly_field = true:error
 dotnet_style_prefer_auto_properties = true:suggestion
 
+# 命名：常量 PascalCase（优先于下面的私有字段规则）
+dotnet_naming_rule.constants_pascal_case.symbols = constants
+dotnet_naming_rule.constants_pascal_case.style = pascal_case
+dotnet_naming_rule.constants_pascal_case.severity = error
+dotnet_naming_symbols.constants.applicable_kinds = field, local
+dotnet_naming_symbols.constants.required_modifiers = const
+dotnet_naming_style.pascal_case.capitalization = pascal_case
+
 # 命名：私有字段 _camelCase
 dotnet_naming_rule.private_fields_underscore.symbols = private_fields
 dotnet_naming_rule.private_fields_underscore.style = underscore_camel
@@ -52,3 +60,13 @@ dotnet_naming_style.async_suffix.required_suffix = Async
 dotnet_naming_style.async_suffix.capitalization = pascal_case
 
 # 禁止 DateTime.Now / UtcNow（使用 TimeProvider）由 BannedApiAnalyzers 的 BannedSymbols.txt 强制
+
+# 构建生成的代码（如 xUnit 自动生成的入口）不参与分析
+[**/obj/**.cs]
+generated_code = true
+dotnet_diagnostic.RS0030.severity = none
+
+# 测试方法命名为「方法_场景_期望」（docs/standards/01 §3），允许下划线
+[tests/**.cs]
+dotnet_diagnostic.CA1707.severity = none
+dotnet_naming_rule.async_methods_suffix.severity = none

@@ -1,0 +1,116 @@
+# 后端 CI（BE-003）：格式、构建（警告即错误 + 禁用 API）、架构测试、单元 / 集成测试、依赖漏洞扫描
+name: backend-ci
+
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "Mes.slnx"
+      - "global.json"
+      - "Directory.Build.props"
+      - "Directory.Packages.props"
+      - "BannedSymbols.txt"
+      - ".editorconfig"
+      - ".github/workflows/backend-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "Mes.slnx"
+      - "global.json"
+      - "Directory.Build.props"
+      - "Directory.Packages.props"
+      - "BannedSymbols.txt"
+      - ".editorconfig"
+      - ".github/workflows/backend-ci.yml"
+  schedule:
+    # 每周一 02:17（UTC）重新扫描依赖漏洞：新公布的漏洞不会等到下次改代码才发现
+    - cron: "17 2 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
+
+jobs:
+  build-test:
+    name: 构建与测试
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.NUGET_PACKAGES }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', 'Directory.Build.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: 还原依赖
+        run: dotnet restore Mes.slnx
+
+      - name: 格式检查
+        run: dotnet format Mes.slnx --no-restore --verify-no-changes --verbosity minimal
+
+      - name: 构建
+        run: dotnet build Mes.slnx --no-restore --configuration Release
+
+      - name: 架构测试（模块边界）
+        run: >
+          dotnet test --project tests/Architecture.Tests
+          --no-build --configuration Release
+          --results-directory TestResults
+          --report-xunit-junit --report-xunit-junit-filename architecture.junit.xml
+
+      - name: 单元与集成测试
+        run: >
+          dotnet test --solution Mes.slnx
+          --no-build --configuration Release
+          --results-directory TestResults --results-directory-layout per-module
+          --report-xunit-junit
+
+      - name: 上传测试结果
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: test-results
+          path: TestResults
+          if-no-files-found: ignore
+
+  vulnerability-scan:
+    name: 依赖漏洞扫描
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - name: 还原依赖
+        # 关闭还原期的 NuGetAudit 阻断，统一由下一步输出完整报告后判定
+        run: dotnet restore Mes.slnx -p:NuGetAudit=false
+
+      - name: 扫描直接与传递依赖
+        run: |
+          dotnet list Mes.slnx package --vulnerable --include-transitive 2>&1 | tee vulnerable.txt
+          if grep -q "has the following vulnerable packages" vulnerable.txt; then
+            echo "::error::发现存在已知漏洞的 NuGet 包，请升级 Directory.Packages.props 中的版本"
+            exit 1
+          fi
