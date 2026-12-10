@@ -13,6 +13,7 @@
   "enum.kernel.filter_operator.not_contains": "不包含",
   "enum.kernel.filter_operator.not_in": "不属于",
   "enum.kernel.filter_operator.starts_with": "开头是",
+  "error.kernel.export.too_many_rows": "导出结果超过 {max} 行，请缩小筛选范围后再导出",
   "error.kernel.field.code_duplicated": "字段编码「{code}」已存在",
   "error.kernel.field.option_undeletable": "选项「{option}」不能删除，可改为停用",
   "error.kernel.field.system_field_readonly": "预置字段不能删除或修改",

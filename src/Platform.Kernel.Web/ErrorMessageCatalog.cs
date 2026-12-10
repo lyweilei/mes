@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using System.Text.Json;
 
 namespace Platform.Kernel.Web;
 
@@ -11,9 +10,7 @@ namespace Platform.Kernel.Web;
 public sealed class ErrorMessageCatalog
 {
     /// <summary>文案目录所在的语言。当前只有简体中文（docs/standards/05）。</summary>
-    public const string Locale = "zh-CN";
-
-    private const string ResourcePrefix = "locales." + Locale + ".";
+    public const string Locale = LocaleResources.Locale;
 
     private readonly Dictionary<string, string> _messages;
 
@@ -27,27 +24,8 @@ public sealed class ErrorMessageCatalog
     public IReadOnlyCollection<string> Keys => _messages.Keys;
 
     /// <summary>从嵌入的前端资源文件加载。</summary>
-    public static ErrorMessageCatalog LoadEmbedded()
-    {
-        var assembly = typeof(ErrorMessageCatalog).Assembly;
-        var messages = new Dictionary<string, string>(StringComparer.Ordinal);
-
-        foreach (var name in assembly.GetManifestResourceNames().Where(name => name.StartsWith(ResourcePrefix, StringComparison.Ordinal)))
-        {
-            using var stream = assembly.GetManifestResourceStream(name)
-                ?? throw new InvalidOperationException($"无法读取嵌入资源 {name}。");
-            using var document = JsonDocument.Parse(stream);
-            foreach (var property in document.RootElement.EnumerateObject().Where(property => property.Name.StartsWith("error.", StringComparison.Ordinal)))
-            {
-                if (!messages.TryAdd(property.Name, property.Value.GetString() ?? string.Empty))
-                {
-                    throw new InvalidOperationException($"资源键 {property.Name} 重复定义（{name}）。");
-                }
-            }
-        }
-
-        return new ErrorMessageCatalog(messages);
-    }
+    public static ErrorMessageCatalog LoadEmbedded() =>
+        new(LocaleResources.ReadEmbedded(static key => key.StartsWith("error.", StringComparison.Ordinal)));
 
     public bool Contains(string messageKey) => _messages.ContainsKey(messageKey);
 
