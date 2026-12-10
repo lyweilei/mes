@@ -7,9 +7,9 @@ public class TenantContextTests
     [Fact]
     public void NewContext_IsNotResolved()
     {
-        ITenantContext context = new TenantContext();
+        var context = new TenantContext();
 
-        context.IsResolved.ShouldBeFalse();
+        ((ITenantContext)context).IsResolved.ShouldBeFalse();
         context.TenantId.ShouldBeNull();
         context.UserId.ShouldBeNull();
     }
