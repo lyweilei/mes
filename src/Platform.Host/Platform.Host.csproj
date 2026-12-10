@@ -3,6 +3,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Platform.Kernel\Platform.Kernel.csproj" />
     <ProjectReference Include="..\Platform.Kernel.Data\Platform.Kernel.Data.csproj" />
+    <ProjectReference Include="..\Platform.Kernel.Web\Platform.Kernel.Web.csproj" />
+    <ProjectReference Include="..\Platform.Observability\Platform.Observability.csproj" />
     <ProjectReference Include="..\Platform.Identity\Platform.Identity.csproj" />
     <ProjectReference Include="..\Platform.TenantManagement\Platform.TenantManagement.csproj" />
     <!-- 业务模块按约定自动纳入：新增模块只需在 Modules/ 下建项目，不用改这里 -->

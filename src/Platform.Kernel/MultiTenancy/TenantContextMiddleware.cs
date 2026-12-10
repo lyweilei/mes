@@ -10,7 +10,7 @@ namespace Platform.Kernel.MultiTenancy;
 /// </summary>
 public sealed partial class TenantContextMiddleware(RequestDelegate next, ILogger<TenantContextMiddleware> logger)
 {
-    public Task InvokeAsync(HttpContext context, ITenantContextInitializer initializer)
+    public async Task InvokeAsync(HttpContext context, ITenantContextInitializer initializer)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(initializer);
@@ -22,6 +22,14 @@ public sealed partial class TenantContextMiddleware(RequestDelegate next, ILogge
             {
                 var userId = Guid.TryParse(user.FindFirstValue(TenantClaimTypes.UserId), out var parsedUserId) ? parsedUserId : (Guid?)null;
                 initializer.Initialize(tenantId, userId);
+
+                // 之后本请求的所有日志都带 TenantId / UserId，便于按租户排查（方案 §8）
+                using (logger.BeginScope(new Dictionary<string, object?> { ["TenantId"] = tenantId, ["UserId"] = userId }))
+                {
+                    await next(context).ConfigureAwait(false);
+                }
+
+                return;
             }
             else
             {
@@ -30,7 +38,7 @@ public sealed partial class TenantContextMiddleware(RequestDelegate next, ILogge
             }
         }
 
-        return next(context);
+        await next(context).ConfigureAwait(false);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "令牌中的租户声明不是合法的 UUID，按未确定租户处理")]
