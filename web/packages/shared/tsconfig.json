@@ -1,0 +1,9 @@
+{
+  "extends": "@vue/tsconfig/tsconfig.dom.json",
+  "compilerOptions": {
+    "resolveJsonModule": true,
+    "types": ["vite/client", "node"],
+    "noUncheckedIndexedAccess": true
+  },
+  "include": ["src/**/*.ts", "locales/**/*.json", "vitest.config.ts"]
+}

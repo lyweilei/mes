@@ -8,9 +8,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 仓库现状
 
-后端骨架、本地环境与后端 CI 已就绪（BE-001～003）；业务代码从 BE-004 起逐步落地。前端尚未开始（FE-001 工程骨架、FE-002 前端 CI 落地后把前端命令补进本节）。
+后端骨架、本地环境与后端 CI（BE-001～003）及前端骨架与前端 CI（FE-001、FE-002）已就绪；业务代码从 BE-004 起逐步落地。
 
-## 常用命令（后端）
+### 后端命令（在仓库根目录执行）
 
 需要 .NET SDK 10（`global.json` 锁定）与 Docker。测试运行器为 Microsoft.Testing.Platform（`global.json` 中已启用），因此 `dotnet test` 要用 `--solution` / `--project`，过滤用 `--filter-*` 而不是 `--filter`。
 
@@ -29,6 +29,26 @@ dotnet run --project src/Platform.Gateway               # 网关 http://localhos
 - **新增业务模块**：在 `src/Modules/<模块>/` 下建齐 5 个项目（`<模块>.Contracts / Domain / Application / Infrastructure / Api`），在 `*.Api` 中实现一个 `IAppModule`（`Code` = 模块目录名小写 = schema 名），再 `dotnet sln Mes.slnx add`。宿主与架构测试通过通配符项目引用自动纳入，无需改宿主；数据库 schema 在 `deploy/postgres/init/` 中追加
 - 包版本只写在 `Directory.Packages.props`；禁用 API 清单在 `BannedSymbols.txt`
 - CI：`.github/workflows/backend-ci.yml`（格式、构建、架构测试、测试、漏洞扫描）、`pr-title.yml`（PR 标题符合 Conventional Commits）
+- 后端技术决策见 `docs/adr/0003`
+
+### 前端命令（在 `web/` 下执行，Node 22 + pnpm 10）
+
+```bash
+pnpm install                      # 安装依赖（CI 用 --frozen-lockfile）
+pnpm dev                          # 启动后台端 http://localhost:5173，/api 代理到 localhost:5000
+pnpm lint                         # ESLint（模块边界、禁中文字面量、资源键存在性），--max-warnings 0
+pnpm format:check                 # Prettier 检查；pnpm format 自动格式化
+pnpm typecheck                    # 各包 vue-tsc
+pnpm test                         # 各包 Vitest（packages/shared 带覆盖率门槛 80%）
+pnpm build                        # 构建 apps/*
+pnpm audit                        # 依赖漏洞，高危阻断
+pnpm --filter @mes/admin exec vitest run src/router/index.spec.ts   # 运行单个测试文件
+pnpm --filter @mes/admin exec vitest run -t "未知路径进入 404"       # 按用例名运行
+```
+
+CI：`.github/workflows/web-ci.yml`，按上面顺序执行 format:check → lint → typecheck → test → build，另有 audit 作业。
+
+前端要点：模块在 `apps/admin/src/modules/<模块>/index.ts` 用 `defineModule` 登记「页面 key → 组件」，由 `app/modules.ts` 自动收集；资源文件在 `packages/shared/locales/zh-CN/<模块>.json`（扁平点分键、按键排序，由单元测试校验）。前端技术决策见 `docs/adr/0002`。
 
 ## 文档地图
 
