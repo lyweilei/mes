@@ -48,3 +48,12 @@ Windows 上没有 bash 时，可直接执行等价命令：`docker compose -f de
 - **新增业务模块**：在初始化脚本中追加该模块的 schema 及 `erp_app` 默认授权，然后执行 `./deploy/dev.sh reset`
 
 应用连接串在 `src/Platform.Host/appsettings.Development.json`。
+
+## 网关与宿主
+
+网关 `http://localhost:5000` 把 `/api/**`、`/ops-api/**` 转发到宿主 `http://localhost:5100`（BE-005，决策见 `docs/adr/0014`）。前端开发服务器的 `/api` 代理指向网关。
+
+- **认证前置**：除登录接口（`POST /api/auth/sms-codes`、`/api/auth/token`、`/api/auth/revoke`）与 `/health` 外，网关拒绝没有有效访问令牌的请求（401）。网关从 `Gateway:Authentication:Issuer`（默认 `http://localhost:5100/`）的 `/.well-known/openid-configuration` 取签名公钥，因此**先启动宿主**；宿主重启后临时签名密钥会变，已签发的令牌全部失效，重新登录即可
+- **限流**：配置节 `Gateway:RateLimiting`（按租户、按用户、未登录按 IP，固定窗口）；本地调试嫌碍事可设 `Gateway__RateLimiting__Enabled=false`
+- **客户端 IP**：宿主只信任来自 `ForwardedHeaders:KnownProxies` / `KnownNetworks`（默认仅本机回环地址）的 `X-Forwarded-For`。部署时网关与宿主不在同一台机器，要把网关的地址或网段配进宿主
+- 生产环境宿主多实例时配置 `Identity:Issuer` 为统一的内部地址，网关的 `Gateway:Authentication:Issuer` 配同一值

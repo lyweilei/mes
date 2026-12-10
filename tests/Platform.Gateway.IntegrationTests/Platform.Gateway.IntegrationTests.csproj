@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 网关（BE-005）：真实网关管道 + 本机 Kestrel 上的下游桩（兼作令牌签发方），覆盖认证前置、头剥离、限流 -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Platform.Gateway\Platform.Gateway.csproj" />
+  </ItemGroup>
+</Project>
