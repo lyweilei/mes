@@ -51,8 +51,8 @@ export default defineConfig({
     include: ['src/**/*.spec.ts'],
     coverage: {
       provider: 'v8',
-      // 07 规范 §10：platform/schema-form 行覆盖率 ≥ 80%（页面不设硬指标）
-      include: ['src/platform/schema-form/**'],
+      // 07 规范 §10：platform/schema-form、platform/schema-table 行覆盖率 ≥ 80%（页面不设硬指标）
+      include: ['src/platform/schema-form/**', 'src/platform/schema-table/**'],
       exclude: ['src/**/*.spec.ts'],
       thresholds: { lines: 80 },
     },

@@ -1,0 +1,281 @@
+<script setup lang="ts">
+import {
+  buildFilters,
+  checkListQuery,
+  checkListSchema,
+  isSupportedSchemaVersion,
+  toExportRequest,
+  type FieldError,
+  type FilterCondition,
+  type FilterDraft,
+  type JsonValue,
+  type ListQueryRequest,
+  type ListSchema,
+  type RecordData,
+  type SortSpec,
+} from '@mes/shared'
+import { ElMessage } from 'element-plus'
+import { computed, provide, ref, shallowRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+import { isKnownType } from '@/platform/schema-form/field-text'
+
+import SfColumnPicker from './SfColumnPicker.vue'
+import SfFilterPanel from './SfFilterPanel.vue'
+import SfTableCell from './SfTableCell.vue'
+import {
+  MIN_COLUMN_WIDTH,
+  buildColumns,
+  defaultVisibleKeys,
+  fromTableSort,
+  toTableSort,
+} from './table-columns'
+import { REFERENCE_LOOKUP, type ExportFn, type ListQueryFn, type ReferenceLookup } from './types'
+
+/**
+ * Schema 表格（契约 §5、§7，07 规范 §4）：按列表 Schema 渲染列、筛选面板（含自定义字段）、排序、分页与导出。
+ * 数据接口由页面传入（通过生成的 API 客户端实现）；插槽 toolbar 放页面按钮，rowActions 放行操作。
+ */
+const props = defineProps<{
+  schema: ListSchema
+  query: ListQueryFn
+  /** 省略或 Schema 未开放导出（export.enabled = false）时不显示导出按钮 */
+  exportData?: ExportFn
+  /** 引用字段筛选的候选查询 */
+  lookup?: ReferenceLookup
+}>()
+defineSlots<{
+  toolbar?: () => unknown
+  rowActions?: (props: { row: RecordData }) => unknown
+}>()
+
+type Messages = Record<string, JsonValue>
+const { t } = useI18n()
+provide(REFERENCE_LOOKUP, props.lookup)
+
+const supported = computed(() => isSupportedSchemaVersion(props.schema.schemaVersion))
+const canExport = computed(() => props.schema.export.enabled && props.exportData !== undefined)
+
+const drafts = shallowRef<FilterDraft[]>([])
+const draftErrors = shallowRef<(FieldError | null)[]>([])
+/** 已生效的条件：最近一次「查询」时提交的条件，翻页、排序、导出都用它 */
+const applied = shallowRef<FilterCondition[]>([])
+const sort = shallowRef<SortSpec[]>([])
+const page = ref(1)
+const pageSize = ref(20)
+const rows = shallowRef<RecordData[]>([])
+const total = ref(0)
+const loading = ref(false)
+const exporting = ref(false)
+const visibleKeys = ref<string[]>([])
+
+const columns = computed(() => buildColumns(props.schema, visibleKeys.value, t))
+const initialSort = computed(() => toTableSort(props.schema.defaultSort ?? []))
+const errorTexts = computed(() =>
+  draftErrors.value.map((error) =>
+    error ? t(error.messageKey, (error.args ?? {}) as Messages) : '',
+  ),
+)
+
+/** 只采用最后一次请求的结果（快速翻页、连续查询时旧响应可能后到） */
+let sequence = 0
+
+async function load() {
+  const request: ListQueryRequest = {
+    filters: applied.value,
+    page: page.value,
+    pageSize: pageSize.value,
+    ...(sort.value.length > 0 ? { sort: sort.value } : {}),
+  }
+  if (import.meta.env.DEV) {
+    const problems = checkListQuery(props.schema, request)
+    if (problems.length > 0) {
+      console.warn(`[SfTable] ${props.schema.listCode} query problems`, problems)
+    }
+  }
+  const current = ++sequence
+  loading.value = true
+  try {
+    const response = await props.query(request)
+    if (current === sequence) {
+      rows.value = response.items
+      total.value = response.total
+    }
+  } finally {
+    if (current === sequence) {
+      loading.value = false
+    }
+  }
+}
+
+/** 按筛选面板的条件从第一页查询；有条件的值不合法时只显示错误、不查询 */
+function search(): Promise<void> {
+  const { filters, errors } = buildFilters(props.schema, drafts.value)
+  draftErrors.value = errors
+  if (errors.some((error) => error !== null)) {
+    return Promise.resolve()
+  }
+  applied.value = filters
+  page.value = 1
+  return load()
+}
+
+function reset(): Promise<void> {
+  drafts.value = []
+  return search()
+}
+
+function onSortChange({ field, order }: { field: string; order: string | null }) {
+  sort.value = fromTableSort(field, order)
+  page.value = 1
+  void load()
+}
+
+/** 已生效的每页条数：改条数时回到第一页 */
+let appliedPageSize = 0
+
+function onPaginationChange() {
+  if (pageSize.value !== appliedPageSize) {
+    appliedPageSize = pageSize.value
+    page.value = 1
+  }
+  void load()
+}
+
+async function exportRows() {
+  if (!props.exportData) {
+    return
+  }
+  const keys = columns.value.map((column) => column.key)
+  exporting.value = true
+  try {
+    const result = await props.exportData(
+      toExportRequest(props.schema, applied.value, sort.value, keys),
+    )
+    if (result) {
+      ElMessage.success(t('ui.kernel.schema_table.export.queued'))
+    }
+  } finally {
+    exporting.value = false
+  }
+}
+
+defineExpose({ reload: load, search })
+
+/** Schema 变化（换了对象或 revision 变了）时恢复默认视图并重新查询 */
+watch(
+  () => props.schema,
+  (schema) => {
+    drafts.value = []
+    draftErrors.value = []
+    applied.value = []
+    sort.value = [...(schema.defaultSort ?? [])]
+    page.value = 1
+    pageSize.value = schema.defaultPageSize
+    appliedPageSize = schema.defaultPageSize
+    visibleKeys.value = defaultVisibleKeys(schema)
+    if (import.meta.env.DEV) {
+      const problems = checkListSchema(schema)
+      if (problems.length > 0) {
+        console.warn(`[SfTable] ${schema.listCode} schema problems`, problems)
+      }
+    }
+    for (const field of schema.fields.filter((item) => !isKnownType(item.type))) {
+      console.warn(`[SfTable] unknown field type '${field.type}' of ${field.key}, shown as text`)
+    }
+    if (isSupportedSchemaVersion(schema.schemaVersion)) {
+      void load()
+    }
+  },
+  { immediate: true },
+)
+</script>
+
+<template>
+  <el-result
+    v-if="!supported"
+    icon="warning"
+    :title="t('ui.kernel.schema_form.version_unsupported')"
+  />
+  <div v-else class="sf-table">
+    <SfFilterPanel
+      v-model="drafts"
+      :schema="schema"
+      :errors="errorTexts"
+      @search="search"
+      @reset="reset"
+    />
+    <div class="sf-table__toolbar">
+      <div class="sf-table__toolbar-start"><slot name="toolbar" /></div>
+      <el-button v-if="canExport" :loading="exporting" class="sf-table__export" @click="exportRows">
+        {{ t('common.action.export') }}
+      </el-button>
+      <SfColumnPicker v-model="visibleKeys" :schema="schema" />
+    </div>
+    <vxe-table
+      :key="`${schema.listCode}:${schema.revision}`"
+      :data="rows"
+      :loading="loading"
+      :row-config="{ keyField: 'id', isHover: true }"
+      :column-config="{ resizable: true }"
+      :sort-config="{ remote: true, trigger: 'default', defaultSort: initialSort }"
+      :empty-text="t('common.state.empty')"
+      border
+      show-overflow
+      class="sf-table__grid"
+      @sort-change="onSortChange"
+    >
+      <vxe-column
+        v-for="column in columns"
+        :key="column.key"
+        :field="column.key"
+        :title="column.title"
+        :min-width="column.width ?? MIN_COLUMN_WIDTH"
+        :fixed="column.fixed"
+        :sortable="column.sortable"
+        :align="column.align"
+      >
+        <template #default="{ row }">
+          <SfTableCell :field="column.field" :row="row" />
+        </template>
+      </vxe-column>
+      <vxe-column
+        v-if="$slots.rowActions"
+        :title="t('common.label.actions')"
+        fixed="right"
+        :min-width="MIN_COLUMN_WIDTH"
+      >
+        <template #default="{ row }">
+          <slot name="rowActions" :row="row" />
+        </template>
+      </vxe-column>
+    </vxe-table>
+    <el-pagination
+      v-model:current-page="page"
+      v-model:page-size="pageSize"
+      :page-sizes="schema.pageSizes"
+      :total="total"
+      layout="total, sizes, prev, pager, next, jumper"
+      background
+      class="sf-table__pagination"
+      @change="onPaginationChange"
+    />
+  </div>
+</template>
+
+<style scoped>
+.sf-table__toolbar {
+  display: flex;
+  align-items: center;
+  margin: var(--el-component-size-small) 0;
+}
+
+.sf-table__toolbar-start {
+  flex: 1;
+}
+
+.sf-table__pagination {
+  justify-content: flex-end;
+  margin-top: var(--el-component-size-small);
+}
+</style>
