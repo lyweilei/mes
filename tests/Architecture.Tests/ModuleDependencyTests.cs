@@ -65,6 +65,19 @@ public class ModuleDependencyTests
         result.IsSuccessful.ShouldBeTrue(Describe(result, $"{module}.Contracts 不得引用本模块其他层"));
     }
 
+    [Theory]
+    [MemberData(nameof(SolutionLayout.Modules), MemberType = typeof(SolutionLayout))]
+    public void ModuleTypes_DoNotInitializeTenantContext(string module)
+    {
+        // 租户只能来自令牌（T5）：设定租户上下文是内核与平台代码（令牌中间件、作业基类、租户开通）的职责
+        var result = Types.InAssemblies(ModuleAssemblies(module))
+            .ShouldNot()
+            .HaveDependencyOnAny("Platform.Kernel.MultiTenancy.ITenantContextInitializer", "Platform.Kernel.MultiTenancy.TenantContext")
+            .GetResult();
+
+        result.IsSuccessful.ShouldBeTrue(Describe(result, $"模块 {module} 不得设定租户上下文，只能注入 ITenantContext 读取"));
+    }
+
     [Fact]
     public void KernelAndPlatform_DoNotDependOnModules()
     {

@@ -1,0 +1,143 @@
+using System.Linq.Expressions;
+using BuildingBlocks.MultiTenancy;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Platform.Kernel.MultiTenancy;
+
+namespace Platform.Kernel.Data;
+
+/// <summary>
+/// 租户数据的 DbContext 基类（方案 §3.3 第一层防护）。每个模块派生一个，对应自己的 schema，通过
+/// <see cref="KernelDataServiceCollectionExtensions.AddTenantDbContext{TContext}"/> 注册（应用角色 <c>erp_app</c>，受 RLS 约束）。
+/// </summary>
+/// <remarks>
+/// <list type="bullet">
+/// <item>表名默认为实体类型名的单数蛇形（<c>MaterialCategory</c> → <c>material_category</c>）</item>
+/// <item>所有实体必须实现 <see cref="ITenantOwned"/>（T2），否则建模时抛出异常</item>
+/// <item>每个租户实体自动追加名为 <see cref="TenantFilterName"/> 的全局查询过滤器；租户未确定时查询结果为空</item>
+/// <item><c>tenant_id</c> 由 <see cref="TenantSaveChangesInterceptor"/> 在新增时填写，保存后不可修改</item>
+/// <item>事务开始时由 <see cref="TenantTransactionInterceptor"/> 设置事务级 RLS 变量；保存一律包在事务里</item>
+/// <item>查询也必须在事务内（<see cref="ExecuteInTransactionAsync{T}"/>），否则 <see cref="TenantCommandInterceptor"/> 抛出异常</item>
+/// </list>
+/// </remarks>
+public abstract class TenantDbContext : DbContext
+{
+    /// <summary>租户全局过滤器的名称。模块可以另加自己的命名过滤器，不会覆盖它。</summary>
+    public const string TenantFilterName = "TenantIsolation";
+
+    /// <summary>租户列名（docs/standards/06 §5）。</summary>
+    public const string TenantColumnName = "tenant_id";
+
+    protected TenantDbContext(DbContextOptions options, ITenantContext tenantContext)
+        : base(options)
+    {
+        ArgumentNullException.ThrowIfNull(tenantContext);
+        TenantContext = tenantContext;
+
+        // EF 默认单条语句的 SaveChanges 不开事务；RLS 变量只在事务内设置，不开事务就写不进去
+        Database.AutoTransactionBehavior = AutoTransactionBehavior.Always;
+    }
+
+    /// <summary>本模块的 schema，即模块代码（docs/standards/06 §1）。</summary>
+    public abstract string Schema { get; }
+
+    internal ITenantContext TenantContext { get; }
+
+    /// <summary>供全局过滤器引用：EF 会把它参数化，每个上下文实例取自己的租户。</summary>
+    protected Guid? CurrentTenantId => TenantContext.TenantId;
+
+    /// <summary>
+    /// 在事务内执行 <paramref name="action"/>：已有事务时直接复用，否则开启一个并在成功后提交（失败时随释放回滚）。
+    /// 读写用例都应经由它（或后续的用例管道）访问数据库。
+    /// </summary>
+    public async Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+
+        if (Database.CurrentTransaction is not null)
+        {
+            return await action(cancellationToken).ConfigureAwait(false);
+        }
+
+        await using var transaction = await Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var result = await action(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return result;
+    }
+
+    /// <inheritdoc cref="ExecuteInTransactionAsync{T}"/>
+    public Task ExecuteInTransactionAsync(Func<CancellationToken, Task> action, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+
+        return ExecuteInTransactionAsync(
+            async token =>
+            {
+                await action(token).ConfigureAwait(false);
+                return true;
+            },
+            cancellationToken);
+    }
+
+    /// <summary>派生类在此配置实体（通常 <c>ApplyConfigurationsFromAssembly</c>）。</summary>
+    protected abstract void ConfigureModel(ModelBuilder modelBuilder);
+
+    protected sealed override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        ArgumentNullException.ThrowIfNull(modelBuilder);
+
+        modelBuilder.HasDefaultSchema(Schema);
+        ConfigureModel(modelBuilder);
+        ApplyTenantIsolation(modelBuilder);
+    }
+
+    private void ApplyTenantIsolation(ModelBuilder modelBuilder)
+    {
+        var violations = new List<string>();
+
+        foreach (var entityType in modelBuilder.Model.GetEntityTypes().Where(type => !type.IsOwned()).ToList())
+        {
+            if (!typeof(ITenantOwned).IsAssignableFrom(entityType.ClrType))
+            {
+                violations.Add(entityType.ClrType.FullName ?? entityType.Name);
+                continue;
+            }
+
+            // 继承层次中只在根类型上配置（EF 要求过滤器定义在根上）
+            if (entityType.BaseType is not null)
+            {
+                continue;
+            }
+
+            var entity = modelBuilder.Entity(entityType.ClrType);
+
+            // 表名默认取实体类型名的单数蛇形（docs/standards/06 §3），不随 DbSet 属性名变成复数；显式 ToTable 的保持不变
+            var tableNameSource = ((IConventionEntityType)entityType).GetTableNameConfigurationSource();
+            if (tableNameSource is null || tableNameSource == ConfigurationSource.Convention)
+            {
+                entity.ToTable(SnakeCase.Convert(entityType.ClrType.Name));
+            }
+
+            var tenantProperty = entity.Property(nameof(ITenantOwned.TenantId));
+            tenantProperty.HasColumnName(TenantColumnName).IsRequired().ValueGeneratedNever();
+            tenantProperty.Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Throw);
+
+            entity.HasQueryFilter(TenantFilterName, BuildTenantFilter(entityType.ClrType));
+        }
+
+        if (violations.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"{GetType().Name} 中的实体必须实现 {nameof(ITenantOwned)}（docs/standards/01 §5 T2）：{string.Join("、", violations)}");
+        }
+    }
+
+    /// <summary>构造 <c>entity =&gt; (Guid?)entity.TenantId == this.CurrentTenantId</c>。</summary>
+    private LambdaExpression BuildTenantFilter(Type clrType)
+    {
+        var entity = Expression.Parameter(clrType, "entity");
+        var tenantId = Expression.Convert(Expression.Property(entity, nameof(ITenantOwned.TenantId)), typeof(Guid?));
+        var current = Expression.Property(Expression.Constant(this), nameof(CurrentTenantId));
+        return Expression.Lambda(Expression.Equal(tenantId, current), entity);
+    }
+}

@@ -5,7 +5,6 @@ namespace Architecture.Tests;
 
 /// <summary>
 /// <c>SystemDbContext</c>（BYPASSRLS）只能注入到标注 <see cref="PlatformOperationAttribute"/> 的类（docs/standards/01 §5 T4）。
-/// 在 BE-004 引入 <c>SystemDbContext</c> 之前本测试不会命中任何类型。
 /// </summary>
 public class PlatformOperationTests
 {
@@ -19,12 +18,19 @@ public class PlatformOperationTests
     {
         var violations = SolutionLayout.AllSourceAssemblies()
             .SelectMany(GetLoadableTypes)
-            .Where(type => type.Name != SystemDbContextName && UsesSystemDbContext(type))
+            .Where(type => !IsOrDerivesFromSystemDbContext(type) && UsesSystemDbContext(type))
             .Where(type => !IsPlatformOperation(type))
             .Select(type => type.FullName)
             .ToList();
 
         violations.ShouldBeEmpty($"注入或持有 {SystemDbContextName} 的类必须标注 [PlatformOperation]");
+    }
+
+    [Fact]
+    public void SystemDbContext_ExistsInKernelData()
+    {
+        // 防止规则因改名而失效：上面的检查按名称识别 SystemDbContext
+        SolutionLayout.LoadAssembly("Platform.Kernel.Data").GetTypes().ShouldContain(type => type.Name == SystemDbContextName);
     }
 
     private static bool IsPlatformOperation(Type type)
@@ -47,8 +53,21 @@ public class PlatformOperationTests
         || type.GetProperties(AllMembers).Any(property => IsSystemDbContext(property.PropertyType));
 
     private static bool IsSystemDbContext(Type type) =>
-        type.Name == SystemDbContextName
+        IsOrDerivesFromSystemDbContext(type)
         || (type.IsGenericType && type.GetGenericArguments().Any(IsSystemDbContext));
+
+    private static bool IsOrDerivesFromSystemDbContext(Type type)
+    {
+        for (var current = type; current is not null; current = current.BaseType)
+        {
+            if (current.Name == SystemDbContextName)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static IEnumerable<Type> GetLoadableTypes(Assembly assembly)
     {

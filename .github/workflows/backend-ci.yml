@@ -1,4 +1,5 @@
 # 后端 CI（BE-003）：格式、构建（警告即错误 + 禁用 API）、架构测试、单元 / 集成测试、依赖漏洞扫描
+# 集成测试用 Testcontainers 起 PostgreSQL（runner 自带 Docker），并执行 deploy/postgres/init 中的角色脚本
 name: backend-ci
 
 on:
@@ -7,6 +8,7 @@ on:
       - "src/**"
       - "tests/**"
       - "docs/contracts/samples/**"
+      - "deploy/postgres/**"
       - "Mes.slnx"
       - "global.json"
       - "Directory.Build.props"
@@ -20,6 +22,7 @@ on:
       - "src/**"
       - "tests/**"
       - "docs/contracts/samples/**"
+      - "deploy/postgres/**"
       - "Mes.slnx"
       - "global.json"
       - "Directory.Build.props"

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    跨租户回归（QA-001）与 RLS 专项（QA-002）。真实宿主 + Testcontainers PostgreSQL。
+    每个接口在 Specs/ 下继承 TenantIsolationSpec 声明用例；未覆盖的接口让 CoverageTests 失败（docs/standards/01 §5 T10）。
+  -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Platform.Host\Platform.Host.csproj" />
+    <ProjectReference Include="..\Platform.Testing\Platform.Testing.csproj" />
+  </ItemGroup>
+</Project>

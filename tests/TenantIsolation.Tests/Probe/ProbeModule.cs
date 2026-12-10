@@ -1,0 +1,135 @@
+using BuildingBlocks.MultiTenancy;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Platform.Kernel;
+using Platform.Kernel.Data;
+using Platform.Kernel.Modularity;
+using Platform.Kernel.MultiTenancy;
+
+namespace TenantIsolation.Tests.Probe;
+
+/// <summary>
+/// 只存在于本测试程序集的探针模块：宿主按依赖图发现模块，因此它和真实模块一样被装配。
+/// 用一组标准的增删改查接口验证跨租户回归框架本身，并提供一个故意泄露的反例接口供执行器自检。
+/// </summary>
+public sealed class ProbeModule : IAppModule
+{
+    public const string ModuleCode = "probe";
+
+    public string Code => ModuleCode;
+
+    public IEnumerable<PermissionDefinition> Permissions => [];
+
+    public IEnumerable<MenuDefinition> Menus => [];
+
+    public IEnumerable<BusinessObjectDefinition> BusinessObjects => [];
+
+    public void RegisterServices(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddTenantDbContext<ProbeDbContext>(ModuleCode);
+        services.AddScoped<LeakyProbeReader>();
+    }
+
+    public void RegisterEndpoints(IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapPost("/items", async (ProbeItemRequest request, ProbeDbContext db, CancellationToken cancellationToken) =>
+        {
+            var item = new ProbeItem { Name = request.Name };
+            await db.ExecuteInTransactionAsync(
+                async token =>
+                {
+                    db.Items.Add(item);
+                    await db.SaveChangesAsync(token);
+                },
+                cancellationToken);
+            return Results.Created($"/api/probe/items/{item.Id}", ProbeItemDto.From(item));
+        });
+
+        endpoints.MapGet("/items", (ProbeDbContext db, CancellationToken cancellationToken) =>
+            db.ExecuteInTransactionAsync(
+                async token => Results.Ok(await db.Items.OrderBy(item => item.Id).Select(item => new ProbeItemDto(item.Id, item.Name)).ToListAsync(token)),
+                cancellationToken));
+
+        endpoints.MapGet("/items/{id:guid}", (Guid id, ProbeDbContext db, CancellationToken cancellationToken) =>
+            db.ExecuteInTransactionAsync(
+                async token => await db.Items.FindAsync([id], token) is { } item ? Results.Ok(ProbeItemDto.From(item)) : Results.NotFound(),
+                cancellationToken));
+
+        endpoints.MapPut("/items/{id:guid}", (Guid id, ProbeItemRequest request, ProbeDbContext db, CancellationToken cancellationToken) =>
+            db.ExecuteInTransactionAsync(
+                async token =>
+                {
+                    if (await db.Items.FindAsync([id], token) is not { } item)
+                    {
+                        return Results.NotFound();
+                    }
+
+                    item.Name = request.Name;
+                    await db.SaveChangesAsync(token);
+                    return Results.Ok(ProbeItemDto.From(item));
+                },
+                cancellationToken));
+
+        endpoints.MapDelete("/items/{id:guid}", (Guid id, ProbeDbContext db, CancellationToken cancellationToken) =>
+            db.ExecuteInTransactionAsync(
+                async token =>
+                {
+                    if (await db.Items.FindAsync([id], token) is not { } item)
+                    {
+                        return Results.NotFound();
+                    }
+
+                    db.Items.Remove(item);
+                    await db.SaveChangesAsync(token);
+                    return Results.NoContent();
+                },
+                cancellationToken));
+
+        endpoints.MapGet("/leaky-items/{id:guid}", async (Guid id, LeakyProbeReader reader, CancellationToken cancellationToken) =>
+                await reader.FindNameAsync(id, cancellationToken) is { } name ? Results.Ok(new ProbeItemDto(id, name)) : Results.NotFound())
+            .ExemptFromTenantIsolation("QA-001 自检用的反例：故意用 SystemDbContext 绕过租户隔离，验证执行器能发现泄露");
+    }
+
+    public Task OnTenantProvisionedAsync(TenantProvisionContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+public sealed record ProbeItemRequest(string Name);
+
+public sealed record ProbeItemDto(Guid Id, string Name)
+{
+    public static ProbeItemDto From(ProbeItem item) => new(item.Id, item.Name);
+}
+
+public sealed class ProbeItem : ITenantOwned
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+
+    public Guid TenantId { get; private set; }
+
+    public required string Name { get; set; }
+}
+
+public sealed class ProbeDbContext(DbContextOptions<ProbeDbContext> options, ITenantContext tenantContext)
+    : TenantDbContext(options, tenantContext)
+{
+    public override string Schema => ProbeModule.ModuleCode;
+
+    public DbSet<ProbeItem> Items => Set<ProbeItem>();
+
+    protected override void ConfigureModel(ModelBuilder modelBuilder) =>
+        modelBuilder.Entity<ProbeItem>(entity => entity.HasIndex(item => new { item.TenantId, item.Name }));
+}
+
+/// <summary>反例：跨租户读取，只用于证明执行器能发现泄露。真实代码中这种写法会被评审打回。</summary>
+[PlatformOperation]
+public sealed class LeakyProbeReader(SystemDbContext systemDbContext)
+{
+    public Task<string?> FindNameAsync(Guid id, CancellationToken cancellationToken) =>
+        systemDbContext.Database
+            .SqlQuery<string>($"SELECT name AS \"Value\" FROM probe.probe_item WHERE id = {id}")
+            .SingleOrDefaultAsync(cancellationToken);
+}
