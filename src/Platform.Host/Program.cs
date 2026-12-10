@@ -21,6 +21,7 @@ builder.AddPlatformObservability("mes-host");
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHealthChecks();
 builder.Services.AddKernelWeb();
+builder.Services.AddGatewayForwardedHeaders(builder.Configuration);
 builder.Services.AddKernelData(builder.Configuration);
 builder.Services.AddPlatformIdentity(builder.Configuration, builder.Environment);
 builder.Services.AddAppModules(builder.Configuration, modules);
@@ -28,6 +29,8 @@ builder.Services.AddKernelMetadata();
 
 var app = builder.Build();
 
+// 客户端 IP 取自受信网关转发的 X-Forwarded-For（验证码按 IP 限流依赖它，ADR 0008 #19）
+app.UseGatewayForwardedHeaders();
 app.UsePlatformRequestLogging();
 app.UseKernelWeb();
 // 认证在租户上下文之前：租户只来自应用层校验过的令牌（方案 §3.2）
