@@ -76,6 +76,9 @@ public sealed record SystemFieldDefinition(string Key, Schemas.FieldType Type)
     /// <summary>必填。</summary>
     public bool Required { get; init; }
 
+    /// <summary>创建后不可修改（如物料编码）：编辑表单中只读，保存时值与库中不同返回 <c>perm.field.readonly</c>（ADR 0014）。</summary>
+    public bool Immutable { get; init; }
+
     /// <summary>可在列表筛选。</summary>
     public bool Filterable { get; init; }
 

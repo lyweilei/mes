@@ -85,6 +85,8 @@ public static class MetadataExtensions
             .WithSummary("删除自定义字段（只做标记，编码不复用）")
             .Produces(StatusCodes.Status204NoContent);
 
+        group.MapFormSchemas();
+
         return endpoints;
     }
 }

@@ -230,6 +230,114 @@
         }
       }
     },
+    "/api/kernel/form-schemas/{objectCode}": {
+      "get": {
+        "tags": [
+          "kernel"
+        ],
+        "summary": "表单 Schema（mode：create / edit / view），每次返回最新 revision",
+        "operationId": "GetFormSchema",
+        "parameters": [
+          {
+            "name": "objectCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormSchema"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数有误或校验失败（common.request.invalid / common.validation.failed）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或令牌失效（auth.session.expired）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "没有权限（perm.function.denied 等）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在，含属于其他租户的资源（common.resource.not_found）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "并发冲突或重复提交（common.concurrency.conflict / common.request.duplicated）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "业务规则不允许（见错误码表）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "未预期错误（common.server.error）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/kernel/business-objects/{objectCode}/fields": {
       "get": {
         "tags": [
@@ -1178,6 +1286,33 @@
   },
   "components": {
     "schemas": {
+      "AttachmentOptions": {
+        "type": "object",
+        "properties": {
+          "maxCount": {
+            "type": "integer",
+            "description": "最多文件数。",
+            "format": "int32",
+            "nullable": true
+          },
+          "accept": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "允许的扩展名，如 `.pdf`。",
+            "nullable": true
+          },
+          "maxSizeMb": {
+            "type": "integer",
+            "description": "单个文件上限（MB）。",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "附件配置（契约 §3.4）；省略的项用内核默认值。"
+      },
       "BusinessObjectDto": {
         "required": [
           "code"
@@ -1419,6 +1554,320 @@
         ],
         "description": "字段类型（契约 §3.1，对应 PRD F-K01 的字段类型）。创建后不可变更。"
       },
+      "FormDetail": {
+        "required": [
+          "key",
+          "fields"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "子表在记录数据中的路径，如 `lines`。"
+          },
+          "titleKey": {
+            "type": "string",
+            "description": "标题资源键。",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "description": "标题文本，非空时优先。",
+            "nullable": true
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FormFieldSchema"
+            },
+            "description": "子表的列。"
+          },
+          "minRows": {
+            "type": "integer",
+            "description": "最少行数。",
+            "format": "int32",
+            "nullable": true
+          },
+          "maxRows": {
+            "type": "integer",
+            "description": "最多行数。",
+            "format": "int32",
+            "nullable": true
+          },
+          "readonly": {
+            "type": "boolean",
+            "description": "整个子表只读。省略为 false。",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "明细子表（预留，契约 §4.4）。"
+      },
+      "FormFieldSchema": {
+        "required": [
+          "key",
+          "type",
+          "source"
+        ],
+        "type": "object",
+        "properties": {
+          "required": {
+            "type": "boolean",
+            "description": "必填。省略为 false。",
+            "nullable": true
+          },
+          "readonly": {
+            "type": "boolean",
+            "description": "只读。省略为 false。",
+            "nullable": true
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "布局隐藏：不渲染但照常回显与提交。省略为 false。角色不可见的字段不下发，而不是置为隐藏。",
+            "nullable": true
+          },
+          "span": {
+            "type": "integer",
+            "description": "在分组栅格中占几列。省略为 1。",
+            "format": "int32",
+            "nullable": true
+          },
+          "defaultValue": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          },
+          "rules": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/FieldRules"
+              }
+            ]
+          },
+          "key": {
+            "type": "string",
+            "description": "字段键，同时是值路径：预置字段 camelCase，自定义字段 `ext.{编码}`。"
+          },
+          "type": {
+            "$ref": "#/components/schemas/FieldType"
+          },
+          "source": {
+            "$ref": "#/components/schemas/FieldSource"
+          },
+          "labelKey": {
+            "type": "string",
+            "description": "名称资源键（预置字段）。与 string? FieldBase.Label 至少有一个。",
+            "nullable": true
+          },
+          "label": {
+            "type": "string",
+            "description": "名称文本（自定义字段名称、租户对预置字段的改名），非空时优先于 string? FieldBase.LabelKey。",
+            "nullable": true
+          },
+          "helpKey": {
+            "type": "string",
+            "description": "帮助提示资源键。",
+            "nullable": true
+          },
+          "help": {
+            "type": "string",
+            "description": "帮助提示文本，非空时优先于 string? FieldBase.HelpKey。",
+            "nullable": true
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldOption"
+            },
+            "description": "选项，`select` / `multiSelect` 必有。",
+            "nullable": true
+          },
+          "reference": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/ReferenceOptions"
+              }
+            ]
+          },
+          "attachment": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/AttachmentOptions"
+              }
+            ]
+          },
+          "formula": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/FormulaOptions"
+              }
+            ]
+          },
+          "scale": {
+            "type": "integer",
+            "description": "小数位数 0–6，仅 `decimal` 与结果为 decimal 的 `formula`；省略按 6 位。",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "表单字段（契约 §4.1）。"
+      },
+      "FormGroup": {
+        "required": [
+          "code",
+          "fields"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "分组代码，表单内唯一，小写下划线。"
+          },
+          "titleKey": {
+            "type": "string",
+            "description": "标题资源键。",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "description": "标题文本，非空时优先。",
+            "nullable": true
+          },
+          "columns": {
+            "type": "integer",
+            "description": "列数 1–4，省略取表单级 int FormSchema.Columns。",
+            "format": "int32",
+            "nullable": true
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "组内字段键，按顺序排布。"
+          }
+        },
+        "additionalProperties": false,
+        "description": "表单分组（契约 §4.2）。"
+      },
+      "FormMode": {
+        "enum": [
+          "create",
+          "edit",
+          "view"
+        ],
+        "description": "表单模式（契约 §4）。"
+      },
+      "FormSchema": {
+        "required": [
+          "schemaVersion",
+          "objectCode",
+          "formCode",
+          "mode",
+          "revision",
+          "columns",
+          "fields",
+          "groups"
+        ],
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "description": "契约版本，见 string SchemaContract.Version。"
+          },
+          "objectCode": {
+            "type": "string",
+            "description": "业务对象代码，如 `basedata.material`。"
+          },
+          "formCode": {
+            "type": "string",
+            "description": "按角色选定的表单代码。"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/FormMode"
+          },
+          "revision": {
+            "type": "string",
+            "description": "元数据修订号（不透明），用于前端缓存。"
+          },
+          "columns": {
+            "type": "integer",
+            "description": "分组未指定列数时的默认列数，1–4。",
+            "format": "int32"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FormFieldSchema"
+            },
+            "description": "字段；顺序无意义，布局由 IReadOnlyList&lt;FormGroup&gt; FormSchema.Groups 决定。"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FormGroup"
+            },
+            "description": "分组，按顺序自上而下展示；每个字段恰好属于一个分组。"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FormDetail"
+            },
+            "description": "明细子表（预留，契约 §4.4）。",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "表单 Schema（契约 §4）：按当前用户解析后的结果，已选定表单、已应用字段权限。\n前端据此渲染，后端保存时据此校验。"
+      },
+      "FormulaOptions": {
+        "required": [
+          "resultType"
+        ],
+        "type": "object",
+        "properties": {
+          "resultType": {
+            "$ref": "#/components/schemas/FieldType"
+          }
+        },
+        "additionalProperties": false,
+        "description": "计算字段配置（契约 §3.4）。表达式不下发给前端。"
+      },
+      "JsonElement": { },
       "ProblemDetails": {
         "required": [
           "status",
@@ -1539,6 +1988,25 @@
         },
         "additionalProperties": false,
         "description": "记录数据：表单回显与列表行共用（契约 §6.1）。"
+      },
+      "ReferenceOptions": {
+        "required": [
+          "objectCode",
+          "lookupUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "objectCode": {
+            "type": "string",
+            "description": "被引用的业务对象代码，如 `basedata.uom`。"
+          },
+          "lookupUrl": {
+            "type": "string",
+            "description": "候选项查询接口（GET，参数 keyword / page / pageSize）。"
+          }
+        },
+        "additionalProperties": false,
+        "description": "引用配置（契约 §3.4）。"
       },
       "SaveRecordRequest": {
         "required": [

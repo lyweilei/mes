@@ -13,7 +13,8 @@ namespace Platform.Kernel.Metadata;
 /// <list type="bullet">
 /// <item>读：只给出当前租户未删除的自定义字段的值；已删除字段的历史值保留在库中但不再展示（ADR 0009 #6）。</item>
 /// <item>写：只接受未删除的自定义字段；未提交的键保持原值，<c>null</c> 清空该字段；已删除字段的历史值原样保留。</item>
-/// <item>写入时只检查值的 JSON 形态（字符串 / 整数 / 布尔 / 字符串数组）；必填、长度、范围、格式、选项等规则由表单 Schema 的服务端校验负责（BE-009）。</item>
+/// <item>写入时只检查值的 JSON 形态（字符串 / 整数 / 布尔 / 字符串数组）；必填、长度、范围、格式、选项等规则由表单 Schema 的服务端校验
+/// <see cref="Forms.FormSubmission"/> 负责，模块应先调用它再合并（ADR 0014）。</item>
 /// </list>
 /// </remarks>
 public static class ExtensionValues
@@ -79,7 +80,10 @@ public static class ExtensionValues
                 return new AppError(CommonErrors.RequestInvalid, detail: $"{key} 的值不是 {type} 类型应有的 JSON 形态");
             }
 
-            merged[property.Name] = JsonNode.Parse(property.Value.GetRawText());
+            // 整数统一存为整数字面量（1.0 与 JS 一样视为整数 1，契约 §4.3）
+            merged[property.Name] = type == FieldType.Integer && Forms.FormValueValidator.TryGetSafeInteger(property.Value, out var integer)
+                ? JsonValue.Create(integer)
+                : JsonNode.Parse(property.Value.GetRawText());
         }
 
         return merged;
@@ -99,7 +103,7 @@ public static class ExtensionValues
     /// <summary>值的 JSON 形态（契约 §3.1）。</summary>
     private static bool HasShapeOf(FieldType type, JsonElement value) => type switch
     {
-        FieldType.Integer => value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out _),
+        FieldType.Integer => Forms.FormValueValidator.TryGetSafeInteger(value, out _),
         FieldType.Switch => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
         FieldType.MultiSelect or FieldType.Attachment =>
             value.ValueKind == JsonValueKind.Array && value.EnumerateArray().All(item => item.ValueKind == JsonValueKind.String),
