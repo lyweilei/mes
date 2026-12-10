@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.OpenApi;
+using Platform.Kernel.Idempotency;
 using Platform.Kernel.ImportExport.Export;
 using Platform.Kernel.Schemas;
 using Platform.Kernel.Web;
@@ -52,6 +53,7 @@ public static class ImportExportExtensions
                 (await service.ExportAsync(objectCode, request, cancellationToken).ConfigureAwait(false))
                     .ToHttpResult(file => Results.File(file.Content, ListExcelWriter.ContentType, file.FileName)))
             .Produces(StatusCodes.Status200OK, responseType: null, ListExcelWriter.ContentType)
+            .WithoutIdempotency("导出只读，重复请求应按当前数据重新生成；文件也不应保存为幂等响应（ADR 0018）")
             .AddOpenApiOperationTransformer(DescribeFileResponse);
     }
 

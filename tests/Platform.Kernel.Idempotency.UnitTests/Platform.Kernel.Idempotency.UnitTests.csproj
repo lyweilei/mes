@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 幂等请求（BE-014）：请求标识与指纹、响应旁路副本、中间件的分支（存储以替身代替） -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Platform.Kernel.Idempotency\Platform.Kernel.Idempotency.csproj" />
+  </ItemGroup>
+</Project>

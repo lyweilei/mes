@@ -20,18 +20,13 @@ internal sealed class MaterialRepository(BaseDataDbContext db) : IMaterialReposi
 
     public void Remove(Material material) => db.Materials.Remove(material);
 
-    public void ExpectVersion(Material material, uint version) =>
-        db.Entry(material).Property(item => item.Version).OriginalValue = version;
+    public void ExpectVersion(Material material, long version) => db.ExpectVersion(material, version);
 
     public async Task SaveChangesAsync(CancellationToken cancellationToken)
     {
         try
         {
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (DbUpdateConcurrencyException exception)
-        {
-            throw new MaterialConcurrencyException(exception);
         }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException
         {

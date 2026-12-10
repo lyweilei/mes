@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 幂等存储（BE-014）在真实 PostgreSQL（Testcontainers）上的行为：占用、重放、内容不一致、放弃、过期接管、并发占用、租户与用户隔离 -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Platform.Kernel.Idempotency\Platform.Kernel.Idempotency.csproj" />
+    <ProjectReference Include="..\Platform.Testing\Platform.Testing.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+  </ItemGroup>
+</Project>

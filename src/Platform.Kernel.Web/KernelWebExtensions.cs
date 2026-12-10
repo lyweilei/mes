@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using BuildingBlocks.Concurrency;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
@@ -53,9 +54,15 @@ public static class KernelWebExtensions
         app.UseMiddleware<TraceIdMiddleware>();
         app.UseExceptionHandler(new ExceptionHandlerOptions
         {
-            // 请求体格式错误等由框架抛出的 BadHttpRequestException 是客户端错误，不是 500
-            StatusCodeSelector = exception => exception is BadHttpRequestException badRequest ? badRequest.StatusCode : StatusCodes.Status500InternalServerError,
-            SuppressDiagnosticsCallback = context => context.Exception is BadHttpRequestException,
+            // 请求体格式错误等由框架抛出的 BadHttpRequestException 是客户端错误，不是 500；
+            // 用例没有转换的乐观并发冲突兜底为 409 common.concurrency.conflict（ADR 0018）
+            StatusCodeSelector = exception => exception switch
+            {
+                BadHttpRequestException badRequest => badRequest.StatusCode,
+                ConcurrencyConflictException => StatusCodes.Status409Conflict,
+                _ => StatusCodes.Status500InternalServerError,
+            },
+            SuppressDiagnosticsCallback = context => context.Exception is BadHttpRequestException or ConcurrencyConflictException,
         });
         app.UseStatusCodePages();
         return app;

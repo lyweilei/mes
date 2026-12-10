@@ -3,6 +3,7 @@ using BaseData.Contracts.Materials;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Platform.Kernel.Idempotency;
 using Platform.Kernel.ImportExport;
 using Platform.Kernel.Schemas;
 using Platform.Kernel.Web;
@@ -35,7 +36,8 @@ internal static class MaterialEndpoints
             (await service.QueryAsync(request, cancellationToken).ConfigureAwait(false)).ToHttpResult())
             .WithName("QueryMaterials")
             .WithSummary("物料列表查询（筛选、排序、分页；列表 Schema 见 GET /api/kernel/list-schemas/basedata.material）")
-            .Produces<ListQueryResponse>();
+            .Produces<ListQueryResponse>()
+            .WithoutIdempotency("列表查询只读，重复请求应返回当前数据（ADR 0018）");
 
         endpoints.MapListExport(Export, MaterialObject.Code)
             .WithName("ExportMaterials")

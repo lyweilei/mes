@@ -1,4 +1,5 @@
 using System.Text.Json;
+using BuildingBlocks.Concurrency;
 using BuildingBlocks.Errors;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -42,6 +43,7 @@ internal sealed class TestApp : IAsyncDisposable
         app.MapGet("/ok", () => Result.Ok(new Sample("A", SampleKind.SemiFinished)).ToHttpResult());
         app.MapDelete("/ok", () => Result.Ok().ToHttpResult());
         app.MapGet("/throw", IResult () => throw new InvalidOperationException("内部细节 13812345678"));
+        app.MapPut("/conflict", IResult () => throw new ConcurrencyConflictException("Material 已被他人修改或删除。"));
         app.MapPost("/echo", (Sample sample) => Results.Ok(sample));
         app.MapPost("/count", (Counter counter) => Results.Ok(counter));
         app.MapKernelOpenApi();
