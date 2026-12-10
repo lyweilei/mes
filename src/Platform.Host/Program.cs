@@ -16,7 +16,7 @@ var app = builder.Build();
 // 认证（BE-006）接入后，UseAuthentication() 放在 UseTenantContext() 之前：租户只来自校验过的令牌
 app.UseTenantContext();
 
-app.MapHealthChecks("/health");
+app.MapHealthChecks("/health").ExemptFromTenantIsolation("健康检查不访问租户数据");
 app.MapAppModules();
 
 await app.RunAsync();
