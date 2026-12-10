@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 仓库现状
 
-后端骨架、本地环境与后端 CI（BE-001～003）及前端骨架与前端 CI（FE-001、FE-002）已就绪；表单 / 列表 Schema 契约（CO-001）已定稿；多租户数据层（BE-004）已就绪（`Platform.Kernel.Data`，决策见 `docs/adr/0005`）；跨租户回归框架与 RLS 专项测试（QA-001、QA-002）已就绪（`tests/TenantIsolation.Tests`，决策见 `docs/adr/0006`）。统一错误响应、OpenAPI 与可观测性（BE-013）已就绪（`Platform.Kernel.Web`、`Platform.Observability`，决策见 `docs/adr/0007`）。手机号 + 验证码登录（BE-006）已就绪（`Platform.Identity`：OpenIddict，`POST /api/auth/sms-codes`、`POST /api/auth/token`（`grant_type=sms_code` / `refresh_token`）、`POST /api/auth/revoke`；平台层账号由 `ITenantUserAccountRegistry` 维护；开发环境验证码打印在日志里；决策见 `docs/adr/0008`）。元数据内核 MVP（BE-008）已就绪（`Platform.Kernel.Metadata`，决策见 `docs/adr/0009`）。API 客户端生成（FE-003）已就绪（`web/packages/api-client`，决策见 `docs/adr/0010`）。Schema 表单渲染器 MVP（FE-005）已就绪（`apps/admin/src/platform/schema-form` 的 `SfForm`，值校验在 `packages/shared` 的 `validateFormValues`，与后端共用用例 `docs/contracts/samples/validation-cases.json`；待 BE-009 联调；决策见 `docs/adr/0011`）。
+后端骨架、本地环境与后端 CI（BE-001～003）及前端骨架与前端 CI（FE-001、FE-002）已就绪；表单 / 列表 Schema 契约（CO-001）已定稿；多租户数据层（BE-004）已就绪（`Platform.Kernel.Data`，决策见 `docs/adr/0005`）；跨租户回归框架与 RLS 专项测试（QA-001、QA-002）已就绪（`tests/TenantIsolation.Tests`，决策见 `docs/adr/0006`）。统一错误响应、OpenAPI 与可观测性（BE-013）已就绪（`Platform.Kernel.Web`、`Platform.Observability`，决策见 `docs/adr/0007`）。手机号 + 验证码登录（BE-006）已就绪（`Platform.Identity`：OpenIddict，`POST /api/auth/sms-codes`、`POST /api/auth/token`（`grant_type=sms_code` / `refresh_token`）、`POST /api/auth/revoke`；平台层账号由 `ITenantUserAccountRegistry` 维护；开发环境验证码打印在日志里；决策见 `docs/adr/0008`）。元数据内核 MVP（BE-008）已就绪（`Platform.Kernel.Metadata`，决策见 `docs/adr/0009`）。API 客户端生成（FE-003）已就绪（`web/packages/api-client`，决策见 `docs/adr/0010`）。Schema 表单渲染器 MVP（FE-005）已就绪（`apps/admin/src/platform/schema-form` 的 `SfForm`，值校验在 `packages/shared` 的 `validateFormValues`，与后端共用用例 `docs/contracts/samples/validation-cases.json`；待 BE-009 联调；决策见 `docs/adr/0011`）。Schema 表格渲染器 MVP（FE-006）已就绪（`apps/admin/src/platform/schema-table` 的 `SfTable`：列、筛选面板、远程排序、分页、列选择、导出；数据接口由页面以 `query` / `exportData` / `lookup` 函数传入；筛选条件组装在 `packages/shared` 的 `buildFilters`；待 BE-010 联调；决策见 `docs/adr/0012`）。
 
 ### 后端命令（在仓库根目录执行）
 
@@ -57,7 +57,7 @@ pnpm --filter @mes/admin exec vitest run -t "未知路径进入 404"       # 按
 
 CI：`.github/workflows/web-ci.yml`，先检查生成的 API 客户端与 OpenAPI 文档一致，再按上面顺序执行 format:check → lint → typecheck → test → build，另有 audit 作业。
 
-前端要点：模块在 `apps/admin/src/modules/<模块>/index.ts` 用 `defineModule` 登记「页面 key → 组件」，由 `app/modules.ts` 自动收集；开发页用页面 key `<模块>.dev.<页面>` 只在 `import.meta.env.DEV` 时登记，路由自动为 `/dev/<模块>/<页面>`（如 Schema 表单样例页 `/dev/kernel/schema_form`），契约样例可用别名 `@contracts/*` 导入；资源文件在 `packages/shared/locales/zh-CN/<模块>.json`（扁平点分键、按键排序，由单元测试校验）。前端技术决策见 `docs/adr/0002`。
+前端要点：模块在 `apps/admin/src/modules/<模块>/index.ts` 用 `defineModule` 登记「页面 key → 组件」，由 `app/modules.ts` 自动收集；开发页用页面 key `<模块>.dev.<页面>` 只在 `import.meta.env.DEV` 时登记，路由自动为 `/dev/<模块>/<页面>`（如 Schema 表单样例页 `/dev/kernel/schema_form`、表格样例页 `/dev/kernel/schema_table`），契约样例可用别名 `@contracts/*` 导入；资源文件在 `packages/shared/locales/zh-CN/<模块>.json`（扁平点分键、按键排序，由单元测试校验）。前端技术决策见 `docs/adr/0002`。
 
 ## 文档地图
 
