@@ -39,7 +39,11 @@ describe.each(files)('$locale/$module.json', ({ module, path }) => {
   it('键归属于本文件对应的模块', () => {
     for (const key of keys) {
       const [category, owner] = key.split('.')
-      const belongs = module === 'common' ? COMMON_CATEGORIES.has(category ?? '') : owner === module
+      // error.<模块>.*：错误码第一段即归属模块；common 的错误文案（error.common.*）放 common.json
+      const belongs =
+        module === 'common'
+          ? COMMON_CATEGORIES.has(category ?? '') || (category === 'error' && owner === 'common')
+          : owner === module
       expect(belongs, `${key} 不应放在 ${module}.json`).toBe(true)
     }
   })

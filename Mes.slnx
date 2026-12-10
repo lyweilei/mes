@@ -5,7 +5,9 @@
     <Project Path="src/Platform.Host/Platform.Host.csproj" />
     <Project Path="src/Platform.Identity/Platform.Identity.csproj" />
     <Project Path="src/Platform.Kernel.Data/Platform.Kernel.Data.csproj" />
+    <Project Path="src/Platform.Kernel.Web/Platform.Kernel.Web.csproj" />
     <Project Path="src/Platform.Kernel/Platform.Kernel.csproj" />
+    <Project Path="src/Platform.Observability/Platform.Observability.csproj" />
     <Project Path="src/Platform.TenantManagement/Platform.TenantManagement.csproj" />
   </Folder>
   <Folder Name="/src/Modules/" />
@@ -18,10 +20,13 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Architecture.Tests/Architecture.Tests.csproj" />
+    <Project Path="tests/BuildingBlocks.UnitTests/BuildingBlocks.UnitTests.csproj" />
     <Project Path="tests/Platform.Host.IntegrationTests/Platform.Host.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Kernel.Data.IntegrationTests/Platform.Kernel.Data.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Kernel.Data.UnitTests/Platform.Kernel.Data.UnitTests.csproj" />
     <Project Path="tests/Platform.Kernel.UnitTests/Platform.Kernel.UnitTests.csproj" />
+    <Project Path="tests/Platform.Kernel.Web.UnitTests/Platform.Kernel.Web.UnitTests.csproj" />
+    <Project Path="tests/Platform.Observability.UnitTests/Platform.Observability.UnitTests.csproj" />
     <Project Path="tests/Platform.Testing/Platform.Testing.csproj" />
     <Project Path="tests/TenantIsolation.Tests/TenantIsolation.Tests.csproj" />
   </Folder>

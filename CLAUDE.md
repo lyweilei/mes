@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 仓库现状
 
-后端骨架、本地环境与后端 CI（BE-001～003）及前端骨架与前端 CI（FE-001、FE-002）已就绪；表单 / 列表 Schema 契约（CO-001）已定稿；多租户数据层（BE-004）已就绪（`Platform.Kernel.Data`，决策见 `docs/adr/0005`）；跨租户回归框架与 RLS 专项测试（QA-001、QA-002）已就绪（`tests/TenantIsolation.Tests`，决策见 `docs/adr/0006`）。
+后端骨架、本地环境与后端 CI（BE-001～003）及前端骨架与前端 CI（FE-001、FE-002）已就绪；表单 / 列表 Schema 契约（CO-001）已定稿；多租户数据层（BE-004）已就绪（`Platform.Kernel.Data`，决策见 `docs/adr/0005`）；跨租户回归框架与 RLS 专项测试（QA-001、QA-002）已就绪（`tests/TenantIsolation.Tests`，决策见 `docs/adr/0006`）。统一错误响应、OpenAPI 与可观测性（BE-013）已就绪（`Platform.Kernel.Web`、`Platform.Observability`，决策见 `docs/adr/0007`）。
 
 ### 后端命令（在仓库根目录执行）
 
@@ -30,6 +30,8 @@ dotnet run --project src/Platform.Gateway               # 网关 http://localhos
 - **新增业务模块**：在 `src/Modules/<模块>/` 下建齐 5 个项目（`<模块>.Contracts / Domain / Application / Infrastructure / Api`），在 `*.Api` 中实现一个 `IAppModule`（`Code` = 模块目录名小写 = schema 名），再 `dotnet sln Mes.slnx add`。宿主与架构测试通过通配符项目引用自动纳入，无需改宿主；数据库 schema 在 `deploy/postgres/init/` 中追加
 - **模块数据访问**：在 `*.Infrastructure` 中派生 `TenantDbContext`（实体实现 `ITenantOwned`），在 `IAppModule.RegisterServices` 中 `services.AddTenantDbContext<T>(Code)`；读写都包在事务里（`ExecuteInTransactionAsync`），事务外的 EF 命令会抛异常。集成测试（`tests/*.IntegrationTests`）用 Testcontainers 起 PostgreSQL，需要 Docker
 - **新接口必须有跨租户回归用例**：在 `tests/TenantIsolation.Tests/Specs/<模块>/` 下继承 `TenantIsolationSpec`，为每个接口声明 `CrossTenantCase`（`NotFound` / `NotListed` / `Custom`），`Method` + 路由模板须与端点逐字一致；不访问租户数据的接口用 `.ExemptFromTenantIsolation("理由")`。未覆盖则 `CoverageTests` 失败。范本见 `Specs/Probe/ProbeItemIsolationSpec.cs`
+- **错误处理**：错误码在各自项目的 `*Errors` 静态类中声明为 `ErrorCode`（`BuildingBlocks.Errors`），业务失败返回 `Result` / `Result<T>`，端点用 `.ToHttpResult()` 转成 ProblemDetails。新增错误码要同时：登记到规范 04 §5 表、在 `web/packages/shared/locales/zh-CN/<模块>.json` 加 `error.<code>` 文案，否则架构测试 `ErrorCodeTests` 失败（后端直接嵌入前端资源文件渲染 `title`）
+- OpenAPI 文档 `http://localhost:5100/openapi/v1.json`（只在宿主上，网关不转发）；每个响应带 `X-Trace-Id`；日志为 Serilog（配置节 `Serilog`），`Otlp:Endpoint` 有值时追踪导出到 Jaeger（http://localhost:16686）
 - 测试公共库 `tests/Platform.Testing`（`MesPostgresDatabase`：按 `deploy/postgres/init` 初始化的 Testcontainers PostgreSQL），在测试项目中引用即可
 - 包版本只写在 `Directory.Packages.props`；禁用 API 清单在 `BannedSymbols.txt`
 - CI：`.github/workflows/backend-ci.yml`（格式、构建、架构测试、测试、漏洞扫描）、`pr-title.yml`（PR 标题符合 Conventional Commits）

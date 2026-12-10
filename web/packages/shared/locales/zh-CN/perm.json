@@ -1,0 +1,4 @@
+{
+  "error.perm.field.readonly": "字段「{field}」没有修改权限",
+  "error.perm.function.denied": "没有执行该操作的权限"
+}

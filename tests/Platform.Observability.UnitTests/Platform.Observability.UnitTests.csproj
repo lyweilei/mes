@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Platform.Observability\Platform.Observability.csproj" />
+  </ItemGroup>
+</Project>

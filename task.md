@@ -75,7 +75,7 @@
 | BE-010 | 动态列表查询 | 按 CO-001 契约产出列表 Schema；Dapper 查询；筛选字段白名单（来自元数据）；自定义字段筛选；分页排序 | BE-008、CO-001 | F-K03 | 3 | [ ] |
 | BE-011 | 导出 Excel MVP | MiniExcel 导出当前筛选结果 | BE-010 | F-K09 | 1 | [ ] |
 | BE-012 | 竖线样例对象 | 用「物料」简化版（编码、名称、单位文本）作为 Phase 0 的业务对象，M1 再补全 | BE-008 | F-B03 | 1 | [ ] |
-| BE-013 | 基础设施 | OpenAPI 输出；统一错误响应（错误码 + 文案键）；OpenTelemetry + Serilog；响应带 `traceId`；日志脱敏手机号 | BE-001 | §8 | 2 | [ ] |
+| BE-013 | 基础设施 | OpenAPI 输出；统一错误响应（错误码 + 文案键）；OpenTelemetry + Serilog；响应带 `traceId`；日志脱敏手机号 | BE-001 | §8 | 2 | [x] |
 | BE-014 | 幂等与并发 | `X-Request-Id` + `IIdempotencyStore`；乐观并发（`xmin`）冲突返回 409 | BE-004 | §8 | 2 | [ ] |
 
 ### 前端任务

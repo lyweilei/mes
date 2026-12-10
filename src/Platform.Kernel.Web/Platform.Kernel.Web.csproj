@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 内核 Web 约定（BE-013）：统一错误响应（ProblemDetails）、错误文案目录、响应 traceId、JSON 约定、OpenAPI -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Platform.Kernel\Platform.Kernel.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+  </ItemGroup>
+
+  <!-- error.* 文案以前端资源文件为准（docs/standards/05 §4），直接嵌入，不另存一份 -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\web\packages\shared\locales\zh-CN\*.json" LogicalName="locales.zh-CN.%(Filename).json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Platform.Kernel.Web.UnitTests" />
+  </ItemGroup>
+</Project>
