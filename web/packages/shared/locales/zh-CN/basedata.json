@@ -20,6 +20,7 @@
   "field.basedata.material.name": "物料名称",
   "field.basedata.material.spec": "规格型号",
   "field.basedata.material.status": "状态",
+  "field.basedata.material.unit_name": "单位",
   "field.basedata.material.uom": "计量单位",
   "ui.basedata.bom.group.basic": "基本信息",
   "ui.basedata.bom.tab.lines": "明细",

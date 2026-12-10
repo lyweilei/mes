@@ -1,13 +1,22 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- 测试公共库：起一个按 deploy/postgres/init 初始化的 PostgreSQL，供各集成测试项目共用。本身不是测试项目 -->
+  <!-- 测试公共库：起一个按 deploy/postgres/init 初始化的 PostgreSQL、以测试认证运行真实宿主，供各集成测试项目共用。本身不是测试项目 -->
   <PropertyGroup>
     <IsTestProject>false</IsTestProject>
     <OutputType>Library</OutputType>
   </PropertyGroup>
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Npgsql" />
     <PackageReference Include="Testcontainers.PostgreSql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Platform.Kernel.Data\Platform.Kernel.Data.csproj" />
   </ItemGroup>
 
   <!-- 与本地开发环境共用同一份角色与 schema 初始化脚本：测试的就是线上会用的权限模型 -->

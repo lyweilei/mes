@@ -1,0 +1,78 @@
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Platform.Kernel.Data;
+
+namespace Platform.Testing;
+
+/// <summary>
+/// 真实宿主（<typeparamref name="TEntryPoint"/> 通常为 <c>Platform.Host</c> 的 <c>Program</c>）连到 <see cref="MesPostgresDatabase"/>，
+/// 以 <see cref="TestAuthHandler"/> 代替 OpenIddict 令牌校验；认证 → 租户上下文的管道沿用宿主的。
+/// </summary>
+public sealed class MesHostFactory<TEntryPoint>(MesPostgresDatabase database) : WebApplicationFactory<TEntryPoint>
+    where TEntryPoint : class
+{
+    /// <summary>宿主中注册的全部租户上下文（宿主构建后才有值）。</summary>
+    public IReadOnlyList<Type> TenantDbContextTypes { get; private set; } = [];
+
+    /// <summary>以给定租户与用户调用宿主的客户端；<paramref name="userId"/> 为 <see langword="null"/> 时只有租户、没有用户。</summary>
+    public HttpClient CreateTenantClient(Guid tenantId, Guid? userId)
+    {
+        var client = CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthHandler.TenantHeader, tenantId.ToString());
+        if (userId is { } user)
+        {
+            client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, user.ToString());
+        }
+
+        return client;
+    }
+
+    /// <summary>
+    /// 以 <c>erp_owner</c> 为宿主中注册的每个租户上下文建表（RLS、<c>ext</c> 列与 GIN 索引由内核生成）。
+    /// 迁移执行器就绪后改为执行迁移（ADR 0009 #15）。
+    /// </summary>
+    public async Task CreateTenantTablesAsync(CancellationToken cancellationToken)
+    {
+        // 先建好宿主：WebApplicationFactory 惰性构建，ConfigureTestServices 此时才记录租户上下文类型
+        var services = Services;
+        if (TenantDbContextTypes.Count == 0)
+        {
+            throw new InvalidOperationException("宿主中没有发现任何 TenantDbContext，测试数据库无法建表。");
+        }
+
+        foreach (var contextType in TenantDbContextTypes)
+        {
+            string script;
+            await using (var scope = services.CreateAsyncScope())
+            {
+                var context = (DbContext)scope.ServiceProvider.GetRequiredService(contextType);
+                script = context.Database.GenerateCreateScript();
+            }
+
+            await database.ExecuteAsOwnerAsync(script, cancellationToken);
+        }
+    }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Testing");
+        builder.UseSetting("ConnectionStrings:App", database.AppConnectionString);
+        builder.UseSetting("ConnectionStrings:Platform", database.PlatformConnectionString);
+
+        builder.ConfigureTestServices(services =>
+        {
+            TenantDbContextTypes = [.. services
+                .Select(descriptor => descriptor.ServiceType)
+                .Where(type => type.IsSubclassOf(typeof(TenantDbContext)))
+                .Distinct()];
+
+            // 测试认证方案设为默认方案，替代宿主默认的 OpenIddict 令牌校验
+            services.AddAuthentication(TestAuthHandler.SchemeName)
+                .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });
+        });
+    }
+}

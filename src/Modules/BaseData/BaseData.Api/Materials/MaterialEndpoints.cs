@@ -1,0 +1,47 @@
+using BaseData.Application.Materials;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Platform.Kernel.Schemas;
+using Platform.Kernel.Web;
+
+namespace BaseData.Api.Materials;
+
+/// <summary>
+/// 物料接口（F-B03 简化版，BE-012），挂在模块路由组 <c>/api/basedata</c> 下。请求与响应为契约 §6 的记录数据。
+/// 列表查询与导出走内核动态列表（BE-010 / BE-011）。
+/// </summary>
+internal static class MaterialEndpoints
+{
+    public const string Resource = "/materials";
+
+    private const string Item = Resource + "/{id:guid}";
+
+    public static void MapMaterials(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapGet(Item, async (Guid id, MaterialService service, CancellationToken cancellationToken) =>
+            (await service.GetAsync(id, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .WithName("GetMaterial")
+            .WithSummary("单个物料")
+            .Produces<RecordData>();
+
+        endpoints.MapPost(Resource, async (SaveRecordRequest request, MaterialService service, CancellationToken cancellationToken) =>
+            (await service.CreateAsync(request, cancellationToken).ConfigureAwait(false))
+                .ToHttpResult(created => Results.Created($"/api/basedata{Resource}/{created.Id}", created)))
+            .WithName("CreateMaterial")
+            .WithSummary("新增物料")
+            .Produces<RecordData>(StatusCodes.Status201Created);
+
+        endpoints.MapPut(Item, async (Guid id, SaveRecordRequest request, MaterialService service, CancellationToken cancellationToken) =>
+            (await service.UpdateAsync(id, request, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .WithName("UpdateMaterial")
+            .WithSummary("修改物料（必须带回 version）")
+            .Produces<RecordData>();
+
+        endpoints.MapDelete(Item, async (Guid id, MaterialService service, CancellationToken cancellationToken) =>
+            (await service.DeleteAsync(id, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .WithName("DeleteMaterial")
+            .WithSummary("删除物料")
+            .Produces(StatusCodes.Status204NoContent);
+    }
+}

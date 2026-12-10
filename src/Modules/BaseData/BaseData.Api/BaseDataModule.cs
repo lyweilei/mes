@@ -1,7 +1,13 @@
+using BaseData.Api.Materials;
+using BaseData.Application.Materials;
+using BaseData.Contracts.Materials;
+using BaseData.Domain.Materials;
+using BaseData.Infrastructure;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.Kernel.Modularity;
+using Platform.Kernel.Schemas;
 
 namespace BaseData.Api;
 
@@ -14,15 +20,42 @@ public sealed class BaseDataModule : IAppModule
 
     public IEnumerable<MenuDefinition> Menus => [];
 
-    public IEnumerable<BusinessObjectDefinition> BusinessObjects => [];
+    public IEnumerable<BusinessObjectDefinition> BusinessObjects =>
+    [
+        // Phase 0 简化版物料（BE-012）：预置字段的规则与领域对象 Material 一致
+        new BusinessObjectDefinition(MaterialObject.Code, MaterialObject.TableName)
+        {
+            SystemFields =
+            [
+                new SystemFieldDefinition(MaterialFields.Code, FieldType.Text)
+                {
+                    Required = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = Material.CodeMaxLength },
+                },
+                new SystemFieldDefinition(MaterialFields.Name, FieldType.Text)
+                {
+                    Required = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = Material.NameMaxLength },
+                },
+                new SystemFieldDefinition(MaterialFields.UnitName, FieldType.Text)
+                {
+                    Required = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = Material.UnitNameMaxLength },
+                },
+            ],
+        },
+    ];
 
     public void RegisterServices(IServiceCollection services, IConfiguration configuration)
     {
+        services.AddBaseDataInfrastructure();
+        services.AddScoped<MaterialService>();
     }
 
-    public void RegisterEndpoints(IEndpointRouteBuilder endpoints)
-    {
-    }
+    public void RegisterEndpoints(IEndpointRouteBuilder endpoints) => endpoints.MapMaterials();
 
     public Task OnTenantProvisionedAsync(TenantProvisionContext context, CancellationToken cancellationToken) => Task.CompletedTask;
 }

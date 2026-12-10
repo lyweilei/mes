@@ -5,14 +5,14 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Platform.Kernel.MultiTenancy;
 
-namespace TenantIsolation.Tests.Hosting;
+namespace Platform.Testing;
 
 /// <summary>
 /// 测试专用认证：把测试请求头换成已认证主体的 <c>tenant_id</c> / <c>sub</c> 声明，
-/// 之后与生产一样由 <see cref="TenantContextMiddleware"/> 从声明建立租户上下文。只注册在测试宿主中。
+/// 之后与生产一样由令牌中间件从声明建立租户上下文。只注册在测试宿主中（<see cref="MesHostFactory{TEntryPoint}"/>）。
 /// </summary>
-/// <remarks>真实令牌的签发与校验由 Platform.Identity.IntegrationTests 覆盖（BE-006）；这里只关心「换租户访问拿不到」，用测试方案更快。</remarks>
-internal sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
+/// <remarks>真实令牌的签发与校验由 Platform.Identity.IntegrationTests 覆盖（BE-006）；这里只关心以哪个租户 / 用户调用，用测试方案更快。</remarks>
+public sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string SchemeName = "Test";
