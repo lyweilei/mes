@@ -18,6 +18,7 @@
   "error.kernel.field.option_undeletable": "选项「{option}」不能删除，可改为停用",
   "error.kernel.field.system_field_readonly": "预置字段不能删除或修改",
   "error.kernel.field.type_immutable": "字段类型创建后不能修改",
+  "ui.kernel.schema_form.group.basic": "基本信息",
   "ui.kernel.schema_form.version_unsupported": "页面版本已更新，请刷新后重试",
   "ui.kernel.schema_form_demo.action.reset": "重置",
   "ui.kernel.schema_form_demo.action.server_errors": "模拟服务端校验错误",

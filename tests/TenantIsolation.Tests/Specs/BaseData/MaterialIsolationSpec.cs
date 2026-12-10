@@ -4,11 +4,12 @@ using TenantIsolation.Tests.Framework;
 
 namespace TenantIsolation.Tests.Specs.BaseData;
 
-/// <summary>物料接口（BE-012）的跨租户用例：其他租户读不到、改不了、删不掉；编码在租户内唯一，不同租户可用同一编码。</summary>
+/// <summary>物料接口（BE-012、BE-010）的跨租户用例：其他租户读不到、查不到、改不了、删不掉；编码在租户内唯一，不同租户可用同一编码。</summary>
 public sealed class MaterialIsolationSpec : TenantIsolationSpec
 {
     private const string Materials = "/api/basedata/materials";
     private const string Material = "/api/basedata/materials/{id:guid}";
+    private const string Query = "/api/basedata/materials/query";
 
     public override IEnumerable<CrossTenantCase> Cases =>
     [
@@ -23,6 +24,16 @@ public sealed class MaterialIsolationSpec : TenantIsolationSpec
             // 编码唯一性按租户判定：其他租户用同一编码可以新建，且不会看到或撞上本租户的物料
             var sameCode = await CreateAsync(other, code, cancellationToken);
             sameCode.Id.ShouldNotBe(created.Id);
+        }),
+
+        CrossTenantCase.NotListed("POST", Query, async (owner, cancellationToken) =>
+        {
+            // 按编码筛选，本租户的结果必定含该物料（不受分页影响）；其他租户同样的条件查不到
+            var created = await CreateAsync(owner, UniqueCode(), cancellationToken);
+            return new CrossTenantRequest(
+                Query,
+                new { filters = new[] { new { field = "code", @operator = "eq", value = created.Code } } },
+                Marker: created.Id.ToString());
         }),
 
         CrossTenantCase.NotFound("GET", Material, async (owner, cancellationToken) =>

@@ -128,10 +128,23 @@ export class AuthClient implements IAuthClient {
 export interface IKernelClient {
 
     /**
+     * 列表 Schema（列、筛选、排序、分页、导出）
+     * @return OK
+     */
+    getListSchema(objectCode: string, signal?: AbortSignal): Promise<ListSchema>;
+
+    /**
      * 业务对象清单
      * @return OK
      */
     listBusinessObjects(signal?: AbortSignal): Promise<BusinessObjectDto[]>;
+
+    /**
+     * 表单 Schema（mode：create / edit / view），每次返回最新 revision
+     * @param mode (optional) 
+     * @return OK
+     */
+    getFormSchema(objectCode: string, mode?: string | undefined, signal?: AbortSignal): Promise<FormSchema>;
 
     /**
      * 业务对象的字段清单（预置 + 自定义）
@@ -172,6 +185,89 @@ export class KernelClient implements IKernelClient {
     constructor(baseUrl?: string, http?: { fetch(url: RequestInfo, init?: RequestInit): Promise<Response> }) {
         this.http = http ? http : window as any;
         this.baseUrl = baseUrl ?? "";
+    }
+
+    /**
+     * 列表 Schema（列、筛选、排序、分页、导出）
+     * @return OK
+     */
+    getListSchema(objectCode: string, signal?: AbortSignal): Promise<ListSchema> {
+        let url_ = this.baseUrl + "/api/kernel/list-schemas/{objectCode}";
+        if (objectCode === undefined || objectCode === null)
+            throw new globalThis.Error("The parameter 'objectCode' must be defined.");
+        url_ = url_.replace("{objectCode}", encodeURIComponent("" + objectCode));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            signal,
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processGetListSchema(_response);
+        });
+    }
+
+    protected processGetListSchema(response: Response): Promise<ListSchema> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ListSchema;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<ListSchema>(null as any);
     }
 
     /**
@@ -252,6 +348,94 @@ export class KernelClient implements IKernelClient {
             });
         }
         return Promise.resolve<BusinessObjectDto[]>(null as any);
+    }
+
+    /**
+     * 表单 Schema（mode：create / edit / view），每次返回最新 revision
+     * @param mode (optional) 
+     * @return OK
+     */
+    getFormSchema(objectCode: string, mode?: string | undefined, signal?: AbortSignal): Promise<FormSchema> {
+        let url_ = this.baseUrl + "/api/kernel/form-schemas/{objectCode}?";
+        if (objectCode === undefined || objectCode === null)
+            throw new globalThis.Error("The parameter 'objectCode' must be defined.");
+        url_ = url_.replace("{objectCode}", encodeURIComponent("" + objectCode));
+        if (mode === null)
+            throw new globalThis.Error("The parameter 'mode' cannot be null.");
+        else if (mode !== undefined)
+            url_ += "mode=" + encodeURIComponent("" + mode) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            signal,
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processGetFormSchema(_response);
+        });
+    }
+
+    protected processGetFormSchema(response: Response): Promise<FormSchema> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as FormSchema;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<FormSchema>(null as any);
     }
 
     /**
@@ -705,6 +889,12 @@ export interface IBasedataClient {
     deleteMaterial(id: string, signal?: AbortSignal): Promise<void>;
 
     /**
+     * 物料列表查询（筛选、排序、分页；列表 Schema 见 GET /api/kernel/list-schemas/basedata.material）
+     * @return OK
+     */
+    queryMaterials(body: ListQueryRequest, signal?: AbortSignal): Promise<ListQueryResponse>;
+
+    /**
      * 新增物料
      * @return Created
      */
@@ -972,6 +1162,90 @@ export class BasedataClient implements IBasedataClient {
     }
 
     /**
+     * 物料列表查询（筛选、排序、分页；列表 Schema 见 GET /api/kernel/list-schemas/basedata.material）
+     * @return OK
+     */
+    queryMaterials(body: ListQueryRequest, signal?: AbortSignal): Promise<ListQueryResponse> {
+        let url_ = this.baseUrl + "/api/basedata/materials/query";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            signal,
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processQueryMaterials(_response);
+        });
+    }
+
+    protected processQueryMaterials(response: Response): Promise<ListQueryResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ListQueryResponse;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<ListQueryResponse>(null as any);
+    }
+
+    /**
      * 新增物料
      * @return Created
      */
@@ -1056,9 +1330,21 @@ export class BasedataClient implements IBasedataClient {
     }
 }
 
+/** 附件配置（契约 §3.4）；省略的项用内核默认值。 */
+export interface AttachmentOptions {
+    /** 最多文件数。 */
+    maxCount?: number | null;
+    /** 允许的扩展名，如 `.pdf`。 */
+    accept?: string[] | null;
+    /** 单个文件上限（MB）。 */
+    maxSizeMb?: number | null;
+}
+
 export interface BusinessObjectDto {
     code: string;
 }
+
+export type ColumnFixed = "left" | "right";
 
 export interface CreateCustomFieldRequest {
     code?: string | null;
@@ -1072,6 +1358,14 @@ export interface CreateCustomFieldRequest {
     options?: FieldOption[] | null;
     scale?: number | null;
     rules?: FieldRules | null;
+}
+
+/** 导出配置（契约 §7.5）。 */
+export interface ExportOptions {
+    /** 是否允许导出（含导出权限）。 */
+    enabled: boolean;
+    /** 不超过此行数时同步返回文件，超过则进入任务中心异步生成。 */
+    syncMaxRows: number;
 }
 
 export interface FieldDefinitionDto {
@@ -1123,6 +1417,203 @@ export type FieldSource = "system" | "custom";
 /** 字段类型（契约 §3.1，对应 PRD F-K01 的字段类型）。创建后不可变更。 */
 export type FieldType = "text" | "textarea" | "integer" | "decimal" | "date" | "datetime" | "select" | "multiSelect" | "switch" | "reference" | "attachment" | "formula";
 
+/** 筛选条件（契约 §7.1）。 */
+export interface FilterCondition {
+    /** 字段键，必须是可筛选字段。 */
+    field: string;
+    operator: FilterOperator;
+    value?: JsonElement | null;
+}
+
+/** 筛选运算符（契约 §7.2）。 */
+export type FilterOperator = "eq" | "ne" | "contains" | "notContains" | "startsWith" | "in" | "notIn" | "gt" | "gte" | "lt" | "lte" | "between" | "isEmpty" | "isNotEmpty";
+
+/** 明细子表（预留，契约 §4.4）。 */
+export interface FormDetail {
+    /** 子表在记录数据中的路径，如 `lines`。 */
+    key: string;
+    /** 标题资源键。 */
+    titleKey?: string | null;
+    /** 标题文本，非空时优先。 */
+    title?: string | null;
+    /** 子表的列。 */
+    fields: FormFieldSchema[];
+    /** 最少行数。 */
+    minRows?: number | null;
+    /** 最多行数。 */
+    maxRows?: number | null;
+    /** 整个子表只读。省略为 false。 */
+    readonly?: boolean | null;
+}
+
+/** 表单字段（契约 §4.1）。 */
+export interface FormFieldSchema {
+    /** 必填。省略为 false。 */
+    required?: boolean | null;
+    /** 只读。省略为 false。 */
+    readonly?: boolean | null;
+    /** 布局隐藏：不渲染但照常回显与提交。省略为 false。角色不可见的字段不下发，而不是置为隐藏。 */
+    hidden?: boolean | null;
+    /** 在分组栅格中占几列。省略为 1。 */
+    span?: number | null;
+    defaultValue?: JsonElement | null;
+    rules?: FieldRules | null;
+    /** 字段键，同时是值路径：预置字段 camelCase，自定义字段 `ext.{编码}`。 */
+    key: string;
+    type: FieldType;
+    source: FieldSource;
+    /** 名称资源键（预置字段）。与 string? FieldBase.Label 至少有一个。 */
+    labelKey?: string | null;
+    /** 名称文本（自定义字段名称、租户对预置字段的改名），非空时优先于 string? FieldBase.LabelKey。 */
+    label?: string | null;
+    /** 帮助提示资源键。 */
+    helpKey?: string | null;
+    /** 帮助提示文本，非空时优先于 string? FieldBase.HelpKey。 */
+    help?: string | null;
+    /** 选项，`select` / `multiSelect` 必有。 */
+    options?: FieldOption[] | null;
+    reference?: ReferenceOptions | null;
+    attachment?: AttachmentOptions | null;
+    formula?: FormulaOptions | null;
+    /** 小数位数 0–6，仅 `decimal` 与结果为 decimal 的 `formula`；省略按 6 位。 */
+    scale?: number | null;
+}
+
+/** 表单分组（契约 §4.2）。 */
+export interface FormGroup {
+    /** 分组代码，表单内唯一，小写下划线。 */
+    code: string;
+    /** 标题资源键。 */
+    titleKey?: string | null;
+    /** 标题文本，非空时优先。 */
+    title?: string | null;
+    /** 列数 1–4，省略取表单级 int FormSchema.Columns。 */
+    columns?: number | null;
+    /** 组内字段键，按顺序排布。 */
+    fields: string[];
+}
+
+/** 表单模式（契约 §4）。 */
+export type FormMode = "create" | "edit" | "view";
+
+/** 表单 Schema（契约 §4）：按当前用户解析后的结果，已选定表单、已应用字段权限。 前端据此渲染，后端保存时据此校验。 */
+export interface FormSchema {
+    /** 契约版本，见 string SchemaContract.Version。 */
+    schemaVersion: string;
+    /** 业务对象代码，如 `basedata.material`。 */
+    objectCode: string;
+    /** 按角色选定的表单代码。 */
+    formCode: string;
+    mode: FormMode;
+    /** 元数据修订号（不透明），用于前端缓存。 */
+    revision: string;
+    /** 分组未指定列数时的默认列数，1–4。 */
+    columns: number;
+    /** 字段；顺序无意义，布局由 IReadOnlyList&lt;FormGroup&gt; FormSchema.Groups 决定。 */
+    fields: FormFieldSchema[];
+    /** 分组，按顺序自上而下展示；每个字段恰好属于一个分组。 */
+    groups: FormGroup[];
+    /** 明细子表（预留，契约 §4.4）。 */
+    details?: FormDetail[] | null;
+}
+
+/** 计算字段配置（契约 §3.4）。表达式不下发给前端。 */
+export interface FormulaOptions {
+    resultType: FieldType;
+}
+
+export interface JsonElement {
+
+    [key: string]: any;
+}
+
+/** 列（契约 §5.2）。 */
+export interface ListColumn {
+    /** 字段键。 */
+    key: string;
+    /** 像素宽度，省略为自适应。 */
+    width?: number | null;
+    fixed?: Fixed | null;
+}
+
+/** 列表字段（契约 §5.1）。 */
+export interface ListFieldSchema {
+    /** 可排序。省略为 false。 */
+    sortable?: boolean | null;
+    /** 可筛选。省略为 false。 */
+    filterable?: boolean | null;
+    /** 允许的运算符，第一项为默认；必须是运算符矩阵的子集。 */
+    operators?: FilterOperator[] | null;
+    /** 可导出。省略为 true。 */
+    exportable?: boolean | null;
+    /** 字段键，同时是值路径：预置字段 camelCase，自定义字段 `ext.{编码}`。 */
+    key: string;
+    type: FieldType;
+    source: FieldSource;
+    /** 名称资源键（预置字段）。与 string? FieldBase.Label 至少有一个。 */
+    labelKey?: string | null;
+    /** 名称文本（自定义字段名称、租户对预置字段的改名），非空时优先于 string? FieldBase.LabelKey。 */
+    label?: string | null;
+    /** 帮助提示资源键。 */
+    helpKey?: string | null;
+    /** 帮助提示文本，非空时优先于 string? FieldBase.HelpKey。 */
+    help?: string | null;
+    /** 选项，`select` / `multiSelect` 必有。 */
+    options?: FieldOption[] | null;
+    reference?: ReferenceOptions | null;
+    attachment?: AttachmentOptions | null;
+    formula?: FormulaOptions | null;
+    /** 小数位数 0–6，仅 `decimal` 与结果为 decimal 的 `formula`；省略按 6 位。 */
+    scale?: number | null;
+}
+
+/** 列表查询请求（契约 §7.4）：`POST /api/{模块}/{资源}/query`。 */
+export interface ListQueryRequest {
+    /** 筛选条件，之间为「且」。 */
+    filters?: FilterCondition[] | null;
+    /** 排序；省略时用 Schema 的 defaultSort。 */
+    sort?: SortSpec[] | null;
+    /** 页码，从 1 开始，省略为 1。 */
+    page?: number | null;
+    /** 每页条数，省略为 20，最大 200。 */
+    pageSize?: number | null;
+}
+
+/** 列表查询响应（契约 §7.4）。 */
+export interface ListQueryResponse {
+    /** 当前页的行。 */
+    items: RecordData[];
+    /** 符合条件的总行数。 */
+    total: number;
+    /** 页码。 */
+    page: number;
+    /** 每页条数。 */
+    pageSize: number;
+}
+
+/** 列表 Schema（契约 §5）：列、筛选、排序、分页与导出。 */
+export interface ListSchema {
+    /** 契约版本，见 string SchemaContract.Version。 */
+    schemaVersion: string;
+    /** 业务对象代码。 */
+    objectCode: string;
+    /** 列表代码。 */
+    listCode: string;
+    /** 元数据修订号（不透明）。 */
+    revision: string;
+    /** 当前用户可见、可作为列或筛选条件的全部字段。 */
+    fields: ListFieldSchema[];
+    /** 默认视图的列，按显示顺序。 */
+    columns: ListColumn[];
+    /** 请求未指定排序时使用。 */
+    defaultSort?: SortSpec[] | null;
+    /** 可选的每页条数，均不超过 200。 */
+    pageSizes: number[];
+    /** 默认每页条数，必须在 IReadOnlyList&lt;int&gt; ListSchema.PageSizes 中。 */
+    defaultPageSize: number;
+    export: ExportOptions;
+}
+
 /** 统一错误响应（docs/standards/04 §2） */
 export interface ProblemDetails {
     /** 固定为 about:blank */
@@ -1168,6 +1659,14 @@ export interface RecordData {
     display?: any | null;
 }
 
+/** 引用配置（契约 §3.4）。 */
+export interface ReferenceOptions {
+    /** 被引用的业务对象代码，如 `basedata.uom`。 */
+    objectCode: string;
+    /** 候选项查询接口（GET，参数 keyword / page / pageSize）。 */
+    lookupUrl: string;
+}
+
 /** 保存请求（契约 §6.2）。 */
 export interface SaveRecordRequest {
     /** 修改时必填，与库中不一致返回 409。新建时省略。 */
@@ -1185,6 +1684,16 @@ export interface SmsCodeSent {
     expiresInSeconds: number;
 }
 
+/** 排序方向（契约 §7.3）。 */
+export type SortDirection = "asc" | "desc";
+
+/** 排序（契约 §7.3）。 */
+export interface SortSpec {
+    /** 字段键，必须可排序。 */
+    field: string;
+    direction: SortDirection;
+}
+
 export interface UpdateCustomFieldRequest {
     version?: number | null;
     type?: FieldType | null;
@@ -1197,6 +1706,11 @@ export interface UpdateCustomFieldRequest {
     options?: FieldOption[] | null;
     scale?: number | null;
     rules?: FieldRules | null;
+}
+
+export interface Fixed {
+
+    [key: string]: any;
 }
 
 export class ApiException extends Error {
