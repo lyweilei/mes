@@ -19,6 +19,7 @@ namespace BaseData.Application.Materials;
 public sealed class MaterialService(
     IMaterialRepository repository,
     IObjectFieldProvider fieldProvider,
+    IDynamicListService listService,
     ITenantContext tenantContext,
     TimeProvider timeProvider)
 {
@@ -35,6 +36,13 @@ public sealed class MaterialService(
         var fields = await GetFieldsAsync(cancellationToken).ConfigureAwait(false);
         var material = await repository.ExecuteInTransactionAsync(token => repository.FindAsync(id, token), cancellationToken).ConfigureAwait(false);
         return material is null ? AppError.NotFound() : ToRecord(material, fields);
+    }
+
+    /// <summary>列表查询：筛选、排序、分页全部交给内核动态列表（BE-010），按 <c>basedata.material</c> 的列表 Schema 校验。</summary>
+    public Task<Result<ListQueryResponse>> QueryAsync(ListQueryRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return listService.QueryAsync(MaterialObject.Code, request, cancellationToken);
     }
 
     public async Task<Result<RecordData>> CreateAsync(SaveRecordRequest request, CancellationToken cancellationToken)

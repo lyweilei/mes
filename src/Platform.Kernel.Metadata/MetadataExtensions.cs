@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Platform.Kernel.Data;
+using Platform.Kernel.Metadata.Lists;
 using Platform.Kernel.Metadata.Persistence;
 using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Web;
@@ -30,6 +31,7 @@ public static class MetadataExtensions
         services.AddTenantDbContext<MetadataDbContext>(MetadataDbContext.SchemaName);
         services.TryAddScoped<FieldDefinitionService>();
         services.TryAddScoped<IObjectFieldProvider>(provider => provider.GetRequiredService<FieldDefinitionService>());
+        services.TryAddScoped<IDynamicListService, DynamicListService>();
         return services;
     }
 
@@ -44,6 +46,7 @@ public static class MetadataExtensions
         ArgumentNullException.ThrowIfNull(endpoints);
 
         var group = endpoints.MapGroup(RoutePrefix).WithTags("kernel");
+        group.MapListSchemas();
 
         group.MapGet("/business-objects", (IBusinessObjectRegistry registry) =>
                 Results.Ok(registry.All.Select(item => new BusinessObjectDto(item.Code)).ToList()))

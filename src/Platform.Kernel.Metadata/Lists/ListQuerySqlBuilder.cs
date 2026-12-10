@@ -1,0 +1,361 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using NpgsqlTypes;
+using Platform.Kernel.Data;
+using Platform.Kernel.Schemas;
+
+namespace Platform.Kernel.Metadata.Lists;
+
+/// <summary>一个类型明确的 SQL 参数（类型显式给出，不靠推断）。</summary>
+internal sealed record SqlParameterValue(object Value, NpgsqlDbType Type);
+
+/// <summary>构造好的列表查询：计数语句、取页语句、参数，以及取页语句中各预置字段列的别名。</summary>
+internal sealed record ListQuerySql(
+    string CountSql,
+    string PageSql,
+    IReadOnlyDictionary<string, SqlParameterValue> Parameters,
+    IReadOnlyList<(string Alias, ListFieldSchema Field)> SystemColumns);
+
+/// <summary>
+/// 动态列表的 SQL 构造（契约 §7，ADR 0015）。前提：请求已经过 <see cref="SchemaChecker.CheckListQuery"/> 校验（字段白名单、运算符、值的形式）。
+/// </summary>
+/// <remarks>
+/// <list type="bullet">
+/// <item>用户给出的值一律作为参数传入；SQL 中的标识符只来自业务对象注册表（表名）与预置字段键（列名），并经过格式校验后加引号</item>
+/// <item>自定义字段编码也作为参数传入（<c>ext -&gt;&gt; @k</c>）；等于、多选包含用 <c>ext @&gt; @p</c>，可走 GIN 索引 <c>gx_&lt;表&gt;_ext</c></item>
+/// <item>不写 <c>tenant_id</c> 条件：租户隔离由事务内的 RLS 变量与策略保证（docs/standards/01 §5）</item>
+/// </list>
+/// </remarks>
+internal sealed partial class ListQuerySqlBuilder
+{
+    public const string IdAlias = "id";
+    public const string ExtAlias = "ext";
+
+    /// <summary>自定义小数值的格式（契约 §4.3）：不符的历史值按空值处理，不让类型转换报错。</summary>
+    private const string DecimalRegex = @"'^-?[0-9]{1,12}(\.[0-9]{1,6})?$'";
+
+    private const string DateRegex = "'^[0-9]{4}-[0-9]{2}-[0-9]{2}$'";
+
+    private const string DateTimeRegex = @"'^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]{1,7})?)?(Z|[+-][0-9]{2}:[0-9]{2})$'";
+
+    private const string Ext = "t.\"" + ExtensionColumn.ColumnName + "\"";
+
+    private readonly Dictionary<string, SqlParameterValue> _parameters = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _keyParameters = new(StringComparer.Ordinal);
+
+    private ListQuerySqlBuilder()
+    {
+    }
+
+    /// <summary>构造查询。</summary>
+    /// <param name="tableName">带 schema 的表名，如 <c>basedata.material</c>（来自业务对象注册表）。</param>
+    /// <param name="schema">列表 Schema。</param>
+    /// <param name="request">已校验的请求。</param>
+    /// <param name="sort">实际使用的排序（请求未给时为默认排序）。</param>
+    /// <param name="page">页码，从 1 开始。</param>
+    /// <param name="pageSize">每页条数。</param>
+    public static ListQuerySql Build(
+        string tableName, ListSchema schema, ListQueryRequest request, IReadOnlyList<SortSpec> sort, int page, int pageSize)
+    {
+        ArgumentNullException.ThrowIfNull(schema);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(sort);
+        ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
+
+        var builder = new ListQuerySqlBuilder();
+        var fields = schema.Fields.ToDictionary(field => field.Key, StringComparer.Ordinal);
+        var from = $"FROM {QuoteTable(tableName)} AS t";
+
+        var conditions = (request.Filters ?? [])
+            .Select(condition => builder.Condition(Lookup(fields, condition.Field), condition))
+            .Where(condition => condition is not null)
+            .ToList();
+        var where = conditions.Count == 0 ? string.Empty : " WHERE " + string.Join(" AND ", conditions);
+
+        var orderBy = string.Join(
+            ", ",
+            sort.Select(spec => $"{builder.SortExpression(Lookup(fields, spec.Field))} {(spec.Direction == SortDirection.Desc ? "DESC" : "ASC")} NULLS LAST")
+                .Append("t.\"id\" ASC"));
+
+        var systemColumns = schema.Fields
+            .Where(field => field.Source == FieldSource.System)
+            .Select((field, index) => (Alias: "f" + index.ToString(CultureInfo.InvariantCulture), Field: field))
+            .ToList();
+        var select = new StringBuilder($"SELECT t.\"id\" AS \"{IdAlias}\"");
+        foreach (var (alias, field) in systemColumns)
+        {
+            select.Append(CultureInfo.InvariantCulture, $", {Column(field)} AS \"{alias}\"");
+        }
+
+        select.Append(CultureInfo.InvariantCulture, $", {Ext} AS \"{ExtAlias}\"");
+
+        var limit = builder.Add(pageSize, NpgsqlDbType.Integer);
+        var offset = builder.Add((long)(page - 1) * pageSize, NpgsqlDbType.Bigint);
+
+        return new ListQuerySql(
+            $"SELECT count(*) {from}{where}",
+            $"{select} {from}{where} ORDER BY {orderBy} LIMIT {limit} OFFSET {offset}",
+            builder._parameters,
+            systemColumns);
+    }
+
+    /// <summary>LIKE 模式转义：<c>\</c>、<c>%</c>、<c>_</c> 前加 <c>\</c>（契约 §7.2：由后端转义，前端原样传）。</summary>
+    public static string EscapeLike(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return value.Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal);
+    }
+
+    /// <summary><c>schema.table</c> → <c>"schema"."table"</c>；只接受小写蛇形标识符。</summary>
+    public static string QuoteTable(string tableName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tableName);
+        var parts = tableName.Split('.');
+        if (parts.Length != 2)
+        {
+            throw new InvalidOperationException($"业务对象的表名必须带 schema：{tableName}");
+        }
+
+        return $"{QuoteIdentifier(parts[0])}.{QuoteIdentifier(parts[1])}";
+    }
+
+    private static string QuoteIdentifier(string identifier) =>
+        IdentifierPattern().IsMatch(identifier)
+            ? $"\"{identifier}\""
+            : throw new InvalidOperationException($"不合法的 SQL 标识符：{identifier}");
+
+    private static ListFieldSchema Lookup(Dictionary<string, ListFieldSchema> fields, string key) =>
+        fields.TryGetValue(key, out var field) ? field : throw new InvalidOperationException($"字段 {key} 不在列表 Schema 中（请求应先经过校验）。");
+
+    /// <summary>预置字段的列：字段键的蛇形（与 EF 命名约定一致，ADR 0009）。</summary>
+    private static string Column(ListFieldSchema field) => "t." + QuoteIdentifier(SnakeCase.Convert(field.Key));
+
+    private static bool IsCustom(ListFieldSchema field) => field.Source == FieldSource.Custom;
+
+    private static bool IsTextual(FieldType type) => type is FieldType.Text or FieldType.Textarea or FieldType.Select;
+
+    private static bool IsArray(FieldType type) => type is FieldType.MultiSelect or FieldType.Attachment;
+
+    private string Add(object value, NpgsqlDbType type)
+    {
+        var name = "p" + _parameters.Count.ToString(CultureInfo.InvariantCulture);
+        _parameters.Add(name, new SqlParameterValue(value, type));
+        return "@" + name;
+    }
+
+    /// <summary>自定义字段编码的参数（同一字段只建一个）。</summary>
+    private string KeyOf(ListFieldSchema field)
+    {
+        if (!_keyParameters.TryGetValue(field.Key, out var parameter))
+        {
+            var code = CustomFields.CodeOf(field.Key) ?? throw new InvalidOperationException($"不是自定义字段键：{field.Key}");
+            parameter = Add(code, NpgsqlDbType.Text);
+            _keyParameters.Add(field.Key, parameter);
+        }
+
+        return parameter;
+    }
+
+    /// <summary>自定义字段的 jsonb 值：<c>t.ext -&gt; @k</c>。</summary>
+    private string JsonOf(ListFieldSchema field) => $"({Ext} -> {KeyOf(field)})";
+
+    /// <summary>自定义字段的文本值：<c>t.ext -&gt;&gt; @k</c>。</summary>
+    private string TextOf(ListFieldSchema field) => $"({Ext} ->> {KeyOf(field)})";
+
+    /// <summary>字段值的 SQL 表达式，用于比较与排序。自定义字段按类型转换，不符合类型的历史值视为空值。</summary>
+    private string ValueOf(ListFieldSchema field)
+    {
+        if (!IsCustom(field))
+        {
+            return Column(field);
+        }
+
+        var text = TextOf(field);
+        return field.Type switch
+        {
+            FieldType.Text or FieldType.Textarea or FieldType.Select or FieldType.Reference => text,
+            FieldType.Integer => $"(CASE WHEN jsonb_typeof({JsonOf(field)}) = 'number' THEN {text}::numeric END)",
+            FieldType.Decimal => $"(CASE WHEN {text} ~ {DecimalRegex} THEN {text}::numeric END)",
+            FieldType.Date => $"((CASE WHEN {text} ~ {DateRegex} THEN {text} END) COLLATE \"C\")",
+            FieldType.DateTime => $"(CASE WHEN {text} ~ {DateTimeRegex} THEN {text}::timestamptz END)",
+            FieldType.Switch => $"(CASE WHEN jsonb_typeof({JsonOf(field)}) = 'boolean' THEN {text}::boolean END)",
+            _ => throw Unsupported(field, "value"),
+        };
+    }
+
+    /// <summary>为空：<c>null</c>、空字符串、空数组（契约 §7.2）。表达式本身不会得到 NULL，可安全取反。</summary>
+    private string EmptyOf(ListFieldSchema field)
+    {
+        if (IsCustom(field))
+        {
+            return IsArray(field.Type)
+                ? $"(CASE WHEN jsonb_typeof({JsonOf(field)}) = 'array' THEN jsonb_array_length({JsonOf(field)}) ELSE 0 END) = 0"
+                : $"COALESCE({TextOf(field)}, '') = ''";
+        }
+
+        var column = Column(field);
+        if (IsArray(field.Type))
+        {
+            return $"COALESCE(cardinality({column}), 0) = 0";
+        }
+
+        return IsTextual(field.Type) ? $"COALESCE({column}, '') = ''" : $"{column} IS NULL";
+    }
+
+    private string NotEmptyOf(ListFieldSchema field) => $"NOT ({EmptyOf(field)})";
+
+    /// <summary>排序表达式：文本类的空字符串按空值处理，与 NULLS LAST 一起排在最后。</summary>
+    private string SortExpression(ListFieldSchema field) =>
+        IsTextual(field.Type) ? $"NULLIF({ValueOf(field)}, '')" : ValueOf(field);
+
+    /// <summary>一个筛选条件；<c>between</c> 两端都为 null 时没有限制，返回 <see langword="null"/>。</summary>
+    private string? Condition(ListFieldSchema field, FilterCondition condition)
+    {
+        var value = condition.Value ?? default;
+        return condition.Operator switch
+        {
+            FilterOperator.IsEmpty => EmptyOf(field),
+            FilterOperator.IsNotEmpty => NotEmptyOf(field),
+            FilterOperator.Eq => Equal(field, value),
+            FilterOperator.Ne => $"({NotEmptyOf(field)} AND {ValueOf(field)} <> {Scalar(field, value)})",
+            FilterOperator.Contains when field.Type == FieldType.MultiSelect => ArrayContains(field, value),
+            FilterOperator.Contains => $"{ValueOf(field)} ILIKE {Like(value, prefix: false)} ESCAPE '\\'",
+            FilterOperator.NotContains => $"({NotEmptyOf(field)} AND {ValueOf(field)} NOT ILIKE {Like(value, prefix: false)} ESCAPE '\\')",
+            FilterOperator.StartsWith => $"{ValueOf(field)} ILIKE {Like(value, prefix: true)} ESCAPE '\\'",
+            FilterOperator.In when field.Type == FieldType.MultiSelect => ArrayOverlaps(field, value),
+            FilterOperator.In => $"{ValueOf(field)} = ANY({Array(field, value)})",
+            FilterOperator.NotIn when field.Type == FieldType.MultiSelect => $"({NotEmptyOf(field)} AND NOT {ArrayOverlaps(field, value)})",
+            FilterOperator.NotIn => $"({NotEmptyOf(field)} AND {ValueOf(field)} <> ALL({Array(field, value)}))",
+            FilterOperator.Gt => $"{ValueOf(field)} > {Scalar(field, value)}",
+            FilterOperator.Gte => $"{ValueOf(field)} >= {Scalar(field, value)}",
+            FilterOperator.Lt => $"{ValueOf(field)} < {Scalar(field, value)}",
+            FilterOperator.Lte => $"{ValueOf(field)} <= {Scalar(field, value)}",
+            FilterOperator.Between => Between(field, value),
+            _ => throw Unsupported(field, condition.Operator.ToString()),
+        };
+    }
+
+    /// <summary>等于。自定义的文本、单选、引用、整数、开关字段用 jsonb 包含（<c>ext @&gt; {"code": 值}</c>），可走 GIN 索引。</summary>
+    private string Equal(ListFieldSchema field, JsonElement value)
+    {
+        if (IsCustom(field) && field.Type is FieldType.Text or FieldType.Select or FieldType.Reference or FieldType.Integer or FieldType.Switch)
+        {
+            var node = field.Type switch
+            {
+                FieldType.Integer => JsonValue.Create(value.GetInt64()),
+                FieldType.Switch => JsonValue.Create(value.GetBoolean()),
+                FieldType.Reference => JsonValue.Create(Guid.ParseExact(value.GetString()!, "D").ToString("D")), // 已校验为 UUID
+                _ => JsonValue.Create(value.GetString()!), // 已校验为字符串
+            };
+            return $"{Ext} @> {ContainmentOf(field, node!)}"; // 值非 null，Create 不会返回 null
+        }
+
+        return $"{ValueOf(field)} = {Scalar(field, value)}";
+    }
+
+    /// <summary>多选「含有该选项」。</summary>
+    private string ArrayContains(ListFieldSchema field, JsonElement value)
+    {
+        if (IsCustom(field))
+        {
+            return $"{Ext} @> {ContainmentOf(field, new JsonArray(JsonValue.Create(value.GetString())))}";
+        }
+
+        return $"{Scalar(field, value)} = ANY({Column(field)})";
+    }
+
+    /// <summary>多选「与给定集合有交集」。</summary>
+    private string ArrayOverlaps(ListFieldSchema field, JsonElement value)
+    {
+        var values = Add(value.EnumerateArray().Select(item => item.GetString()!).ToArray(), NpgsqlDbType.Array | NpgsqlDbType.Text);
+        return IsCustom(field)
+            ? $"(jsonb_typeof({JsonOf(field)}) = 'array' AND jsonb_exists_any({JsonOf(field)}, {values}))"
+            : $"({Column(field)} && {values})";
+    }
+
+    /// <summary>范围：两端都含；<c>datetime</c> 为左闭右开（契约 §7.2）。</summary>
+    private string? Between(ListFieldSchema field, JsonElement value)
+    {
+        var from = value[0];
+        var to = value[1];
+        var parts = new List<string>(2);
+        if (from.ValueKind != JsonValueKind.Null)
+        {
+            parts.Add($"{ValueOf(field)} >= {Scalar(field, from)}");
+        }
+
+        if (to.ValueKind != JsonValueKind.Null)
+        {
+            parts.Add($"{ValueOf(field)} {(field.Type == FieldType.DateTime ? "<" : "<=")} {Scalar(field, to)}");
+        }
+
+        return parts.Count == 0 ? null : $"({string.Join(" AND ", parts)})";
+    }
+
+    private string ContainmentOf(ListFieldSchema field, JsonNode value)
+    {
+        var code = CustomFields.CodeOf(field.Key)!; // 调用方已确认是自定义字段
+        var json = new JsonObject { [code] = value }.ToJsonString();
+        return Add(json, NpgsqlDbType.Jsonb);
+    }
+
+    private string Like(JsonElement value, bool prefix)
+    {
+        var escaped = EscapeLike(value.GetString()!); // 已校验为字符串
+        return Add(prefix ? escaped + "%" : "%" + escaped + "%", NpgsqlDbType.Text);
+    }
+
+    private string Scalar(ListFieldSchema field, JsonElement value)
+    {
+        var (parameter, type) = Convert(field, value);
+        return Add(parameter, type);
+    }
+
+    private string Array(ListFieldSchema field, JsonElement value)
+    {
+        var items = value.EnumerateArray().Select(item => Convert(field, item)).ToList();
+        var type = items.Count > 0 ? items[0].Type : NpgsqlDbType.Text;
+        var array = System.Array.CreateInstance(items.Count > 0 ? items[0].Value.GetType() : typeof(string), items.Count);
+        for (var index = 0; index < items.Count; index++)
+        {
+            array.SetValue(items[index].Value, index);
+        }
+
+        return Add(array, NpgsqlDbType.Array | type);
+    }
+
+    /// <summary>
+    /// 筛选单值 → 参数。类型与 <see cref="ValueOf"/> 一致：预置字段与列类型一致（可走 B-tree 索引），
+    /// 自定义字段的整数 / 小数用 numeric，日期用文本（<c>YYYY-MM-DD</c> 按 C 排序规则比较即日期先后），日期时间统一转为 UTC。
+    /// </summary>
+    private static (object Value, NpgsqlDbType Type) Convert(ListFieldSchema field, JsonElement value)
+    {
+        var custom = IsCustom(field);
+        return field.Type switch
+        {
+            FieldType.Text or FieldType.Textarea or FieldType.Select or FieldType.MultiSelect => (value.GetString()!, NpgsqlDbType.Text),
+            FieldType.Reference when custom => (Guid.ParseExact(value.GetString()!, "D").ToString("D"), NpgsqlDbType.Text),
+            FieldType.Reference => (Guid.ParseExact(value.GetString()!, "D"), NpgsqlDbType.Uuid),
+            FieldType.Integer when custom => ((decimal)value.GetInt64(), NpgsqlDbType.Numeric),
+            FieldType.Integer => (value.GetInt64(), NpgsqlDbType.Bigint),
+            FieldType.Decimal => (decimal.Parse(value.GetString()!, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture), NpgsqlDbType.Numeric),
+            FieldType.Date when custom => (value.GetString()!, NpgsqlDbType.Text),
+            FieldType.Date => (DateOnly.ParseExact(value.GetString()!, "yyyy-MM-dd", CultureInfo.InvariantCulture), NpgsqlDbType.Date),
+            FieldType.DateTime => (DateTimeOffset.Parse(value.GetString()!, CultureInfo.InvariantCulture).ToUniversalTime(), NpgsqlDbType.TimestampTz),
+            FieldType.Switch => (value.GetBoolean(), NpgsqlDbType.Boolean),
+            _ => throw Unsupported(field, "parameter"),
+        };
+    }
+
+    private static InvalidOperationException Unsupported(ListFieldSchema field, string what) =>
+        new($"动态列表不支持字段 {field.Key}（{field.Type}）的 {what}。");
+
+    [GeneratedRegex("^[a-z_][a-z0-9_]*$")]
+    private static partial Regex IdentifierPattern();
+}
