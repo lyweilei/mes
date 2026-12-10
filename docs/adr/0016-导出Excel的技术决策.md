@@ -20,3 +20,7 @@ BE-011 的依赖 BE-010（动态列表：列表 Schema、Dapper 查询、筛选�
 | 10 | **接口约定 `MapListExport(pattern, objectCode)`**：模块在自己的路由组里一行接入 `POST /api/{模块}/{资源}/export`，另补 `.WithName` / `.WithSummary`；OpenAPI 的 200 响应描述为内联 `type: string, format: binary`，NSwag 生成的客户端方法返回 `FileResponse`，页面以 `exportData` 传给 SfTable（ADR 0012 #2） | 每个可导出对象的导出接口除对象代码外完全相同，集中在内核保证行为一致 | 每个模块手写导出端点 |
 | 11 | **本任务不注册任何导出接口，宿主也不调用 `AddKernelListExport`** | 没有 BE-010 的 `IListSchemaProvider` / `IListRowSource` 实现，接口无法工作（开发环境启动时的依赖校验还会失败）；半成品接口还要进 OpenAPI、生成客户端、登记跨租户用例。BE-010 落地时一并：宿主调用 `AddKernelListExport`、物料加一行 `MapListExport`、补 `ui.basedata.material.title` 文案、跨租户用例（`NotListed`）、重新生成 API 客户端 | 先注册物料导出接口、数据源用临时实现（会被 BE-010 推翻） |
 | 12 | **测试**（`tests/Platform.Kernel.ImportExport.UnitTests`）用契约样例 `material.list.json`、`material.export-request.json`、`material.query-response.json`：请求校验、表头命名、逐类型的值格式、写出再用 MiniExcel 读回、同步上限（恰好等于 / 超过）、文件响应头与错误响应、OpenAPI 描述 | 与前端共用样例，联调前两端对「导出什么」的理解已对齐 | 等 BE-010 完成后只做集成测试 |
+
+## 补充：接入动态列表（BE-010 合入后）
+
+#11 所述的接入已完成：`DynamicListService` 同时实现 `IListSchemaProvider`（即 `GetSchemaAsync`，失败返回 `null` → 404）与 `IListRowSource`（`ListQuerySqlBuilder.BuildRows`：条件与排序与列表查询共用，不分页，`LIMIT syncMaxRows + 1`）；行在对象所属模块的租户事务内一次读完再逐行返回，事务不跨越调用方的枚举——同步导出行数有上限，内存可控，异步导出（BE-301）需要时再改为事务内流式读取。宿主调用 `AddKernelListExport`；物料接口 `POST /api/basedata/materials/export`（`ExportMaterials`）；跨租户用例为 `Custom`（xlsx 是压缩包，标记不会以明文出现在响应中，读回工作表比对）。导出与列表查询都以 `.WithoutIdempotency` 豁免幂等（ADR 0018）。
