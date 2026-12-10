@@ -1,0 +1,1216 @@
+{
+  "openapi": "3.0.4",
+  "info": {
+    "title": "MES API",
+    "description": "错误响应统一为 ProblemDetails（RFC 9457），前端只按 code 分支（docs/standards/04）。",
+    "version": "v1"
+  },
+  "paths": {
+    "/api/auth/sms-codes": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "获取登录验证码",
+        "operationId": "SendSmsCode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true
+                  },
+                  {
+                    "$ref": "#/components/schemas/SendSmsCodeRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmsCodeSent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数有误或校验失败（common.request.invalid / common.validation.failed）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或令牌失效（auth.session.expired）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "没有权限（perm.function.denied 等）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在，含属于其他租户的资源（common.resource.not_found）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "并发冲突或重复提交（common.concurrency.conflict / common.request.duplicated）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "业务规则不允许（见错误码表）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "未预期错误（common.server.error）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kernel/business-objects": {
+      "get": {
+        "tags": [
+          "kernel"
+        ],
+        "summary": "业务对象清单",
+        "operationId": "ListBusinessObjects",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BusinessObjectDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数有误或校验失败（common.request.invalid / common.validation.failed）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或令牌失效（auth.session.expired）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "没有权限（perm.function.denied 等）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在，含属于其他租户的资源（common.resource.not_found）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "并发冲突或重复提交（common.concurrency.conflict / common.request.duplicated）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "业务规则不允许（见错误码表）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "未预期错误（common.server.error）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kernel/business-objects/{objectCode}/fields": {
+      "get": {
+        "tags": [
+          "kernel"
+        ],
+        "summary": "业务对象的字段清单（预置 + 自定义）",
+        "operationId": "ListFields",
+        "parameters": [
+          {
+            "name": "objectCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FieldDefinitionDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数有误或校验失败（common.request.invalid / common.validation.failed）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或令牌失效（auth.session.expired）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "没有权限（perm.function.denied 等）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在，含属于其他租户的资源（common.resource.not_found）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "并发冲突或重复提交（common.concurrency.conflict / common.request.duplicated）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "业务规则不允许（见错误码表）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "未预期错误（common.server.error）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "kernel"
+        ],
+        "summary": "新增自定义字段",
+        "operationId": "CreateCustomField",
+        "parameters": [
+          {
+            "name": "objectCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCustomFieldRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldDefinitionDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数有误或校验失败（common.request.invalid / common.validation.failed）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或令牌失效（auth.session.expired）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "没有权限（perm.function.denied 等）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在，含属于其他租户的资源（common.resource.not_found）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "并发冲突或重复提交（common.concurrency.conflict / common.request.duplicated）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "业务规则不允许（见错误码表）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "未预期错误（common.server.error）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kernel/business-objects/{objectCode}/fields/{fieldKey}": {
+      "get": {
+        "tags": [
+          "kernel"
+        ],
+        "summary": "单个字段",
+        "operationId": "GetField",
+        "parameters": [
+          {
+            "name": "objectCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fieldKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldDefinitionDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数有误或校验失败（common.request.invalid / common.validation.failed）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或令牌失效（auth.session.expired）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "没有权限（perm.function.denied 等）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在，含属于其他租户的资源（common.resource.not_found）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "并发冲突或重复提交（common.concurrency.conflict / common.request.duplicated）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "业务规则不允许（见错误码表）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "未预期错误（common.server.error）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "kernel"
+        ],
+        "summary": "修改字段",
+        "operationId": "UpdateField",
+        "parameters": [
+          {
+            "name": "objectCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fieldKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCustomFieldRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldDefinitionDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数有误或校验失败（common.request.invalid / common.validation.failed）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或令牌失效（auth.session.expired）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "没有权限（perm.function.denied 等）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在，含属于其他租户的资源（common.resource.not_found）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "并发冲突或重复提交（common.concurrency.conflict / common.request.duplicated）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "业务规则不允许（见错误码表）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "未预期错误（common.server.error）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "kernel"
+        ],
+        "summary": "删除自定义字段（只做标记，编码不复用）",
+        "operationId": "DeleteCustomField",
+        "parameters": [
+          {
+            "name": "objectCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fieldKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "请求参数有误或校验失败（common.request.invalid / common.validation.failed）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或令牌失效（auth.session.expired）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "没有权限（perm.function.denied 等）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在，含属于其他租户的资源（common.resource.not_found）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "并发冲突或重复提交（common.concurrency.conflict / common.request.duplicated）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "业务规则不允许（见错误码表）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "未预期错误（common.server.error）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "BusinessObjectDto": {
+        "required": [
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateCustomFieldRequest": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "type": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/FieldType"
+              }
+            ]
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "help": {
+            "type": "string",
+            "nullable": true
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "filterable": {
+            "type": "boolean"
+          },
+          "listVisible": {
+            "type": "boolean"
+          },
+          "exportable": {
+            "type": "boolean"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldOption"
+            },
+            "nullable": true
+          },
+          "scale": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "rules": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/FieldRules"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "FieldDefinitionDto": {
+        "required": [
+          "key",
+          "source",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/FieldSource"
+          },
+          "type": {
+            "$ref": "#/components/schemas/FieldType"
+          },
+          "labelKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "label": {
+            "type": "string",
+            "nullable": true
+          },
+          "help": {
+            "type": "string",
+            "nullable": true
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldOption"
+            },
+            "nullable": true
+          },
+          "scale": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "rules": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/FieldRules"
+              }
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "filterable": {
+            "type": "boolean"
+          },
+          "listVisible": {
+            "type": "boolean"
+          },
+          "exportable": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "FieldOption": {
+        "required": [
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "description": "选项值。"
+          },
+          "labelKey": {
+            "type": "string",
+            "description": "名称资源键（预置枚举 `enum.*`）。",
+            "nullable": true
+          },
+          "label": {
+            "type": "string",
+            "description": "名称文本（租户自定义选项）。",
+            "nullable": true
+          },
+          "disabled": {
+            "type": "boolean",
+            "description": "已停用：已有数据照常显示，新录入不可选。省略为 false。",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "选项（契约 §3.4）。"
+      },
+      "FieldRules": {
+        "type": "object",
+        "properties": {
+          "minLength": {
+            "type": "integer",
+            "description": "最少字数（Unicode 码点），仅 text / textarea。",
+            "format": "int32",
+            "nullable": true
+          },
+          "maxLength": {
+            "type": "integer",
+            "description": "最多字数（Unicode 码点），仅 text / textarea。",
+            "format": "int32",
+            "nullable": true
+          },
+          "min": {
+            "type": "string",
+            "description": "最小值（含），十进制字符串，仅 integer / decimal。",
+            "nullable": true
+          },
+          "max": {
+            "type": "string",
+            "description": "最大值（含），十进制字符串，仅 integer / decimal。",
+            "nullable": true
+          },
+          "pattern": {
+            "type": "string",
+            "description": "ECMAScript 正则，整串匹配，仅 text。",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "校验规则（契约 §4.3），两端判定方法必须一致。"
+      },
+      "FieldSource": {
+        "enum": [
+          "system",
+          "custom"
+        ],
+        "description": "字段来源（契约 §3.2）。"
+      },
+      "FieldType": {
+        "enum": [
+          "text",
+          "textarea",
+          "integer",
+          "decimal",
+          "date",
+          "datetime",
+          "select",
+          "multiSelect",
+          "switch",
+          "reference",
+          "attachment",
+          "formula"
+        ],
+        "description": "字段类型（契约 §3.1，对应 PRD F-K01 的字段类型）。创建后不可变更。"
+      },
+      "ProblemDetails": {
+        "required": [
+          "status",
+          "code",
+          "messageKey",
+          "traceId"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "固定为 about:blank"
+          },
+          "title": {
+            "type": "string",
+            "description": "后端渲染的中文文案，仅供日志与调试；前端用 messageKey 取文案"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string",
+            "description": "错误码，前端分支依据"
+          },
+          "messageKey": {
+            "type": "string",
+            "description": "资源键，固定为 error. + code"
+          },
+          "args": {
+            "type": "object",
+            "additionalProperties": { },
+            "description": "文案占位符参数（docs/standards/05 §3）"
+          },
+          "detail": {
+            "type": "string",
+            "description": "面向开发的细节；生产环境不含堆栈"
+          },
+          "traceId": {
+            "type": "string",
+            "description": "追踪号，用户报障时提供"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProblemFieldError"
+            },
+            "description": "字段级错误，可为空"
+          }
+        },
+        "additionalProperties": false,
+        "description": "统一错误响应（docs/standards/04 §2）",
+        "example": {
+          "type": "about:blank",
+          "title": "数据不存在或已被删除",
+          "status": 404,
+          "code": "common.resource.not_found",
+          "messageKey": "error.common.resource.not_found",
+          "traceId": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+        }
+      },
+      "ProblemFieldError": {
+        "required": [
+          "field",
+          "code",
+          "messageKey"
+        ],
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "字段路径，如 lines[3].childMaterialId"
+          },
+          "code": {
+            "type": "string",
+            "description": "错误码或校验规则键（validation.*）"
+          },
+          "messageKey": {
+            "type": "string",
+            "description": "资源键"
+          },
+          "args": {
+            "type": "object",
+            "additionalProperties": { },
+            "description": "文案占位符参数（docs/standards/05 §3）"
+          }
+        },
+        "additionalProperties": false,
+        "description": "字段级错误（docs/standards/04 §2）"
+      },
+      "SendSmsCodeRequest": {
+        "required": [
+          "phone"
+        ],
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "SmsCodeSent": {
+        "required": [
+          "resendAfterSeconds",
+          "expiresInSeconds"
+        ],
+        "type": "object",
+        "properties": {
+          "resendAfterSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "expiresInSeconds": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateCustomFieldRequest": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32",
+            "nullable": true
+          },
+          "type": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/FieldType"
+              }
+            ]
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "help": {
+            "type": "string",
+            "nullable": true
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "filterable": {
+            "type": "boolean"
+          },
+          "listVisible": {
+            "type": "boolean"
+          },
+          "exportable": {
+            "type": "boolean"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldOption"
+            },
+            "nullable": true
+          },
+          "scale": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "rules": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/FieldRules"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "auth"
+    },
+    {
+      "name": "kernel"
+    }
+  ]
+}

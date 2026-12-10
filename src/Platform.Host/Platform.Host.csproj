@@ -1,5 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <!-- 宿主：只做装配，不含业务 -->
+  <!--
+    构建时生成 OpenAPI 文档（FE-003）：写入前端 API 客户端包，前端据此用 NSwag 生成 TS 客户端。
+    文档纳入版本库；后端 CI 构建后检查它是否有未提交的变化（接口改了却没重新生成客户端）。
+  -->
+  <PropertyGroup>
+    <OpenApiGenerateDocuments>true</OpenApiGenerateDocuments>
+    <OpenApiDocumentsDirectory>$(MSBuildThisFileDirectory)..\..\web\packages\api-client\openapi</OpenApiDocumentsDirectory>
+    <OpenApiGenerateDocumentsOptions>--file-name openapi --openapi-version OpenApi3_0</OpenApiGenerateDocumentsOptions>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Platform.Kernel\Platform.Kernel.csproj" />
     <ProjectReference Include="..\Platform.Kernel.Data\Platform.Kernel.Data.csproj" />

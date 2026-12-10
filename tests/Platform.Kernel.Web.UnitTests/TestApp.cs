@@ -43,6 +43,7 @@ internal sealed class TestApp : IAsyncDisposable
         app.MapDelete("/ok", () => Result.Ok().ToHttpResult());
         app.MapGet("/throw", IResult () => throw new InvalidOperationException("内部细节 13812345678"));
         app.MapPost("/echo", (Sample sample) => Results.Ok(sample));
+        app.MapPost("/count", (Counter counter) => Results.Ok(counter));
         app.MapKernelOpenApi();
 
         await app.StartAsync().ConfigureAwait(false);
@@ -69,3 +70,5 @@ internal enum SampleKind
 }
 
 internal sealed record Sample(string Name, SampleKind Kind);
+
+internal sealed record Counter(int Value);

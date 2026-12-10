@@ -79,6 +79,15 @@ jobs:
       - name: 构建
         run: dotnet build Mes.slnx --no-restore --configuration Release
 
+      # 宿主构建时生成 OpenAPI 文档（FE-003）；接口改了却没提交新文档，前端客户端就会与后端不一致
+      - name: 检查 OpenAPI 文档已提交
+        run: |
+          if [ -n "$(git status --porcelain -- web/packages/api-client/openapi)" ]; then
+            git --no-pager diff -- web/packages/api-client/openapi
+            echo "::error::OpenAPI 文档与后端接口不一致：请构建宿主（dotnet build src/Platform.Host）后提交 web/packages/api-client/openapi，并在 web/ 下执行 pnpm api:generate 重新生成客户端"
+            exit 1
+          fi
+
       - name: 架构测试（模块边界）
         run: >
           dotnet test --project tests/Architecture.Tests
