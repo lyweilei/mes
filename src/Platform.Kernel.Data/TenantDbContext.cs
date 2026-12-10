@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using BuildingBlocks.Metadata;
 using BuildingBlocks.MultiTenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -17,6 +18,7 @@ namespace Platform.Kernel.Data;
 /// <item>每个租户实体自动追加名为 <see cref="TenantFilterName"/> 的全局查询过滤器；租户未确定时查询结果为空</item>
 /// <item><c>tenant_id</c> 由 <see cref="TenantSaveChangesInterceptor"/> 在新增时填写，保存后不可修改</item>
 /// <item>事务开始时由 <see cref="TenantTransactionInterceptor"/> 设置事务级 RLS 变量；保存一律包在事务里</item>
+/// <item>实现 <see cref="IExtensible"/> 的实体自动映射 <c>ext jsonb</c> 列与 GIN 索引（<see cref="ExtensionColumn"/>）</item>
 /// <item>查询也必须在事务内（<see cref="ExecuteInTransactionAsync{T}"/>），否则 <see cref="TenantCommandInterceptor"/> 抛出异常</item>
 /// </list>
 /// </remarks>
@@ -82,6 +84,18 @@ public abstract class TenantDbContext : DbContext
     /// <summary>派生类在此配置实体（通常 <c>ApplyConfigurationsFromAssembly</c>）。</summary>
     protected abstract void ConfigureModel(ModelBuilder modelBuilder);
 
+    /// <summary>
+    /// 约定：<see cref="System.Text.Json.Nodes.JsonObject"/> 一律是 jsonb 标量（自定义字段的 <c>ext</c> 列），
+    /// 否则 EF 会把它当成导航到另一个实体。派生类覆盖时必须调用基类实现。
+    /// </summary>
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        ArgumentNullException.ThrowIfNull(configurationBuilder);
+
+        base.ConfigureConventions(configurationBuilder);
+        ExtensionColumn.ConfigureConventions(configurationBuilder);
+    }
+
     protected sealed override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -123,6 +137,12 @@ public abstract class TenantDbContext : DbContext
             tenantProperty.Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Throw);
 
             entity.HasQueryFilter(TenantFilterName, BuildTenantFilter(entityType.ClrType));
+
+            // 可扩展业务对象：ext jsonb + GIN 索引（docs/standards/06 §4 §6，ADR 0009）
+            if (typeof(IExtensible).IsAssignableFrom(entityType.ClrType))
+            {
+                ExtensionColumn.Configure(entity, entityType.GetTableName() ?? SnakeCase.Convert(entityType.ClrType.Name));
+            }
         }
 
         if (violations.Count > 0)

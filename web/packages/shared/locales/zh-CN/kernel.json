@@ -1,3 +1,7 @@
 {
+  "error.kernel.field.code_duplicated": "字段编码「{code}」已存在",
+  "error.kernel.field.option_undeletable": "选项「{option}」不能删除，可改为停用",
+  "error.kernel.field.system_field_readonly": "预置字段不能删除或修改",
+  "error.kernel.field.type_immutable": "字段类型创建后不能修改",
   "ui.kernel.workbench.welcome": "欢迎使用制造管理平台"
 }

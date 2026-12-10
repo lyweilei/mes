@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 验证码登录（BE-006）端到端：真实宿主 + Testcontainers PostgreSQL + 真实 OpenIddict 令牌 -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Platform.Host\Platform.Host.csproj" />
+    <ProjectReference Include="..\Platform.Testing\Platform.Testing.csproj" />
+  </ItemGroup>
+</Project>
