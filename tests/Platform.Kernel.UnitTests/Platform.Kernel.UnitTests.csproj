@@ -2,4 +2,9 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Platform.Kernel\Platform.Kernel.csproj" />
   </ItemGroup>
+
+  <!-- Schema 契约样例：与前端 packages/shared 的测试共用同一批文件（docs/contracts/schema-contract.md §9） -->
+  <ItemGroup>
+    <None Include="..\..\docs\contracts\samples\*.json" LinkBase="ContractSamples" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

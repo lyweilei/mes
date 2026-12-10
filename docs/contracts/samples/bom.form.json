@@ -1,0 +1,76 @@
+{
+  "schemaVersion": "1.0",
+  "objectCode": "basedata.bom",
+  "formCode": "basedata.bom.default",
+  "mode": "create",
+  "revision": "r-20261210-0007",
+  "columns": 3,
+  "fields": [
+    {
+      "key": "parentMaterialId",
+      "type": "reference",
+      "source": "system",
+      "labelKey": "field.basedata.bom.parent_material",
+      "required": true,
+      "span": 2,
+      "reference": { "objectCode": "basedata.material", "lookupUrl": "/api/basedata/materials/lookup" }
+    },
+    {
+      "key": "versionNo",
+      "type": "text",
+      "source": "system",
+      "labelKey": "field.basedata.bom.version_no",
+      "required": true,
+      "defaultValue": "V1",
+      "rules": { "maxLength": 20 }
+    }
+  ],
+  "groups": [
+    {
+      "code": "basic",
+      "titleKey": "ui.basedata.bom.group.basic",
+      "fields": ["parentMaterialId", "versionNo"]
+    }
+  ],
+  "details": [
+    {
+      "key": "lines",
+      "titleKey": "ui.basedata.bom.tab.lines",
+      "minRows": 1,
+      "fields": [
+        {
+          "key": "childMaterialId",
+          "type": "reference",
+          "source": "system",
+          "labelKey": "field.basedata.bom.child_material",
+          "required": true,
+          "reference": { "objectCode": "basedata.material", "lookupUrl": "/api/basedata/materials/lookup" }
+        },
+        {
+          "key": "qty",
+          "type": "decimal",
+          "source": "system",
+          "labelKey": "field.basedata.bom.qty",
+          "required": true,
+          "rules": { "min": "0.000001" }
+        },
+        {
+          "key": "lossRate",
+          "type": "decimal",
+          "source": "system",
+          "labelKey": "field.basedata.bom.loss_rate",
+          "scale": 2,
+          "defaultValue": "0",
+          "rules": { "min": "0", "max": "100" }
+        },
+        {
+          "key": "ext.position_no",
+          "type": "text",
+          "source": "custom",
+          "label": "位号",
+          "rules": { "maxLength": 30 }
+        }
+      ]
+    }
+  ]
+}

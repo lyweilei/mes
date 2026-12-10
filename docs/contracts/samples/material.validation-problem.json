@@ -1,0 +1,34 @@
+{
+  "type": "about:blank",
+  "title": "填写内容有误，请检查标红的字段",
+  "status": 400,
+  "code": "common.validation.failed",
+  "messageKey": "error.common.validation.failed",
+  "traceId": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+  "errors": [
+    { "field": "name", "code": "validation.required", "messageKey": "validation.required" },
+    {
+      "field": "ext.customer_part_no",
+      "code": "validation.max_length",
+      "messageKey": "validation.max_length",
+      "args": { "max": 20 }
+    },
+    {
+      "field": "ext.safety_stock",
+      "code": "validation.decimal_scale",
+      "messageKey": "validation.decimal_scale",
+      "args": { "scale": 3 }
+    },
+    {
+      "field": "ext.surface_treatment",
+      "code": "validation.option_invalid",
+      "messageKey": "validation.option_invalid"
+    },
+    {
+      "field": "code",
+      "code": "perm.field.readonly",
+      "messageKey": "error.perm.field.readonly",
+      "args": { "field": "物料编码" }
+    }
+  ]
+}

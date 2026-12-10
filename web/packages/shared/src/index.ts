@@ -7,3 +7,4 @@ export {
   type FlatMessages,
   type SupportedLocale,
 } from './i18n/messages'
+export * from './schema'

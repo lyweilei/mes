@@ -1,5 +1,17 @@
 {
   "common.action.back_home": "返回首页",
   "common.app.admin_title": "制造管理平台",
-  "common.page.not_found": "页面不存在"
+  "common.page.not_found": "页面不存在",
+  "validation.date": "日期格式不正确",
+  "validation.decimal": "请输入数字",
+  "validation.decimal_scale": "最多 {scale} 位小数",
+  "validation.integer": "请输入整数",
+  "validation.max": "不能大于 {max}",
+  "validation.max_length": "不能超过 {max} 个字",
+  "validation.min": "不能小于 {min}",
+  "validation.min_length": "不能少于 {min} 个字",
+  "validation.option_invalid": "选项无效",
+  "validation.pattern": "格式不正确",
+  "validation.reference_invalid": "引用的数据不存在",
+  "validation.required": "必填"
 }

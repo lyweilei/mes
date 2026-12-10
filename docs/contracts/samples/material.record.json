@@ -1,0 +1,37 @@
+{
+  "id": "01939c5e-7c1a-7b3e-9a40-6f1e2d3c4b5a",
+  "version": 3,
+  "values": {
+    "code": "M-0001",
+    "name": "电机安装支架",
+    "spec": "SPCC t=2.0",
+    "categoryId": "01939c5e-0000-7000-8000-000000000101",
+    "materialType": "self_made",
+    "uomId": "01939c5e-0000-7000-8000-000000000201",
+    "defaultRoutingId": null,
+    "status": "active",
+    "images": ["01939c5e-0000-7000-8000-000000000401"],
+    "ext": {
+      "customer_part_no": "CP-778",
+      "safety_stock": "120.500",
+      "shelf_life_days": 365,
+      "first_supply_date": "2026-03-15",
+      "last_inspected_at": "2026-12-09T08:30:00+08:00",
+      "surface_treatment": "galvanized",
+      "colors": ["red", "blue"],
+      "is_key_part": true,
+      "owner_department": "01939c5e-0000-7000-8000-000000000301",
+      "drawings": [],
+      "unit_weight_kg": "0.785",
+      "remark": "一级供应商，首批需全检",
+      "legacy_code": "OLD-88"
+    }
+  },
+  "display": {
+    "categoryId": "结构件",
+    "uomId": "个",
+    "images": ["支架正面.jpg"],
+    "ext.owner_department": "工艺部",
+    "ext.drawings": []
+  }
+}

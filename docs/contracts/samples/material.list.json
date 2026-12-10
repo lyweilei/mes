@@ -1,0 +1,176 @@
+{
+  "schemaVersion": "1.0",
+  "objectCode": "basedata.material",
+  "listCode": "basedata.material.default",
+  "revision": "r-20261210-0001",
+  "fields": [
+    {
+      "key": "code",
+      "type": "text",
+      "source": "system",
+      "labelKey": "field.basedata.material.code",
+      "sortable": true,
+      "filterable": true,
+      "operators": ["contains", "eq", "startsWith", "in"]
+    },
+    {
+      "key": "name",
+      "type": "text",
+      "source": "system",
+      "labelKey": "field.basedata.material.name",
+      "sortable": true,
+      "filterable": true,
+      "operators": ["contains", "eq", "startsWith"]
+    },
+    {
+      "key": "spec",
+      "type": "text",
+      "source": "system",
+      "labelKey": "field.basedata.material.spec",
+      "label": "规格",
+      "filterable": true,
+      "operators": ["contains", "isEmpty", "isNotEmpty"]
+    },
+    {
+      "key": "categoryId",
+      "type": "reference",
+      "source": "system",
+      "labelKey": "field.basedata.material.category",
+      "sortable": true,
+      "filterable": true,
+      "operators": ["eq", "in", "notIn"],
+      "reference": {
+        "objectCode": "basedata.material_category",
+        "lookupUrl": "/api/basedata/material-categories/lookup"
+      }
+    },
+    {
+      "key": "materialType",
+      "type": "select",
+      "source": "system",
+      "labelKey": "field.basedata.material.material_type",
+      "sortable": true,
+      "filterable": true,
+      "operators": ["eq", "in"],
+      "options": [
+        { "value": "self_made", "labelKey": "enum.basedata.material_type.self_made" },
+        { "value": "purchased", "labelKey": "enum.basedata.material_type.purchased" },
+        { "value": "outsourced", "labelKey": "enum.basedata.material_type.outsourced" },
+        { "value": "phantom", "labelKey": "enum.basedata.material_type.phantom" }
+      ]
+    },
+    {
+      "key": "uomId",
+      "type": "reference",
+      "source": "system",
+      "labelKey": "field.basedata.material.uom",
+      "filterable": true,
+      "operators": ["eq", "in"],
+      "reference": { "objectCode": "basedata.uom", "lookupUrl": "/api/basedata/uoms/lookup" }
+    },
+    {
+      "key": "status",
+      "type": "select",
+      "source": "system",
+      "labelKey": "field.basedata.material.status",
+      "sortable": true,
+      "filterable": true,
+      "operators": ["in", "eq"],
+      "options": [
+        { "value": "draft", "labelKey": "enum.basedata.material_status.draft" },
+        { "value": "active", "labelKey": "enum.basedata.material_status.active" },
+        { "value": "disabled", "labelKey": "enum.basedata.material_status.disabled" }
+      ]
+    },
+    {
+      "key": "createdAt",
+      "type": "datetime",
+      "source": "system",
+      "labelKey": "field.basedata.material.created_at",
+      "sortable": true,
+      "filterable": true,
+      "operators": ["between", "gte", "lt"]
+    },
+    {
+      "key": "ext.customer_part_no",
+      "type": "text",
+      "source": "custom",
+      "label": "客户料号",
+      "sortable": true,
+      "filterable": true,
+      "operators": ["contains", "eq", "isEmpty", "isNotEmpty"]
+    },
+    {
+      "key": "ext.safety_stock",
+      "type": "decimal",
+      "source": "custom",
+      "label": "安全库存",
+      "scale": 3,
+      "sortable": true,
+      "filterable": true,
+      "operators": ["between", "gte", "lte"]
+    },
+    {
+      "key": "ext.first_supply_date",
+      "type": "date",
+      "source": "custom",
+      "label": "首次供货日期",
+      "sortable": true,
+      "filterable": true,
+      "operators": ["between", "isEmpty"]
+    },
+    {
+      "key": "ext.colors",
+      "type": "multiSelect",
+      "source": "custom",
+      "label": "可选颜色",
+      "filterable": true,
+      "operators": ["contains", "in", "isEmpty"],
+      "options": [
+        { "value": "red", "label": "红" },
+        { "value": "blue", "label": "蓝" },
+        { "value": "black", "label": "黑" }
+      ]
+    },
+    {
+      "key": "ext.is_key_part",
+      "type": "switch",
+      "source": "custom",
+      "label": "关键件",
+      "filterable": true,
+      "operators": ["eq"]
+    },
+    {
+      "key": "ext.unit_weight_kg",
+      "type": "formula",
+      "source": "custom",
+      "label": "单件重量（kg）",
+      "scale": 3,
+      "formula": { "resultType": "decimal" },
+      "sortable": true
+    },
+    {
+      "key": "ext.drawings",
+      "type": "attachment",
+      "source": "custom",
+      "label": "客户图纸",
+      "exportable": false,
+      "filterable": true,
+      "operators": ["isNotEmpty", "isEmpty"]
+    }
+  ],
+  "columns": [
+    { "key": "code", "width": 140, "fixed": "left" },
+    { "key": "name", "width": 200 },
+    { "key": "spec", "width": 160 },
+    { "key": "categoryId", "width": 120 },
+    { "key": "materialType", "width": 100 },
+    { "key": "uomId", "width": 80 },
+    { "key": "ext.customer_part_no", "width": 140 },
+    { "key": "status", "width": 90, "fixed": "right" }
+  ],
+  "defaultSort": [{ "field": "code", "direction": "asc" }],
+  "pageSizes": [20, 50, 100, 200],
+  "defaultPageSize": 20,
+  "export": { "enabled": true, "syncMaxRows": 5000 }
+}

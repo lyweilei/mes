@@ -1,0 +1,265 @@
+/**
+ * Schema 契约类型（docs/contracts/schema-contract.md）。
+ * 与后端 src/Platform.Kernel/Schemas 一一对应；修改须前后端负责人共同评审，并同步两端类型、检查器与样例。
+ * 可选属性省略即取契约中的默认值；前端不区分「省略」与 null。
+ */
+
+/** 任意 JSON 值 */
+export type JsonValue =
+  string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
+
+/** 字段类型（契约 §3.1） */
+export type FieldType =
+  | 'text'
+  | 'textarea'
+  | 'integer'
+  | 'decimal'
+  | 'date'
+  | 'datetime'
+  | 'select'
+  | 'multiSelect'
+  | 'switch'
+  | 'reference'
+  | 'attachment'
+  | 'formula'
+
+/** 计算字段允许的结果类型（契约 §3.4） */
+export type FormulaResultType = 'text' | 'integer' | 'decimal' | 'date' | 'datetime' | 'switch'
+
+/** 字段来源（契约 §3.2） */
+export type FieldSource = 'system' | 'custom'
+
+/** 表单模式（契约 §4） */
+export type FormMode = 'create' | 'edit' | 'view'
+
+/** 筛选运算符（契约 §7.2） */
+export type FilterOperator =
+  | 'eq'
+  | 'ne'
+  | 'contains'
+  | 'notContains'
+  | 'startsWith'
+  | 'in'
+  | 'notIn'
+  | 'gt'
+  | 'gte'
+  | 'lt'
+  | 'lte'
+  | 'between'
+  | 'isEmpty'
+  | 'isNotEmpty'
+
+/** 排序方向（契约 §7.3） */
+export type SortDirection = 'asc' | 'desc'
+
+/** 选项（契约 §3.4） */
+export interface FieldOption {
+  value: string
+  labelKey?: string | null
+  label?: string | null
+  /** 已停用：已有数据照常显示，新录入不可选 */
+  disabled?: boolean | null
+}
+
+/** 引用配置（契约 §3.4） */
+export interface ReferenceOptions {
+  objectCode: string
+  /** 候选项查询接口：GET，参数 keyword / page / pageSize */
+  lookupUrl: string
+}
+
+/** 附件配置（契约 §3.4） */
+export interface AttachmentOptions {
+  maxCount?: number | null
+  accept?: string[] | null
+  maxSizeMb?: number | null
+}
+
+/** 计算字段配置（契约 §3.4） */
+export interface FormulaOptions {
+  resultType: FormulaResultType
+}
+
+/** 表单与列表共用的字段描述（契约 §3.4） */
+export interface FieldBase {
+  /** 预置字段 camelCase；自定义字段 `ext.{编码}`；同时是值路径 */
+  key: string
+  type: FieldType
+  source: FieldSource
+  /** 与 label 至少有一个；label 非空时优先 */
+  labelKey?: string | null
+  label?: string | null
+  helpKey?: string | null
+  help?: string | null
+  options?: FieldOption[] | null
+  reference?: ReferenceOptions | null
+  attachment?: AttachmentOptions | null
+  formula?: FormulaOptions | null
+  /** 小数位数 0–6，省略按 6 */
+  scale?: number | null
+}
+
+/** 校验规则（契约 §4.3） */
+export interface FieldRules {
+  /** Unicode 码点计数 */
+  minLength?: number | null
+  maxLength?: number | null
+  /** 十进制字符串，闭区间 */
+  min?: string | null
+  max?: string | null
+  /** ECMAScript 正则，整串匹配 */
+  pattern?: string | null
+}
+
+/** 表单字段（契约 §4.1） */
+export interface FormFieldSchema extends FieldBase {
+  required?: boolean | null
+  readonly?: boolean | null
+  /** 布局隐藏：不渲染，但照常回显、提交 */
+  hidden?: boolean | null
+  span?: number | null
+  defaultValue?: JsonValue
+  rules?: FieldRules | null
+}
+
+/** 表单分组（契约 §4.2） */
+export interface FormGroup {
+  code: string
+  titleKey?: string | null
+  title?: string | null
+  columns?: number | null
+  fields: string[]
+}
+
+/** 明细子表（预留，契约 §4.4） */
+export interface FormDetail {
+  key: string
+  titleKey?: string | null
+  title?: string | null
+  fields: FormFieldSchema[]
+  minRows?: number | null
+  maxRows?: number | null
+  readonly?: boolean | null
+}
+
+/** 表单 Schema（契约 §4） */
+export interface FormSchema {
+  schemaVersion: string
+  objectCode: string
+  formCode: string
+  mode: FormMode
+  revision: string
+  columns: number
+  fields: FormFieldSchema[]
+  groups: FormGroup[]
+  details?: FormDetail[] | null
+}
+
+/** 列表字段（契约 §5.1） */
+export interface ListFieldSchema extends FieldBase {
+  sortable?: boolean | null
+  filterable?: boolean | null
+  /** 第一项为默认运算符 */
+  operators?: FilterOperator[] | null
+  /** 省略为 true */
+  exportable?: boolean | null
+}
+
+/** 列（契约 §5.2） */
+export interface ListColumn {
+  key: string
+  width?: number | null
+  fixed?: 'left' | 'right' | null
+}
+
+/** 排序（契约 §7.3） */
+export interface SortSpec {
+  field: string
+  direction: SortDirection
+}
+
+/** 导出配置（契约 §7.5） */
+export interface ExportOptions {
+  enabled: boolean
+  syncMaxRows: number
+}
+
+/** 列表 Schema（契约 §5） */
+export interface ListSchema {
+  schemaVersion: string
+  objectCode: string
+  listCode: string
+  revision: string
+  fields: ListFieldSchema[]
+  columns: ListColumn[]
+  defaultSort?: SortSpec[] | null
+  pageSizes: number[]
+  defaultPageSize: number
+  export: ExportOptions
+}
+
+/** 筛选条件（契约 §7.1） */
+export interface FilterCondition {
+  field: string
+  operator: FilterOperator
+  /** 单值、数组（in / notIn）、二元数组（between）；isEmpty / isNotEmpty 省略 */
+  value?: JsonValue
+}
+
+/** 列表视图（契约 §5.3） */
+export interface ListView {
+  id: string
+  name: string
+  scope: 'personal' | 'public'
+  columns: ListColumn[]
+  filters?: FilterCondition[] | null
+  sort?: SortSpec[] | null
+}
+
+/** 记录数据：表单回显与列表行（契约 §6.1） */
+export interface RecordData {
+  id: string
+  version?: number | null
+  /** 按字段键路径组织；自定义字段位于 values.ext */
+  values: Record<string, JsonValue>
+  /** reference（字符串）与 attachment（文件名数组）的显示文本，键为字段完整键 */
+  display?: Record<string, string | string[]> | null
+}
+
+/** 保存请求（契约 §6.2） */
+export interface SaveRecordRequest {
+  version?: number | null
+  values: Record<string, JsonValue>
+}
+
+/** 列表查询请求（契约 §7.4） */
+export interface ListQueryRequest {
+  filters?: FilterCondition[] | null
+  sort?: SortSpec[] | null
+  page?: number | null
+  pageSize?: number | null
+}
+
+/** 列表查询响应（契约 §7.4） */
+export interface ListQueryResponse {
+  items: RecordData[]
+  total: number
+  page: number
+  pageSize: number
+}
+
+/** 导出请求（契约 §7.5） */
+export interface ExportRequest {
+  filters?: FilterCondition[] | null
+  sort?: SortSpec[] | null
+  columns?: string[] | null
+}
+
+/** 字段级错误：ProblemDetails errors[] 的一项（契约 §8） */
+export interface FieldError {
+  /** 字段完整键；明细行写作 `lines[3].qty` */
+  field: string
+  code: string
+  messageKey: string
+  args?: Record<string, JsonValue> | null
+}

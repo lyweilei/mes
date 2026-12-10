@@ -1,0 +1,8 @@
+{
+  "filters": [
+    { "field": "categoryId", "operator": "eq", "value": "01939c5e-0000-7000-8000-000000000101" },
+    { "field": "ext.customer_part_no", "operator": "contains", "value": "X" }
+  ],
+  "sort": [{ "field": "code", "direction": "asc" }],
+  "columns": ["code", "name", "categoryId", "uomId", "ext.customer_part_no", "status"]
+}

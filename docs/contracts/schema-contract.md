@@ -1,0 +1,481 @@
+# Schema 契约（表单 / 列表）
+
+- 契约版本：**1.0**
+- 对应任务：task.md CO-001；需求 PRD F-K01（自定义字段）、F-K02（动态表单）、F-K03（列表、筛选与视图）、F-K09（导出）
+- 实现：后端 `src/Platform.Kernel/Schemas/`，前端 `web/packages/shared/src/schema/`
+- 样例：`docs/contracts/samples/`（前端模拟数据与前后端契约测试共用，见第 9 节）
+- 决策记录：`docs/adr/0004-schema-契约的技术决策.md`
+
+**变更纪律**：本契约是前后端共同的接口。任何修改（含样例）都须**前端与后端负责人共同评审**；修改时同步改两端类型、两端检查器与样例，并按第 2 节规则调整版本号。
+
+---
+
+## 1. 总览
+
+方案 §5「动态表单」的要求是：**后端产出唯一权威 Schema，前端渲染与后端校验共用同一份**。本契约定义这份 Schema 及与之配套的数据载荷：
+
+| 载荷 | 方向 | 用途 | 接口（BE-009 / BE-010 实现） |
+| --- | --- | --- | --- |
+| 表单 Schema `FormSchema` | 后端 → 前端 | 渲染新建 / 编辑 / 查看页；后端保存时按它校验 | `GET /api/kernel/form-schemas/{objectCode}?mode=create\|edit\|view` |
+| 列表 Schema `ListSchema` | 后端 → 前端 | 渲染列表的列、筛选条件、排序、分页、导出 | `GET /api/kernel/list-schemas/{objectCode}` |
+| 记录数据 `RecordData` | 后端 → 前端 | 表单回显、列表行 | `GET /api/{模块}/{资源}/{id}` |
+| 保存请求 `SaveRecordRequest` | 前端 → 后端 | 新建 / 修改 | `POST /api/{模块}/{资源}`、`PUT /api/{模块}/{资源}/{id}` |
+| 列表查询 `ListQueryRequest` / `ListQueryResponse` | 双向 | 筛选、排序、分页 | `POST /api/{模块}/{资源}/query` |
+| 导出 `ExportRequest` | 前端 → 后端 | 导出当前筛选结果 | `POST /api/{模块}/{资源}/export` |
+
+- `objectCode` 是业务对象代码（`IAppModule.BusinessObjects` 中声明，如 `basedata.material`），接口路径中原样使用
+- Schema 是**按当前用户解析后的结果**：后端已按角色选定表单（F-K02「一个对象多套表单按角色分配」）、已应用字段权限（F-K07）、已合并租户对预置字段的改名与自定义字段。前端不做任何权限判断（07 规范 §6）
+- 所有 JSON 字段 camelCase；枚举值为字符串；空值字段可以省略（等同 `null`），前端不得依赖「字段存在但为 null」与「字段省略」的区别
+
+---
+
+## 2. 版本
+
+每份 Schema 都带两个版本标识：
+
+| 字段 | 含义 | 何时变化 |
+| --- | --- | --- |
+| `schemaVersion` | 契约格式版本，`主.次`，当前 `"1.0"` | 契约本身修改时 |
+| `revision` | 元数据修订号，不透明字符串 | 租户改了字段、表单、列表配置，或用户角色变化时 |
+
+**`schemaVersion` 规则**
+
+- **次版本**：只做向后兼容的新增（新增可选属性、新增字段类型、新增运算符、新增枚举值）。旧前端遇到不认识的属性忽略；遇到不认识的字段类型，按只读文本展示该字段的值并在控制台告警；遇到不认识的运算符，不在筛选面板中提供
+- **主版本**：删除或改名属性、改变语义、改变值的表示方式。前端只接受自己支持的主版本，主版本不同时拒绝渲染并提示刷新页面（新前端版本随后端一起发布）
+- 后端只产出当前版本；前端用 `isSupportedSchemaVersion()` 判断
+
+**`revision` 规则**：前端可以按 `objectCode + mode + revision` 缓存 Schema。字段变更「即时生效，无需重新登录」（F-K01 规则 4）由此实现：接口每次都返回最新 `revision`，前端发现与缓存不同即替换。
+
+---
+
+## 3. 字段
+
+表单与列表共用同一套字段描述（`FieldBase`），各自再加上自己的属性。
+
+### 3.1 字段类型
+
+| `type` | 名称（F-K01） | 值的 JSON 表示 | 说明 |
+| --- | --- | --- | --- |
+| `text` | 单行文本 | `string` | |
+| `textarea` | 多行文本 | `string` | |
+| `integer` | 整数 | `number` | 取值范围限定在 ±9007199254740991（JS 安全整数），后端用 `long` |
+| `decimal` | 小数 | `string`，如 `"12.500000"` | 01 规范 §6：数值按字符串传输；前端用 decimal 工具计算，不用浮点 |
+| `date` | 日期 | `string`，`YYYY-MM-DD` | |
+| `datetime` | 日期时间 | `string`，ISO 8601 带偏移，如 `2026-12-09T08:30:00+08:00` | 展示按租户时区 |
+| `select` | 单选 | `string`（选项值） | 必须带 `options` |
+| `multiSelect` | 多选 | `string[]`（选项值，不重复） | 必须带 `options`；空选为 `[]` 或 `null` |
+| `switch` | 开关 | `boolean` | |
+| `reference` | 引用业务对象 | `string`（被引用记录的 UUID） | 必须带 `reference`；显示文本见第 6 节 `display` |
+| `attachment` | 附件 | `string[]`（附件 UUID） | 可带 `attachment`；文件名见 `display` |
+| `formula` | 计算字段 | 与 `formula.resultType` 对应类型一致 | **永远只读**，只在服务端求值（F-K06）；保存时前端不提交，提交了也忽略 |
+
+`null` 表示「无值」。
+
+> 字段类型创建后不可变更（F-K01 规则 2），因此同一 `key` 的 `type` 在任何 `revision` 下都相同，前端可以放心按 `key` 缓存列宽等个人设置。
+
+### 3.2 字段键 `key` 与预置 / 自定义字段
+
+| `source` | 含义 | `key` 格式 | 示例 |
+| --- | --- | --- | --- |
+| `system` | 预置字段（代码中定义的列） | camelCase：`^[a-z][a-zA-Z0-9]*$` | `code`、`categoryId` |
+| `custom` | 自定义字段（存于 `ext jsonb`） | `ext.` + 字段编码，编码为 `^[a-z][a-z0-9_]{0,39}$` | `ext.customer_part_no` |
+
+- `key` 同时是**值路径**：`ext.customer_part_no` 的值在记录数据里位于 `values.ext.customer_part_no`（嵌套对象），在筛选、排序、错误、`display` 里直接写完整路径 `"ext.customer_part_no"`
+- 自定义字段编码创建后不可修改（F-K01），所以 `key` 是稳定的
+
+### 3.3 显示文本：资源键与文本
+
+预置字段的名称是资源键，自定义字段的名称是租户录入的文本（05 规范 §1）。凡是用户可见的名称都成对出现：
+
+| 属性对 | 用途 |
+| --- | --- |
+| `labelKey` / `label` | 字段名称 |
+| `helpKey` / `help` | 帮助提示（F-K01「帮助提示」） |
+| `titleKey` / `title` | 分组、明细子表标题 |
+| `option.labelKey` / `option.label` | 选项名称 |
+
+**取值规则**（两端一致）：`label` 非空时直接显示 `label`（租户改名覆盖值、自定义字段名称）；否则显示 `t(labelKey)`。两者至少有一个。
+
+### 3.4 公共属性 `FieldBase`
+
+| 属性 | 类型 | 必有 | 说明 |
+| --- | --- | --- | --- |
+| `key` | string | 是 | 见 3.2 |
+| `type` | FieldType | 是 | 见 3.1 |
+| `source` | `system` \| `custom` | 是 | |
+| `labelKey` / `label` | string | 至少其一 | 见 3.3 |
+| `helpKey` / `help` | string | 否 | |
+| `options` | FieldOption[] | `select`、`multiSelect` 必有 | 见下 |
+| `reference` | ReferenceOptions | `reference` 必有 | 见下 |
+| `attachment` | AttachmentOptions | 否 | 仅 `attachment` |
+| `formula` | FormulaOptions | `formula` 必有 | 见下 |
+| `scale` | integer 0–6 | 否 | 仅 `decimal`（及 `formula` 结果为 `decimal`）：小数位数，用于输入校验与显示。省略时按 6 位。数量字段的精度由计量单位决定，后端解析单位后填入；舍入一律由服务端内核完成（方案 §5.1） |
+
+`FieldOption`：
+
+| 属性 | 类型 | 说明 |
+| --- | --- | --- |
+| `value` | string | 选项值。预置枚举为小写下划线（如 `self_made`）；自定义选项为租户定义的编码 |
+| `labelKey` / `label` | string | 至少其一；预置枚举用 `enum.*` 资源键 |
+| `disabled` | boolean | 已停用的选项：已有数据照常显示，新录入时不可选 |
+
+`ReferenceOptions`：
+
+| 属性 | 类型 | 说明 |
+| --- | --- | --- |
+| `objectCode` | string | 被引用的业务对象，如 `basedata.uom` |
+| `lookupUrl` | string | 候选项查询接口（`GET`，参数 `keyword`、`page`、`pageSize`，返回 `{ items: [{ id, label }], total, page, pageSize }`）。由后端给出，前端不拼路径 |
+
+候选接口只返回启用的记录（PRD 基础资料通用规则「停用后不能在新单据中被选择」）。
+
+`AttachmentOptions`：`maxCount`（最多文件数）、`accept`（允许的扩展名，如 `[".pdf", ".dwg"]`）、`maxSizeMb`（单个文件上限）。都可省略，省略时用内核默认值。
+
+`FormulaOptions`：`resultType`，取值 `text` / `integer` / `decimal` / `date` / `datetime` / `switch`。表达式本身不下发给前端。
+
+---
+
+## 4. 表单 Schema `FormSchema`
+
+```jsonc
+{
+  "schemaVersion": "1.0",
+  "objectCode": "basedata.material",
+  "formCode": "basedata.material.default",   // 按角色选定的那一套表单
+  "mode": "edit",                             // create | edit | view
+  "revision": "r-20261210-0001",
+  "columns": 2,                               // 分组未指定列数时的默认值
+  "fields": [ /* FormFieldSchema[]，顺序无意义，布局看 groups */ ],
+  "groups": [
+    { "code": "basic", "titleKey": "ui.basedata.material.group.basic", "columns": 2,
+      "fields": ["code", "name", "spec", "categoryId"] }
+  ],
+  "details": [ /* 明细子表，预留，见 4.4 */ ]
+}
+```
+
+### 4.1 表单字段 `FormFieldSchema`
+
+在 `FieldBase` 之上增加：
+
+| 属性 | 类型 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `required` | boolean | false | 必填 |
+| `readonly` | boolean | false | 只读：显示但不可编辑。`mode = view` 时后端把所有字段都置为只读 |
+| `hidden` | boolean | false | 布局隐藏：不渲染，但值照常回显、提交（如表单设计时隐藏的字段仍需带默认值） |
+| `span` | integer | 1 | 在分组栅格中占几列，1 ≤ `span` ≤ 分组列数 |
+| `defaultValue` | 值 | null | 仅 `mode = create` 时由前端填入初始值；类型同 3.1 |
+| `rules` | FieldRules | — | 校验规则，见 4.3 |
+
+**字段权限**（F-K07）由后端在下发前应用：
+
+- 角色**不可见**的字段：从 `fields` 与 `groups` 中整体**移除**，记录数据中也不返回其值（不是 `hidden: true`，避免泄露）
+- 角色**只读**的字段：`readonly: true`
+
+### 4.2 分组与布局
+
+- `groups` 按数组顺序自上而下展示；组内字段按 `fields` 数组顺序、按 `columns` 列从左到右排布，`span` 占多列
+- 每个字段**恰好属于一个分组**（含 `hidden` 字段）；分组的 `fields` 只能引用 `fields` 中存在的 `key`
+- `columns`（表单级与分组级）取值 1–4；分组省略时取表单级
+- `code` 在表单内唯一，小写下划线；标题用 `titleKey` / `title`
+
+### 4.3 校验规则 `FieldRules`
+
+PRD F-K02 要求「页面上的必填、长度、范围校验与保存时的服务端校验结果一致」，所以下面每条规则的判定方法都是两端共同的定义，实现必须逐字遵守。
+
+| 规则 | 适用类型 | 判定 | 错误码（见第 8 节） |
+| --- | --- | --- | --- |
+| `required`（字段属性） | 除 `formula` 外全部 | 值为 `null`、缺省、空字符串、只含空白的字符串、空数组时视为「未填」 | `validation.required` |
+| `minLength` / `maxLength` | `text`、`textarea` | 按 **Unicode 码点**计数（JS `[...s].length`，C# `s.EnumerateRunes().Count()`），不做裁剪 | `validation.min_length` / `validation.max_length` |
+| `min` / `max` | `integer`、`decimal` | 闭区间；值以十进制字符串给出（如 `"0"`、`"99999.5"`），比较按精确十进制，不经过浮点 | `validation.min` / `validation.max` |
+| `pattern` | `text` | **整串匹配**：两端都按 `^(?:pattern)$` 匹配；语法限于 ECMAScript 正则（JS 不加 `u` 标志；C# 用 `RegexOptions.ECMAScript`，并设置匹配超时） | `validation.pattern` |
+| （类型本身） | `integer` | 必须是整数且在安全范围内 | `validation.integer` |
+| （类型本身） | `decimal` | 必须匹配 `^-?\d{1,12}(\.\d{1,6})?$`（`numeric(18,6)`），小数位数不超过 `scale` | `validation.decimal` / `validation.decimal_scale` |
+| （类型本身） | `date`、`datetime` | 格式见 3.1，且是合法日期 | `validation.date` |
+| （类型本身） | `select`、`multiSelect` | 值必须在 `options` 中；新录入或变更的值不能是 `disabled` 选项 | `validation.option_invalid` |
+| （类型本身） | `reference` | 被引用记录存在且启用（仅后端能判定） | `common.record.disabled` / `validation.reference_invalid` |
+
+- 只有「有值」时才检查长度、范围、正则；「未填」只由 `required` 判定
+- 规则只出现在适用的类型上，后端不得下发不适用的规则（检查器会报错）
+- `pattern` 的出错文案是通用的「格式不正确」；租户自定义的正则不附带自定义文案（1.0 不支持）
+
+**服务端额外校验**（前端不重复，结果同样以字段错误返回）：引用记录有效性、编码唯一、只读字段被修改（`perm.field.readonly`）、提交了不可见或不存在的字段（`perm.field.readonly`）、业务规则。
+
+### 4.4 明细子表 `details`（预留）
+
+为 BOM 行这类主从结构预留（F-K02「明细子表的列」），1.0 的渲染器（FE-005）**可以不实现**；后端在对应业务对象落地前不下发。结构先定下来，避免将来改主版本：
+
+| 属性 | 类型 | 说明 |
+| --- | --- | --- |
+| `key` | string | 子表在记录数据中的路径，如 `lines`（`values.lines` 为对象数组） |
+| `titleKey` / `title` | string | 子表标题 |
+| `fields` | FormFieldSchema[] | 子表的列；`hidden` 即列隐藏，`span` 无意义 |
+| `minRows` / `maxRows` | integer | 行数限制，可省略 |
+| `readonly` | boolean | 整个子表只读 |
+
+子表字段的错误路径写作 `lines[3].qty`（下标从 0 开始）。每行带 `id`（新行为 `null`），用于后端区分新增 / 修改 / 删除。
+
+---
+
+## 5. 列表 Schema `ListSchema`
+
+```jsonc
+{
+  "schemaVersion": "1.0",
+  "objectCode": "basedata.material",
+  "listCode": "basedata.material.default",
+  "revision": "r-20261210-0001",
+  "fields": [ /* ListFieldSchema[]：当前用户可见、可作为列的全部字段 */ ],
+  "columns": [ { "key": "code", "width": 140, "fixed": "left" } ],   // 默认视图的列，按顺序
+  "defaultSort": [ { "field": "code", "direction": "asc" } ],
+  "pageSizes": [20, 50, 100, 200],
+  "defaultPageSize": 20,
+  "export": { "enabled": true, "syncMaxRows": 5000 }
+}
+```
+
+### 5.1 列表字段 `ListFieldSchema`
+
+在 `FieldBase` 之上增加：
+
+| 属性 | 类型 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `sortable` | boolean | false | 可作为排序字段 |
+| `filterable` | boolean | false | 出现在筛选面板（自定义字段对应 F-K01「是否可在列表筛选」） |
+| `operators` | FilterOperator[] | — | `filterable` 时必有：本字段允许的运算符，**必须是第 7 节矩阵的子集**；数组第一项为默认运算符 |
+| `exportable` | boolean | true | 可导出（F-K01「是否可导入导出」） |
+
+`fields` 的范围：当前用户可见的、「可在列表显示」的字段，再加上只用于筛选的字段。列选择器从 `fields` 中选。
+
+### 5.2 列 `ListColumn`
+
+| 属性 | 类型 | 说明 |
+| --- | --- | --- |
+| `key` | string | 引用 `fields` 中的字段 |
+| `width` | integer | 像素宽度，省略时由前端自适应 |
+| `fixed` | `left` \| `right` | 冻结列，省略为不冻结 |
+
+`columns` 只列出默认显示的列，顺序即显示顺序；不在其中的字段默认隐藏，用户可在列选择器中打开（F-K03「显示 / 隐藏、顺序、宽度、冻结列」）。
+
+### 5.3 视图 `ListView`（结构先定，接口后续任务实现）
+
+F-K03 的个人视图 / 公共视图保存的是「列 + 筛选 + 排序」：
+
+| 属性 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | string (UUID) | |
+| `name` | string | 用户录入的视图名称（租户数据，不走资源键） |
+| `scope` | `personal` \| `public` | 个人视图 / 管理员发布的公共视图 |
+| `columns` | ListColumn[] | 同 5.2 |
+| `filters` | FilterCondition[] | 同 7.1 |
+| `sort` | SortSpec[] | 同 7.3 |
+
+视图里引用的字段如果已被删除或对当前用户不可见，前端加载视图时**静默丢弃**这些列、条件和排序。
+
+---
+
+## 6. 记录数据
+
+### 6.1 `RecordData`（读）
+
+表单回显与列表行使用同一结构：
+
+```json
+{
+  "id": "01939c5e-7c1a-7b3e-9a40-6f1e2d3c4b5a",
+  "version": 3,
+  "values": {
+    "code": "M-0001",
+    "categoryId": "01939c5e-0000-7000-8000-000000000101",
+    "ext": { "customer_part_no": "CP-778", "colors": ["red", "blue"] }
+  },
+  "display": {
+    "categoryId": "结构件"
+  }
+}
+```
+
+| 属性 | 说明 |
+| --- | --- |
+| `id` | 记录 UUID |
+| `version` | 乐观并发版本号（01 规范 §6：修改接口必须携带并校验）；列表行可省略 |
+| `values` | 按 `key` 路径组织的值；自定义字段在 `values.ext` 下。对当前用户不可见的字段不出现 |
+| `display` | `reference`、`attachment` 字段的显示文本，键为字段完整 `key`：`reference` 为被引用记录的显示名（字符串，已停用的也照常返回）；`attachment` 为文件名数组。其他类型不出现在这里 |
+
+### 6.2 `SaveRecordRequest`（写）
+
+```json
+{ "version": 3, "values": { "code": "M-0001", "ext": { "customer_part_no": "CP-778" } } }
+```
+
+- 新建时 `version` 省略；修改时必填，不一致返回 409 `common.concurrency.conflict`
+- 前端提交表单中全部字段的当前值（含 `hidden`、`readonly` 字段，原样回传）；`formula` 字段不提交
+- 后端规则：只读字段的值与库中值**相同**视为未修改、放行；不同则返回 `perm.field.readonly`。不认识或不可见的字段返回 `perm.field.readonly`（不静默忽略，便于发现前端 Bug 与越权尝试）
+- 写接口同样要求 `X-Request-Id`（01 规范 §6）
+
+---
+
+## 7. 筛选、排序、分页
+
+### 7.1 筛选条件 `FilterCondition`
+
+```json
+{ "field": "ext.customer_part_no", "operator": "contains", "value": "X" }
+```
+
+- `filters` 是条件数组，**条件之间一律为「且」**（1.0 不支持「或」与嵌套；将来以次版本新增 `logic`）
+- `field` 必须是列表 Schema 中 `filterable` 的字段，`operator` 必须在该字段的 `operators` 中；否则后端返回 400 `common.request.invalid`。这同时就是方案要求的「筛选字段白名单」
+
+### 7.2 运算符
+
+| `operator` | 含义 | `value` 形式 |
+| --- | --- | --- |
+| `eq` / `ne` | 等于 / 不等于 | 单值 |
+| `contains` / `notContains` | 包含 / 不包含（文本：子串，不区分大小写；多选：含有该选项） | 单值 |
+| `startsWith` | 开头是（不区分大小写） | 单值 |
+| `in` / `notIn` | 属于 / 不属于（多选：与给定集合有交集 / 无交集） | 数组，至少 1 项，至多 200 项 |
+| `gt` / `gte` / `lt` / `lte` | 大于 / 大于等于 / 小于 / 小于等于 | 单值 |
+| `between` | 范围 | 二元数组 `[from, to]`，任一端可为 `null` 表示不限；`integer`、`decimal`、`date` 两端都含；**`datetime` 为左闭右开 `[from, to)`** |
+| `isEmpty` / `isNotEmpty` | 为空 / 不为空（`null`、空字符串、空数组都算空） | 省略 |
+
+- 「单值」的类型与字段值类型一致（3.1）；`multiSelect` 的单值是一个选项值
+- 文本匹配时，后端负责转义 `%`、`_`、`\`；前端原样传用户输入
+- `ne`、`notContains`、`notIn` **不包含**空值记录（与 SQL 语义一致）；需要时用户再加 `isEmpty` 条件
+
+**类型 × 运算符矩阵**（权威副本：`samples/filter-operators.json`，两端代码各有一份，测试保证与之一致；数组第一项为默认运算符）：
+
+| 类型 | 可用运算符 |
+| --- | --- |
+| `text` | `contains`、`eq`、`ne`、`notContains`、`startsWith`、`in`、`isEmpty`、`isNotEmpty` |
+| `textarea` | `contains`、`notContains`、`isEmpty`、`isNotEmpty` |
+| `integer`、`decimal` | `eq`、`ne`、`gt`、`gte`、`lt`、`lte`、`between`、`isEmpty`、`isNotEmpty` |
+| `date` | `between`、`eq`、`gte`、`lte`、`isEmpty`、`isNotEmpty` |
+| `datetime` | `between`、`gte`、`lt`、`isEmpty`、`isNotEmpty` |
+| `select`、`reference` | `eq`、`ne`、`in`、`notIn`、`isEmpty`、`isNotEmpty` |
+| `multiSelect` | `contains`、`in`、`notIn`、`isEmpty`、`isNotEmpty` |
+| `switch` | `eq` |
+| `attachment` | `isEmpty`、`isNotEmpty` |
+| `formula` | 按 `formula.resultType` 取上面对应类型的行 |
+
+### 7.3 排序 `SortSpec`
+
+```json
+{ "field": "code", "direction": "asc" }
+```
+
+- `sort` 是数组，按顺序为第一、第二排序键；`field` 必须 `sortable`
+- `direction`：`asc` / `desc`；空值排在最后（两个方向都是）
+- 后端总是在最后追加 `id` 作为决胜键，保证翻页稳定
+- 请求未给 `sort` 时用 Schema 的 `defaultSort`
+- `multiSelect`、`textarea`、`attachment` 不可排序
+
+### 7.4 列表查询 `ListQueryRequest` / `ListQueryResponse`
+
+```json
+{
+  "filters": [
+    { "field": "categoryId", "operator": "eq", "value": "01939c5e-0000-7000-8000-000000000101" },
+    { "field": "ext.customer_part_no", "operator": "contains", "value": "X" }
+  ],
+  "sort": [{ "field": "code", "direction": "asc" }],
+  "page": 1,
+  "pageSize": 20
+}
+```
+
+- 用 `POST /api/{模块}/{资源}/query`（筛选条件是结构化数组，不适合放进查询串；见 ADR 0004）。它是只读操作，不要求 `X-Request-Id`
+- 分页沿用 01 规范 §6：`page` 从 1 开始，`pageSize` 默认 20、最大 200；`pageSizes` 中的值都不超过 200
+- 响应：`{ "items": RecordData[], "total": 128, "page": 1, "pageSize": 20 }`
+
+### 7.5 导出 `ExportRequest`
+
+```json
+{
+  "filters": [ /* 同 7.1 */ ],
+  "sort": [ /* 同 7.3 */ ],
+  "columns": ["code", "name", "categoryId", "ext.customer_part_no"]
+}
+```
+
+- 导出的是「当前筛选结果」（F-K03、F-K09），所以条件与排序和列表查询完全相同，没有分页
+- `columns`：要导出的字段及其顺序，一般取用户当前可见列；只能是 `exportable` 的字段。省略时用 Schema 的默认 `columns`
+- 导出列名用字段显示名（3.3），`reference` / `select` 等导出显示文本而不是 ID / 选项值
+- 结果行数 ≤ `export.syncMaxRows` 时直接返回 Excel 文件（200，`Content-Disposition: attachment`）；超过时返回 202 `{ "taskId": "…" }`，进入任务中心异步生成（F-K09）
+- `export.enabled = false` 时（无导出权限）前端不显示导出按钮，后端返回 403
+
+---
+
+## 8. 校验错误的返回
+
+保存失败统一返回 400 ProblemDetails，外层 `code` 为 `common.validation.failed`（04 规范 §6），逐字段原因放在 `errors[]`：
+
+```json
+{
+  "status": 400,
+  "code": "common.validation.failed",
+  "messageKey": "error.common.validation.failed",
+  "errors": [
+    { "field": "name", "code": "validation.required", "messageKey": "validation.required" },
+    { "field": "ext.customer_part_no", "code": "validation.max_length", "messageKey": "validation.max_length", "args": { "max": 20 } },
+    { "field": "lines[3].qty", "code": "validation.min", "messageKey": "validation.min", "args": { "min": "0" } }
+  ]
+}
+```
+
+- `field` 是字段完整 `key`，明细行用 `key[下标].列key`
+- 通用规则错误的 `code` 与 `messageKey` 相同，都是 05 规范的 `validation.*` 键；业务错误（如编码重复）用该错误自己的码，`messageKey` 为 `error.` + 码（04 规范 §2）
+- 前端把 `errors[]` 按 `field` 挂到对应控件上；`field` 对应不到可见控件时作为表单级提示显示
+
+通用校验键（资源文件 `common.json`）：
+
+| 键 | 参数 | 文案 |
+| --- | --- | --- |
+| `validation.required` | — | 必填 |
+| `validation.min_length` | `min` | 不能少于 {min} 个字 |
+| `validation.max_length` | `max` | 不能超过 {max} 个字 |
+| `validation.min` | `min` | 不能小于 {min} |
+| `validation.max` | `max` | 不能大于 {max} |
+| `validation.pattern` | — | 格式不正确 |
+| `validation.integer` | — | 请输入整数 |
+| `validation.decimal` | — | 请输入数字 |
+| `validation.decimal_scale` | `scale` | 最多 {scale} 位小数 |
+| `validation.date` | — | 日期格式不正确 |
+| `validation.option_invalid` | — | 选项无效 |
+| `validation.reference_invalid` | — | 引用的数据不存在 |
+
+---
+
+## 9. 样例与契约测试
+
+`docs/contracts/samples/` 是契约的一部分，两端测试都读取同一批文件：
+
+| 文件 | 内容 |
+| --- | --- |
+| `filter-operators.json` | 类型 × 运算符矩阵（第 7.2 节的权威副本） |
+| `material.form.json` | 物料编辑表单：预置字段 + 覆盖全部 12 种类型的自定义字段，含「客户料号」（F-K01 验收用例） |
+| `material.list.json` | 物料列表：列、筛选、排序、分页、导出 |
+| `material.record.json` | 一条物料记录数据（表单回显） |
+| `material.query-request.json` | 「物料分类 = 结构件 且 客户料号包含 X」（PRD F-B03 验收用例） |
+| `material.query-response.json` | 上面查询的一页结果 |
+| `material.export-request.json` | 导出当前筛选结果 |
+| `material.validation-problem.json` | 保存失败的 ProblemDetails |
+| `bom.form.json` | 带明细子表的 BOM 表单（演示预留的 `details`） |
+
+**两端测试做的事**
+
+| 端 | 测试 | 检查 |
+| --- | --- | --- |
+| 后端 | `tests/Platform.Kernel.UnitTests/Schemas/` | 样例能按 C# 类型严格反序列化（不允许未知属性）且往返序列化不丢信息；`SchemaChecker` 对样例无报错；运算符矩阵与 `filter-operators.json` 一致 |
+| 前端 | `web/packages/shared/src/schema/*.spec.ts` | `checkFormSchema` / `checkListSchema` 对样例无报错；运算符矩阵与 `filter-operators.json` 一致 |
+
+两端的检查器（C# `SchemaChecker`、TS `checkFormSchema` / `checkListSchema`）实现同一组结构性约束：版本受支持、`key` 唯一且格式正确、名称至少有资源键或文本之一、类型所需的配置齐全、规则只出现在适用类型上、分组恰好覆盖全部字段、`span` 不超过列数、列 / 排序 / 筛选引用的字段存在且具备相应能力、运算符在矩阵之内。BE-009 / BE-010 产出的 Schema 应在测试中通过 `SchemaChecker`；FE-005 / FE-006 开发时用这些样例做模拟数据。
+
+---
+
+## 10. 1.0 暂不支持（将来以次版本新增）
+
+- 筛选条件的「或」与嵌套分组
+- 动态默认值（如「今天」「当前用户」「当前用户部门」）
+- 字段间联动（显示条件、级联选项）
+- 租户自定义正则的出错文案
+- 多选引用（一个字段引用多条记录）
+- 列表行级操作按钮（随单据状态机 F-K05 定义）

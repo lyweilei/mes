@@ -6,6 +6,7 @@ on:
     paths:
       - "src/**"
       - "tests/**"
+      - "docs/contracts/samples/**"
       - "Mes.slnx"
       - "global.json"
       - "Directory.Build.props"
@@ -18,6 +19,7 @@ on:
     paths:
       - "src/**"
       - "tests/**"
+      - "docs/contracts/samples/**"
       - "Mes.slnx"
       - "global.json"
       - "Directory.Build.props"
