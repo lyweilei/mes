@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -105,20 +104,10 @@ public sealed class IsolationHostFixture : IAsyncLifetime
                     .Where(type => type.IsSubclassOf(typeof(TenantDbContext)))
                     .Distinct()];
 
+                // 测试认证方案设为默认方案，替代宿主默认的 OpenIddict 令牌校验；管道（认证 → 租户上下文）沿用宿主的
                 services.AddAuthentication(TestAuthHandler.SchemeName)
                     .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });
-                services.AddTransient<IStartupFilter, AuthenticationFirstStartupFilter>();
             });
         }
-    }
-
-    /// <summary>认证放在管道最前（早于租户上下文中间件），与 BE-006 接入后的生产管道一致。</summary>
-    private sealed class AuthenticationFirstStartupFilter : IStartupFilter
-    {
-        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
-        {
-            app.UseAuthentication();
-            next(app);
-        };
     }
 }

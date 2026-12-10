@@ -22,6 +22,8 @@
     <Project Path="tests/Architecture.Tests/Architecture.Tests.csproj" />
     <Project Path="tests/BuildingBlocks.UnitTests/BuildingBlocks.UnitTests.csproj" />
     <Project Path="tests/Platform.Host.IntegrationTests/Platform.Host.IntegrationTests.csproj" />
+    <Project Path="tests/Platform.Identity.IntegrationTests/Platform.Identity.IntegrationTests.csproj" />
+    <Project Path="tests/Platform.Identity.UnitTests/Platform.Identity.UnitTests.csproj" />
     <Project Path="tests/Platform.Kernel.Data.IntegrationTests/Platform.Kernel.Data.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Kernel.Data.UnitTests/Platform.Kernel.Data.UnitTests.csproj" />
     <Project Path="tests/Platform.Kernel.UnitTests/Platform.Kernel.UnitTests.csproj" />

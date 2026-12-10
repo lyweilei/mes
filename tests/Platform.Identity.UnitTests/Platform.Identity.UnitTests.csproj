@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Platform.Identity\Platform.Identity.csproj" />
+  </ItemGroup>
+</Project>

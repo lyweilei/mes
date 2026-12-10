@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 仓库现状
 
-后端骨架、本地环境与后端 CI（BE-001～003）及前端骨架与前端 CI（FE-001、FE-002）已就绪；表单 / 列表 Schema 契约（CO-001）已定稿；多租户数据层（BE-004）已就绪（`Platform.Kernel.Data`，决策见 `docs/adr/0005`）；跨租户回归框架与 RLS 专项测试（QA-001、QA-002）已就绪（`tests/TenantIsolation.Tests`，决策见 `docs/adr/0006`）。统一错误响应、OpenAPI 与可观测性（BE-013）已就绪（`Platform.Kernel.Web`、`Platform.Observability`，决策见 `docs/adr/0007`）。
+后端骨架、本地环境与后端 CI（BE-001～003）及前端骨架与前端 CI（FE-001、FE-002）已就绪；表单 / 列表 Schema 契约（CO-001）已定稿；多租户数据层（BE-004）已就绪（`Platform.Kernel.Data`，决策见 `docs/adr/0005`）；跨租户回归框架与 RLS 专项测试（QA-001、QA-002）已就绪（`tests/TenantIsolation.Tests`，决策见 `docs/adr/0006`）。统一错误响应、OpenAPI 与可观测性（BE-013）已就绪（`Platform.Kernel.Web`、`Platform.Observability`，决策见 `docs/adr/0007`）。手机号 + 验证码登录（BE-006）已就绪（`Platform.Identity`：OpenIddict，`POST /api/auth/sms-codes`、`POST /api/auth/token`（`grant_type=sms_code` / `refresh_token`）、`POST /api/auth/revoke`；平台层账号由 `ITenantUserAccountRegistry` 维护；开发环境验证码打印在日志里；决策见 `docs/adr/0008`）。
 
 ### 后端命令（在仓库根目录执行）
 

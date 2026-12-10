@@ -1,0 +1,169 @@
+using System.Collections.Concurrent;
+using System.Net.Http.Headers;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Time.Testing;
+using Platform.Identity.Accounts;
+using Platform.Kernel.Data;
+using Platform.Kernel.Messaging;
+using Platform.Kernel.MultiTenancy;
+using Platform.Testing;
+
+[assembly: AssemblyFixture(typeof(Platform.Identity.IntegrationTests.IdentityHostFixture))]
+
+// 用例共用一个可拨动的时钟：串行执行，避免一个用例拨快时钟让另一个用例的验证码过期
+[assembly: CollectionBehavior(CollectionBehavior.CollectionPerAssembly)]
+
+namespace Platform.Identity.IntegrationTests;
+
+/// <summary>
+/// 真实宿主（<c>Program</c>，含 OpenIddict）+ 按 <c>deploy/postgres/init</c> 初始化的 PostgreSQL。平台层表由 <see cref="SystemDbContext"/> 的建表脚本创建。
+/// 短信发送器换成记录验证码的假实现，时钟换成可拨动的 <see cref="FakeTimeProvider"/>。
+/// </summary>
+public sealed class IdentityHostFixture : IAsyncLifetime
+{
+    /// <summary>测试专用：回显当前请求的租户上下文，验证令牌经 TenantContextMiddleware 建立了租户。</summary>
+    public const string WhoAmIPath = "/__test/whoami";
+
+    /// <summary>设备维度日上限，调小以便测试。</summary>
+    public const int DeviceDailyLimit = 3;
+
+    private IdentityWebApplicationFactory? _factory;
+
+    public MesPostgresDatabase Database { get; } = new();
+
+    public FakeTimeProvider Time { get; } = new(TimeProvider.System.GetUtcNow());
+
+    public CapturingSmsSender Sms { get; } = new();
+
+    public IServiceProvider Services => Factory.Services;
+
+    private IdentityWebApplicationFactory Factory => _factory ?? throw new InvalidOperationException("夹具尚未初始化。");
+
+    public async ValueTask InitializeAsync()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await Database.StartAsync(cancellationToken);
+        _factory = new IdentityWebApplicationFactory(this);
+
+        string script;
+        await using (var scope = Factory.Services.CreateAsyncScope())
+        {
+            script = scope.ServiceProvider.GetRequiredService<SystemDbContext>().Database.GenerateCreateScript();
+        }
+
+        await Database.ExecuteAsOwnerAsync(script, cancellationToken);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_factory is not null)
+        {
+            await _factory.DisposeAsync();
+        }
+
+        await Database.DisposeAsync();
+    }
+
+    public HttpClient CreateClient(string? accessToken = null)
+    {
+        var client = Factory.CreateClient();
+        if (accessToken is not null)
+        {
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        }
+
+        return client;
+    }
+
+    /// <summary>登记一个启用的账号，返回其租户与用户。</summary>
+    public async Task<TenantUserIdentity> RegisterAccountAsync(string phone)
+    {
+        var identity = new TenantUserIdentity(Guid.CreateVersion7(), Guid.CreateVersion7());
+        await using var scope = Services.CreateAsyncScope();
+        var result = await scope.ServiceProvider.GetRequiredService<ITenantUserAccountRegistry>()
+            .RegisterAsync(identity.TenantId, identity.UserId, phone, TestContext.Current.CancellationToken);
+        result.IsSuccess.ShouldBeTrue();
+        return identity;
+    }
+
+    public async Task SetEnabledAsync(Guid userId, bool enabled)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var result = await scope.ServiceProvider.GetRequiredService<ITenantUserAccountRegistry>()
+            .SetEnabledAsync(userId, enabled, TestContext.Current.CancellationToken);
+        result.IsSuccess.ShouldBeTrue();
+    }
+
+    private sealed class IdentityWebApplicationFactory(IdentityHostFixture fixture) : WebApplicationFactory<Program>
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.UseEnvironment("Testing");
+            builder.UseSetting("ConnectionStrings:App", fixture.Database.AppConnectionString);
+            builder.UseSetting("ConnectionStrings:Platform", fixture.Database.PlatformConnectionString);
+            builder.UseSetting("Identity:Sms:DeviceDailyLimit", DeviceDailyLimit.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<TimeProvider>();
+                services.AddSingleton<TimeProvider>(fixture.Time);
+                services.RemoveAll<ISmsSender>();
+                services.AddSingleton<ISmsSender>(fixture.Sms);
+                services.AddTransient<IStartupFilter, WhoAmIStartupFilter>();
+            });
+        }
+    }
+
+    /// <summary>挂在管道末尾（宿主的认证与租户上下文中间件之后），只处理 <see cref="WhoAmIPath"/>。</summary>
+    private sealed class WhoAmIStartupFilter : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            next(app);
+            app.Use(async (context, nextMiddleware) =>
+            {
+                if (context.Request.Path != WhoAmIPath)
+                {
+                    await nextMiddleware(context);
+                    return;
+                }
+
+                var tenant = context.RequestServices.GetRequiredService<ITenantContext>();
+                await context.Response.WriteAsJsonAsync(new WhoAmI(tenant.TenantId, tenant.UserId));
+            });
+        };
+    }
+}
+
+/// <summary>租户上下文回显。</summary>
+public sealed record WhoAmI(Guid? TenantId, Guid? UserId);
+
+/// <summary>记录发出的验证码；可切换为发送失败。</summary>
+public sealed class CapturingSmsSender : ISmsSender
+{
+    private readonly ConcurrentDictionary<string, List<string>> _codes = new(StringComparer.Ordinal);
+
+    public bool Fail { get; set; }
+
+    public Task SendVerificationCodeAsync(string phone, string code, TimeSpan lifetime, CancellationToken cancellationToken)
+    {
+        if (Fail)
+        {
+            throw new HttpRequestException("短信服务商不可用（测试）");
+        }
+
+        _codes.AddOrUpdate(phone, _ => [code], (_, list) => [.. list, code]);
+        return Task.CompletedTask;
+    }
+
+    public IReadOnlyList<string> CodesSentTo(string phone) => _codes.TryGetValue(phone, out var codes) ? codes : [];
+
+    public string LastCodeSentTo(string phone) => CodesSentTo(phone)[^1];
+}

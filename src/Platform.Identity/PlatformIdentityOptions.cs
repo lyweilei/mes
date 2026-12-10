@@ -1,0 +1,72 @@
+namespace Platform.Identity;
+
+/// <summary>
+/// 登录配置（配置节 <c>Identity</c>）。令牌时长与证书在启动时读取；<see cref="Sms"/> 中的限流参数即 PRD F-A01 所说的「系统参数」，
+/// 通过 <c>IOptionsMonitor</c> 读取，修改配置后无需重启即生效。
+/// </summary>
+public sealed class PlatformIdentityOptions
+{
+    /// <summary>配置节名。</summary>
+    public const string SectionName = "Identity";
+
+    /// <summary>令牌签发者。为空时取请求地址（开发环境）；部署在网关后面时必须配置为对外地址。</summary>
+    public Uri? Issuer { get; set; }
+
+    /// <summary>访问令牌有效期，默认 15 分钟（PRD F-A05）。</summary>
+    public TimeSpan AccessTokenLifetime { get; set; } = TimeSpan.FromMinutes(15);
+
+    /// <summary>会话时长，即刷新令牌的固定有效期，默认 7 天（PRD F-A05）。从登录时起算，续期不延长。</summary>
+    public TimeSpan SessionLifetime { get; set; } = TimeSpan.FromDays(7);
+
+    /// <summary>令牌签名证书（PKCS#12）。生产环境必填；开发、测试环境不配置时使用临时密钥（重启后已签发的令牌失效）。</summary>
+    public CertificateOptions SigningCertificate { get; set; } = new();
+
+    /// <summary>令牌加密证书（PKCS#12，刷新令牌加密用）。生产环境必填。</summary>
+    public CertificateOptions EncryptionCertificate { get; set; } = new();
+
+    /// <summary>短信验证码与发送限流。</summary>
+    public SmsCodeOptions Sms { get; set; } = new();
+}
+
+/// <summary>证书文件。</summary>
+public sealed class CertificateOptions
+{
+    /// <summary>PKCS#12（.pfx）文件路径。</summary>
+    public string? Path { get; set; }
+
+    /// <summary>证书密码；从密钥管理注入，不写进配置文件。</summary>
+    public string? Password { get; set; }
+
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(Path);
+}
+
+/// <summary>短信验证码参数（PRD F-A01 规则 2、3）。</summary>
+public sealed class SmsCodeOptions
+{
+    /// <summary>只写日志、不真正发短信的发送器名，仅限非生产环境。</summary>
+    public const string LogSender = "Log";
+
+    /// <summary>短信发送器。目前只有 <see cref="LogSender"/>；生产环境接入服务商后在此选择。</summary>
+    public string Sender { get; set; } = LogSender;
+
+    /// <summary>验证码有效期，默认 5 分钟。</summary>
+    public TimeSpan CodeLifetime { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>同一验证码最多尝试次数，默认 5 次；用完后需重新获取。</summary>
+    public int MaxAttempts { get; set; } = 5;
+
+    /// <summary>同一手机号两次发送的最小间隔，默认 60 秒。</summary>
+    public TimeSpan ResendInterval { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>同一手机号每日发送上限，默认 10 次。</summary>
+    public int PhoneDailyLimit { get; set; } = 10;
+
+    /// <summary>同一 IP 每日发送上限（风控参数，由平台运营调整）。</summary>
+    public int IpDailyLimit { get; set; } = 50;
+
+    /// <summary>同一设备每日发送上限（风控参数，由平台运营调整）。设备标识来自请求头 <c>X-Device-Id</c>，未提供时不计。</summary>
+    public int DeviceDailyLimit { get; set; } = 20;
+
+    /// <summary>「每日」按此时区的自然日计算。</summary>
+    public string TimeZone { get; set; } = "Asia/Shanghai";
+}
