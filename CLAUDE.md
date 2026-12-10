@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 仓库现状
 
-后端骨架、本地环境与后端 CI（BE-001～003）及前端骨架与前端 CI（FE-001、FE-002）已就绪；表单 / 列表 Schema 契约（CO-001）已定稿；多租户数据层（BE-004）已就绪（`Platform.Kernel.Data`，决策见 `docs/adr/0005`）；跨租户回归框架与 RLS 专项测试（QA-001、QA-002）已就绪（`tests/TenantIsolation.Tests`，决策见 `docs/adr/0006`）。统一错误响应、OpenAPI 与可观测性（BE-013）已就绪（`Platform.Kernel.Web`、`Platform.Observability`，决策见 `docs/adr/0007`）。手机号 + 验证码登录（BE-006）已就绪（`Platform.Identity`：OpenIddict，`POST /api/auth/sms-codes`、`POST /api/auth/token`（`grant_type=sms_code` / `refresh_token`）、`POST /api/auth/revoke`；平台层账号由 `ITenantUserAccountRegistry` 维护；开发环境验证码打印在日志里；决策见 `docs/adr/0008`）。
+后端骨架、本地环境与后端 CI（BE-001～003）及前端骨架与前端 CI（FE-001、FE-002）已就绪；表单 / 列表 Schema 契约（CO-001）已定稿；多租户数据层（BE-004）已就绪（`Platform.Kernel.Data`，决策见 `docs/adr/0005`）；跨租户回归框架与 RLS 专项测试（QA-001、QA-002）已就绪（`tests/TenantIsolation.Tests`，决策见 `docs/adr/0006`）。统一错误响应、OpenAPI 与可观测性（BE-013）已就绪（`Platform.Kernel.Web`、`Platform.Observability`，决策见 `docs/adr/0007`）。手机号 + 验证码登录（BE-006）已就绪（`Platform.Identity`：OpenIddict，`POST /api/auth/sms-codes`、`POST /api/auth/token`（`grant_type=sms_code` / `refresh_token`）、`POST /api/auth/revoke`；平台层账号由 `ITenantUserAccountRegistry` 维护；开发环境验证码打印在日志里；决策见 `docs/adr/0008`）。元数据内核 MVP（BE-008）已就绪（`Platform.Kernel.Metadata`，决策见 `docs/adr/0009`）。
 
 ### 后端命令（在仓库根目录执行）
 
@@ -32,6 +32,7 @@ dotnet run --project src/Platform.Gateway               # 网关 http://localhos
 - **新接口必须有跨租户回归用例**：在 `tests/TenantIsolation.Tests/Specs/<模块>/` 下继承 `TenantIsolationSpec`，为每个接口声明 `CrossTenantCase`（`NotFound` / `NotListed` / `Custom`），`Method` + 路由模板须与端点逐字一致；不访问租户数据的接口用 `.ExemptFromTenantIsolation("理由")`。未覆盖则 `CoverageTests` 失败。范本见 `Specs/Probe/ProbeItemIsolationSpec.cs`
 - **错误处理**：错误码在各自项目的 `*Errors` 静态类中声明为 `ErrorCode`（`BuildingBlocks.Errors`），业务失败返回 `Result` / `Result<T>`，端点用 `.ToHttpResult()` 转成 ProblemDetails。新增错误码要同时：登记到规范 04 §5 表、在 `web/packages/shared/locales/zh-CN/<模块>.json` 加 `error.<code>` 文案，否则架构测试 `ErrorCodeTests` 失败（后端直接嵌入前端资源文件渲染 `title`）
 - OpenAPI 文档 `http://localhost:5100/openapi/v1.json`（只在宿主上，网关不转发）；每个响应带 `X-Trace-Id`；日志为 Serilog（配置节 `Serilog`），`Otlp:Endpoint` 有值时追踪导出到 Jaeger（http://localhost:16686）
+- **可扩展业务对象（自定义字段）**：在 `IAppModule.BusinessObjects` 中声明 `BusinessObjectDefinition(代码, "<schema>.<表>") { SystemFields = [...] }`（预置字段显示名键 `field.<对象>.<键的蛇形>`），实体实现 `IExtensible`（`BuildingBlocks.Metadata`）即自动得到 `ext jsonb` 列与 GIN 索引 `gx_<表>_ext`；字段清单（预置 + 自定义 + `revision`）只通过 `IObjectFieldProvider` 读取。字段管理接口在 `/api/kernel/business-objects/{objectCode}/fields[/{fieldKey}]`（自定义字段键 `ext.<编码>`）；删除只做标记、编码不复用
 - 测试公共库 `tests/Platform.Testing`（`MesPostgresDatabase`：按 `deploy/postgres/init` 初始化的 Testcontainers PostgreSQL），在测试项目中引用即可
 - 包版本只写在 `Directory.Packages.props`；禁用 API 清单在 `BannedSymbols.txt`
 - CI：`.github/workflows/backend-ci.yml`（格式、构建、架构测试、测试、漏洞扫描）、`pr-title.yml`（PR 标题符合 Conventional Commits）

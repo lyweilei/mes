@@ -1,0 +1,72 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Platform.Kernel.Data;
+using Platform.Kernel.Metadata.Persistence;
+using Platform.Kernel.MultiTenancy;
+using Platform.Kernel.Web;
+
+namespace Platform.Kernel.Metadata;
+
+/// <summary>元数据内核的装配（BE-008）。</summary>
+public static class MetadataExtensions
+{
+    /// <summary>内核接口的路由前缀（ADR 0004 #13：内核能力不属于任何业务模块）。</summary>
+    public const string RoutePrefix = "/api/kernel";
+
+    /// <summary>
+    /// 注册业务对象注册表、元数据上下文（<c>kernel</c> schema）、<see cref="IObjectFieldProvider"/>。
+    /// 宿主在 <c>AddKernelData</c> 与 <c>AddAppModules</c> 之后调用一次。
+    /// </summary>
+    public static IServiceCollection AddKernelMetadata(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<BusinessObjectRegistry>();
+        services.TryAddSingleton<IBusinessObjectRegistry>(provider => provider.GetRequiredService<BusinessObjectRegistry>());
+        services.AddTenantDbContext<MetadataDbContext>(MetadataDbContext.SchemaName);
+        services.TryAddScoped<FieldDefinitionService>();
+        services.TryAddScoped<IObjectFieldProvider>(provider => provider.GetRequiredService<FieldDefinitionService>());
+        return services;
+    }
+
+    /// <summary>
+    /// 映射字段管理接口（F-K01）：
+    /// <c>GET /api/kernel/business-objects</c>、
+    /// <c>GET|POST /api/kernel/business-objects/{objectCode}/fields</c>、
+    /// <c>GET|PUT|DELETE /api/kernel/business-objects/{objectCode}/fields/{fieldKey}</c>（自定义字段键为 <c>ext.{编码}</c>）。
+    /// </summary>
+    public static IEndpointRouteBuilder MapKernelMetadata(this IEndpointRouteBuilder endpoints)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+
+        var group = endpoints.MapGroup(RoutePrefix).WithTags("kernel");
+
+        group.MapGet("/business-objects", (IBusinessObjectRegistry registry) =>
+                Results.Ok(registry.All.Select(item => new BusinessObjectDto(item.Code)).ToList()))
+            .ExemptFromTenantIsolation("业务对象由各模块在代码中声明，所有租户相同，不访问租户数据");
+
+        var businessObject = group.MapGroup("/business-objects/{objectCode}");
+
+        businessObject.MapGet("/fields", async (string objectCode, FieldDefinitionService service, CancellationToken cancellationToken) =>
+            (await service.ListAsync(objectCode, cancellationToken).ConfigureAwait(false)).ToHttpResult());
+
+        businessObject.MapGet("/fields/{fieldKey}", async (string objectCode, string fieldKey, FieldDefinitionService service, CancellationToken cancellationToken) =>
+            (await service.GetFieldAsync(objectCode, fieldKey, cancellationToken).ConfigureAwait(false)).ToHttpResult());
+
+        businessObject.MapPost("/fields", async (string objectCode, CreateCustomFieldRequest request, FieldDefinitionService service, CancellationToken cancellationToken) =>
+            (await service.CreateAsync(objectCode, request, cancellationToken).ConfigureAwait(false))
+                .ToHttpResult(created => Results.Created($"{RoutePrefix}/business-objects/{objectCode}/fields/{created.Key}", created)));
+
+        businessObject.MapPut("/fields/{fieldKey}", async (string objectCode, string fieldKey, UpdateCustomFieldRequest request, FieldDefinitionService service, CancellationToken cancellationToken) =>
+            (await service.UpdateAsync(objectCode, fieldKey, request, cancellationToken).ConfigureAwait(false)).ToHttpResult());
+
+        businessObject.MapDelete("/fields/{fieldKey}", async (string objectCode, string fieldKey, FieldDefinitionService service, CancellationToken cancellationToken) =>
+            (await service.DeleteAsync(objectCode, fieldKey, cancellationToken).ConfigureAwait(false)).ToHttpResult());
+
+        return endpoints;
+    }
+}
