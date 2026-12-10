@@ -22,7 +22,7 @@ public sealed class GatewayForwardedHeadersOptions
 }
 
 /// <summary>
-/// 宿主信任网关转发的客户端 IP（ADR 0008 #19、ADR 0014）：只处理 <c>X-Forwarded-For</c>、只取最后一跳，且只在连接来自受信网关时生效。
+/// 宿主信任网关转发的客户端 IP（ADR 0008 #19、ADR 0017）：只处理 <c>X-Forwarded-For</c>、只取最后一跳，且只在连接来自受信网关时生效。
 /// 网关已剥离外部带来的 <c>X-Forwarded-*</c> 并按真实连接重新生成，因此宿主拿到的是客户端的真实 IP（验证码按 IP 限流依赖它）。
 /// 不处理 <c>X-Forwarded-Host</c> / <c>Proto</c>：令牌签发方（<c>iss</c>）由宿主被访问的地址决定，不能随外部请求变化。
 /// </summary>

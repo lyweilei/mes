@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
-  <!-- YARP 网关：路由、认证前置、剥离外部租户相关头、限流（BE-005，ADR 0014） -->
+  <!-- YARP 网关：路由、认证前置、剥离外部租户相关头、限流（BE-005，ADR 0017） -->
   <ItemGroup>
     <ProjectReference Include="..\Platform.Kernel.Web\Platform.Kernel.Web.csproj" />
     <ProjectReference Include="..\Platform.Observability\Platform.Observability.csproj" />

@@ -16,7 +16,7 @@ public sealed class GatewayAuthenticationOptions
 }
 
 /// <summary>
-/// 认证前置（方案 §3.2，ADR 0014）：网关用宿主公布的公钥校验访问令牌（OpenIddict 校验端），提前拒绝无效请求；
+/// 认证前置（方案 §3.2，ADR 0017）：网关用宿主公布的公钥校验访问令牌（OpenIddict 校验端），提前拒绝无效请求；
 /// 宿主仍自行校验令牌，网关不向宿主传递任何身份信息。
 /// </summary>
 public static class GatewayAuthentication

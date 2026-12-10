@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Platform.Kernel.Web.UnitTests;
 
-/// <summary>宿主只在连接来自受信网关时采用 X-Forwarded-For（ADR 0008 #19、ADR 0014）。</summary>
+/// <summary>宿主只在连接来自受信网关时采用 X-Forwarded-For（ADR 0008 #19、ADR 0017）。</summary>
 public class GatewayForwardedHeadersTests
 {
     private const string ConnectionIpHeader = "Test-Connection-Ip";

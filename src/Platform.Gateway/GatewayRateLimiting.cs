@@ -45,7 +45,7 @@ public sealed class GatewayRateLimitOptions
 }
 
 /// <summary>
-/// 按租户 / 用户限流（ADR 0014）：已认证请求同时受「租户」与「用户」两个配额约束（链式），未认证请求按来源 IP。
+/// 按租户 / 用户限流（ADR 0017）：已认证请求同时受「租户」与「用户」两个配额约束（链式），未认证请求按来源 IP。
 /// 分区键只取网关校验过的令牌声明，不读任何请求头。超限返回 429 <c>common.request.rate_limited</c> + <c>Retry-After</c>。
 /// </summary>
 public static partial class GatewayRateLimiting
