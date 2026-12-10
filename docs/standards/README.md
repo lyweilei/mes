@@ -32,7 +32,7 @@
 | 模块边界三条硬规则 | `tests/Architecture.Tests`（NetArchTest） |
 | `SystemDbContext` 只能在标注 `[PlatformOperation]` 的类中使用 | `tests/Architecture.Tests` |
 | 每个接口都有跨租户测试 | QA-001 测试基类 + CI 检查 |
-| 前端模块之间不互相引用 | ESLint `import/no-restricted-paths` |
+| 前端模块之间不互相引用 | ESLint `import-x/no-restricted-paths` |
 | 前端禁止硬编码中文 | ESLint `@intlify/vue-i18n/no-raw-text` |
 | 提交信息格式 | commitlint（CI 检查 PR 标题，见 02） |
 | 依赖漏洞 | `dotnet list package --vulnerable`、`pnpm audit` |
