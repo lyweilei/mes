@@ -42,7 +42,7 @@ public static class KernelDataServiceCollectionExtensions
     }
 
     /// <summary>
-    /// 注册模块的租户上下文：应用角色连接、租户拦截器（填租户、设 RLS 变量、要求事务）、自动 RLS 的迁移生成器、<c>{schema}.__ef_migrations_history</c>。
+    /// 注册模块的租户上下文（同时以 schema 为键登记为 <see cref="TenantDbContext"/>）：应用角色连接、租户拦截器（填租户、设 RLS 变量、要求事务）、自动 RLS 的迁移生成器、<c>{schema}.__ef_migrations_history</c>。
     /// 在模块的 <c>IAppModule.RegisterServices</c> 中调用。
     /// </summary>
     /// <param name="services">服务集合。</param>
@@ -59,6 +59,9 @@ public static class KernelDataServiceCollectionExtensions
                     provider.GetRequiredService<TenantSaveChangesInterceptor>(),
                     provider.GetRequiredService<TenantTransactionInterceptor>(),
                     provider.GetRequiredService<TenantCommandInterceptor>()));
+
+        // 按 schema 取模块的租户上下文：内核动态列表（BE-010）在模块自己的连接与事务上执行手写查询，RLS 照常生效
+        services.TryAddKeyedScoped<TenantDbContext>(schema, (provider, _) => provider.GetRequiredService<TContext>());
 
         return services;
     }

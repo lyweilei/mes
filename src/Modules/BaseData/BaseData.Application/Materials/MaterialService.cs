@@ -4,6 +4,7 @@ using BaseData.Contracts.Materials;
 using BaseData.Domain.Materials;
 using BuildingBlocks.Errors;
 using Platform.Kernel.Errors;
+using Platform.Kernel.Forms;
 using Platform.Kernel.Metadata;
 using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Schemas;
@@ -14,17 +15,16 @@ namespace BaseData.Application.Materials;
 
 /// <summary>
 /// 物料用例（F-B03 简化版，BE-012）：按契约 §6 的记录数据读写，自定义字段值经内核 <see cref="ExtensionValues"/> 读写。
+/// 保存前按表单 Schema 做服务端校验（内核 <see cref="FormSubmission"/>，BE-009）：未知字段、只读字段被修改、规则不满足都在这里拒绝。
 /// 一个命令一个事务；列表查询走内核动态列表（BE-010）。
 /// </summary>
 public sealed class MaterialService(
     IMaterialRepository repository,
     IObjectFieldProvider fieldProvider,
+    IDynamicListService listService,
     ITenantContext tenantContext,
     TimeProvider timeProvider)
 {
-    private static readonly HashSet<string> _knownKeys =
-        new([MaterialFields.Code, MaterialFields.Name, MaterialFields.UnitName, ExtensionValues.ValuesKey], StringComparer.Ordinal);
-
     public async Task<Result<RecordData>> GetAsync(Guid id, CancellationToken cancellationToken)
     {
         if (!tenantContext.IsResolved)
@@ -37,6 +37,13 @@ public sealed class MaterialService(
         return material is null ? AppError.NotFound() : ToRecord(material, fields);
     }
 
+    /// <summary>列表查询：筛选、排序、分页全部交给内核动态列表（BE-010），按 <c>basedata.material</c> 的列表 Schema 校验。</summary>
+    public Task<Result<ListQueryResponse>> QueryAsync(ListQueryRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return listService.QueryAsync(MaterialObject.Code, request, cancellationToken);
+    }
+
     public async Task<Result<RecordData>> CreateAsync(SaveRecordRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -45,12 +52,13 @@ public sealed class MaterialService(
             return unauthorized;
         }
 
-        if (CheckKeys(request) is { } unknown)
+        var fields = await GetFieldsAsync(cancellationToken).ConfigureAwait(false);
+        var validated = FormSubmission.Validate(FormSchemaBuilder.Build(fields, FormMode.Create), request.Values);
+        if (validated.IsFailure)
         {
-            return unknown;
+            return validated.Error;
         }
 
-        var fields = await GetFieldsAsync(cancellationToken).ConfigureAwait(false);
         var text = ReadTexts(request, out var invalid);
         if (invalid is not null)
         {
@@ -112,12 +120,8 @@ public sealed class MaterialService(
             return unauthorized;
         }
 
-        if (CheckKeys(request) is { } unknown)
-        {
-            return unknown;
-        }
-
         var fields = await GetFieldsAsync(cancellationToken).ConfigureAwait(false);
+        var schema = FormSchemaBuilder.Build(fields, FormMode.Edit);
         var text = ReadTexts(request, out var invalid);
         if (invalid is not null)
         {
@@ -139,10 +143,11 @@ public sealed class MaterialService(
                         return AppError.Validation(FieldError.Validation("version", "validation.required"));
                     }
 
-                    // 只读字段：值与库中相同视为未修改、放行；不同则拒绝（契约 §6.2）
-                    if (request.Values.ContainsKey(MaterialFields.Code) && !string.Equals(text[MaterialFields.Code], material.Code, StringComparison.Ordinal))
+                    // 编码在编辑表单中只读：值与库中相同视为未修改、放行，不同则拒绝（契约 §6.2）；未提交的字段按原值校验
+                    var validated = FormSubmission.Validate(schema, request.Values, ToRecord(material, fields).Values);
+                    if (validated.IsFailure)
                     {
-                        return ExtensionValues.FieldReadonly(MaterialFields.Code);
+                        return validated.Error;
                     }
 
                     var ext = request.Values.TryGetValue(ExtensionValues.ValuesKey, out var submittedExt)
@@ -219,10 +224,6 @@ public sealed class MaterialService(
             [ExtensionValues.ValuesKey] = JsonSerializer.SerializeToElement(ExtensionValues.Visible(material.Ext, fields)),
         },
     };
-
-    /// <summary>不认识的字段返回 <c>perm.field.readonly</c>，不静默忽略（契约 §6.2）。</summary>
-    private static AppError? CheckKeys(SaveRecordRequest request) =>
-        request.Values.Keys.FirstOrDefault(key => !_knownKeys.Contains(key)) is { } unknown ? ExtensionValues.FieldReadonly(unknown) : null;
 
     /// <summary>预置文本字段：字符串或 <c>null</c>；缺省为 <c>null</c>。</summary>
     private static Dictionary<string, string?> ReadTexts(SaveRecordRequest request, out AppError? invalid)

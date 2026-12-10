@@ -30,6 +30,7 @@ public sealed class BaseDataModule : IAppModule
                 new SystemFieldDefinition(MaterialFields.Code, FieldType.Text)
                 {
                     Required = true,
+                    Immutable = true, // 编码创建后不可修改（ADR 0013 #6）
                     Filterable = true,
                     Rules = new FieldRules { MaxLength = Material.CodeMaxLength },
                 },

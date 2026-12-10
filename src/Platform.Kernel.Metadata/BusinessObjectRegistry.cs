@@ -43,6 +43,7 @@ internal sealed class BusinessObjectRegistry : IBusinessObjectRegistry
         Scale = field.Scale,
         Rules = field.Rules,
         Required = field.Required,
+        Immutable = field.Immutable,
         Filterable = field.Filterable,
         ListVisible = field.ListVisible,
         Exportable = field.Exportable,

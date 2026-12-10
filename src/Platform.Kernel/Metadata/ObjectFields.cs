@@ -45,6 +45,9 @@ public sealed record ObjectField
     /// <summary>必填。</summary>
     public bool Required { get; init; }
 
+    /// <summary>创建后不可修改（仅预置字段）：编辑表单中只读（ADR 0014）。</summary>
+    public bool Immutable { get; init; }
+
     /// <summary>可在列表筛选。</summary>
     public bool Filterable { get; init; }
 

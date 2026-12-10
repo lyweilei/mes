@@ -204,15 +204,67 @@ public class MaterialApiTests(BaseDataHostFixture fixture)
     }
 
     [Fact]
-    public async Task CustomField_WrongJsonShape_ReturnsRequestInvalid()
+    public async Task CustomField_WrongType_ReturnsFieldError()
     {
         using var client = fixture.CreateClient();
         await CreateFieldAsync(client, "shelf_life_days", "integer");
 
+        // 整数字段提交字符串：契约 §4.3 的类型校验，作为字段错误返回（与前端 validateField 一致）
         using var response = await client.PostAsJsonAsync(
             Materials, Values(new { code = "M-1", name = "a", unitName = "个", ext = new { shelf_life_days = "365" } }), CancellationToken);
 
-        await ReadProblemAsync(response, HttpStatusCode.BadRequest, "common.request.invalid");
+        var problem = await ReadProblemAsync(response, HttpStatusCode.BadRequest, "common.validation.failed");
+        FieldErrors(problem).ShouldBe(["ext.shelf_life_days:validation.integer"]);
+    }
+
+    [Fact]
+    public async Task CustomField_RulesViolated_ReturnsFieldErrorsLikeFrontend()
+    {
+        using var client = fixture.CreateClient();
+        await CreateFieldAsync(client, new { code = "customer_part_no", type = "text", name = "客户料号", required = true, rules = new { maxLength = 8, pattern = "[A-Z]{2}-\\d{1,6}" } });
+        await CreateFieldAsync(client, new { code = "shelf_life_days", type = "integer", name = "保质期", rules = new { min = "1", max = "3650" } });
+
+        using var response = await client.PostAsJsonAsync(
+            Materials,
+            Values(new { code = "M-RULE", name = "a", unitName = "个", ext = new { customer_part_no = "cp-778", shelf_life_days = 0 } }),
+            CancellationToken);
+
+        var problem = await ReadProblemAsync(response, HttpStatusCode.BadRequest, "common.validation.failed");
+        problem["messageKey"]!.GetValue<string>().ShouldBe("error.common.validation.failed");
+        var errors = problem["errors"]!.AsArray();
+        FieldErrors(problem).ShouldBe(["ext.customer_part_no:validation.pattern", "ext.shelf_life_days:validation.min"]);
+        errors.Single(error => error!["field"]!.GetValue<string>() == "ext.shelf_life_days")!["args"]!["min"]!.GetValue<string>().ShouldBe("1");
+
+        // 必填的自定义字段未填
+        using var missing = await client.PostAsJsonAsync(Materials, Values(new { code = "M-RULE", name = "a", unitName = "个" }), CancellationToken);
+        FieldErrors(await ReadProblemAsync(missing, HttpStatusCode.BadRequest, "common.validation.failed")).ShouldBe(["ext.customer_part_no:validation.required"]);
+
+        await CreateAsync(client, "M-RULE", new { customer_part_no = "CP-778", shelf_life_days = 365 });
+    }
+
+    [Fact]
+    public async Task CustomField_DisabledOption_CanBeKeptButNotNewlyChosen()
+    {
+        using var client = fixture.CreateClient();
+        await CreateFieldAsync(client, new { code = "grade", type = "select", name = "等级", options = new[] { new { value = "a", label = "A" }, new { value = "b", label = "B" } } });
+        var created = await CreateAsync(client, "M-OPT", new { grade = "b" });
+        var id = created["id"]!.GetValue<Guid>();
+
+        var field = await client.GetFromJsonAsync<JsonObject>($"{Fields}/ext.grade", CancellationToken);
+        using var disabled = await client.PutAsJsonAsync(
+            $"{Fields}/ext.grade",
+            new { version = field!["version"]!.GetValue<uint>(), name = "等级", options = new object[] { new { value = "a", label = "A" }, new { value = "b", label = "B", disabled = true } } },
+            CancellationToken);
+        disabled.StatusCode.ShouldBe(HttpStatusCode.OK, await disabled.Content.ReadAsStringAsync(CancellationToken));
+
+        // 保留原有的停用选项：放行
+        using var kept = await client.PutAsJsonAsync(
+            $"{Materials}/{id}", new { version = created["version"]!.GetValue<long>(), values = new { name = "改名", ext = new { grade = "b" } } }, CancellationToken);
+        kept.StatusCode.ShouldBe(HttpStatusCode.OK, await kept.Content.ReadAsStringAsync(CancellationToken));
+
+        // 新录入停用选项：拒绝
+        using var rejected = await client.PostAsJsonAsync(Materials, Values(new { code = "M-OPT2", name = "a", unitName = "个", ext = new { grade = "b" } }), CancellationToken);
+        FieldErrors(await ReadProblemAsync(rejected, HttpStatusCode.BadRequest, "common.validation.failed")).ShouldBe(["ext.grade:validation.option_invalid"]);
     }
 
     [Fact]
@@ -238,9 +290,12 @@ public class MaterialApiTests(BaseDataHostFixture fixture)
         return await ReadAsync(response);
     }
 
-    private static async Task CreateFieldAsync(HttpClient client, string code, string type)
+    private static Task CreateFieldAsync(HttpClient client, string code, string type) =>
+        CreateFieldAsync(client, new { code, type, name = code, filterable = true });
+
+    private static async Task CreateFieldAsync(HttpClient client, object field)
     {
-        using var response = await client.PostAsJsonAsync(Fields, new { code, type, name = code, filterable = true }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Fields, field, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
     }
 
