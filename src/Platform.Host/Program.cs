@@ -1,6 +1,7 @@
 using System.Reflection;
 using Platform.Identity;
 using Platform.Kernel.Data;
+using Platform.Kernel.ImportExport;
 using Platform.Kernel.Metadata;
 using Platform.Kernel.Modularity;
 using Platform.Kernel.MultiTenancy;
@@ -26,6 +27,7 @@ builder.Services.AddKernelData(builder.Configuration);
 builder.Services.AddPlatformIdentity(builder.Configuration, builder.Environment);
 builder.Services.AddAppModules(builder.Configuration, modules);
 builder.Services.AddKernelMetadata();
+builder.Services.AddKernelListExport(builder.Configuration);
 
 var app = builder.Build();
 

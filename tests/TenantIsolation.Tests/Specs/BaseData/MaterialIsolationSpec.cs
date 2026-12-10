@@ -1,15 +1,18 @@
 using System.Net;
 using System.Text.Json;
+using MiniExcelLib;
+using MiniExcelLib.OpenXml;
 using TenantIsolation.Tests.Framework;
 
 namespace TenantIsolation.Tests.Specs.BaseData;
 
-/// <summary>物料接口（BE-012、BE-010）的跨租户用例：其他租户读不到、查不到、改不了、删不掉；编码在租户内唯一，不同租户可用同一编码。</summary>
+/// <summary>物料接口（BE-012、BE-010、BE-011）的跨租户用例：其他租户读不到、查不到、导不出、改不了、删不掉；编码在租户内唯一，不同租户可用同一编码。</summary>
 public sealed class MaterialIsolationSpec : TenantIsolationSpec
 {
     private const string Materials = "/api/basedata/materials";
     private const string Material = "/api/basedata/materials/{id:guid}";
     private const string Query = "/api/basedata/materials/query";
+    private const string Export = "/api/basedata/materials/export";
 
     public override IEnumerable<CrossTenantCase> Cases =>
     [
@@ -34,6 +37,20 @@ public sealed class MaterialIsolationSpec : TenantIsolationSpec
                 Query,
                 new { filters = new[] { new { field = "code", @operator = "eq", value = created.Code } } },
                 Marker: created.Id.ToString());
+        }),
+
+        CrossTenantCase.Custom("POST", Export, async (owner, other, cancellationToken) =>
+        {
+            // xlsx 是压缩包，标记文本不会以明文出现在响应里，所以读回工作表比对：本租户导出含该物料，其他租户同样的条件只有表头
+            var created = await CreateAsync(owner, UniqueCode(), cancellationToken);
+            var request = new { filters = new[] { new { field = "code", @operator = "eq", value = created.Code } } };
+
+            var mine = await ExportRowsAsync(owner, request, cancellationToken);
+            mine.ShouldContain(row => row.Contains(created.Code), "本租户导出应包含新建的物料");
+
+            var theirs = await ExportRowsAsync(other, request, cancellationToken);
+            theirs.Count.ShouldBe(1, "其他租户导出不应包含本租户的物料（只有表头行）");
+            theirs.ShouldNotContain(row => row.Contains(created.Code));
         }),
 
         CrossTenantCase.NotFound("GET", Material, async (owner, cancellationToken) =>
@@ -65,6 +82,17 @@ public sealed class MaterialIsolationSpec : TenantIsolationSpec
             new { values = new { code, name = "物料-" + code, unitName = "个" } },
             cancellationToken);
         return new CreatedMaterial(record.GetProperty("id").GetGuid(), record.GetProperty("version").GetInt64(), code);
+    }
+
+    private static async Task<List<string?[]>> ExportRowsAsync(TenantClient client, object request, CancellationToken cancellationToken)
+    {
+        using var response = await client.SendAsync(HttpMethod.Post, Export, request, cancellationToken);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        await using var stream = new MemoryStream(await response.Content.ReadAsByteArrayAsync(cancellationToken));
+        return [.. MiniExcelV2.Importers.GetOpenXmlImporter()
+            .Query(stream, false, null!, "A1", (OpenXmlConfiguration)null!, false)
+            .Cast<IDictionary<string, object?>>()
+            .Select(row => row.Values.Select(value => value?.ToString()).ToArray())];
     }
 
     private static string UniqueCode() => "M-" + Guid.CreateVersion7().ToString("N")[^20..];

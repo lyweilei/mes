@@ -11,6 +11,7 @@ using Npgsql;
 using NpgsqlTypes;
 using Platform.Kernel.Data;
 using Platform.Kernel.Errors;
+using Platform.Kernel.Lists;
 using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Schemas;
 
@@ -24,8 +25,58 @@ internal sealed class DynamicListService(
     IObjectFieldProvider fieldProvider,
     IBusinessObjectRegistry registry,
     ITenantContext tenantContext,
-    IServiceProvider services) : IDynamicListService
+    IServiceProvider services) : IDynamicListService, IListSchemaProvider, IListRowSource
 {
+    /// <inheritdoc/>
+    async Task<ListSchema?> IListSchemaProvider.GetAsync(string objectCode, CancellationToken cancellationToken)
+    {
+        var schema = await GetSchemaAsync(objectCode, cancellationToken).ConfigureAwait(false);
+        return schema.IsSuccess ? schema.Value : null;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// 在对象所属模块的租户事务内读完全部行后再逐行返回（事务不跨越调用方的枚举）。同步导出最多读 <c>syncMaxRows + 1</c> 行，
+    /// 内存可控；异步导出（任务中心）若需流式读取，再改为在事务内 <c>QueryUnbufferedAsync</c>（ADR 0016）。
+    /// </remarks>
+    public async IAsyncEnumerable<RecordData> ReadAsync(
+        ListRowQuery query, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (!tenantContext.IsResolved)
+        {
+            throw new InvalidOperationException("租户未确定，不能读取列表行。");
+        }
+
+        var schema = query.Schema;
+        if (registry.Find(schema.ObjectCode) is not { } businessObject
+            || await fieldProvider.GetAsync(schema.ObjectCode, cancellationToken).ConfigureAwait(false) is not { } fieldSet)
+        {
+            yield break;
+        }
+
+        var sql = ListQuerySqlBuilder.BuildRows(businessObject.TableName, schema, query.Filters, query.Sort, query.Limit);
+        var db = ContextFor(businessObject.TableName);
+        var rows = await db.ExecuteInTransactionAsync(
+            async token =>
+            {
+                var connection = db.Database.GetDbConnection();
+                var transaction = db.Database.CurrentTransaction?.GetDbTransaction()
+                    ?? throw new InvalidOperationException("动态列表查询必须在事务内执行（RLS）。");
+                var result = await connection.QueryAsync(
+                    new CommandDefinition(sql.PageSql, ToDapper(sql.Parameters), transaction, cancellationToken: token)).ConfigureAwait(false);
+                return result.Cast<IDictionary<string, object?>>().ToList();
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        var listed = new HashSet<string>(schema.Fields.Select(field => field.Key), StringComparer.Ordinal);
+        var visibleFields = fieldSet with { Fields = [.. fieldSet.Fields.Where(field => listed.Contains(field.Key))] };
+        foreach (var row in rows)
+        {
+            yield return ToRecord(row, sql, visibleFields);
+        }
+    }
+
     public async Task<Result<ListSchema>> GetSchemaAsync(string objectCode, CancellationToken cancellationToken)
     {
         if (!tenantContext.IsResolved)

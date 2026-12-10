@@ -16,6 +16,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Platform.Kernel\Platform.Kernel.csproj" />
     <ProjectReference Include="..\Platform.Kernel.Data\Platform.Kernel.Data.csproj" />
+    <ProjectReference Include="..\Platform.Kernel.ImportExport\Platform.Kernel.ImportExport.csproj" />
     <ProjectReference Include="..\Platform.Kernel.Metadata\Platform.Kernel.Metadata.csproj" />
     <ProjectReference Include="..\Platform.Kernel.Web\Platform.Kernel.Web.csproj" />
     <ProjectReference Include="..\Platform.Observability\Platform.Observability.csproj" />
