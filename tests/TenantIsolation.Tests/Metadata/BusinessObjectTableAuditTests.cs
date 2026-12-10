@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using Platform.Kernel.Data;
 using Platform.Kernel.Metadata;
 using TenantIsolation.Tests.Hosting;
 using TenantIsolation.Tests.Probe;
@@ -69,5 +70,43 @@ public class BusinessObjectTableAuditTests(IsolationHostFixture fixture)
         }
 
         violations.ShouldBeEmpty("业务对象的实体要实现 BuildingBlocks.Metadata.IExtensible（ADR 0009）");
+    }
+
+    [Fact]
+    public async Task EveryBusinessObjectTable_HasIdAndSystemFieldColumns()
+    {
+        // 动态列表（BE-010，ADR 0015）按「预置字段键的蛇形 = 列名」查询，主键列为 id
+        var registry = fixture.Services.GetRequiredService<IBusinessObjectRegistry>();
+        await using var connection = new NpgsqlConnection(fixture.Database.OwnerConnectionString);
+        await connection.OpenAsync(CancellationToken);
+
+        var violations = new List<string>();
+        foreach (var businessObject in registry.All)
+        {
+            var parts = businessObject.TableName.Split('.');
+            await using var command = new NpgsqlCommand(
+                "SELECT column_name FROM information_schema.columns WHERE table_schema = @schema AND table_name = @table",
+                connection);
+            command.Parameters.AddWithValue("schema", parts[0]);
+            command.Parameters.AddWithValue("table", parts[1]);
+            var columns = new HashSet<string>(StringComparer.Ordinal);
+            await using (var reader = await command.ExecuteReaderAsync(CancellationToken))
+            {
+                while (await reader.ReadAsync(CancellationToken))
+                {
+                    columns.Add(reader.GetString(0));
+                }
+            }
+
+            foreach (var column in businessObject.SystemFields.Select(field => SnakeCase.Convert(field.Key)).Prepend("id"))
+            {
+                if (!columns.Contains(column))
+                {
+                    violations.Add($"{businessObject.Code}（{businessObject.TableName}）缺少列 {column}");
+                }
+            }
+        }
+
+        violations.ShouldBeEmpty("预置字段键必须与实体属性同名（列名为其蛇形）");
     }
 }

@@ -1,7 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- 元数据内核（BE-008）：业务对象注册、自定义字段定义（kernel.field_definition）、字段增删接口、按租户的字段清单 -->
+  <!-- 元数据内核（BE-008）：业务对象注册、自定义字段定义（kernel.field_definition）、字段增删接口、按租户的字段清单；动态列表（BE-010）：列表 Schema、Dapper 列表查询 -->
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Dapper" />
   </ItemGroup>
 
   <ItemGroup>
