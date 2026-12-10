@@ -24,5 +24,6 @@
   "field.basedata.material.uom": "计量单位",
   "ui.basedata.bom.group.basic": "基本信息",
   "ui.basedata.bom.tab.lines": "明细",
-  "ui.basedata.material.group.basic": "基本信息"
+  "ui.basedata.material.group.basic": "基本信息",
+  "ui.basedata.material.title": "物料"
 }

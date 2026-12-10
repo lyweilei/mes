@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using BuildingBlocks.Concurrency;
 using BuildingBlocks.Metadata;
 using BuildingBlocks.MultiTenancy;
 using Microsoft.EntityFrameworkCore;
@@ -19,6 +20,8 @@ namespace Platform.Kernel.Data;
 /// <item><c>tenant_id</c> 由 <see cref="TenantSaveChangesInterceptor"/> 在新增时填写，保存后不可修改</item>
 /// <item>事务开始时由 <see cref="TenantTransactionInterceptor"/> 设置事务级 RLS 变量；保存一律包在事务里</item>
 /// <item>实现 <see cref="IExtensible"/> 的实体自动映射 <c>ext jsonb</c> 列与 GIN 索引（<see cref="ExtensionColumn"/>）</item>
+/// <item>实现 <see cref="IVersioned"/> 的实体自动以 <c>xmin</c> 为并发令牌（<see cref="RowVersion"/>）；保存时的并发冲突一律抛出
+/// <see cref="ConcurrencyConflictException"/>（不依赖 EF 的用例层也能捕获）</item>
 /// <item>查询也必须在事务内（<see cref="ExecuteInTransactionAsync{T}"/>），否则 <see cref="TenantCommandInterceptor"/> 抛出异常</item>
 /// </list>
 /// </remarks>
@@ -79,6 +82,51 @@ public abstract class TenantDbContext : DbContext
                 return true;
             },
             cancellationToken);
+    }
+
+    /// <summary>
+    /// 以客户端带回的版本作为并发检查的原值（docs/standards/01 §6）：随后的保存若发现记录已被他人修改或删除，抛出
+    /// <see cref="ConcurrencyConflictException"/>。版本超出 <c>xmin</c> 的取值范围时直接抛出同一异常（不可能与任何记录一致）。
+    /// </summary>
+    public void ExpectVersion<TEntity>(TEntity entity, long version)
+        where TEntity : class, IVersioned
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+
+        if (!RowVersion.TryConvert(version, out var expected))
+        {
+            throw new ConcurrencyConflictException($"版本 {version} 超出 xmin 的取值范围。");
+        }
+
+        Entry(entity).Property(nameof(IVersioned.Version)).OriginalValue = expected;
+    }
+
+    /// <inheritdoc />
+    /// <exception cref="ConcurrencyConflictException">乐观并发冲突（替代 EF 的 <see cref="DbUpdateConcurrencyException"/>）。</exception>
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        try
+        {
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+        catch (DbUpdateConcurrencyException exception)
+        {
+            throw ToConflict(exception);
+        }
+    }
+
+    /// <inheritdoc />
+    /// <exception cref="ConcurrencyConflictException">乐观并发冲突（替代 EF 的 <see cref="DbUpdateConcurrencyException"/>）。</exception>
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken).ConfigureAwait(false);
+        }
+        catch (DbUpdateConcurrencyException exception)
+        {
+            throw ToConflict(exception);
+        }
     }
 
     /// <summary>派生类在此配置实体（通常 <c>ApplyConfigurationsFromAssembly</c>）。</summary>
@@ -143,6 +191,12 @@ public abstract class TenantDbContext : DbContext
             {
                 ExtensionColumn.Configure(entity, entityType.GetTableName() ?? SnakeCase.Convert(entityType.ClrType.Name));
             }
+
+            // 乐观并发：xmin 为并发令牌（docs/standards/06 §5，ADR 0018）
+            if (typeof(IVersioned).IsAssignableFrom(entityType.ClrType))
+            {
+                RowVersion.Configure(entity);
+            }
         }
 
         if (violations.Count > 0)
@@ -150,6 +204,12 @@ public abstract class TenantDbContext : DbContext
             throw new InvalidOperationException(
                 $"{GetType().Name} 中的实体必须实现 {nameof(ITenantOwned)}（docs/standards/01 §5 T2）：{string.Join("、", violations)}");
         }
+    }
+
+    private static ConcurrencyConflictException ToConflict(DbUpdateConcurrencyException exception)
+    {
+        var entities = string.Join("、", exception.Entries.Select(entry => entry.Metadata.ClrType.Name).Distinct(StringComparer.Ordinal));
+        return new ConcurrencyConflictException($"{entities} 已被他人修改或删除。", exception);
     }
 
     /// <summary>构造 <c>entity =&gt; (Guid?)entity.TenantId == this.CurrentTenantId</c>。</summary>

@@ -1,3 +1,4 @@
+using BuildingBlocks.Concurrency;
 using BuildingBlocks.MultiTenancy;
 using Microsoft.EntityFrameworkCore;
 using Platform.Kernel.MultiTenancy;
@@ -14,6 +15,18 @@ public sealed class Probe : ITenantOwned
     public required string Name { get; set; }
 }
 
+/// <summary>走乐观并发（xmin）的测试实体。</summary>
+public sealed class VersionedProbe : ITenantOwned, IVersioned
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+
+    public Guid TenantId { get; private set; }
+
+    public required string Name { get; set; }
+
+    public uint Version { get; private set; }
+}
+
 public sealed class ProbeDbContext(DbContextOptions<ProbeDbContext> options, ITenantContext tenantContext)
     : TenantDbContext(options, tenantContext)
 {
@@ -23,6 +36,11 @@ public sealed class ProbeDbContext(DbContextOptions<ProbeDbContext> options, ITe
 
     public DbSet<Probe> Probes => Set<Probe>();
 
-    protected override void ConfigureModel(ModelBuilder modelBuilder) =>
+    public DbSet<VersionedProbe> VersionedProbes => Set<VersionedProbe>();
+
+    protected override void ConfigureModel(ModelBuilder modelBuilder)
+    {
         modelBuilder.Entity<Probe>(entity => entity.HasIndex(probe => new { probe.TenantId, probe.Name }).IsUnique());
+        modelBuilder.Entity<VersionedProbe>();
+    }
 }

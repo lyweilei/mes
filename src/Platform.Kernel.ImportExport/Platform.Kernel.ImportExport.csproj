@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 导入导出内核（F-K09）：导出当前筛选结果为 Excel（BE-011，ADR 0016）；导入（BE-303）与异步导出（BE-301 任务中心）随后加入 -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Platform.Kernel\Platform.Kernel.csproj" />
+    <ProjectReference Include="..\Platform.Kernel.Web\Platform.Kernel.Web.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="MiniExcel.OpenXml" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Platform.Kernel.ImportExport.UnitTests" />
+  </ItemGroup>
+</Project>

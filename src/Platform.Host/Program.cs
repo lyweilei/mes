@@ -1,6 +1,8 @@
 using System.Reflection;
 using Platform.Identity;
 using Platform.Kernel.Data;
+using Platform.Kernel.Idempotency;
+using Platform.Kernel.ImportExport;
 using Platform.Kernel.Metadata;
 using Platform.Kernel.Modularity;
 using Platform.Kernel.MultiTenancy;
@@ -21,19 +23,26 @@ builder.AddPlatformObservability("mes-host");
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHealthChecks();
 builder.Services.AddKernelWeb();
+builder.Services.AddGatewayForwardedHeaders(builder.Configuration);
 builder.Services.AddKernelData(builder.Configuration);
 builder.Services.AddPlatformIdentity(builder.Configuration, builder.Environment);
 builder.Services.AddAppModules(builder.Configuration, modules);
 builder.Services.AddKernelMetadata();
+builder.Services.AddKernelIdempotency();
+builder.Services.AddKernelListExport(builder.Configuration);
 
 var app = builder.Build();
 
+// 客户端 IP 取自受信网关转发的 X-Forwarded-For（验证码按 IP 限流依赖它，ADR 0008 #19）
+app.UseGatewayForwardedHeaders();
 app.UsePlatformRequestLogging();
 app.UseKernelWeb();
 // 认证在租户上下文之前：租户只来自应用层校验过的令牌（方案 §3.2）
 app.UseAuthentication();
 app.UseTenantContext();
 app.UseAuthorization();
+// 幂等在租户上下文之后：幂等键按租户 + 用户隔离（ADR 0018）
+app.UseKernelIdempotency();
 app.MapHealthChecks("/health").ExemptFromTenantIsolation("健康检查不访问租户数据");
 app.MapKernelOpenApi();
 app.MapPlatformIdentity();

@@ -60,17 +60,39 @@ internal sealed partial class ListQuerySqlBuilder
     public static ListQuerySql Build(
         string tableName, ListSchema schema, ListQueryRequest request, IReadOnlyList<SortSpec> sort, int page, int pageSize)
     {
-        ArgumentNullException.ThrowIfNull(schema);
         ArgumentNullException.ThrowIfNull(request);
-        ArgumentNullException.ThrowIfNull(sort);
         ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
+        return Build(tableName, schema, request.Filters ?? [], sort, pageSize, (long)(page - 1) * pageSize);
+    }
+
+    /// <summary>
+    /// 构造不分页的取行查询（导出，BE-011）：条件与排序与列表查询相同，<paramref name="limit"/> 为 <see langword="null"/> 时不限行数。
+    /// 只用 <see cref="ListQuerySql.PageSql"/>。
+    /// </summary>
+    public static ListQuerySql BuildRows(
+        string tableName, ListSchema schema, IReadOnlyList<FilterCondition> filters, IReadOnlyList<SortSpec> sort, int? limit)
+    {
+        if (limit is { } value)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+        }
+
+        return Build(tableName, schema, filters, sort, limit, offset: null);
+    }
+
+    private static ListQuerySql Build(
+        string tableName, ListSchema schema, IReadOnlyList<FilterCondition> filters, IReadOnlyList<SortSpec> sort, int? limit, long? offset)
+    {
+        ArgumentNullException.ThrowIfNull(schema);
+        ArgumentNullException.ThrowIfNull(filters);
+        ArgumentNullException.ThrowIfNull(sort);
 
         var builder = new ListQuerySqlBuilder();
         var fields = schema.Fields.ToDictionary(field => field.Key, StringComparer.Ordinal);
         var from = $"FROM {QuoteTable(tableName)} AS t";
 
-        var conditions = (request.Filters ?? [])
+        var conditions = filters
             .Select(condition => builder.Condition(Lookup(fields, condition.Field), condition))
             .Where(condition => condition is not null)
             .ToList();
@@ -93,12 +115,20 @@ internal sealed partial class ListQuerySqlBuilder
 
         select.Append(CultureInfo.InvariantCulture, $", {Ext} AS \"{ExtAlias}\"");
 
-        var limit = builder.Add(pageSize, NpgsqlDbType.Integer);
-        var offset = builder.Add((long)(page - 1) * pageSize, NpgsqlDbType.Bigint);
+        var paging = new StringBuilder();
+        if (limit is { } rows)
+        {
+            paging.Append(CultureInfo.InvariantCulture, $" LIMIT {builder.Add(rows, NpgsqlDbType.Integer)}");
+        }
+
+        if (offset is { } skip)
+        {
+            paging.Append(CultureInfo.InvariantCulture, $" OFFSET {builder.Add(skip, NpgsqlDbType.Bigint)}");
+        }
 
         return new ListQuerySql(
             $"SELECT count(*) {from}{where}",
-            $"{select} {from}{where} ORDER BY {orderBy} LIMIT {limit} OFFSET {offset}",
+            $"{select} {from}{where} ORDER BY {orderBy}{paging}",
             builder._parameters,
             systemColumns);
     }

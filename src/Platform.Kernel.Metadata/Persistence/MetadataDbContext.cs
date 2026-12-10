@@ -53,7 +53,6 @@ internal sealed class MetadataDbContext(DbContextOptions<MetadataDbContext> opti
             entity.Property(field => field.Type)
                 .HasConversion(type => FieldTypes.ToStore(type), value => FieldTypes.FromStore(value))
                 .IsRequired();
-            entity.Property(field => field.Version).IsRowVersion();
             entity.Ignore(field => field.IsDeleted);
             entity.Ignore(field => field.Key);
 

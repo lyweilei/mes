@@ -1,4 +1,5 @@
 using System.Globalization;
+using BuildingBlocks.Concurrency;
 using BuildingBlocks.Errors;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -192,13 +193,13 @@ internal sealed class FieldDefinitionService(
                         return updated.Error;
                     }
 
-                    db.Entry(field).Property(item => item.Version).OriginalValue = version;
+                    db.ExpectVersion(field, version);
                     await db.SaveChangesAsync(token).ConfigureAwait(false);
                     return FieldDefinitionDto.From(field.ToObjectField(), field.Version);
                 },
                 cancellationToken).ConfigureAwait(false);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (ConcurrencyConflictException)
         {
             return CommonErrors.ConcurrencyConflict;
         }

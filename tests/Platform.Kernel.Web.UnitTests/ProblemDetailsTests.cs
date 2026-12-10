@@ -79,6 +79,20 @@ public class ProblemDetailsTests
     }
 
     [Fact]
+    public async Task UnhandledConcurrencyConflict_Returns409ConcurrencyConflict()
+    {
+        await using var app = await TestApp.StartAsync();
+
+        using var response = await app.Client.PutAsync(new Uri("/conflict", UriKind.Relative), null, Token);
+        var body = await TestApp.ReadJsonAsync(response);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        body.GetProperty("code").GetString().ShouldBe("common.concurrency.conflict");
+        body.GetProperty("messageKey").GetString().ShouldBe("error.common.concurrency.conflict");
+        body.GetProperty("title").GetString().ShouldBe("数据已被他人修改，请刷新后重试");
+    }
+
+    [Fact]
     public async Task UnhandledException_InDevelopment_IncludesExceptionInDetail()
     {
         await using var app = await TestApp.StartAsync("Development");

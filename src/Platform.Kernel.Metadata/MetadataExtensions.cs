@@ -31,7 +31,10 @@ public static class MetadataExtensions
         services.AddTenantDbContext<MetadataDbContext>(MetadataDbContext.SchemaName);
         services.TryAddScoped<FieldDefinitionService>();
         services.TryAddScoped<IObjectFieldProvider>(provider => provider.GetRequiredService<FieldDefinitionService>());
-        services.TryAddScoped<IDynamicListService, DynamicListService>();
+        services.TryAddScoped<DynamicListService>();
+        services.TryAddScoped<IDynamicListService>(provider => provider.GetRequiredService<DynamicListService>());
+        services.TryAddScoped<Platform.Kernel.Lists.IListSchemaProvider>(provider => provider.GetRequiredService<DynamicListService>());
+        services.TryAddScoped<Platform.Kernel.Lists.IListRowSource>(provider => provider.GetRequiredService<DynamicListService>());
         return services;
     }
 
