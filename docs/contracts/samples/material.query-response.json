@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "id": "01939c5e-7c1a-7b3e-9a40-6f1e2d3c4b5b",
+      "values": {
+        "code": "M-0102",
+        "name": "侧板",
+        "spec": null,
+        "categoryId": "01939c5e-0000-7000-8000-000000000101",
+        "materialType": "self_made",
+        "uomId": "01939c5e-0000-7000-8000-000000000201",
+        "status": "active",
+        "createdAt": "2026-12-08T10:12:00+08:00",
+        "ext": { "customer_part_no": "XA-102", "safety_stock": "50.000" }
+      },
+      "display": { "categoryId": "结构件", "uomId": "个" }
+    },
+    {
+      "id": "01939c5e-7c1a-7b3e-9a40-6f1e2d3c4b5c",
+      "values": {
+        "code": "M-0101",
+        "name": "底板",
+        "spec": "Q235 t=3.0",
+        "categoryId": "01939c5e-0000-7000-8000-000000000101",
+        "materialType": "self_made",
+        "uomId": "01939c5e-0000-7000-8000-000000000201",
+        "status": "draft",
+        "createdAt": "2026-12-02T15:40:00+08:00",
+        "ext": { "customer_part_no": "XA-101", "safety_stock": "10.000" }
+      },
+      "display": { "categoryId": "结构件", "uomId": "个" }
+    }
+  ],
+  "total": 2,
+  "page": 1,
+  "pageSize": 20
+}

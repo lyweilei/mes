@@ -1,0 +1,13 @@
+{
+  "text": ["contains", "eq", "ne", "notContains", "startsWith", "in", "isEmpty", "isNotEmpty"],
+  "textarea": ["contains", "notContains", "isEmpty", "isNotEmpty"],
+  "integer": ["eq", "ne", "gt", "gte", "lt", "lte", "between", "isEmpty", "isNotEmpty"],
+  "decimal": ["eq", "ne", "gt", "gte", "lt", "lte", "between", "isEmpty", "isNotEmpty"],
+  "date": ["between", "eq", "gte", "lte", "isEmpty", "isNotEmpty"],
+  "datetime": ["between", "gte", "lt", "isEmpty", "isNotEmpty"],
+  "select": ["eq", "ne", "in", "notIn", "isEmpty", "isNotEmpty"],
+  "multiSelect": ["contains", "in", "notIn", "isEmpty", "isNotEmpty"],
+  "switch": ["eq"],
+  "reference": ["eq", "ne", "in", "notIn", "isEmpty", "isNotEmpty"],
+  "attachment": ["isEmpty", "isNotEmpty"]
+}

@@ -1,0 +1,230 @@
+{
+  "schemaVersion": "1.0",
+  "objectCode": "basedata.material",
+  "formCode": "basedata.material.default",
+  "mode": "edit",
+  "revision": "r-20261210-0001",
+  "columns": 2,
+  "fields": [
+    {
+      "key": "code",
+      "type": "text",
+      "source": "system",
+      "labelKey": "field.basedata.material.code",
+      "required": true,
+      "readonly": true,
+      "rules": { "maxLength": 50 }
+    },
+    {
+      "key": "name",
+      "type": "text",
+      "source": "system",
+      "labelKey": "field.basedata.material.name",
+      "required": true,
+      "rules": { "maxLength": 100 }
+    },
+    {
+      "key": "spec",
+      "type": "text",
+      "source": "system",
+      "labelKey": "field.basedata.material.spec",
+      "label": "规格",
+      "rules": { "maxLength": 200 }
+    },
+    {
+      "key": "categoryId",
+      "type": "reference",
+      "source": "system",
+      "labelKey": "field.basedata.material.category",
+      "required": true,
+      "reference": {
+        "objectCode": "basedata.material_category",
+        "lookupUrl": "/api/basedata/material-categories/lookup"
+      }
+    },
+    {
+      "key": "materialType",
+      "type": "select",
+      "source": "system",
+      "labelKey": "field.basedata.material.material_type",
+      "required": true,
+      "defaultValue": "purchased",
+      "options": [
+        { "value": "self_made", "labelKey": "enum.basedata.material_type.self_made" },
+        { "value": "purchased", "labelKey": "enum.basedata.material_type.purchased" },
+        { "value": "outsourced", "labelKey": "enum.basedata.material_type.outsourced" },
+        { "value": "phantom", "labelKey": "enum.basedata.material_type.phantom" }
+      ]
+    },
+    {
+      "key": "uomId",
+      "type": "reference",
+      "source": "system",
+      "labelKey": "field.basedata.material.uom",
+      "required": true,
+      "reference": { "objectCode": "basedata.uom", "lookupUrl": "/api/basedata/uoms/lookup" }
+    },
+    {
+      "key": "defaultRoutingId",
+      "type": "reference",
+      "source": "system",
+      "labelKey": "field.basedata.material.default_routing",
+      "reference": { "objectCode": "basedata.routing", "lookupUrl": "/api/basedata/routings/lookup" }
+    },
+    {
+      "key": "status",
+      "type": "select",
+      "source": "system",
+      "labelKey": "field.basedata.material.status",
+      "readonly": true,
+      "options": [
+        { "value": "draft", "labelKey": "enum.basedata.material_status.draft" },
+        { "value": "active", "labelKey": "enum.basedata.material_status.active" },
+        { "value": "disabled", "labelKey": "enum.basedata.material_status.disabled" }
+      ]
+    },
+    {
+      "key": "images",
+      "type": "attachment",
+      "source": "system",
+      "labelKey": "field.basedata.material.images",
+      "attachment": { "maxCount": 9, "accept": [".jpg", ".jpeg", ".png"], "maxSizeMb": 10 }
+    },
+    {
+      "key": "ext.customer_part_no",
+      "type": "text",
+      "source": "custom",
+      "label": "客户料号",
+      "help": "客户图纸上的料号，格式如 CP-778",
+      "rules": { "maxLength": 20, "pattern": "[A-Z]{2}-\\d{1,6}" }
+    },
+    {
+      "key": "ext.safety_stock",
+      "type": "decimal",
+      "source": "custom",
+      "label": "安全库存",
+      "scale": 3,
+      "defaultValue": "0",
+      "rules": { "min": "0", "max": "999999" }
+    },
+    {
+      "key": "ext.shelf_life_days",
+      "type": "integer",
+      "source": "custom",
+      "label": "保质期（天）",
+      "rules": { "min": "1", "max": "3650" }
+    },
+    {
+      "key": "ext.first_supply_date",
+      "type": "date",
+      "source": "custom",
+      "label": "首次供货日期"
+    },
+    {
+      "key": "ext.last_inspected_at",
+      "type": "datetime",
+      "source": "custom",
+      "label": "最近检验时间"
+    },
+    {
+      "key": "ext.surface_treatment",
+      "type": "select",
+      "source": "custom",
+      "label": "表面处理",
+      "options": [
+        { "value": "none", "label": "无" },
+        { "value": "anodized", "label": "阳极氧化" },
+        { "value": "painted", "label": "喷漆" },
+        { "value": "galvanized", "label": "镀锌", "disabled": true }
+      ]
+    },
+    {
+      "key": "ext.colors",
+      "type": "multiSelect",
+      "source": "custom",
+      "label": "可选颜色",
+      "options": [
+        { "value": "red", "label": "红" },
+        { "value": "blue", "label": "蓝" },
+        { "value": "black", "label": "黑" }
+      ]
+    },
+    {
+      "key": "ext.is_key_part",
+      "type": "switch",
+      "source": "custom",
+      "label": "关键件",
+      "defaultValue": false
+    },
+    {
+      "key": "ext.owner_department",
+      "type": "reference",
+      "source": "custom",
+      "label": "归口部门",
+      "reference": {
+        "objectCode": "basedata.department",
+        "lookupUrl": "/api/basedata/departments/lookup"
+      }
+    },
+    {
+      "key": "ext.drawings",
+      "type": "attachment",
+      "source": "custom",
+      "label": "客户图纸",
+      "attachment": { "maxCount": 5, "accept": [".pdf", ".dwg"] }
+    },
+    {
+      "key": "ext.unit_weight_kg",
+      "type": "formula",
+      "source": "custom",
+      "label": "单件重量（kg）",
+      "help": "按 体积 × 密度 计算，保存后由系统计算",
+      "scale": 3,
+      "formula": { "resultType": "decimal" }
+    },
+    {
+      "key": "ext.remark",
+      "type": "textarea",
+      "source": "custom",
+      "label": "备注",
+      "span": 2,
+      "rules": { "maxLength": 500 }
+    },
+    {
+      "key": "ext.legacy_code",
+      "type": "text",
+      "source": "custom",
+      "label": "旧系统编码",
+      "hidden": true
+    }
+  ],
+  "groups": [
+    {
+      "code": "basic",
+      "titleKey": "ui.basedata.material.group.basic",
+      "columns": 2,
+      "fields": ["code", "name", "spec", "categoryId", "materialType", "uomId", "defaultRoutingId", "status", "images"]
+    },
+    {
+      "code": "custom",
+      "title": "客户信息",
+      "columns": 2,
+      "fields": [
+        "ext.customer_part_no",
+        "ext.safety_stock",
+        "ext.shelf_life_days",
+        "ext.first_supply_date",
+        "ext.last_inspected_at",
+        "ext.surface_treatment",
+        "ext.colors",
+        "ext.is_key_part",
+        "ext.owner_department",
+        "ext.drawings",
+        "ext.unit_weight_kg",
+        "ext.remark",
+        "ext.legacy_code"
+      ]
+    }
+  ],
+  "details": []
+}

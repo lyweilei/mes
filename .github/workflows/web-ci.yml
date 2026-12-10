@@ -5,11 +5,15 @@ on:
   pull_request:
     paths:
       - 'web/**'
+      # Schema 契约样例由前后端测试共用（docs/contracts/schema-contract.md §9）
+      - 'docs/contracts/samples/**'
       - '.github/workflows/web-ci.yml'
   push:
     branches: [main]
     paths:
       - 'web/**'
+      # Schema 契约样例由前后端测试共用（docs/contracts/schema-contract.md §9）
+      - 'docs/contracts/samples/**'
       - '.github/workflows/web-ci.yml'
 
 concurrency:

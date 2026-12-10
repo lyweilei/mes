@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 仓库现状
 
-后端骨架、本地环境与后端 CI（BE-001～003）及前端骨架与前端 CI（FE-001、FE-002）已就绪；业务代码从 BE-004 起逐步落地。
+后端骨架、本地环境与后端 CI（BE-001～003）及前端骨架与前端 CI（FE-001、FE-002）已就绪；表单 / 列表 Schema 契约（CO-001）已定稿；业务代码从 BE-004 起逐步落地。
 
 ### 后端命令（在仓库根目录执行）
 
@@ -57,6 +57,7 @@ CI：`.github/workflows/web-ci.yml`，按上面顺序执行 format:check → lin
 | `docs/多租户_ERP_框架设计与生产管理模块方案.md` | 技术方案（架构、多租户、模块机制、内核能力、实施路径），引用时用章节号 § |
 | `docs/PRD_平台与基础资料_V0.1.md` | Phase 0/1 需求，编号 F-A（账号）/ F-K（内核）/ F-O（运营）/ F-B（基础资料）/ NF；第 10 节「已确认」是产品已拍板的决定 |
 | `task.md` | 开发任务计划：PRE / BE / FE / QA 编号、里程碑 M0–M4、依赖与验收；完成任务后更新状态勾选 |
+| `docs/contracts/schema-contract.md` | 表单 / 列表 Schema 契约（CO-001）：C# 类型在 `Platform.Kernel/Schemas`，TS 类型在 `packages/shared/src/schema`，样例在 `docs/contracts/samples/`（两端测试共用）；修改须前后端共同评审 |
 | `docs/standards/` | 工程规范（必读） |
 | `docs/adr/` | 架构决策记录 |
 | `deploy/README.md` | 本地开发环境：端口、账号、数据库角色 |
