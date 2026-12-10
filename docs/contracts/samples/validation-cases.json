@@ -1,0 +1,1248 @@
+{
+  "description": "表单值校验用例（契约 §4.3）。前端 validateField 与后端（BE-009）用同一批用例测试；value 为 null 表示未填；省略 original 表示新录入；error 为 null 表示通过，否则为唯一的字段错误（code 同时是 messageKey）。",
+  "cases": [
+    {
+      "name": "必填：null",
+      "field": {
+        "key": "f",
+        "type": "text",
+        "source": "system",
+        "label": "字段",
+        "required": true
+      },
+      "value": null,
+      "error": {
+        "code": "validation.required"
+      }
+    },
+    {
+      "name": "必填：空字符串",
+      "field": {
+        "key": "f",
+        "type": "text",
+        "source": "system",
+        "label": "字段",
+        "required": true
+      },
+      "value": "",
+      "error": {
+        "code": "validation.required"
+      }
+    },
+    {
+      "name": "必填：只含空白（含全角空格）",
+      "field": {
+        "key": "f",
+        "type": "text",
+        "source": "system",
+        "label": "字段",
+        "required": true
+      },
+      "value": " \t　",
+      "error": {
+        "code": "validation.required"
+      }
+    },
+    {
+      "name": "必填：有值",
+      "field": {
+        "key": "f",
+        "type": "text",
+        "source": "system",
+        "label": "字段",
+        "required": true
+      },
+      "value": "x",
+      "error": null
+    },
+    {
+      "name": "必填：多选空数组",
+      "field": {
+        "key": "f",
+        "type": "multiSelect",
+        "source": "system",
+        "label": "字段",
+        "required": true,
+        "options": [
+          {
+            "value": "a",
+            "label": "A"
+          },
+          {
+            "value": "b",
+            "label": "B"
+          },
+          {
+            "value": "old",
+            "label": "旧",
+            "disabled": true
+          }
+        ]
+      },
+      "value": [],
+      "error": {
+        "code": "validation.required"
+      }
+    },
+    {
+      "name": "必填：开关 false 算有值",
+      "field": {
+        "key": "f",
+        "type": "switch",
+        "source": "system",
+        "label": "字段",
+        "required": true
+      },
+      "value": false,
+      "error": null
+    },
+    {
+      "name": "非必填：未填不检查其他规则",
+      "field": {
+        "key": "f",
+        "type": "text",
+        "source": "system",
+        "label": "字段",
+        "rules": {
+          "minLength": 3,
+          "pattern": "[A-Z]+"
+        }
+      },
+      "value": "",
+      "error": null
+    },
+    {
+      "name": "字数：恰好最少",
+      "field": {
+        "key": "f",
+        "type": "text",
+        "source": "system",
+        "label": "字段",
+        "rules": {
+          "minLength": 2,
+          "maxLength": 4
+        }
+      },
+      "value": "ab",
+      "error": null
+    },
+    {
+      "name": "字数：少于最少",
+      "field": {
+        "key": "f",
+        "type": "text",
+        "source": "system",
+        "label": "字段",
+        "rules": {
+          "minLength": 2,
+          "maxLength": 4
+        }
+      },
+      "value": "a",
+      "error": {
+        "code": "validation.min_length",
+        "args": {
+          "min": 2
+        }
+      }
+    },
+    {
+      "name": "字数：恰好最多",
+      "field": {
+        "key": "f",
+        "type": "text",
+        "source": "system",
+        "label": "字段",
+        "rules": {
+          "minLength": 2,
+          "maxLength": 4
+        }
+      },
+      "value": "abcd",
+      "error": null
+    },
+    {
+      "name": "字数：超过最多",
+      "field": {
+        "key": "f",
+        "type": "text",
+        "source": "system",
+        "label": "字段",
+        "rules": {
+          "minLength": 2,
+          "maxLength": 4
+        }
+      },
+      "value": "abcde",
+      "error": {
+        "code": "validation.max_length",
+        "args": {
+          "max": 4
+        }
+      }
+    },
+    {
+      "name": "字数：按码点计数，表情算一个字",
+      "field": {
+        "key": "f",
+        "type": "text",
+        "source": "system",
+        "label": "字段",
+        "rules": {
+          "minLength": 2,
+          "maxLength": 4
+        }
+      },
+      "value": "😀😀😀😀",
+      "error": null
+    },
+    {
+      "name": "字数：按码点计数，生僻字算一个字",
+      "field": {
+        "key": "f",
+        "type": "text",
+        "source": "system",
+        "label": "字段",
+        "rules": {
+          "minLength": 2,
+          "maxLength": 4
+        }
+      },
+      "value": "𠀀𠀁𠀂𠀃𠀄",
+      "error": {
+        "code": "validation.max_length",
+        "args": {
+          "max": 4
+        }
+      }
+    },
+    {
+      "name": "字数：不裁剪首尾空白",
+      "field": {
+        "key": "f",
+        "type": "text",
+        "source": "system",
+        "label": "字段",
+        "rules": {
+          "minLength": 2,
+          "maxLength": 4
+        }
+      },
+      "value": " ab  ",
+      "error": {
+        "code": "validation.max_length",
+        "args": {
+          "max": 4
+        }
+      }
+    },
+    {
+      "name": "多行文本同样按码点计数",
+      "field": {
+        "key": "f",
+        "type": "textarea",
+        "source": "system",
+        "label": "字段",
+        "rules": {
+          "maxLength": 2
+        }
+      },
+      "value": "中文字",
+      "error": {
+        "code": "validation.max_length",
+        "args": {
+          "max": 2
+        }
+      }
+    },
+    {
+      "name": "正则：整串匹配",
+      "field": {
+        "key": "f",
+        "type": "text",
+        "source": "system",
+        "label": "字段",
+        "rules": {
+          "pattern": "[A-Z]{2}-\\d{1,6}"
+        }
+      },
+      "value": "CP-778",
+      "error": null
+    },
+    {
+      "name": "正则：部分匹配不算",
+      "field": {
+        "key": "f",
+        "type": "text",
+        "source": "system",
+        "label": "字段",
+        "rules": {
+          "pattern": "[A-Z]{2}-\\d{1,6}"
+        }
+      },
+      "value": "XCP-778",
+      "error": {
+        "code": "validation.pattern"
+      }
+    },
+    {
+      "name": "正则：尾部多余字符不算",
+      "field": {
+        "key": "f",
+        "type": "text",
+        "source": "system",
+        "label": "字段",
+        "rules": {
+          "pattern": "[A-Z]{2}-\\d{1,6}"
+        }
+      },
+      "value": "CP-778x",
+      "error": {
+        "code": "validation.pattern"
+      }
+    },
+    {
+      "name": "正则：\\d 不匹配全角数字",
+      "field": {
+        "key": "f",
+        "type": "text",
+        "source": "system",
+        "label": "字段",
+        "rules": {
+          "pattern": "[A-Z]{2}-\\d{1,6}"
+        }
+      },
+      "value": "CP-７７８",
+      "error": {
+        "code": "validation.pattern"
+      }
+    },
+    {
+      "name": "正则：分支整体加锚点",
+      "field": {
+        "key": "f",
+        "type": "text",
+        "source": "system",
+        "label": "字段",
+        "rules": {
+          "pattern": "a|bc"
+        }
+      },
+      "value": "abc",
+      "error": {
+        "code": "validation.pattern"
+      }
+    },
+    {
+      "name": "正则：长度先于正则",
+      "field": {
+        "key": "f",
+        "type": "text",
+        "source": "system",
+        "label": "字段",
+        "rules": {
+          "maxLength": 3,
+          "pattern": "[a-z]+"
+        }
+      },
+      "value": "ABCD",
+      "error": {
+        "code": "validation.max_length",
+        "args": {
+          "max": 3
+        }
+      }
+    },
+    {
+      "name": "整数：范围内",
+      "field": {
+        "key": "f",
+        "type": "integer",
+        "source": "system",
+        "label": "字段",
+        "rules": {
+          "min": "1",
+          "max": "3650"
+        }
+      },
+      "value": 365,
+      "error": null
+    },
+    {
+      "name": "整数：等于最小值",
+      "field": {
+        "key": "f",
+        "type": "integer",
+        "source": "system",
+        "label": "字段",
+        "rules": {
+          "min": "1",
+          "max": "3650"
+        }
+      },
+      "value": 1,
+      "error": null
+    },
+    {
+      "name": "整数：小于最小值",
+      "field": {
+        "key": "f",
+        "type": "integer",
+        "source": "system",
+        "label": "字段",
+        "rules": {
+          "min": "1",
+          "max": "3650"
+        }
+      },
+      "value": 0,
+      "error": {
+        "code": "validation.min",
+        "args": {
+          "min": "1"
+        }
+      }
+    },
+    {
+      "name": "整数：大于最大值",
+      "field": {
+        "key": "f",
+        "type": "integer",
+        "source": "system",
+        "label": "字段",
+        "rules": {
+          "min": "1",
+          "max": "3650"
+        }
+      },
+      "value": 3651,
+      "error": {
+        "code": "validation.max",
+        "args": {
+          "max": "3650"
+        }
+      }
+    },
+    {
+      "name": "整数：小数不是整数",
+      "field": {
+        "key": "f",
+        "type": "integer",
+        "source": "system",
+        "label": "字段",
+        "rules": {
+          "min": "1",
+          "max": "3650"
+        }
+      },
+      "value": 1.5,
+      "error": {
+        "code": "validation.integer"
+      }
+    },
+    {
+      "name": "整数：字符串不是整数",
+      "field": {
+        "key": "f",
+        "type": "integer",
+        "source": "system",
+        "label": "字段",
+        "rules": {
+          "min": "1",
+          "max": "3650"
+        }
+      },
+      "value": "12",
+      "error": {
+        "code": "validation.integer"
+      }
+    },
+    {
+      "name": "整数：超出安全范围",
+      "field": {
+        "key": "f",
+        "type": "integer",
+        "source": "system",
+        "label": "字段"
+      },
+      "value": 9007199254740992,
+      "error": {
+        "code": "validation.integer"
+      }
+    },
+    {
+      "name": "整数：安全范围边界",
+      "field": {
+        "key": "f",
+        "type": "integer",
+        "source": "system",
+        "label": "字段"
+      },
+      "value": -9007199254740991,
+      "error": null
+    },
+    {
+      "name": "整数：负数与负边界",
+      "field": {
+        "key": "f",
+        "type": "integer",
+        "source": "system",
+        "label": "字段",
+        "rules": {
+          "min": "-10"
+        }
+      },
+      "value": -11,
+      "error": {
+        "code": "validation.min",
+        "args": {
+          "min": "-10"
+        }
+      }
+    },
+    {
+      "name": "小数：合法",
+      "field": {
+        "key": "f",
+        "type": "decimal",
+        "source": "system",
+        "label": "字段",
+        "scale": 3,
+        "rules": {
+          "min": "0",
+          "max": "999999"
+        }
+      },
+      "value": "120.500",
+      "error": null
+    },
+    {
+      "name": "小数：整数形式",
+      "field": {
+        "key": "f",
+        "type": "decimal",
+        "source": "system",
+        "label": "字段",
+        "scale": 3,
+        "rules": {
+          "min": "0",
+          "max": "999999"
+        }
+      },
+      "value": "120",
+      "error": null
+    },
+    {
+      "name": "小数：负数小于最小值",
+      "field": {
+        "key": "f",
+        "type": "decimal",
+        "source": "system",
+        "label": "字段",
+        "scale": 3,
+        "rules": {
+          "min": "0",
+          "max": "999999"
+        }
+      },
+      "value": "-0.001",
+      "error": {
+        "code": "validation.min",
+        "args": {
+          "min": "0"
+        }
+      }
+    },
+    {
+      "name": "小数：负零等于零",
+      "field": {
+        "key": "f",
+        "type": "decimal",
+        "source": "system",
+        "label": "字段",
+        "scale": 3,
+        "rules": {
+          "min": "0",
+          "max": "999999"
+        }
+      },
+      "value": "-0",
+      "error": null
+    },
+    {
+      "name": "小数：超过最大值（精确十进制比较）",
+      "field": {
+        "key": "f",
+        "type": "decimal",
+        "source": "system",
+        "label": "字段",
+        "scale": 3,
+        "rules": {
+          "min": "0",
+          "max": "999999"
+        }
+      },
+      "value": "999999.001",
+      "error": {
+        "code": "validation.max",
+        "args": {
+          "max": "999999"
+        }
+      }
+    },
+    {
+      "name": "小数：小数位数超过 scale",
+      "field": {
+        "key": "f",
+        "type": "decimal",
+        "source": "system",
+        "label": "字段",
+        "scale": 3,
+        "rules": {
+          "min": "0",
+          "max": "999999"
+        }
+      },
+      "value": "1.2345",
+      "error": {
+        "code": "validation.decimal_scale",
+        "args": {
+          "scale": 3
+        }
+      }
+    },
+    {
+      "name": "小数：小数位数先于范围",
+      "field": {
+        "key": "f",
+        "type": "decimal",
+        "source": "system",
+        "label": "字段",
+        "scale": 3,
+        "rules": {
+          "min": "0",
+          "max": "999999"
+        }
+      },
+      "value": "-1.2345",
+      "error": {
+        "code": "validation.decimal_scale",
+        "args": {
+          "scale": 3
+        }
+      }
+    },
+    {
+      "name": "小数：省略 scale 按 6 位",
+      "field": {
+        "key": "f",
+        "type": "decimal",
+        "source": "system",
+        "label": "字段"
+      },
+      "value": "1.1234567",
+      "error": {
+        "code": "validation.decimal_scale",
+        "args": {
+          "scale": 6
+        }
+      }
+    },
+    {
+      "name": "小数：整数部分超过 12 位",
+      "field": {
+        "key": "f",
+        "type": "decimal",
+        "source": "system",
+        "label": "字段"
+      },
+      "value": "1234567890123",
+      "error": {
+        "code": "validation.decimal"
+      }
+    },
+    {
+      "name": "小数：数字类型不接受",
+      "field": {
+        "key": "f",
+        "type": "decimal",
+        "source": "system",
+        "label": "字段"
+      },
+      "value": 12.5,
+      "error": {
+        "code": "validation.decimal"
+      }
+    },
+    {
+      "name": "小数：格式错误 \"1.\"",
+      "field": {
+        "key": "f",
+        "type": "decimal",
+        "source": "system",
+        "label": "字段"
+      },
+      "value": "1.",
+      "error": {
+        "code": "validation.decimal"
+      }
+    },
+    {
+      "name": "小数：格式错误 \".5\"",
+      "field": {
+        "key": "f",
+        "type": "decimal",
+        "source": "system",
+        "label": "字段"
+      },
+      "value": ".5",
+      "error": {
+        "code": "validation.decimal"
+      }
+    },
+    {
+      "name": "小数：格式错误 \"+1\"",
+      "field": {
+        "key": "f",
+        "type": "decimal",
+        "source": "system",
+        "label": "字段"
+      },
+      "value": "+1",
+      "error": {
+        "code": "validation.decimal"
+      }
+    },
+    {
+      "name": "小数：格式错误 \"1e3\"",
+      "field": {
+        "key": "f",
+        "type": "decimal",
+        "source": "system",
+        "label": "字段"
+      },
+      "value": "1e3",
+      "error": {
+        "code": "validation.decimal"
+      }
+    },
+    {
+      "name": "小数：格式错误 \"1,000\"",
+      "field": {
+        "key": "f",
+        "type": "decimal",
+        "source": "system",
+        "label": "字段"
+      },
+      "value": "1,000",
+      "error": {
+        "code": "validation.decimal"
+      }
+    },
+    {
+      "name": "小数：格式错误 \" 1\"",
+      "field": {
+        "key": "f",
+        "type": "decimal",
+        "source": "system",
+        "label": "字段"
+      },
+      "value": " 1",
+      "error": {
+        "code": "validation.decimal"
+      }
+    },
+    {
+      "name": "小数：格式错误 \"abc\"",
+      "field": {
+        "key": "f",
+        "type": "decimal",
+        "source": "system",
+        "label": "字段"
+      },
+      "value": "abc",
+      "error": {
+        "code": "validation.decimal"
+      }
+    },
+    {
+      "name": "小数：大数精确比较不经过浮点",
+      "field": {
+        "key": "f",
+        "type": "decimal",
+        "source": "system",
+        "label": "字段",
+        "rules": {
+          "max": "999999999999"
+        }
+      },
+      "value": "999999999999.000001",
+      "error": {
+        "code": "validation.max",
+        "args": {
+          "max": "999999999999"
+        }
+      }
+    },
+    {
+      "name": "日期：合法",
+      "field": {
+        "key": "f",
+        "type": "date",
+        "source": "system",
+        "label": "字段"
+      },
+      "value": "2026-03-15",
+      "error": null
+    },
+    {
+      "name": "日期：闰日",
+      "field": {
+        "key": "f",
+        "type": "date",
+        "source": "system",
+        "label": "字段"
+      },
+      "value": "2028-02-29",
+      "error": null
+    },
+    {
+      "name": "日期：不存在的日期",
+      "field": {
+        "key": "f",
+        "type": "date",
+        "source": "system",
+        "label": "字段"
+      },
+      "value": "2026-02-29",
+      "error": {
+        "code": "validation.date"
+      }
+    },
+    {
+      "name": "日期：格式错误",
+      "field": {
+        "key": "f",
+        "type": "date",
+        "source": "system",
+        "label": "字段"
+      },
+      "value": "2026/03/15",
+      "error": {
+        "code": "validation.date"
+      }
+    },
+    {
+      "name": "日期：日期时间不算日期",
+      "field": {
+        "key": "f",
+        "type": "date",
+        "source": "system",
+        "label": "字段"
+      },
+      "value": "2026-03-15T00:00:00+08:00",
+      "error": {
+        "code": "validation.date"
+      }
+    },
+    {
+      "name": "日期时间：带偏移",
+      "field": {
+        "key": "f",
+        "type": "datetime",
+        "source": "system",
+        "label": "字段"
+      },
+      "value": "2026-12-09T08:30:00+08:00",
+      "error": null
+    },
+    {
+      "name": "日期时间：UTC",
+      "field": {
+        "key": "f",
+        "type": "datetime",
+        "source": "system",
+        "label": "字段"
+      },
+      "value": "2026-12-09T00:30:00Z",
+      "error": null
+    },
+    {
+      "name": "日期时间：缺少偏移",
+      "field": {
+        "key": "f",
+        "type": "datetime",
+        "source": "system",
+        "label": "字段"
+      },
+      "value": "2026-12-09T08:30:00",
+      "error": {
+        "code": "validation.date"
+      }
+    },
+    {
+      "name": "日期时间：不存在的日期",
+      "field": {
+        "key": "f",
+        "type": "datetime",
+        "source": "system",
+        "label": "字段"
+      },
+      "value": "2026-02-30T08:30:00+08:00",
+      "error": {
+        "code": "validation.date"
+      }
+    },
+    {
+      "name": "单选：合法选项",
+      "field": {
+        "key": "f",
+        "type": "select",
+        "source": "system",
+        "label": "字段",
+        "options": [
+          {
+            "value": "a",
+            "label": "A"
+          },
+          {
+            "value": "b",
+            "label": "B"
+          },
+          {
+            "value": "old",
+            "label": "旧",
+            "disabled": true
+          }
+        ]
+      },
+      "value": "a",
+      "error": null
+    },
+    {
+      "name": "单选：不存在的选项",
+      "field": {
+        "key": "f",
+        "type": "select",
+        "source": "system",
+        "label": "字段",
+        "options": [
+          {
+            "value": "a",
+            "label": "A"
+          },
+          {
+            "value": "b",
+            "label": "B"
+          },
+          {
+            "value": "old",
+            "label": "旧",
+            "disabled": true
+          }
+        ]
+      },
+      "value": "z",
+      "error": {
+        "code": "validation.option_invalid"
+      }
+    },
+    {
+      "name": "单选：新录入停用选项",
+      "field": {
+        "key": "f",
+        "type": "select",
+        "source": "system",
+        "label": "字段",
+        "options": [
+          {
+            "value": "a",
+            "label": "A"
+          },
+          {
+            "value": "b",
+            "label": "B"
+          },
+          {
+            "value": "old",
+            "label": "旧",
+            "disabled": true
+          }
+        ]
+      },
+      "value": "old",
+      "error": {
+        "code": "validation.option_invalid"
+      }
+    },
+    {
+      "name": "单选：保留原有的停用选项",
+      "field": {
+        "key": "f",
+        "type": "select",
+        "source": "system",
+        "label": "字段",
+        "options": [
+          {
+            "value": "a",
+            "label": "A"
+          },
+          {
+            "value": "b",
+            "label": "B"
+          },
+          {
+            "value": "old",
+            "label": "旧",
+            "disabled": true
+          }
+        ]
+      },
+      "value": "old",
+      "original": "old",
+      "error": null
+    },
+    {
+      "name": "单选：改为停用选项",
+      "field": {
+        "key": "f",
+        "type": "select",
+        "source": "system",
+        "label": "字段",
+        "options": [
+          {
+            "value": "a",
+            "label": "A"
+          },
+          {
+            "value": "b",
+            "label": "B"
+          },
+          {
+            "value": "old",
+            "label": "旧",
+            "disabled": true
+          }
+        ]
+      },
+      "value": "old",
+      "original": "a",
+      "error": {
+        "code": "validation.option_invalid"
+      }
+    },
+    {
+      "name": "多选：合法",
+      "field": {
+        "key": "f",
+        "type": "multiSelect",
+        "source": "system",
+        "label": "字段",
+        "options": [
+          {
+            "value": "a",
+            "label": "A"
+          },
+          {
+            "value": "b",
+            "label": "B"
+          },
+          {
+            "value": "old",
+            "label": "旧",
+            "disabled": true
+          }
+        ]
+      },
+      "value": ["a", "b"],
+      "error": null
+    },
+    {
+      "name": "多选：重复值",
+      "field": {
+        "key": "f",
+        "type": "multiSelect",
+        "source": "system",
+        "label": "字段",
+        "options": [
+          {
+            "value": "a",
+            "label": "A"
+          },
+          {
+            "value": "b",
+            "label": "B"
+          },
+          {
+            "value": "old",
+            "label": "旧",
+            "disabled": true
+          }
+        ]
+      },
+      "value": ["a", "a"],
+      "error": {
+        "code": "validation.option_invalid"
+      }
+    },
+    {
+      "name": "多选：不存在的选项",
+      "field": {
+        "key": "f",
+        "type": "multiSelect",
+        "source": "system",
+        "label": "字段",
+        "options": [
+          {
+            "value": "a",
+            "label": "A"
+          },
+          {
+            "value": "b",
+            "label": "B"
+          },
+          {
+            "value": "old",
+            "label": "旧",
+            "disabled": true
+          }
+        ]
+      },
+      "value": ["a", "z"],
+      "error": {
+        "code": "validation.option_invalid"
+      }
+    },
+    {
+      "name": "多选：新增停用选项",
+      "field": {
+        "key": "f",
+        "type": "multiSelect",
+        "source": "system",
+        "label": "字段",
+        "options": [
+          {
+            "value": "a",
+            "label": "A"
+          },
+          {
+            "value": "b",
+            "label": "B"
+          },
+          {
+            "value": "old",
+            "label": "旧",
+            "disabled": true
+          }
+        ]
+      },
+      "value": ["a", "old"],
+      "original": ["a"],
+      "error": {
+        "code": "validation.option_invalid"
+      }
+    },
+    {
+      "name": "多选：保留原有的停用选项",
+      "field": {
+        "key": "f",
+        "type": "multiSelect",
+        "source": "system",
+        "label": "字段",
+        "options": [
+          {
+            "value": "a",
+            "label": "A"
+          },
+          {
+            "value": "b",
+            "label": "B"
+          },
+          {
+            "value": "old",
+            "label": "旧",
+            "disabled": true
+          }
+        ]
+      },
+      "value": ["b", "old"],
+      "original": ["a", "old"],
+      "error": null
+    },
+    {
+      "name": "多选：不是数组",
+      "field": {
+        "key": "f",
+        "type": "multiSelect",
+        "source": "system",
+        "label": "字段",
+        "options": [
+          {
+            "value": "a",
+            "label": "A"
+          },
+          {
+            "value": "b",
+            "label": "B"
+          },
+          {
+            "value": "old",
+            "label": "旧",
+            "disabled": true
+          }
+        ]
+      },
+      "value": "a",
+      "error": {
+        "code": "validation.option_invalid"
+      }
+    },
+    {
+      "name": "引用：UUID",
+      "field": {
+        "key": "f",
+        "type": "reference",
+        "source": "system",
+        "label": "字段",
+        "reference": {
+          "objectCode": "basedata.uom",
+          "lookupUrl": "/api/basedata/uoms/lookup"
+        }
+      },
+      "value": "01939c5e-0000-7000-8000-000000000201",
+      "error": null
+    },
+    {
+      "name": "引用：不是 UUID",
+      "field": {
+        "key": "f",
+        "type": "reference",
+        "source": "system",
+        "label": "字段",
+        "reference": {
+          "objectCode": "basedata.uom",
+          "lookupUrl": "/api/basedata/uoms/lookup"
+        }
+      },
+      "value": "kg",
+      "error": {
+        "code": "validation.reference_invalid"
+      }
+    },
+    {
+      "name": "计算字段不校验",
+      "field": {
+        "key": "f",
+        "type": "formula",
+        "source": "system",
+        "label": "字段",
+        "required": true,
+        "formula": {
+          "resultType": "decimal"
+        }
+      },
+      "value": null,
+      "error": null
+    }
+  ]
+}

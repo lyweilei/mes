@@ -568,7 +568,7 @@ function isValidValue(field: FieldBase, value: JsonValue): boolean {
     case 'date':
       return typeof value === 'string' && isDate(value)
     case 'datetime':
-      return typeof value === 'string' && DATETIME.test(value) && !Number.isNaN(Date.parse(value))
+      return typeof value === 'string' && isDateTime(value)
     case 'select':
       return isOptionValue(field, value)
     case 'multiSelect':
@@ -590,11 +590,22 @@ function isValidValue(field: FieldBase, value: JsonValue): boolean {
   }
 }
 
+/** 是否为合法的 ISO 8601 带偏移的日期时间（契约 §3.1） */
+export function isDateTime(value: string): boolean {
+  return DATETIME.test(value) && isDate(value.slice(0, 10)) && !Number.isNaN(Date.parse(value))
+}
+
+/** 是否为 UUID */
+export function isUuid(value: string): boolean {
+  return UUID.test(value)
+}
+
 function isOptionValue(field: FieldBase, value: JsonValue): boolean {
   return typeof value === 'string' && (field.options ?? []).some((option) => option.value === value)
 }
 
-function isDate(value: string): boolean {
+/** 是否为合法日期 `YYYY-MM-DD`（契约 §3.1） */
+export function isDate(value: string): boolean {
   if (!DATE.test(value)) {
     return false
   }

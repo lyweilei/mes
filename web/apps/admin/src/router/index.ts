@@ -11,6 +11,16 @@ import type { PageLoader } from '@/platform/module/define-module'
 /** 首页对应的页面 key */
 export const HOME_PAGE_KEY = 'kernel.workbench.home'
 
+/** 开发页的页面 key：`<模块>.dev.<页面>`，路由为 `/dev/<模块>/<页面>`；模块只在开发环境登记这类页面 */
+const DEV_PAGE_KEY = /^([a-z][a-z0-9_]*)\.dev\.([a-z][a-z0-9_]*)$/
+
+function devRoutes(registry: ReadonlyMap<string, PageLoader>): RouteRecordRaw[] {
+  return [...registry.entries()].flatMap(([key, loader]) => {
+    const match = DEV_PAGE_KEY.exec(key)
+    return match ? [{ path: `dev/${match[1]}/${match[2]}`, name: key, component: loader }] : []
+  })
+}
+
 /**
  * 按页面 key 取页面组件。
  * 业务路由不在此硬编码：菜单与路由由后端元数据下发后，按页面 key 动态装配（FE-101）。
@@ -36,6 +46,7 @@ export function createAppRouter(
       component: () => import('@/platform/layout/AdminLayout.vue'),
       children: [
         { path: '', name: 'home', component: resolvePage(registry, HOME_PAGE_KEY) },
+        ...devRoutes(registry),
         {
           path: ':pathMatch(.*)*',
           name: 'not-found',

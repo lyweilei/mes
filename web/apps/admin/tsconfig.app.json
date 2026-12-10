@@ -6,7 +6,8 @@
     "noUncheckedIndexedAccess": true,
     "types": ["vite/client", "element-plus/global"],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@contracts/*": ["../../../docs/contracts/samples/*"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.vue"],
