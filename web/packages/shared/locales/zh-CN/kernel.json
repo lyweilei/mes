@@ -3,5 +3,15 @@
   "error.kernel.field.option_undeletable": "选项「{option}」不能删除，可改为停用",
   "error.kernel.field.system_field_readonly": "预置字段不能删除或修改",
   "error.kernel.field.type_immutable": "字段类型创建后不能修改",
+  "ui.kernel.schema_form.version_unsupported": "页面版本已更新，请刷新后重试",
+  "ui.kernel.schema_form_demo.action.reset": "重置",
+  "ui.kernel.schema_form_demo.action.server_errors": "模拟服务端校验错误",
+  "ui.kernel.schema_form_demo.action.validate": "校验",
+  "ui.kernel.schema_form_demo.mode.create": "新建",
+  "ui.kernel.schema_form_demo.mode.edit": "编辑",
+  "ui.kernel.schema_form_demo.mode.view": "查看",
+  "ui.kernel.schema_form_demo.payload": "保存请求",
+  "ui.kernel.schema_form_demo.title": "Schema 表单渲染器（契约样例）",
+  "ui.kernel.schema_form_demo.valid": "校验通过",
   "ui.kernel.workbench.welcome": "欢迎使用制造管理平台"
 }

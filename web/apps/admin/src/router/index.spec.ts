@@ -18,6 +18,16 @@ describe('router', () => {
     expect(router.currentRoute.value.name).toBe('not-found')
   })
 
+  it('开发页按 <模块>.dev.<页面> 装配到 /dev/<模块>/<页面>', async () => {
+    const registry = new Map([
+      [HOME_PAGE_KEY, loader],
+      ['kernel.dev.schema_form', loader],
+    ])
+    const router = createAppRouter(registry, createMemoryHistory())
+    await router.push('/dev/kernel/schema_form')
+    expect(router.currentRoute.value.name).toBe('kernel.dev.schema_form')
+  })
+
   it('页面 key 未登记时报错', () => {
     expect(() => resolvePage(new Map(), 'basedata.material.list')).toThrow(/not registered/)
   })

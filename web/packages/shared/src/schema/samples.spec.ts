@@ -46,6 +46,7 @@ describe('契约样例', () => {
       'material.query-response.json',
       'material.record.json',
       'material.validation-problem.json',
+      'validation-cases.json',
     ])
   })
 

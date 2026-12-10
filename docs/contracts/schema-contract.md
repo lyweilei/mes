@@ -194,7 +194,11 @@ PRD F-K02 要求「页面上的必填、长度、范围校验与保存时的服�
 | （类型本身） | `select`、`multiSelect` | 值必须在 `options` 中；新录入或变更的值不能是 `disabled` 选项 | `validation.option_invalid` |
 | （类型本身） | `reference` | 被引用记录存在且启用（仅后端能判定） | `common.record.disabled` / `validation.reference_invalid` |
 
-- 只有「有值」时才检查长度、范围、正则；「未填」只由 `required` 判定
+- 只有「有值」时才检查类型、长度、范围、正则；「未填」只由 `required` 判定
+- **每个字段只报第一条错误**，检查顺序固定为：必填 → 值的类型（整数、小数格式、日期、选项、引用 ID）→ 小数位数 → 最少 / 最多字数 → 最小 / 最大值 → 正则
+- 小数：整数部分 1–12 位且格式正确、但小数位数超过 `scale`（省略按 6）时报 `validation.decimal_scale`；其余格式错误（如 `1.`、`.5`、`+1`、`1e3`、首尾空白、整数部分超过 12 位）报 `validation.decimal`
+- 停用选项：值与修改前的值相同时放行；多选逐项判断，原来就有的停用选项可以保留，新增的不行
+- 共用用例：`samples/validation-cases.json` 逐条给出字段、值、修改前的值与期望错误，前端（FE-005）与后端（BE-009）的校验实现都必须通过这批用例
 - 规则只出现在适用的类型上，后端不得下发不适用的规则（检查器会报错）
 - `pattern` 的出错文案是通用的「格式不正确」；租户自定义的正则不附带自定义文案（1.0 不支持）
 
@@ -459,13 +463,14 @@ F-K03 的个人视图 / 公共视图保存的是「列 + 筛选 + 排序」：
 | `material.export-request.json` | 导出当前筛选结果 |
 | `material.validation-problem.json` | 保存失败的 ProblemDetails |
 | `bom.form.json` | 带明细子表的 BOM 表单（演示预留的 `details`） |
+| `validation-cases.json` | 表单值校验用例（第 4.3 节）：字段、值、修改前的值 → 期望的字段错误 |
 
 **两端测试做的事**
 
 | 端 | 测试 | 检查 |
 | --- | --- | --- |
 | 后端 | `tests/Platform.Kernel.UnitTests/Schemas/` | 样例能按 C# 类型严格反序列化（不允许未知属性）且往返序列化不丢信息；`SchemaChecker` 对样例无报错；运算符矩阵与 `filter-operators.json` 一致 |
-| 前端 | `web/packages/shared/src/schema/*.spec.ts` | `checkFormSchema` / `checkListSchema` 对样例无报错；运算符矩阵与 `filter-operators.json` 一致 |
+| 前端 | `web/packages/shared/src/schema/*.spec.ts` | `checkFormSchema` / `checkListSchema` 对样例无报错；运算符矩阵与 `filter-operators.json` 一致；`validateField` 通过 `validation-cases.json` 全部用例 |
 
 两端的检查器（C# `SchemaChecker`、TS `checkFormSchema` / `checkListSchema`）实现同一组结构性约束：版本受支持、`key` 唯一且格式正确、名称至少有资源键或文本之一、类型所需的配置齐全、规则只出现在适用类型上、分组恰好覆盖全部字段、`span` 不超过列数、列 / 排序 / 筛选引用的字段存在且具备相应能力、运算符在矩阵之内。BE-009 / BE-010 产出的 Schema 应在测试中通过 `SchemaChecker`；FE-005 / FE-006 开发时用这些样例做模拟数据。
 
