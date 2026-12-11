@@ -1,4 +1,6 @@
 import 'element-plus/dist/index.css'
+import 'vxe-pc-ui/es/vxe-loading/style.css'
+import 'vxe-pc-ui/es/vxe-tooltip/style.css'
 import 'vxe-table/lib/style.css'
 import './styles/index.css'
 
@@ -6,6 +8,7 @@ import { createAppI18n, createAuthSession } from '@mes/shared'
 import ElementPlus from 'element-plus'
 import { createPinia } from 'pinia'
 import { createApp } from 'vue'
+import { VxeLoading, VxeTooltip } from 'vxe-pc-ui'
 import VxeUITable from 'vxe-table'
 
 import { API_CLIENTS, createApiClients } from '@/platform/api/api-clients'
@@ -29,5 +32,8 @@ app.provide(AUTH_SESSION, session)
 app.provide(API_CLIENTS, createApiClients(session.http))
 app.use(createAppRouter(createPageRegistry(appModules), session))
 app.use(ElementPlus)
+// vxe-table 的加载遮罩与溢出提示依赖 vxe-pc-ui 的这两个组件，按需注册
+app.use(VxeLoading)
+app.use(VxeTooltip)
 app.use(VxeUITable)
 app.mount('#app')

@@ -26,8 +26,8 @@ internal sealed record ListQuerySql(
 /// <list type="bullet">
 /// <item>用户给出的值一律作为参数传入；SQL 中的标识符只来自业务对象注册表（表名）与预置字段键（列名），并经过格式校验后加引号</item>
 /// <item>自定义字段编码也作为参数传入（<c>ext -&gt;&gt; @k</c>）；等于、在列表中、多选包含 / 有交集用 <c>ext @&gt; @p</c> / <c>ext @&gt; ANY(@p)</c>，
-/// 可走 GIN 索引 <c>gx_&lt;表&gt;_ext</c>。RLS 下能用上该索引的前提是 <c>jsonb_contains</c> 被标为 LEAKPROOF（ADR 0021）</item>
-/// <item>预置必填字段排序不加 <c>NULLIF</c> 与 <c>NULLS LAST</c>，使 <c>(tenant_id, 列)</c> 索引能直接提供顺序（ADR 0021）</item>
+/// 可走 GIN 索引 <c>gx_&lt;表&gt;_ext</c>。RLS 下能用上该索引的前提是 <c>jsonb_contains</c> 被标为 LEAKPROOF（ADR 0022）</item>
+/// <item>预置必填字段排序不加 <c>NULLIF</c> 与 <c>NULLS LAST</c>，使 <c>(tenant_id, 列)</c> 索引能直接提供顺序（ADR 0022）</item>
 /// <item>不写 <c>tenant_id</c> 条件：租户隔离由事务内的 RLS 变量与策略保证（docs/standards/01 §5）</item>
 /// </list>
 /// </remarks>

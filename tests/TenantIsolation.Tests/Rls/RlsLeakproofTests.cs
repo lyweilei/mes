@@ -4,7 +4,7 @@ using TenantIsolation.Tests.Hosting;
 namespace TenantIsolation.Tests.Rls;
 
 /// <summary>
-/// QA-002 RLS 专项：被标为 LEAKPROOF 的内置函数（ADR 0021）。LEAKPROOF 允许计划器先于 RLS 策略对其他租户的行求值，
+/// QA-002 RLS 专项：被标为 LEAKPROOF 的内置函数（ADR 0022）。LEAKPROOF 允许计划器先于 RLS 策略对其他租户的行求值，
 /// 因而名单必须经过安全评审、不得悄悄扩大；标记之后 RLS 依然只返回本租户的行，且自定义字段筛选确实用上了 GIN 索引。
 /// </summary>
 public class RlsLeakproofTests(IsolationHostFixture fixture)
@@ -26,7 +26,7 @@ public class RlsLeakproofTests(IsolationHostFixture fixture)
 
         business.Except(stock).Order(StringComparer.Ordinal).ToArray().ShouldBe(
             _reviewedLeakproofFunctions,
-            customMessage: "业务库中被标为 LEAKPROOF 的函数必须正好是经过安全评审的名单（ADR 0021）；新增须先评审并更新本名单");
+            customMessage: "业务库中被标为 LEAKPROOF 的函数必须正好是经过安全评审的名单（ADR 0022）；新增须先评审并更新本名单");
         stock.Except(business).ShouldBeEmpty("业务库不应撤销内置函数的 LEAKPROOF 标记");
     }
 

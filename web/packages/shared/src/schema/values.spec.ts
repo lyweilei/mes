@@ -65,6 +65,15 @@ describe('createFormValues', () => {
     expect(values.materialType).toBe('self_made')
   })
 
+  it('默认值为 null 等同没有默认值（后端对空值输出 null）', () => {
+    const withNulls = {
+      ...schema,
+      mode: 'create' as const,
+      fields: schema.fields.map((field) => ({ ...field, defaultValue: null })),
+    }
+    expect(createFormValues(withNulls)).toEqual({})
+  })
+
   it('编辑时不填默认值', () => {
     expect(createFormValues(schema)).toEqual({})
   })

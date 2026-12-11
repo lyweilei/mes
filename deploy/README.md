@@ -49,7 +49,7 @@ Windows 上没有 bash 时，可直接执行等价命令：`docker compose -f de
 
 ### LEAKPROOF 函数（`postgres/init/02-leakproof-functions.sh`）
 
-在业务库把经过安全评审的内置函数（目前只有 `jsonb_contains`，即 `jsonb @>`）标为 `LEAKPROOF`，使租户表在 RLS 下也能用 GIN 索引筛选自定义字段（决策与安全评审见 `docs/adr/0021`）。
+在业务库把经过安全评审的内置函数（目前只有 `jsonb_contains`，即 `jsonb @>`）标为 `LEAKPROOF`，使租户表在 RLS 下也能用 GIN 索引筛选自定义字段（决策与安全评审见 `docs/adr/0022`）。
 
 - 需要超级用户；语句可重复执行
 - **数据卷已存在时脚本不会自动执行**：`./deploy/dev.sh reset`，或以超级用户在业务库执行脚本中的 `ALTER FUNCTION` 语句

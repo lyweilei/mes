@@ -153,7 +153,7 @@ internal sealed class DynamicListService(
     }
 
     /// <summary>
-    /// 能由本页直接得出的总数（ADR 0021）：本页不满且不是「超出范围的空页」时，总数 = 偏移 + 本页条数，省掉一次 <c>count(*)</c>。
+    /// 能由本页直接得出的总数（ADR 0022）：本页不满且不是「超出范围的空页」时，总数 = 偏移 + 本页条数，省掉一次 <c>count(*)</c>。
     /// 这时总数来自同一条语句，反而比分两条语句计数更一致。其余情况返回 <see langword="null"/>，照常计数。
     /// </summary>
     internal static long? TotalFromPage(long offset, int pageSize, int rows) =>

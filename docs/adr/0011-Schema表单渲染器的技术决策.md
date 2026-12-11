@@ -2,7 +2,7 @@
 
 - 状态：已采纳
 - 日期：2026-12-10
-- 关联：task.md FE-005（联调：BE-009）；PRD F-K02；`docs/contracts/schema-contract.md` §3、§4、§6、§8；docs/standards/07 §3、§4、§7、§10
+- 关联：task.md FE-005（联调：BE-009，已完成，见 ADR 0021）；PRD F-K02；`docs/contracts/schema-contract.md` §3、§4、§6、§8；docs/standards/07 §3、§4、§7、§10
 
 按 CO-001 契约实现表单渲染器时，对契约与规范做了以下细化。
 

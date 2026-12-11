@@ -49,13 +49,19 @@ export function setFieldValue(values: Values, key: string, value: JsonValue): vo
 
 /**
  * 表单初始值：编辑 / 查看时为记录值的副本；新建时填入字段的 `defaultValue`（契约 §4.1）。
+ * `defaultValue` 为 `null` 等同省略（契约 §2：空值字段可省略），不算默认值。
  */
 export function createFormValues(schema: FormSchema, record?: Pick<RecordData, 'values'>): Values {
   const values: Values = record ? cloneJson(record.values) : {}
   if (schema.mode === 'create') {
     for (const field of schema.fields) {
-      if (field.defaultValue !== undefined && getFieldValue(values, field.key) === undefined) {
-        setFieldValue(values, field.key, cloneJson(field.defaultValue))
+      const initial = field.defaultValue
+      if (
+        initial !== undefined &&
+        initial !== null &&
+        getFieldValue(values, field.key) === undefined
+      ) {
+        setFieldValue(values, field.key, cloneJson(initial))
       }
     }
   }

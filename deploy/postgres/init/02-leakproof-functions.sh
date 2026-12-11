@@ -1,6 +1,6 @@
 #!/bin/sh
 # 首次创建数据卷时由 postgres 镜像自动执行（/docker-entrypoint-initdb.d），在 01 之后。
-# 把经过安全评审的内置函数标为 LEAKPROOF，使租户表在 RLS 下也能用上相应的索引（ADR 0021）。
+# 把经过安全评审的内置函数标为 LEAKPROOF，使租户表在 RLS 下也能用上相应的索引（ADR 0022）。
 #
 # - 只作用于业务库（pg_proc 按库存放），需要超级用户；可重复执行
 # - pg_dump / pg_restore、pg_upgrade 都不会带上这一标记（它改的是系统目录）：大版本升级、
