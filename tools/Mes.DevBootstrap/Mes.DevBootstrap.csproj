@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    本地开发库初始化（仅开发用）：为宿主中的全部 DbContext 建表，并登记一个开发账号，以便前后端联调时登录后台。
+    放在 tools/ 而非 src/：不被宿主引用、不进入任何发布产物。用法见 deploy/README.md「初始化开发库」，决策见 docs/adr/0023。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 借 WebApplicationFactory 按宿主的真实装配（模块、内核、身份）解析 DbContext 与账号登记服务，不启动 HTTP 监听 -->
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Platform.Host\Platform.Host.csproj" />
+  </ItemGroup>
+</Project>

@@ -16,6 +16,7 @@
 ./deploy/dev.sh psql erp_app   # 以应用角色进入数据库，验证权限与 RLS
 ./deploy/dev.sh down      # 停止（保留数据）
 ./deploy/dev.sh reset     # 删除数据卷后重建（修改了数据库初始化脚本时用）
+./deploy/dev.sh bootstrap # 初始化开发库：建表 + 开发账号（见下文「初始化开发库」）
 ```
 
 Windows 上没有 bash 时，可直接执行等价命令：`docker compose -f deploy/docker-compose.yml --env-file deploy/.env.example up -d --wait`。
@@ -57,6 +58,26 @@ Windows 上没有 bash 时，可直接执行等价命令：`docker compose -f de
 - 名单之外的函数不得标为 LEAKPROOF：`tests/TenantIsolation.Tests` 的审计用例会失败
 
 应用连接串在 `src/Platform.Host/appsettings.Development.json`。
+
+## 初始化开发库
+
+新建的数据卷只有 schema 与角色，**没有表**（仓库还没有 EF 迁移），也没有可登录的账号（租户开通 BE-402 未完成）。`up` 或 `reset` 之后执行一次：
+
+```bash
+./deploy/dev.sh bootstrap                        # 默认手机号 13800138000
+./deploy/dev.sh bootstrap --phone 13900139000    # 再登记一个账号（同一开发租户下的另一个用户）
+```
+
+等价于 `dotnet run --project tools/Mes.DevBootstrap -- [--phone <手机号>] [--tenant-id <UUID>]`（Windows 无 bash 时用它）。它会：
+
+1. 按宿主的开发环境配置装配服务（不启动、不监听端口），以 `erp_owner`（连接串 `ConnectionStrings:Migrations`）为每个 DbContext 建表：`platform`（OpenIddict、验证码、登录账号）、`kernel`、`basedata` 等，新增的模块自动纳入。RLS 与默认授权照常生效
+2. 经登录账号登记服务登记开发账号：租户 `01930000-0000-7000-8000-000000000001`，用户 ID 由手机号确定（如 `01930000-0000-7000-8000-013800138000`）
+
+可重复执行：已存在的表与账号会跳过。某个上下文的表只存在一部分（通常是模型改了），命令报错退出——执行 `./deploy/dev.sh reset` 后再 `bootstrap`。改了实体或表结构时同样要重建，迁移就绪后此命令改为执行迁移（决策见 `docs/adr/0023`）。
+
+联调登录：依次启动宿主、网关与前端（`dotnet run --project src/Platform.Host`、`dotnet run --project src/Platform.Gateway`、在 `web/` 下 `pnpm dev`），在后台登录页输入上面的手机号，开发环境**不发短信，验证码打印在宿主日志**里（`验证码为 ……`）。同一手机号 60 秒内只能获取一次验证码。
+
+仅用于本地开发：工具位于 `tools/`，不被宿主引用、不进入发布产物，环境固定为 `Development`。
 
 ## 网关与宿主
 

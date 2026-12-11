@@ -105,6 +105,34 @@ public sealed class AuthenticationTests(DownstreamStub downstream) : IDisposable
     }
 
     [Fact]
+    public async Task ProtectedRoute_WithFormBody_IsForwardedIntact()
+    {
+        var path = "/api/basedata/materials/" + Guid.CreateVersion7();
+        using var client = _gateway.CreateClient(downstream.IssueAccessToken(Guid.CreateVersion7(), Guid.CreateVersion7()));
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string> { ["name"] = "value" });
+
+        using var response = await client.PostAsync(new Uri(path, UriKind.Relative), form, Token);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        downstream.Find(path).ShouldNotBeNull().Body.ShouldBe("name=value");
+    }
+
+    [Fact]
+    public async Task ProtectedRoute_WithAccessTokenOnlyInFormBody_Returns401()
+    {
+        // 不从 form 请求体读取令牌（见 GatewayAuthentication）
+        var path = "/api/basedata/materials/" + Guid.CreateVersion7();
+        var token = downstream.IssueAccessToken(Guid.CreateVersion7(), Guid.CreateVersion7());
+        using var client = _gateway.CreateClient(accessToken: null);
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string> { ["access_token"] = token });
+
+        using var response = await client.PostAsync(new Uri(path, UriKind.Relative), form, Token);
+
+        await GatewayFactory.ReadProblemAsync(response, HttpStatusCode.Unauthorized, "auth.session.expired");
+        downstream.Find(path).ShouldBeNull();
+    }
+
+    [Fact]
     public async Task LoginEndpoint_WithOtherMethod_IsNotAnonymous()
     {
         // 匿名名单精确到方法 + 路径
