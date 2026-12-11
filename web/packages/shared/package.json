@@ -12,6 +12,7 @@
     "test": "vitest run --coverage"
   },
   "dependencies": {
+    "@mes/api-client": "workspace:*",
     "vue": "^3.5.47",
     "vue-i18n": "^11.4.27"
   },

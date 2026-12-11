@@ -53,6 +53,9 @@ importers:
 
   apps/admin:
     dependencies:
+      '@mes/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
       '@mes/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -132,6 +135,9 @@ importers:
 
   packages/shared:
     dependencies:
+      '@mes/api-client':
+        specifier: workspace:*
+        version: link:../api-client
       vue:
         specifier: ^3.5.47
         version: 3.5.47(typescript@5.9.3)

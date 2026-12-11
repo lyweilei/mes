@@ -11,6 +11,7 @@
     "test": "vitest run --coverage"
   },
   "dependencies": {
+    "@mes/api-client": "workspace:*",
     "@mes/shared": "workspace:*",
     "@vxe-ui/core": "^4.5.18",
     "element-plus": "^2.14.9",

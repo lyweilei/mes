@@ -5,6 +5,8 @@
   "common.action.reset": "重置",
   "common.action.search": "查询",
   "common.app.admin_title": "制造管理平台",
+  "common.error.network": "网络异常，请检查网络后重试",
+  "common.error.unexpected": "系统繁忙，请稍后再试",
   "common.label.actions": "操作",
   "common.page.not_found": "页面不存在",
   "common.placeholder.input": "请输入",

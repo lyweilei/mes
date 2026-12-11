@@ -2,12 +2,13 @@ import 'element-plus/dist/index.css'
 import 'vxe-table/lib/style.css'
 import './styles/index.css'
 
-import { createAppI18n } from '@mes/shared'
+import { createAppI18n, createAuthSession } from '@mes/shared'
 import ElementPlus from 'element-plus'
 import { createPinia } from 'pinia'
 import { createApp } from 'vue'
 import VxeUITable from 'vxe-table'
 
+import { authPlugin, createAuthContext } from '@/platform/auth/auth-context'
 import { createPageRegistry } from '@/platform/module/define-module'
 import { createAppRouter } from '@/router'
 
@@ -17,10 +18,14 @@ import { appModules } from './modules'
 const i18n = createAppI18n()
 document.title = i18n.global.t('common.app.admin_title')
 
+// 登录会话：令牌存 localStorage（7 天免登录，PRD F-A05），生成的客户端都以 session.http 发请求
+const session = createAuthSession()
+
 const app = createApp(AppRoot)
 app.use(createPinia())
 app.use(i18n)
-app.use(createAppRouter(createPageRegistry(appModules)))
+app.use(authPlugin(createAuthContext(session)))
+app.use(createAppRouter(createPageRegistry(appModules), session))
 app.use(ElementPlus)
 app.use(VxeUITable)
 app.mount('#app')
