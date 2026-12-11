@@ -8,6 +8,9 @@ public static class MetadataErrors
     /// <summary>字段编码已存在（含已删除字段的编码：删除后编码不复用，ADR 0009）。参数：<c>code</c>。</summary>
     public static readonly ErrorCode CodeDuplicated = new("kernel.field.code_duplicated", ErrorKind.BusinessRule);
 
+    /// <summary>列表视图名称重复（公共视图在对象内、个人视图在本人名下唯一）。参数：<c>name</c>。</summary>
+    public static readonly ErrorCode ListViewNameDuplicated = new("kernel.list_view.name_duplicated", ErrorKind.BusinessRule);
+
     /// <summary>字段类型创建后不能修改（F-K01 规则 2）。</summary>
     public static readonly ErrorCode TypeImmutable = new("kernel.field.type_immutable", ErrorKind.BusinessRule);
 

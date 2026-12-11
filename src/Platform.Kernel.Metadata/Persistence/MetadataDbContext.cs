@@ -19,6 +19,8 @@ internal sealed class MetadataDbContext(DbContextOptions<MetadataDbContext> opti
 
     public DbSet<FieldDefinition> FieldDefinitions => Set<FieldDefinition>();
 
+    public DbSet<SavedListView> ListViews => Set<SavedListView>();
+
     /// <summary>选项与规则以契约 JSON 存入 jsonb（不是导航到其他实体）。</summary>
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -26,12 +28,50 @@ internal sealed class MetadataDbContext(DbContextOptions<MetadataDbContext> opti
         configurationBuilder.Properties<IReadOnlyList<FieldOption>>()
             .HaveColumnType("jsonb")
             .HaveConversion<JsonColumnConverter<IReadOnlyList<FieldOption>>, JsonColumnComparer<IReadOnlyList<FieldOption>>>();
+        configurationBuilder.Properties<IReadOnlyList<ListColumn>>()
+            .HaveColumnType("jsonb")
+            .HaveConversion<JsonColumnConverter<IReadOnlyList<ListColumn>>, JsonColumnComparer<IReadOnlyList<ListColumn>>>();
+        configurationBuilder.Properties<IReadOnlyList<FilterCondition>>()
+            .HaveColumnType("jsonb")
+            .HaveConversion<JsonColumnConverter<IReadOnlyList<FilterCondition>>, JsonColumnComparer<IReadOnlyList<FilterCondition>>>();
+        configurationBuilder.Properties<IReadOnlyList<SortSpec>>()
+            .HaveColumnType("jsonb")
+            .HaveConversion<JsonColumnConverter<IReadOnlyList<SortSpec>>, JsonColumnComparer<IReadOnlyList<SortSpec>>>();
         configurationBuilder.Properties<FieldRules>()
             .HaveColumnType("jsonb")
             .HaveConversion<JsonColumnConverter<FieldRules>, JsonColumnComparer<FieldRules>>();
     }
 
-    protected override void ConfigureModel(ModelBuilder modelBuilder) =>
+    protected override void ConfigureModel(ModelBuilder modelBuilder)
+    {
+        ConfigureFieldDefinition(modelBuilder);
+        ConfigureListView(modelBuilder);
+    }
+
+    private static void ConfigureListView(ModelBuilder modelBuilder) =>
+        modelBuilder.Entity<SavedListView>(entity =>
+        {
+            entity.ToTable("list_view", table => table.HasCheckConstraint("ck_list_view_scope", "scope IN ('personal', 'public')"));
+            entity.HasKey(view => view.Id);
+            entity.Property(view => view.Id).ValueGeneratedNever();
+            entity.Property(view => view.BusinessObjectCode).IsRequired();
+            entity.Property(view => view.Name).IsRequired();
+            entity.Property(view => view.Scope)
+                .HasConversion(scope => SavedListView.ScopeToStore(scope), value => SavedListView.ScopeFromStore(value))
+                .IsRequired();
+
+            // 视图名称：公共视图在对象内唯一；个人视图在「对象 + 所有者」内唯一
+            entity.HasIndex(view => new { view.TenantId, view.BusinessObjectCode, view.Name })
+                .IsUnique()
+                .HasFilter("scope = 'public'")
+                .HasDatabaseName("ux_list_view_public_name");
+            entity.HasIndex(view => new { view.TenantId, view.BusinessObjectCode, view.OwnerUserId, view.Name })
+                .IsUnique()
+                .HasFilter("scope = 'personal'")
+                .HasDatabaseName("ux_list_view_personal_name");
+        });
+
+    private static void ConfigureFieldDefinition(ModelBuilder modelBuilder) =>
         modelBuilder.Entity<FieldDefinition>(entity =>
         {
             entity.ToTable("field_definition", table =>
