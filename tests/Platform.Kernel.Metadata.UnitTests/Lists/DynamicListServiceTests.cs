@@ -14,6 +14,17 @@ public class DynamicListServiceTests
 {
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData(0, 20, 0, 0L)] // 第一页就是空的：总数 0
+    [InlineData(0, 20, 7, 7L)] // 第一页不满
+    [InlineData(40, 20, 3, 43L)] // 最后一页不满
+    [InlineData(0, 20, 20, null)] // 满页：后面可能还有，要计数
+    [InlineData(40, 20, 0, null)] // 超出范围的空页：真实总数未知，要计数
+    public void TotalFromPage_DerivesTotalOnlyWhenThePageProvesIt(long offset, int pageSize, int rows, long? expected)
+    {
+        DynamicListService.TotalFromPage(offset, pageSize, rows).ShouldBe(expected);
+    }
+
     [Fact]
     public async Task GetSchema_KnownObject_ReturnsSchemaFromFieldSet()
     {

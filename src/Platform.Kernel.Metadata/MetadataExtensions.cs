@@ -50,6 +50,7 @@ public static class MetadataExtensions
 
         var group = endpoints.MapGroup(RoutePrefix).WithTags("kernel");
         group.MapListSchemas();
+        group.MapMenus();
 
         group.MapGet("/business-objects", (IBusinessObjectRegistry registry) =>
                 Results.Ok(registry.All.Select(item => new BusinessObjectDto(item.Code)).ToList()))

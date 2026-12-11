@@ -35,7 +35,7 @@ Windows 上没有 bash 时，可直接执行等价命令：`docker compose -f de
 
 ## 数据库角色与 schema
 
-首次创建数据卷时由 `postgres/init/01-roles-and-schemas.sh` 初始化，对应 `docs/standards/06` §1、§7：
+首次创建数据卷时由 `postgres/init/01-roles-and-schemas.sh` 初始化（随后执行 `02-leakproof-functions.sh`，见下文），对应 `docs/standards/06` §1、§7：
 
 | 角色 | 默认密码 | 用途 | 权限 |
 | --- | --- | --- | --- |
@@ -47,6 +47,15 @@ Windows 上没有 bash 时，可直接执行等价命令：`docker compose -f de
 - 迁移以 `erp_owner` 执行后新建的表会自动按上表授权（`ALTER DEFAULT PRIVILEGES`），无需在迁移里写 `GRANT`
 - `cap`、`hangfire` schema 归 `erp_app`，由框架启动时自建表
 - **新增业务模块**：在初始化脚本中追加该模块的 schema 及 `erp_app` 默认授权，然后执行 `./deploy/dev.sh reset`
+
+### LEAKPROOF 函数（`postgres/init/02-leakproof-functions.sh`）
+
+在业务库把经过安全评审的内置函数（目前只有 `jsonb_contains`，即 `jsonb @>`）标为 `LEAKPROOF`，使租户表在 RLS 下也能用 GIN 索引筛选自定义字段（决策与安全评审见 `docs/adr/0022`）。
+
+- 需要超级用户；语句可重复执行
+- **数据卷已存在时脚本不会自动执行**：`./deploy/dev.sh reset`，或以超级用户在业务库执行脚本中的 `ALTER FUNCTION` 语句
+- **`pg_upgrade` 大版本升级、`pg_dump` 逻辑备份恢复到新集群后标记会丢失**（它改的是系统目录），必须重新执行；丢失只会让自定义字段筛选变慢，不影响租户隔离。核对：`SELECT proleakproof FROM pg_proc WHERE oid = 'pg_catalog.jsonb_contains(jsonb,jsonb)'::regprocedure`
+- 名单之外的函数不得标为 LEAKPROOF：`tests/TenantIsolation.Tests` 的审计用例会失败
 
 应用连接串在 `src/Platform.Host/appsettings.Development.json`。
 
@@ -64,7 +73,7 @@ Windows 上没有 bash 时，可直接执行等价命令：`docker compose -f de
 1. 按宿主的开发环境配置装配服务（不启动、不监听端口），以 `erp_owner`（连接串 `ConnectionStrings:Migrations`）为每个 DbContext 建表：`platform`（OpenIddict、验证码、登录账号）、`kernel`、`basedata` 等，新增的模块自动纳入。RLS 与默认授权照常生效
 2. 经登录账号登记服务登记开发账号：租户 `01930000-0000-7000-8000-000000000001`，用户 ID 由手机号确定（如 `01930000-0000-7000-8000-013800138000`）
 
-可重复执行：已存在的表与账号会跳过。某个上下文的表只存在一部分（通常是模型改了），命令报错退出——执行 `./deploy/dev.sh reset` 后再 `bootstrap`。改了实体或表结构时同样要重建，迁移就绪后此命令改为执行迁移（决策见 `docs/adr/0019`）。
+可重复执行：已存在的表与账号会跳过。某个上下文的表只存在一部分（通常是模型改了），命令报错退出——执行 `./deploy/dev.sh reset` 后再 `bootstrap`。改了实体或表结构时同样要重建，迁移就绪后此命令改为执行迁移（决策见 `docs/adr/0023`）。
 
 联调登录：依次启动宿主、网关与前端（`dotnet run --project src/Platform.Host`、`dotnet run --project src/Platform.Gateway`、在 `web/` 下 `pnpm dev`），在后台登录页输入上面的手机号，开发环境**不发短信，验证码打印在宿主日志**里（`验证码为 ……`）。同一手机号 60 秒内只能获取一次验证码。
 

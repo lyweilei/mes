@@ -131,7 +131,18 @@ public class ListQuerySqlBuilderTests
         sql.Parameters["p0"].ShouldBe(new SqlParameterValue("text", NpgsqlDbType.Text));
         Where("ext.text", FilterOperator.IsEmpty, null).ShouldBe("COALESCE((t.\"ext\" ->> @p0), '') = ''");
         Where("ext.text", FilterOperator.Ne, "X").ShouldBe("(NOT (COALESCE((t.\"ext\" ->> @p0), '') = '') AND (t.\"ext\" ->> @p0) <> @p1)");
-        Where("ext.grade", FilterOperator.In, Strings("a", "b")).ShouldBe("(t.\"ext\" ->> @p0) = ANY(@p1)");
+        Where("ext.text", FilterOperator.NotIn, Strings("a")).ShouldBe("(NOT (COALESCE((t.\"ext\" ->> @p0), '') = '') AND (t.\"ext\" ->> @p0) <> ALL(@p1))");
+    }
+
+    [Fact]
+    public void Build_CustomIn_UsesJsonbContainmentOfAnyItemForGinIndex()
+    {
+        Where("ext.grade", FilterOperator.In, Strings("a", "b")).ShouldBe("t.\"ext\" @> ANY(@p0)");
+        Where("ext.text", FilterOperator.In, Strings("x")).ShouldBe("t.\"ext\" @> ANY(@p0)");
+
+        var grades = Parameter("ext.grade", FilterOperator.In, Strings("a", "b"));
+        grades.Type.ShouldBe(NpgsqlDbType.Array | NpgsqlDbType.Jsonb);
+        ((string[])grades.Value).ShouldBe(["{\"grade\":\"a\"}", "{\"grade\":\"b\"}"]);
     }
 
     [Fact]
@@ -155,11 +166,13 @@ public class ListQuerySqlBuilderTests
     [Fact]
     public void Build_CustomArrays()
     {
-        Where("ext.colors", FilterOperator.In, Strings("a", "b"))
-            .ShouldBe("(jsonb_typeof((t.\"ext\" -> @p1)) = 'array' AND jsonb_exists_any((t.\"ext\" -> @p1), @p0))");
+        // 有交集 = 含有其中任一项，每项写作 {"编码": [值]}，可走 GIN 索引
+        Where("ext.colors", FilterOperator.In, Strings("a", "b")).ShouldBe("(t.\"ext\" @> ANY(@p0))");
+        ((string[])Parameter("ext.colors", FilterOperator.In, Strings("a", "b")).Value).ShouldBe(["{\"colors\":[\"a\"]}", "{\"colors\":[\"b\"]}"]);
         Where("ext.colors", FilterOperator.IsEmpty, null)
             .ShouldBe("(CASE WHEN jsonb_typeof((t.\"ext\" -> @p0)) = 'array' THEN jsonb_array_length((t.\"ext\" -> @p0)) ELSE 0 END) = 0");
         Where("ext.colors", FilterOperator.NotIn, Strings("a")).ShouldStartWith("(NOT ((CASE WHEN jsonb_typeof");
+        Where("ext.colors", FilterOperator.NotIn, Strings("a")).ShouldEndWith("AND NOT (t.\"ext\" @> ANY(@p1)))");
     }
 
     [Fact]
@@ -205,6 +218,31 @@ public class ListQuerySqlBuilderTests
 
         sql.PageSql.ShouldContain("ORDER BY NULLIF(t.\"code\", '') ASC NULLS LAST, (CASE WHEN (t.\"ext\" ->> @p0) ~ ");
         sql.PageSql.ShouldContain("::numeric END) DESC NULLS LAST, t.\"id\" ASC LIMIT");
+    }
+
+    [Fact]
+    public void Build_Sort_NeverEmptySystemField_SortsByPlainColumnSoTheIndexProvidesTheOrder()
+    {
+        var neverEmpty = new HashSet<string>(StringComparer.Ordinal) { "code", "ext.text" };
+
+        Sort("code", SortDirection.Asc, neverEmpty).ShouldContain("ORDER BY t.\"code\" ASC, t.\"id\" ASC LIMIT");
+        Sort("code", SortDirection.Desc, neverEmpty).ShouldContain("ORDER BY t.\"code\" DESC, t.\"id\" ASC LIMIT");
+
+        // 只对预置字段生效：自定义字段即使在名单里也照常处理空值
+        Sort("ext.text", SortDirection.Asc, neverEmpty).ShouldContain("ORDER BY NULLIF((t.\"ext\" ->> @p0), '') ASC NULLS LAST");
+        Sort("code", SortDirection.Desc, new HashSet<string>()).ShouldContain("ORDER BY NULLIF(t.\"code\", '') DESC NULLS LAST");
+    }
+
+    [Fact]
+    public void NeverEmptyFields_AreRequiredSystemFields()
+    {
+        var fields = ListTestFields.Create();
+        fields = fields with
+        {
+            Fields = [.. fields.Fields.Select(field => field.Key is "code" or "ext.text" ? field with { Required = true } : field)],
+        };
+
+        ListQuerySqlBuilder.NeverEmptyFields(fields).ShouldBe(["code"], ignoreOrder: true);
     }
 
     [Fact]
@@ -265,6 +303,11 @@ public class ListQuerySqlBuilderTests
     }
 
     private static string[] Strings(params string[] values) => values;
+
+    private static string Sort(string key, SortDirection direction, IReadOnlySet<string> neverEmpty) =>
+        ListQuerySqlBuilder.Build(
+            ListTestFields.TableName, _schema, new ListQueryRequest(), [new SortSpec { Field = key, Direction = direction }], page: 1, pageSize: 20, neverEmpty)
+            .PageSql;
 
     private static object?[] Range(object? from, object? to) => [from, to];
 

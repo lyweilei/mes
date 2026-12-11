@@ -8,7 +8,7 @@ namespace Mes.DevBootstrap;
 
 /// <summary>
 /// 以 <c>erp_owner</c>（表属主，默认权限自动授予应用角色）执行各 DbContext 的 <c>GenerateCreateScript()</c>。
-/// 迁移执行器就绪后改为执行迁移（ADR 0019）。
+/// 迁移执行器就绪后改为执行迁移（ADR 0023）。
 /// </summary>
 /// <remarks>
 /// 标注 <see cref="PlatformOperationAttribute"/>：要解析 <see cref="SystemDbContext"/> 以生成 <c>platform</c> schema 的建表脚本

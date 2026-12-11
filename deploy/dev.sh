@@ -72,7 +72,7 @@ case "$command" in
     compose exec postgres sh -c "exec psql -U $role -d \"\$ERP_DB\""
     ;;
   bootstrap)
-    # 仅开发用（ADR 0019）：以 erp_owner 为宿主的全部 DbContext 建表，并登记开发账号
+    # 仅开发用（ADR 0023）：以 erp_owner 为宿主的全部 DbContext 建表，并登记开发账号
     dotnet run --project ../tools/Mes.DevBootstrap -- "$@"
     ;;
   *)

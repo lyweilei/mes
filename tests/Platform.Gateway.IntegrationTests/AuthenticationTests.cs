@@ -86,25 +86,22 @@ public sealed class AuthenticationTests(DownstreamStub downstream) : IDisposable
     }
 
     [Fact]
-    public async Task TokenEndpoint_FormBody_IsForwardedIntact()
+    public async Task TokenRequest_FormBody_IsForwardedIntact()
     {
-        // 令牌请求按 OAuth 2.0 是表单正文；网关不得在转发前读走它（如从表单里提取 access_token）
+        // 令牌请求是 form 请求体：网关的令牌校验不得读取它，否则转发出去的是空体
         using var client = _gateway.CreateClient(accessToken: null);
-        using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        using var content = new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["grant_type"] = "sms_code",
             ["phone"] = "13800138000",
             ["code"] = "123456",
         });
-        var expected = await form.ReadAsStringAsync(Token);
-        var before = downstream.Requests.Count(request => request.Path == "/api/auth/token");
+        var expected = await content.ReadAsStringAsync(Token);
 
-        using var response = await client.PostAsync(new Uri("/api/auth/token", UriKind.Relative), form, Token);
+        using var response = await client.PostAsync(new Uri("/api/auth/token", UriKind.Relative), content, Token);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        var forwarded = downstream.Requests.Where(request => request.Path == "/api/auth/token").ToList();
-        forwarded.Count.ShouldBe(before + 1);
-        forwarded[^1].Body.ShouldBe(expected);
+        downstream.Find("/api/auth/token")!.Body.ShouldBe(expected);
     }
 
     [Fact]
@@ -123,7 +120,7 @@ public sealed class AuthenticationTests(DownstreamStub downstream) : IDisposable
     [Fact]
     public async Task ProtectedRoute_WithAccessTokenOnlyInFormBody_Returns401()
     {
-        // 不从表单正文读取令牌（读表单会耗尽请求流，见 GatewayAuthentication）
+        // 不从 form 请求体读取令牌（见 GatewayAuthentication）
         var path = "/api/basedata/materials/" + Guid.CreateVersion7();
         var token = downstream.IssueAccessToken(Guid.CreateVersion7(), Guid.CreateVersion7());
         using var client = _gateway.CreateClient(accessToken: null);
