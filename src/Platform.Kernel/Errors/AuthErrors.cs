@@ -8,6 +8,9 @@ public static class AuthErrors
     /// <summary>未登录或令牌失效；框架返回的 401 一律映射为它。刷新令牌时账号已停用也返回它（会话随账号失效，PRD F-A05）。</summary>
     public static readonly ErrorCode SessionExpired = new("auth.session.expired", ErrorKind.Unauthorized);
 
+    /// <summary>要下线的是当前正在使用的会话：请用退出登录（BE-105）。</summary>
+    public static readonly ErrorCode SessionCurrent = new("auth.session.current", ErrorKind.BusinessRule);
+
     /// <summary>手机号不存在或账号已停用：两种情况同一个错误码、同一句文案，不暴露差异（PRD F-A01 规则 1）。</summary>
     public static readonly ErrorCode LoginUnavailable = new("auth.login.unavailable", ErrorKind.BusinessRule);
 

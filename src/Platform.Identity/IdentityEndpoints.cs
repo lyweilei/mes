@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using OpenIddict.Abstractions;
 using OpenIddict.Server.AspNetCore;
 using Platform.Identity.Accounts;
+using Platform.Identity.Sessions;
 using Platform.Identity.Sms;
 using Platform.Kernel.Auditing;
 using Platform.Kernel.Errors;
@@ -24,6 +25,10 @@ namespace Platform.Identity;
 /// <param name="Phone">登录手机号。</param>
 public sealed record CurrentUser(Guid UserId, Guid TenantId, string Phone);
 
+/// <summary>「下线其他会话」的结果。</summary>
+/// <param name="Count">下线的会话个数。</param>
+public sealed record RevokedSessions(int Count);
+
 /// <summary>获取验证码的请求体。</summary>
 /// <param name="Phone">11 位手机号。</param>
 public sealed record SendSmsCodeRequest(string? Phone);
@@ -35,6 +40,7 @@ public sealed record SendSmsCodeRequest(string? Phone);
 /// <item><c>POST /api/auth/token</c> OAuth 2.0 令牌端点（表单）：<c>grant_type=sms_code</c> 用手机号 + 验证码登录；<c>grant_type=refresh_token</c> 续期。</item>
 /// <item><c>POST /api/auth/revoke</c> 吊销刷新令牌（退出登录），由 OpenIddict 直接处理。</item>
 /// <item><c>GET /api/auth/me</c> 当前登录用户（需要令牌）。</item>
+/// <item><c>GET /api/auth/sessions</c>、<c>DELETE /api/auth/sessions/{id}</c>、<c>DELETE /api/auth/sessions</c> 查看并下线本人的其他会话（BE-105，需要令牌）。</item>
 /// </list>
 /// </summary>
 public static class IdentityEndpoints
@@ -44,6 +50,7 @@ public static class IdentityEndpoints
     public const string TokenRoute = RoutePrefix + "/token";
     public const string RevocationRoute = RoutePrefix + "/revoke";
     public const string CurrentUserRoute = RoutePrefix + "/me";
+    public const string SessionsRoute = RoutePrefix + "/sessions";
 
     /// <summary>短信验证码登录的授权类型（OAuth 2.0 扩展授权，RFC 6749 §4.5）。</summary>
     public const string SmsCodeGrantType = "sms_code";
@@ -86,8 +93,73 @@ public static class IdentityEndpoints
             .Produces<CurrentUser>()
             .ExemptFromTenantIsolation("只按令牌中的用户读取其平台层账号，不接受任何资源标识，不访问租户数据");
 
+        // 会话管理：只按令牌中的用户读写其本人的会话，不接受别人的标识（别人的会话 ID 一律 404）
+        var sessions = endpoints.MapGroup(SessionsRoute)
+            .RequireAuthorization()
+            .WithTags("auth")
+            .ExemptFromTenantIsolation("只按令牌中的用户读写其本人在平台层的会话（授权）；别人的会话标识按不存在处理，不访问租户数据");
+
+        sessions.MapGet(string.Empty, ListSessionsAsync)
+            .WithName("ListSessions")
+            .WithSummary("本人当前有效的会话（各设备的登录），含是否当前会话")
+            .Produces<IReadOnlyList<SessionInfo>>();
+
+        sessions.MapDelete("/{id:guid}", RevokeSessionAsync)
+            .WithName("RevokeSession")
+            .WithSummary("下线本人的一个其他会话（立即失效；当前会话请用退出登录）")
+            .Produces(StatusCodes.Status204NoContent);
+
+        sessions.MapDelete(string.Empty, RevokeOtherSessionsAsync)
+            .WithName("RevokeOtherSessions")
+            .WithSummary("下线本人除当前会话外的全部会话，返回下线个数")
+            .Produces<RevokedSessions>();
+
         return group;
     }
+
+    private static async Task<IResult> ListSessionsAsync(
+        HttpContext httpContext, ITenantContext tenant, SessionService sessions, CancellationToken cancellationToken)
+    {
+        if (tenant.UserId is not { } userId)
+        {
+            return new AppError(AuthErrors.SessionExpired).ToHttpResult();
+        }
+
+        return Results.Ok(await sessions.ListAsync(userId, httpContext.User.GetAuthorizationId(), cancellationToken).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> RevokeSessionAsync(
+        Guid id, HttpContext httpContext, ITenantContext tenant, SessionService sessions, CancellationToken cancellationToken)
+    {
+        if (tenant.UserId is not { } userId)
+        {
+            return new AppError(AuthErrors.SessionExpired).ToHttpResult();
+        }
+
+        if (string.Equals(httpContext.User.GetAuthorizationId(), id.ToString(), StringComparison.OrdinalIgnoreCase))
+        {
+            return new AppError(AuthErrors.SessionCurrent).ToHttpResult();
+        }
+
+        return await sessions.RevokeAsync(userId, id, cancellationToken).ConfigureAwait(false)
+            ? Results.NoContent()
+            : AppError.NotFound().ToHttpResult();
+    }
+
+    private static async Task<IResult> RevokeOtherSessionsAsync(
+        HttpContext httpContext, ITenantContext tenant, SessionService sessions, CancellationToken cancellationToken)
+    {
+        if (tenant.UserId is not { } userId)
+        {
+            return new AppError(AuthErrors.SessionExpired).ToHttpResult();
+        }
+
+        var count = await sessions.RevokeOthersAsync(userId, httpContext.User.GetAuthorizationId(), cancellationToken).ConfigureAwait(false);
+        return Results.Ok(new RevokedSessions(count));
+    }
+
+    private static SessionOrigin OriginOf(HttpContext httpContext) =>
+        new(ReadDeviceId(httpContext), httpContext.Connection.RemoteIpAddress?.ToString(), httpContext.Request.Headers.UserAgent.ToString());
 
     private static async Task<IResult> GetCurrentUserAsync(
         ITenantContext tenant,
@@ -127,6 +199,7 @@ public static class IdentityEndpoints
         HttpContext httpContext,
         SmsVerificationService verifications,
         TenantUserAccountStore accounts,
+        SessionService sessions,
         CancellationToken cancellationToken)
     {
         // OpenIddict 已校验协议层面（授权类型、刷新令牌的签名 / 有效期 / 吊销）；这里只做业务校验与签发
@@ -170,7 +243,14 @@ public static class IdentityEndpoints
                     cancellationToken).ConfigureAwait(false);
             }
 
-            return verified.ToHttpResult(SignIn);
+            if (verified.IsFailure)
+            {
+                return verified.Error.ToHttpResult();
+            }
+
+            // 每次验证码登录开一个新会话（BE-105）
+            var sessionId = await sessions.StartAsync(verified.Value.UserId, OriginOf(httpContext), cancellationToken).ConfigureAwait(false);
+            return SignIn(verified.Value, sessionId);
         }
 
         if (request.IsRefreshTokenGrantType())
@@ -189,7 +269,19 @@ public static class IdentityEndpoints
                 return new AppError(AuthErrors.SessionExpired).ToHttpResult();
             }
 
-            return SignIn(new TenantUserIdentity(account.TenantId, account.UserId));
+            // 续期沿用原会话；旧版本签发、没有会话的令牌在续期时补开一个
+            var sessionId = authenticated.Principal?.GetAuthorizationId();
+            var origin = OriginOf(httpContext);
+            if (sessionId is null)
+            {
+                sessionId = await sessions.StartAsync(account.UserId, origin, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await sessions.TouchAsync(sessionId, origin, cancellationToken).ConfigureAwait(false);
+            }
+
+            return SignIn(new TenantUserIdentity(account.TenantId, account.UserId), sessionId);
         }
 
         // OpenIddict 只放行已启用的授权类型，走到这里说明装配有误
@@ -197,10 +289,16 @@ public static class IdentityEndpoints
     }
 
     /// <summary>签发访问令牌（15 分钟）与刷新令牌（会话，固定 7 天、续期不延长）。</summary>
-    private static IResult SignIn(TenantUserIdentity user)
+    private static IResult SignIn(TenantUserIdentity user, string? sessionId)
     {
         var identity = new ClaimsIdentity(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, Claims.Name, Claims.Role);
         identity.SetClaim(Claims.Subject, user.UserId.ToString());
+        if (sessionId is not null)
+        {
+            // 令牌带着会话 ID（OpenIddict 私有声明，随访问令牌与刷新令牌一起走），吊销会话即令牌失效
+            identity.SetAuthorizationId(sessionId);
+        }
+
         identity.SetClaim(TenantClaimTypes.TenantId, user.TenantId.ToString());
         identity.SetScopes(Scopes.OfflineAccess);
 

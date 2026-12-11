@@ -1,6 +1,7 @@
 using BuildingBlocks.Errors;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Platform.Identity.Sessions;
 using Platform.Kernel;
 using Platform.Kernel.Accounts;
 using Platform.Kernel.Data;
@@ -15,7 +16,7 @@ public sealed record TenantUserIdentity(Guid TenantId, Guid UserId);
 /// 平台层登录账号的读写。登录链路在建立租户上下文之前按手机号定位租户，只能用 BYPASSRLS 的 <see cref="SystemDbContext"/>（方案 §3.6）。
 /// </summary>
 [PlatformOperation]
-internal sealed class TenantUserAccountStore(SystemDbContext db, TimeProvider timeProvider) : ITenantUserAccountRegistry
+internal sealed class TenantUserAccountStore(SystemDbContext db, SessionService sessions, TimeProvider timeProvider) : ITenantUserAccountRegistry
 {
     private const string UniqueViolation = "23505";
 
@@ -82,6 +83,13 @@ internal sealed class TenantUserAccountStore(SystemDbContext db, TimeProvider ti
         account.Status = enabled ? TenantUserAccount.ActiveStatus : TenantUserAccount.DisabledStatus;
         account.UpdatedAt = timeProvider.GetUtcNow();
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        // 停用后该用户全部会话立即失效（PRD F-A05）；重新启用不恢复，需要重新登录
+        if (!enabled)
+        {
+            await sessions.RevokeAllAsync(userId, cancellationToken).ConfigureAwait(false);
+        }
+
         return Result.Ok();
     }
 
