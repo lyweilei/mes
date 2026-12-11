@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 附件（BE-109）：附件元信息（kernel.attachment）、MinIO / S3 预签名直传与下载、按对象配置的类型与大小限制 -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AWSSDK.S3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Platform.Kernel\Platform.Kernel.csproj" />
+    <ProjectReference Include="..\Platform.Kernel.Data\Platform.Kernel.Data.csproj" />
+    <ProjectReference Include="..\Platform.Kernel.Web\Platform.Kernel.Web.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Platform.Kernel.Attachments.UnitTests" />
+    <InternalsVisibleTo Include="Platform.Kernel.Attachments.IntegrationTests" />
+  </ItemGroup>
+</Project>

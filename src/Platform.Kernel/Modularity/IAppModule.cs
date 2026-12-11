@@ -38,6 +38,9 @@ public interface IAppModule
     /// </summary>
     IEnumerable<ReferenceTargetDefinition> ReferenceTargets => [];
 
+    /// <summary>可挂附件的业务对象（BE-109）：允许的类型、大小上限与上传 / 查看权限。代码以 <c>{Code}.</c> 开头。</summary>
+    IEnumerable<Attachments.AttachmentObjectDefinition> AttachmentObjects => [];
+
     /// <summary>注册本模块的服务。</summary>
     void RegisterServices(IServiceCollection services, IConfiguration configuration);
 

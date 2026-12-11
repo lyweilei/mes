@@ -17,6 +17,7 @@
     <ProjectReference Include="..\Platform.Kernel\Platform.Kernel.csproj" />
     <ProjectReference Include="..\Platform.Kernel.Data\Platform.Kernel.Data.csproj" />
     <ProjectReference Include="..\Platform.Kernel.Idempotency\Platform.Kernel.Idempotency.csproj" />
+    <ProjectReference Include="..\Platform.Kernel.Attachments\Platform.Kernel.Attachments.csproj" />
     <ProjectReference Include="..\Platform.Kernel.ImportExport\Platform.Kernel.ImportExport.csproj" />
     <ProjectReference Include="..\Platform.Kernel.Metadata\Platform.Kernel.Metadata.csproj" />
     <ProjectReference Include="..\Platform.Kernel.AuditLog\Platform.Kernel.AuditLog.csproj" />
