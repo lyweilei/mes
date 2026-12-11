@@ -17,7 +17,7 @@ using Platform.Kernel.MultiTenancy;
 namespace Platform.Gateway.IntegrationTests;
 
 /// <summary>下游请求的记录。</summary>
-public sealed record ForwardedRequest(string Method, string Path, IReadOnlyDictionary<string, string> Headers);
+public sealed record ForwardedRequest(string Method, string Path, IReadOnlyDictionary<string, string> Headers, string Body);
 
 /// <summary>
 /// 下游桩：本机随机端口上的 Kestrel，扮演宿主——公布 OIDC 元数据与签名公钥（网关据此校验令牌），
@@ -103,8 +103,8 @@ public sealed class DownstreamStub : IAsyncLifetime
                 },
             });
         });
-        _app.Map("/api/{**path}", Record);
-        _app.Map("/ops-api/{**path}", Record);
+        _app.Map("/api/{**path}", (Delegate)Record);
+        _app.Map("/ops-api/{**path}", (Delegate)Record);
 
         await _app.StartAsync();
         var address = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
@@ -121,13 +121,15 @@ public sealed class DownstreamStub : IAsyncLifetime
         _rsa.Dispose();
     }
 
-    private IResult Record(HttpContext context)
+    private async Task<IResult> Record(HttpContext context)
     {
+        using var reader = new StreamReader(context.Request.Body);
+        var body = await reader.ReadToEndAsync(context.RequestAborted);
         var headers = context.Request.Headers.ToDictionary(
             header => header.Key,
             header => header.Value.ToString(),
             StringComparer.OrdinalIgnoreCase);
-        _requests.Enqueue(new ForwardedRequest(context.Request.Method, context.Request.Path.Value ?? string.Empty, headers));
+        _requests.Enqueue(new ForwardedRequest(context.Request.Method, context.Request.Path.Value ?? string.Empty, headers, body));
         return Results.Ok(new { forwarded = true });
     }
 }

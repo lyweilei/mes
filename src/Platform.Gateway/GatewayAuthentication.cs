@@ -40,7 +40,10 @@ public static class GatewayAuthentication
             {
                 validation.SetIssuer(issuer);
                 validation.UseSystemNetHttp();
-                validation.UseAspNetCore();
+                // 默认会从表单正文里找 access_token：读表单会耗尽请求流，YARP 随后转发空正文，
+                // 表单编码的令牌请求（POST /api/auth/token）因此到不了宿主。令牌只从 Authorization 头读取
+                validation.UseAspNetCore()
+                    .DisableAccessTokenExtractionFromBodyForm();
             });
 
         services.AddAuthentication(OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme);

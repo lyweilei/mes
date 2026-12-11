@@ -50,11 +50,12 @@ public sealed class HeaderStrippingTests(DownstreamStub downstream) : IDisposabl
     public async Task SpoofedHeaders_OnAnonymousLoginEndpoint_AreNotForwarded()
     {
         using var client = _gateway.CreateClient(accessToken: null);
+        var marker = Guid.CreateVersion7().ToString();
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/api/auth/sms-codes", UriKind.Relative))
         {
-            Content = new StringContent("{}"),
+            // 正文带标记：下游桩为所有测试共用，其他测试也在并行请求同一路径
+            Content = new StringContent($$"""{"marker":"{{marker}}"}"""),
         };
-        var marker = Guid.CreateVersion7().ToString();
         request.Headers.Add("X-Tenant-Id", marker);
         request.Headers.Add("X-Forwarded-For", "10.0.0.1");
 
@@ -62,7 +63,7 @@ public sealed class HeaderStrippingTests(DownstreamStub downstream) : IDisposabl
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         downstream.Requests.ShouldNotContain(forwarded => forwarded.Headers.Values.Contains(marker));
-        downstream.Requests.Last(forwarded => forwarded.Path == "/api/auth/sms-codes").Headers["X-Forwarded-For"].ShouldBe(GatewayFactory.DefaultRemoteIp);
+        downstream.Requests.Single(forwarded => forwarded.Body.Contains(marker, StringComparison.Ordinal)).Headers["X-Forwarded-For"].ShouldBe(GatewayFactory.DefaultRemoteIp);
     }
 
     [Theory]
