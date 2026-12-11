@@ -27,6 +27,9 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
     /// <summary>用户账号唯一索引。</summary>
     internal const string UserAccountIndex = "ux_app_user_tenant_id_account";
 
+    /// <summary>每个租户至多一个租户管理员（部分唯一索引）。</summary>
+    internal const string TenantAdminIndex = "ux_app_user_tenant_id_admin";
+
     /// <summary>用户所属部门外键：有用户的部门不能删除。</summary>
     internal const string UserDepartmentForeignKey = "fk_app_user_department_department_id";
 
@@ -56,6 +59,12 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
             entity.HasIndex(user => new { user.TenantId, user.Account })
                 .IsUnique()
                 .HasDatabaseName(UserAccountIndex);
+
+            entity.Property(user => user.IsTenantAdmin).HasDefaultValue(false);
+            entity.HasIndex(user => user.TenantId)
+                .IsUnique()
+                .HasFilter("is_tenant_admin")
+                .HasDatabaseName(TenantAdminIndex);
 
             // 手机号的全平台唯一由平台层账号表保证（ITenantUserAccountRegistry），这里只加租户内普通索引供列表搜索
             entity.HasIndex(user => new { user.TenantId, user.Phone }).HasDatabaseName("ix_app_user_tenant_id_phone");

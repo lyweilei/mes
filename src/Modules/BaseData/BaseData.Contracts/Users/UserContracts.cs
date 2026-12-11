@@ -18,6 +18,9 @@ public sealed record UserDto
 
     public required bool IsEnabled { get; init; }
 
+    /// <summary>是否租户管理员：每个租户唯一、开通时自动生成，不能停用、不能删除。</summary>
+    public required bool IsTenantAdmin { get; init; }
+
     /// <summary>乐观并发版本，修改时带回。</summary>
     public required long Version { get; init; }
 

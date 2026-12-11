@@ -56,7 +56,7 @@ internal sealed class DevAccountSeeder(IServiceProvider services, string ownerCo
     }
 
     /// <summary>
-    /// 在基础资料【用户】里补一行（BE-102 起用户资料在 <c>basedata.app_user</c>，登录账号只是映射）：账号取手机号，姓名「开发账号」。
+    /// 在基础资料【用户】里补一行（BE-102 起用户资料在 <c>basedata.app_user</c>，登录账号只是映射）：第一个开发账号就是该租户唯一的租户管理员（账号 admin、姓名「租户管理员」，与开通租户时生成的一致），换手机号再执行时补的是普通用户。
     /// 表有强制行级安全，所以在事务内设置租户变量；已存在则不动。
     /// </summary>
     private async Task EnsureUserRowAsync(Guid tenantId, Guid userId, string phone, CancellationToken cancellationToken)
@@ -73,8 +73,12 @@ internal sealed class DevAccountSeeder(IServiceProvider services, string ownerCo
 
         await using var insert = new NpgsqlCommand(
             """
-            INSERT INTO basedata.app_user (id, tenant_id, account, name, phone, is_enabled, created_at, created_by, updated_at, updated_by)
-            VALUES ($1, $2, $3, '开发账号', $3, true, now(), $1, now(), $1)
+            INSERT INTO basedata.app_user (id, tenant_id, account, name, phone, is_enabled, is_tenant_admin, created_at, created_by, updated_at, updated_by)
+            SELECT $1, $2,
+                   CASE WHEN admin_missing THEN 'admin' ELSE $3 END,
+                   CASE WHEN admin_missing THEN '租户管理员' ELSE '开发账号' END,
+                   $3, true, admin_missing, now(), $1, now(), $1
+            FROM (SELECT NOT EXISTS (SELECT 1 FROM basedata.app_user WHERE is_tenant_admin) AS admin_missing) AS state
             ON CONFLICT DO NOTHING
             """,
             connection,

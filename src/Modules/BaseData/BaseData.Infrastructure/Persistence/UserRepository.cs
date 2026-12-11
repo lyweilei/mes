@@ -17,6 +17,9 @@ internal sealed class UserRepository(BaseDataDbContext db) : IUserRepository
     public Task<bool> AccountExistsAsync(string account, CancellationToken cancellationToken) =>
         db.Users.AnyAsync(user => user.Account == account, cancellationToken);
 
+    public Task<bool> TenantAdminExistsAsync(CancellationToken cancellationToken) =>
+        db.Users.AnyAsync(user => user.IsTenantAdmin, cancellationToken);
+
     public async Task<(IReadOnlyList<AppUser> Items, int Total)> QueryAsync(UserListQuery query, CancellationToken cancellationToken)
     {
         var users = db.Users.AsNoTracking();
@@ -81,6 +84,14 @@ internal sealed class UserRepository(BaseDataDbContext db) : IUserRepository
         })
         {
             throw new UserAccountDuplicatedException(exception);
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: BaseDataDbContext.TenantAdminIndex,
+        })
+        {
+            throw new TenantAdminDuplicatedException(exception);
         }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException
         {

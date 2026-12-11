@@ -16,6 +16,11 @@ public sealed partial class AppUser : ITenantOwned, IVersioned
 
     public const int NameMaxLength = 50;
 
+    /// <summary>租户管理员的预置账号与姓名（开通租户时自动生成）。</summary>
+    public const string AdminAccount = "admin";
+
+    public const string AdminName = "租户管理员";
+
     private readonly List<AppUserDepartment> _departments = [];
 
     private AppUser()
@@ -33,6 +38,12 @@ public sealed partial class AppUser : ITenantOwned, IVersioned
 
     /// <summary>手机号（11 位大陆号码），登录凭证；不可直接修改，换绑走 BE-103。</summary>
     public string Phone { get; private set; } = "";
+
+    /// <summary>
+    /// 是否租户管理员：每个租户有且只有一个，开通租户时自动生成（<see cref="CreateTenantAdmin"/>），不能经普通新增创建、不能删除、不能停用。
+    /// 库中以部分唯一索引保证至多一个。
+    /// </summary>
+    public bool IsTenantAdmin { get; private set; }
 
     /// <summary>启用 / 停用。停用后不能登录（F-A05）。</summary>
     public bool IsEnabled { get; private set; }
@@ -83,7 +94,33 @@ public sealed partial class AppUser : ITenantOwned, IVersioned
         return user;
     }
 
-    /// <summary>修改姓名、所属部门与状态。账号、手机号不可修改（由调用方先行比对）。</summary>
+    /// <summary>创建租户管理员（只在租户开通时调用，每个租户一次）：账号 <c>admin</c>、姓名「租户管理员」，创建人记为它自己。</summary>
+    public static Result<AppUser> CreateTenantAdmin(string? phone, DateTimeOffset now)
+    {
+        var errors = new List<FieldError>();
+        CheckPhone(errors, phone);
+        if (errors.Count > 0)
+        {
+            return AppError.Validation(errors);
+        }
+
+        var id = Guid.CreateVersion7();
+        return new AppUser
+        {
+            Id = id,
+            Account = AdminAccount,
+            Name = AdminName,
+            Phone = phone!.Trim(), // CheckPhone 已保证非空
+            IsEnabled = true,
+            IsTenantAdmin = true,
+            CreatedAt = now,
+            CreatedBy = id,
+            UpdatedAt = now,
+            UpdatedBy = id,
+        };
+    }
+
+    /// <summary>修改姓名、所属部门与状态。租户管理员不能停用。账号、手机号不可修改（由调用方先行比对）。</summary>
     public Result Update(string? name, IEnumerable<Guid> departmentIds, bool isEnabled, DateTimeOffset now, Guid operatorId)
     {
         ArgumentNullException.ThrowIfNull(departmentIds);
@@ -93,6 +130,11 @@ public sealed partial class AppUser : ITenantOwned, IVersioned
         if (errors.Count > 0)
         {
             return AppError.Validation(errors);
+        }
+
+        if (IsTenantAdmin && !isEnabled)
+        {
+            return UserErrors.AdminProtected;
         }
 
         Name = name!.Trim(); // CheckText 已保证非空

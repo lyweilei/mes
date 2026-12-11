@@ -14,6 +14,9 @@ public interface IUserRepository
 
     Task<bool> AccountExistsAsync(string account, CancellationToken cancellationToken);
 
+    /// <summary>本租户是否已有租户管理员。</summary>
+    Task<bool> TenantAdminExistsAsync(CancellationToken cancellationToken);
+
     /// <summary>按条件分页查询（只读），按账号排序。</summary>
     Task<(IReadOnlyList<AppUser> Items, int Total)> QueryAsync(UserListQuery query, CancellationToken cancellationToken);
 
@@ -37,6 +40,10 @@ public sealed record DepartmentRef(Guid Id, string Name, bool IsEnabled);
 /// <summary>并发新增了同一账号，被唯一索引 <c>ux_app_user_tenant_id_account</c> 拦下。</summary>
 public sealed class UserAccountDuplicatedException(Exception innerException)
     : Exception("用户账号重复。", innerException);
+
+/// <summary>并发创建了第二个租户管理员，被部分唯一索引 <c>ux_app_user_tenant_id_admin</c> 拦下。</summary>
+public sealed class TenantAdminDuplicatedException(Exception innerException)
+    : Exception("租户管理员已存在。", innerException);
 
 /// <summary>违反所属部门外键。</summary>
 public sealed class UserRelationViolatedException(Exception innerException)

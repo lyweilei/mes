@@ -2871,6 +2871,7 @@ export interface UserDto {
     phone: string;
     departmentIds: string[];
     isEnabled: boolean;
+    isTenantAdmin: boolean;
     version: number;
     createdAt: string;
     updatedAt: string;

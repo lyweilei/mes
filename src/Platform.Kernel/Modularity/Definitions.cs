@@ -91,5 +91,6 @@ public sealed record SystemFieldDefinition(string Key, Schemas.FieldType Type)
 
 /// <summary>租户开通上下文。</summary>
 /// <param name="TenantId">新开通的租户。</param>
-/// <param name="Services">本次开通作用域内的服务。</param>
-public sealed record TenantProvisionContext(Guid TenantId, IServiceProvider Services);
+/// <param name="Services">本次开通作用域内的服务；其中的 <c>ITenantContext</c> 已设定为新租户。</param>
+/// <param name="AdminPhone">租户管理员的手机号（开通时填写）；基础资料据此创建唯一的租户管理员用户。</param>
+public sealed record TenantProvisionContext(Guid TenantId, IServiceProvider Services, string AdminPhone);

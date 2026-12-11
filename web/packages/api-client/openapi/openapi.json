@@ -4175,6 +4175,7 @@
           "phone",
           "departmentIds",
           "isEnabled",
+          "isTenantAdmin",
           "version",
           "createdAt",
           "updatedAt"
@@ -4202,6 +4203,9 @@
             }
           },
           "isEnabled": {
+            "type": "boolean"
+          },
+          "isTenantAdmin": {
             "type": "boolean"
           },
           "version": {

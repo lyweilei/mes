@@ -1,3 +1,7 @@
+using BaseData.Api;
+using Microsoft.Extensions.DependencyInjection;
+using Platform.Kernel.Modularity;
+using Platform.Kernel.MultiTenancy;
 using Platform.Testing;
 
 [assembly: AssemblyFixture(typeof(BaseData.IntegrationTests.BaseDataHostFixture))]
@@ -34,4 +38,12 @@ public sealed class BaseDataHostFixture : IAsyncLifetime
     /// <summary>以给定租户与用户调用宿主；默认新租户、新用户。</summary>
     public HttpClient CreateClient(Guid? tenantId = null, Guid? userId = null, bool withUser = true) =>
         Factory.CreateTenantClient(tenantId ?? Guid.CreateVersion7(), withUser ? userId ?? Guid.CreateVersion7() : null);
+
+    /// <summary>按租户开通的方式调用基础资料的初始化钩子（BE-402 就绪前由测试代为执行）：租户上下文设为新租户、没有用户。</summary>
+    public async Task ProvisionTenantAsync(Guid tenantId, string adminPhone, CancellationToken cancellationToken)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ITenantContextInitializer>().Initialize(tenantId, null);
+        await new BaseDataModule().OnTenantProvisionedAsync(new TenantProvisionContext(tenantId, scope.ServiceProvider, adminPhone), cancellationToken);
+    }
 }

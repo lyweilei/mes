@@ -56,20 +56,49 @@ public sealed class UserService(
             return unauthorized;
         }
 
+        // 租户管理员只能由开通租户生成（ProvisionTenantAdminAsync），普通新增永远是普通用户
+        return await CreateCoreAsync(
+            () => AppUser.Create(request.Account, request.Name, request.Phone, request.DepartmentIds ?? [], request.IsEnabled, timeProvider.GetUtcNow(), tenantContext.UserId!.Value), // RequireUser 已确认
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 开通租户时创建租户管理员（PRD F-A07；<c>OnTenantProvisionedAsync</c> 调用）。调用方须已把租户上下文设为新租户（没有用户）。
+    /// <b>幂等</b>：本租户已有管理员则直接成功（BE-402 要求开通失败可重试不重复）。
+    /// </summary>
+    public async Task<Result> ProvisionTenantAdminAsync(string adminPhone, CancellationToken cancellationToken)
+    {
+        if (!tenantContext.IsResolved)
+        {
+            return AuthErrors.SessionExpired;
+        }
+
+        if (await repository.ExecuteInTransactionAsync(repository.TenantAdminExistsAsync, cancellationToken).ConfigureAwait(false))
+        {
+            return Result.Ok();
+        }
+
+        var created = await CreateCoreAsync(() => AppUser.CreateTenantAdmin(adminPhone, timeProvider.GetUtcNow()), cancellationToken).ConfigureAwait(false);
+        return created.IsSuccess ? Result.Ok() : created.Error;
+    }
+
+    private async Task<Result<UserDto>> CreateCoreAsync(Func<Result<AppUser>> build, CancellationToken cancellationToken)
+    {
         var registered = (Guid?)null;
+        var account = "";
         try
         {
             return await repository.ExecuteInTransactionAsync<Result<UserDto>>(
                 async token =>
                 {
-                    var created = AppUser.Create(
-                        request.Account, request.Name, request.Phone, request.DepartmentIds ?? [], request.IsEnabled, timeProvider.GetUtcNow(), tenantContext.UserId!.Value); // RequireUser 已确认
+                    var created = build();
                     if (created.IsFailure)
                     {
                         return created.Error;
                     }
 
                     var user = created.Value;
+                    account = user.Account;
                     if (await repository.AccountExistsAsync(user.Account, token).ConfigureAwait(false))
                     {
                         return CodeDuplicated(user.Account);
@@ -84,7 +113,7 @@ public sealed class UserService(
                     await repository.SaveChangesAsync(token).ConfigureAwait(false);
 
                     // 手机号全平台唯一由平台层判定；失败则回滚本事务（异常离开事务即回滚）
-                    var registration = await accounts.RegisterAsync(tenantContext.TenantId!.Value, user.Id, user.Phone, token).ConfigureAwait(false); // RequireUser 已确认
+                    var registration = await accounts.RegisterAsync(tenantContext.TenantId!.Value, user.Id, user.Phone, token).ConfigureAwait(false); // 调用方已确认租户
                     if (registration.IsFailure)
                     {
                         throw new AccountSyncFailedException(registration.Error);
@@ -112,7 +141,11 @@ public sealed class UserService(
         }
         catch (UserAccountDuplicatedException)
         {
-            return CodeDuplicated(request.Account!.Trim()); // 走到唯一索引说明账号已通过非空校验
+            return CodeDuplicated(account);
+        }
+        catch (TenantAdminDuplicatedException)
+        {
+            return CommonErrors.RequestDuplicated; // 并发开通：另一个请求已创建管理员
         }
         catch (UserRelationViolatedException)
         {
@@ -246,6 +279,7 @@ public sealed class UserService(
         Phone = user.Phone,
         DepartmentIds = [.. user.DepartmentIds.Order()],
         IsEnabled = user.IsEnabled,
+        IsTenantAdmin = user.IsTenantAdmin,
         Version = user.Version,
         CreatedAt = user.CreatedAt,
         UpdatedAt = user.UpdatedAt,

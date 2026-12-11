@@ -69,5 +69,15 @@ public sealed class BaseDataModule : IAppModule
         endpoints.MapUsers();
     }
 
-    public Task OnTenantProvisionedAsync(TenantProvisionContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+    /// <summary>开通租户：生成唯一的租户管理员用户（幂等，失败可重试）。</summary>
+    public async Task OnTenantProvisionedAsync(TenantProvisionContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        var result = await context.Services.GetRequiredService<UserService>().ProvisionTenantAdminAsync(context.AdminPhone, cancellationToken).ConfigureAwait(false);
+        if (result.IsFailure)
+        {
+            throw new InvalidOperationException($"创建租户管理员失败：{result.Error.Code.Code}");
+        }
+    }
 }
