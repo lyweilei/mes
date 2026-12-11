@@ -6,6 +6,8 @@
   "enum.basedata.material_type.phantom": "虚拟件",
   "enum.basedata.material_type.purchased": "外购件",
   "enum.basedata.material_type.self_made": "自制件",
+  "error.basedata.department.circular_parent": "上级部门不能是自己或自己的下级",
+  "error.basedata.department.has_children": "存在下级部门，不能删除",
   "field.basedata.bom.child_material": "子项物料",
   "field.basedata.bom.loss_rate": "损耗率（%）",
   "field.basedata.bom.parent_material": "父项物料",

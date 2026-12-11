@@ -1,3 +1,4 @@
+using BaseData.Domain.Departments;
 using BaseData.Domain.Materials;
 using Microsoft.EntityFrameworkCore;
 using Platform.Kernel.Data;
@@ -16,9 +17,44 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
 
     public override string Schema => SchemaName;
 
+    /// <summary>部门编码唯一索引。</summary>
+    internal const string DepartmentCodeIndex = "ux_department_tenant_id_code";
+
+    /// <summary>部门上级外键：禁止删除有下级的部门，也禁止挂到不存在的上级下。</summary>
+    internal const string DepartmentParentForeignKey = "fk_department_parent_department_id";
+
     public DbSet<Material> Materials => Set<Material>();
 
-    protected override void ConfigureModel(ModelBuilder modelBuilder) =>
+    public DbSet<Department> Departments => Set<Department>();
+
+    protected override void ConfigureModel(ModelBuilder modelBuilder)
+    {
+        ConfigureMaterial(modelBuilder);
+        ConfigureDepartment(modelBuilder);
+    }
+
+    private static void ConfigureDepartment(ModelBuilder modelBuilder) =>
+        modelBuilder.Entity<Department>(entity =>
+        {
+            entity.HasKey(department => department.Id);
+            entity.Property(department => department.Id).ValueGeneratedNever();
+            entity.Property(department => department.Code).IsRequired();
+            entity.Property(department => department.Name).IsRequired();
+
+            entity.HasIndex(department => new { department.TenantId, department.Code })
+                .IsUnique()
+                .HasDatabaseName(DepartmentCodeIndex);
+
+            // 同一 schema 内的外键（规范 06：只禁止跨 schema）；RESTRICT：有下级不能删
+            entity.HasOne<Department>()
+                .WithMany()
+                .HasForeignKey(department => department.ParentDepartmentId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName(DepartmentParentForeignKey);
+            entity.HasIndex(department => department.ParentDepartmentId).HasDatabaseName("ix_department_parent_department_id");
+        });
+
+    private static void ConfigureMaterial(ModelBuilder modelBuilder) =>
         modelBuilder.Entity<Material>(entity =>
         {
             entity.HasKey(material => material.Id);
