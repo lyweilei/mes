@@ -62,6 +62,14 @@ public static class MetadataExtensions
             .Produces<List<BusinessObjectDto>>()
             .ExemptFromTenantIsolation("业务对象由各模块在代码中声明，所有租户相同，不访问租户数据");
 
+        group.MapGet("/reference-targets", (BusinessObjectRegistry registry) =>
+                Results.Ok(registry.ReferenceTargets.OrderBy(item => item.ObjectCode, StringComparer.Ordinal)
+                    .Select(item => new ReferenceTargetDto(item.ObjectCode, item.LookupUrl)).ToList()))
+            .WithName("ListReferenceTargets")
+            .WithSummary("自定义引用字段可指向的业务对象")
+            .Produces<List<ReferenceTargetDto>>()
+            .ExemptFromTenantIsolation("引用目标由各模块在代码中声明，所有租户相同，不访问租户数据");
+
         var businessObject = group.MapGroup("/business-objects/{objectCode}");
 
         businessObject.MapGet("/fields", async (string objectCode, FieldDefinitionService service, CancellationToken cancellationToken) =>

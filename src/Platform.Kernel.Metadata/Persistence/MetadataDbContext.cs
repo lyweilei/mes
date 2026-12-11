@@ -50,6 +50,7 @@ internal sealed class MetadataDbContext(DbContextOptions<MetadataDbContext> opti
             entity.Property(field => field.Code).IsRequired();
             entity.Property(field => field.Name).IsRequired();
             entity.Property(field => field.Status).IsRequired();
+            entity.Property(field => field.ReferenceObject);
             entity.Property(field => field.Type)
                 .HasConversion(type => FieldTypes.ToStore(type), value => FieldTypes.FromStore(value))
                 .IsRequired();

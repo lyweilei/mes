@@ -35,7 +35,7 @@ public class FieldDefinitionTests
     [Fact]
     public void Create_WithoutCodeTypeAndName_ReturnsValidationErrorsForEach()
     {
-        var result = FieldDefinition.Create("basedata.material", null, null, new CustomFieldSpec(), _now, _user);
+        var result = FieldDefinition.Create("basedata.material", null, null, null, _ => false, new CustomFieldSpec(), _now, _user);
 
         result.IsFailure.ShouldBeTrue();
         result.Error.Code.ShouldBe(CommonErrors.ValidationFailed);
@@ -47,10 +47,26 @@ public class FieldDefinitionTests
     [Fact]
     public void Create_WithUnsupportedType_ReturnsOptionInvalidOnType()
     {
-        var result = Create("owner_dept", FieldType.Reference, Spec());
+        var result = Create("drawing", FieldType.Attachment, Spec());
 
         result.Error.FieldErrors.ShouldHaveSingleItem().ShouldBe(FieldError.Validation("type", "validation.option_invalid"));
     }
+
+    [Fact]
+    public void Create_Reference_RequiresKnownTarget()
+    {
+        Create("owner", FieldType.Reference, Spec()).Error.FieldErrors.ShouldHaveSingleItem()
+            .ShouldBe(FieldError.Validation("referenceObject", "validation.required"));
+        Create("owner", FieldType.Reference, Spec(), "basedata.unknown").Error.FieldErrors.ShouldHaveSingleItem()
+            .ShouldBe(FieldError.Validation("referenceObject", "validation.option_invalid"));
+
+        var field = Create("owner", FieldType.Reference, Spec(), "basedata.unit").Value;
+        field.ReferenceObject.ShouldBe("basedata.unit");
+    }
+
+    [Fact]
+    public void Create_ReferenceObjectOnNonReference_IsRejected() =>
+        Create("note", FieldType.Text, Spec(), "basedata.unit").IsFailure.ShouldBeTrue();
 
     [Fact]
     public void ToObjectField_MapsToCustomFieldOfContract()
@@ -134,8 +150,8 @@ public class FieldDefinitionTests
         field.Code.ShouldBe("customer_part_no");
     }
 
-    internal static Result<FieldDefinition> Create(string code, FieldType type, CustomFieldSpec spec) =>
-        FieldDefinition.Create("basedata.material", code, type, spec, _now, _user);
+    internal static Result<FieldDefinition> Create(string code, FieldType type, CustomFieldSpec spec, string? referenceObject = null) =>
+        FieldDefinition.Create("basedata.material", code, type, referenceObject, target => target == "basedata.unit", spec, _now, _user);
 
     internal static CustomFieldSpec Spec() => new() { Name = "客户料号" };
 

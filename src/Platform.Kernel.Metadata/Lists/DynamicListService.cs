@@ -11,6 +11,7 @@ using Npgsql;
 using NpgsqlTypes;
 using Platform.Kernel.Data;
 using Platform.Kernel.Errors;
+using Platform.Kernel.Forms;
 using Platform.Kernel.Lists;
 using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Permissions;
@@ -215,7 +216,7 @@ internal sealed class DynamicListService(
         })];
 
         static Guid? IdOf(RecordData record, string key) =>
-            record.Values.TryGetValue(key, out var value) && value.ValueKind == JsonValueKind.String && Guid.TryParse(value.GetString(), out var id) ? id : null;
+            RecordValues.Get(record.Values, key) is { ValueKind: JsonValueKind.String } value && Guid.TryParse(value.GetString(), out var id) ? id : null;
     }
 
     /// <summary>

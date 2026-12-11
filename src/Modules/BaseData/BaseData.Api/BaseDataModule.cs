@@ -36,6 +36,12 @@ public sealed class BaseDataModule : IAppModule
     public IEnumerable<string> DataScopeObjects => [BaseData.Application.BaseDataDataScopes.User, BaseData.Application.BaseDataDataScopes.Department];
 
     /// <summary>物料编码可配置规则（BE-107）：默认手工输入；分类段取物料分类编码（BE-114 接入）。</summary>
+    public IEnumerable<ReferenceTargetDefinition> ReferenceTargets =>
+    [
+        new(MaterialCategoryObject.Code, "/api/basedata/material-categories/lookup"),
+        new(UnitObject.Code, "/api/basedata/units/lookup"),
+    ];
+
     public IEnumerable<NumberingObjectDefinition> NumberingObjects =>
     [
         new(MaterialObject.Code) { CategoryKeys = ["category"] },

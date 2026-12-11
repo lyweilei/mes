@@ -6,6 +6,9 @@ namespace Platform.Kernel.Metadata;
 /// <param name="Code">业务对象代码，如 <c>basedata.material</c>。</param>
 public sealed record BusinessObjectDto(string Code);
 
+/// <summary>可被自定义引用字段指向的业务对象。</summary>
+public sealed record ReferenceTargetDto(string ObjectCode, string LookupUrl);
+
 /// <summary>字段（预置或自定义）。属性同契约 §3.4 <c>FieldBase</c> 与 F-K01 字段属性。</summary>
 public sealed record FieldDefinitionDto
 {
@@ -30,6 +33,9 @@ public sealed record FieldDefinitionDto
 
     public FieldRules? Rules { get; init; }
 
+    /// <summary>引用字段指向的对象与候选项接口（契约 §3.4）。</summary>
+    public ReferenceOptions? Reference { get; init; }
+
     public bool Required { get; init; }
 
     public bool Filterable { get; init; }
@@ -52,6 +58,7 @@ public sealed record FieldDefinitionDto
         Options = field.Options,
         Scale = field.Scale,
         Rules = field.Rules,
+        Reference = field.Reference,
         Required = field.Required,
         Filterable = field.Filterable,
         ListVisible = field.ListVisible,
@@ -66,8 +73,11 @@ public sealed record CreateCustomFieldRequest
     /// <summary>字段编码 <c>^[a-z][a-z0-9_]{0,39}$</c>，创建后不可改；同一对象内不可与现有或已删除的字段重复。</summary>
     public string? Code { get; init; }
 
-    /// <summary>字段类型，创建后不可改。MVP：text / textarea / integer / decimal / date / datetime / select / multiSelect / switch。</summary>
+    /// <summary>字段类型，创建后不可改。text / textarea / integer / decimal / date / datetime / select / multiSelect / switch / reference（附件、计算字段暂不开放）。</summary>
     public FieldType? Type { get; init; }
+
+    /// <summary>引用的业务对象代码，仅 <c>reference</c> 类型必填（如 <c>basedata.unit</c>），创建后不可改；可选对象见 <c>GET /api/kernel/reference-targets</c>。</summary>
+    public string? ReferenceObject { get; init; }
 
     /// <summary>字段名称，至多 50 字。</summary>
     public string? Name { get; init; }

@@ -53,6 +53,9 @@ internal sealed class FieldDefinition : ITenantOwned, IVersioned
 
     public IReadOnlyList<FieldOption>? Options { get; private set; }
 
+    /// <summary>引用字段指向的业务对象代码（BE-110），仅 <c>reference</c>；与类型一样创建后不可改。</summary>
+    public string? ReferenceObject { get; private set; }
+
     public int? Scale { get; private set; }
 
     public FieldRules? Rules { get; private set; }
@@ -78,7 +81,8 @@ internal sealed class FieldDefinition : ITenantOwned, IVersioned
     public string Key => CustomFields.KeyOf(Code);
 
     public static Result<FieldDefinition> Create(
-        string businessObjectCode, string? code, FieldType? type, CustomFieldSpec spec, DateTimeOffset now, Guid userId)
+        string businessObjectCode, string? code, FieldType? type, string? referenceObject, Func<string, bool> isKnownTarget,
+        CustomFieldSpec spec, DateTimeOffset now, Guid userId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(businessObjectCode);
         ArgumentNullException.ThrowIfNull(spec);
@@ -88,6 +92,7 @@ internal sealed class FieldDefinition : ITenantOwned, IVersioned
         errors.AddRange(CustomFieldValidator.ValidateType(type));
         if (type is { } validType && FieldTypes.CustomSupported.Contains(validType))
         {
+            errors.AddRange(CustomFieldValidator.ValidateReference(validType, referenceObject, isKnownTarget));
             errors.AddRange(CustomFieldValidator.ValidateSpec(validType, spec));
         }
 
@@ -102,6 +107,7 @@ internal sealed class FieldDefinition : ITenantOwned, IVersioned
             BusinessObjectCode = businessObjectCode,
             Code = code!, // 上面已校验非空
             Type = type!.Value, // 上面已校验非空
+            ReferenceObject = type == FieldType.Reference ? referenceObject : null,
             CreatedAt = now,
             CreatedBy = userId,
         };
@@ -149,8 +155,9 @@ internal sealed class FieldDefinition : ITenantOwned, IVersioned
         UpdatedBy = userId;
     }
 
-    public ObjectField ToObjectField() => new()
+    public ObjectField ToObjectField(ReferenceOptions? reference = null) => new()
     {
+        Reference = reference,
         Key = Key,
         Source = FieldSource.Custom,
         Type = Type,

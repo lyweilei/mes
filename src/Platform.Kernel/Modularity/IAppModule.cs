@@ -32,6 +32,12 @@ public interface IAppModule
     /// <summary>可配置编码规则的业务对象（BE-107）。代码以 <c>{Code}.</c> 开头。</summary>
     IEnumerable<Numbering.NumberingObjectDefinition> NumberingObjects => [];
 
+    /// <summary>
+    /// 可被自定义引用字段指向的业务对象（BE-110）：对象代码与候选项接口。模块须同时提供同代码的 <c>IReferenceDisplayResolver</c>，
+    /// 内核据此校验被引用记录存在、并解析显示名。代码以 <c>{Code}.</c> 开头。
+    /// </summary>
+    IEnumerable<ReferenceTargetDefinition> ReferenceTargets => [];
+
     /// <summary>注册本模块的服务。</summary>
     void RegisterServices(IServiceCollection services, IConfiguration configuration);
 

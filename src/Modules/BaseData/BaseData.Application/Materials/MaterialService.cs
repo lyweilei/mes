@@ -8,6 +8,7 @@ using BuildingBlocks.Concurrency;
 using BuildingBlocks.Errors;
 using Platform.Kernel.Errors;
 using Platform.Kernel.Forms;
+using Platform.Kernel.Lists;
 using Platform.Kernel.Metadata;
 using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Numbering;
@@ -31,6 +32,7 @@ public sealed class MaterialService(
     INumberingService numbering,
     IObjectFieldProvider fieldProvider,
     IFieldAccessProvider fieldAccess,
+    IEnumerable<IReferenceDisplayResolver> referenceResolvers,
     IDynamicListService listService,
     ITenantContext tenantContext,
     TimeProvider timeProvider)
@@ -103,6 +105,12 @@ public sealed class MaterialService(
             return ext.Error;
         }
 
+        var extReferences = await ReferenceExistence.CheckAsync(referenceResolvers, fields, ext.Value, null, cancellationToken).ConfigureAwait(false);
+        if (extReferences.IsFailure)
+        {
+            return extReferences.Error;
+        }
+
         var now = timeProvider.GetUtcNow();
         var userId = tenantContext.UserId!.Value; // RequireUser 已确认
 
@@ -171,7 +179,7 @@ public sealed class MaterialService(
             return ReferenceInvalid(input);
         }
 
-        return ToRecord(material, fields, references.Value);
+        return await ToRecordAsync(material, fields, references.Value, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>修改：未提交的字段保持原值（契约 §6.2 要求前端提交全部字段，缺省不视为清空）；编码不可修改。</summary>
@@ -222,6 +230,12 @@ public sealed class MaterialService(
                         return ext.Error;
                     }
 
+                    var extReferences = await ReferenceExistence.CheckAsync(referenceResolvers, fields, ext.Value, material.Ext, token).ConfigureAwait(false);
+                    if (extReferences.IsFailure)
+                    {
+                        return extReferences.Error;
+                    }
+
                     // 未提交（或被字段权限隐藏）的字段保持原值；提交了 null 表示清空（仅分类 / 规格可空）
                     var has = request.Values;
                     var uomId = has.ContainsKey(MaterialFields.UomId) ? input.UomId : material.UomId;
@@ -256,7 +270,7 @@ public sealed class MaterialService(
 
                     repository.ExpectVersion(material, version);
                     await repository.SaveChangesAsync(token).ConfigureAwait(false);
-                    return ToRecord(material, fields, resolved.Value);
+                    return await ToRecordAsync(material, fields, resolved.Value, token).ConfigureAwait(false);
                 },
                 cancellationToken).ConfigureAwait(false);
         }
@@ -347,16 +361,25 @@ public sealed class MaterialService(
     {
         var category = material.CategoryId is { } categoryId ? await repository.FindCategoryAsync(categoryId, cancellationToken).ConfigureAwait(false) : null;
         var unit = await repository.FindUnitAsync(material.UomId, cancellationToken).ConfigureAwait(false);
-        return ToRecord(material, fields, new ResolvedReferences(category, unit));
+        return await ToRecordAsync(material, fields, new ResolvedReferences(category, unit), cancellationToken).ConfigureAwait(false);
     }
 
-    private static RecordData ToRecord(Material material, ObjectFieldSet fields, ResolvedReferences references) => new()
+    private async Task<RecordData> ToRecordAsync(Material material, ObjectFieldSet fields, ResolvedReferences references, CancellationToken cancellationToken)
     {
-        Id = material.Id,
-        Version = material.Version,
-        Values = ToValues(material, fields),
-        Display = ToDisplay(fields, references),
-    };
+        var display = ToDisplay(fields, references) ?? [];
+        foreach (var (key, name) in await ReferenceExistence.DisplayAsync(referenceResolvers, fields, material.Ext, cancellationToken).ConfigureAwait(false))
+        {
+            display[key] = name;
+        }
+
+        return new RecordData
+        {
+            Id = material.Id,
+            Version = material.Version,
+            Values = ToValues(material, fields),
+            Display = display.Count == 0 ? null : display,
+        };
+    }
 
     /// <summary>引用字段的显示名（契约 §6.1 <c>display</c>），被字段权限隐藏的字段不返回。</summary>
     private static Dictionary<string, JsonElement>? ToDisplay(ObjectFieldSet fields, ResolvedReferences references)

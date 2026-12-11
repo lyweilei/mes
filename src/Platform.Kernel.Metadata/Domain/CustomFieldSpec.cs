@@ -59,6 +59,24 @@ internal static partial class CustomFieldValidator
             _ => [],
         };
 
+    /// <summary>引用字段必须指向已声明的引用目标；其他类型不得带引用对象（BE-110）。</summary>
+    public static IReadOnlyList<FieldError> ValidateReference(FieldType type, string? referenceObject, Func<string, bool> isKnownTarget)
+    {
+        ArgumentNullException.ThrowIfNull(isKnownTarget);
+
+        if (type != FieldType.Reference)
+        {
+            return referenceObject is null ? [] : [FieldError.FromCode("referenceObject", CommonErrors.RequestInvalid)];
+        }
+
+        if (string.IsNullOrWhiteSpace(referenceObject))
+        {
+            return [FieldError.Validation("referenceObject", "validation.required")];
+        }
+
+        return isKnownTarget(referenceObject) ? [] : [FieldError.Validation("referenceObject", "validation.option_invalid")];
+    }
+
     public static IReadOnlyList<FieldError> ValidateSpec(FieldType type, CustomFieldSpec spec)
     {
         ArgumentNullException.ThrowIfNull(spec);

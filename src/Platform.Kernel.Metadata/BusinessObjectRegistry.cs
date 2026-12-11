@@ -14,6 +14,7 @@ internal sealed class BusinessObjectRegistry : IBusinessObjectRegistry
 {
     private readonly Dictionary<string, BusinessObjectDefinition> _byCode;
     private readonly Dictionary<string, string> _fingerprints;
+    private readonly Dictionary<string, ReferenceTargetDefinition> _referenceTargets;
 
     public BusinessObjectRegistry(AppModuleCatalog catalog)
     {
@@ -22,7 +23,17 @@ internal sealed class BusinessObjectRegistry : IBusinessObjectRegistry
         All = [.. catalog.Modules.SelectMany(module => module.BusinessObjects).OrderBy(item => item.Code, StringComparer.Ordinal)];
         _byCode = All.ToDictionary(item => item.Code, StringComparer.Ordinal);
         _fingerprints = All.ToDictionary(item => item.Code, Fingerprint, StringComparer.Ordinal);
+        _referenceTargets = catalog.Modules.SelectMany(module => module.ReferenceTargets).ToDictionary(item => item.ObjectCode, StringComparer.Ordinal);
     }
+
+    /// <summary>自定义引用字段可指向的对象（BE-110）。</summary>
+    public IEnumerable<ReferenceTargetDefinition> ReferenceTargets => _referenceTargets.Values;
+
+    /// <summary>按对象代码取引用目标；未声明返回 <see langword="null"/>。</summary>
+    public ReferenceOptions? ReferenceOptionsFor(string? objectCode) =>
+        objectCode is not null && _referenceTargets.TryGetValue(objectCode, out var target)
+            ? new ReferenceOptions { ObjectCode = target.ObjectCode, LookupUrl = target.LookupUrl }
+            : null;
 
     public IReadOnlyList<BusinessObjectDefinition> All { get; }
 

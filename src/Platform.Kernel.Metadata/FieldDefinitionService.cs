@@ -50,7 +50,7 @@ internal sealed class FieldDefinitionService(
         IReadOnlyList<FieldDefinitionDto> result =
         [
             .. businessObject.SystemFields.Select(field => FieldDefinitionDto.From(BusinessObjectRegistry.ToObjectField(businessObject, field), null)),
-            .. all.Where(field => !field.IsDeleted).Select(field => FieldDefinitionDto.From(field.ToObjectField(), field.Version)),
+            .. all.Where(field => !field.IsDeleted).Select(field => FieldDefinitionDto.From(field.ToObjectField(registry.ReferenceOptionsFor(field.ReferenceObject)), field.Version)),
         ];
         return Result.Ok(result);
     }
@@ -74,7 +74,7 @@ internal sealed class FieldDefinitionService(
 
         var field = await db.ExecuteInTransactionAsync(
             token => FindActiveAsync(objectCode, fieldKey, token), cancellationToken).ConfigureAwait(false);
-        return field is null ? AppError.NotFound() : FieldDefinitionDto.From(field.ToObjectField(), field.Version);
+        return field is null ? AppError.NotFound() : FieldDefinitionDto.From(field.ToObjectField(registry.ReferenceOptionsFor(field.ReferenceObject)), field.Version);
     }
 
     public async Task<Result<FieldDefinitionDto>> CreateAsync(string objectCode, CreateCustomFieldRequest request, CancellationToken cancellationToken)
@@ -102,7 +102,8 @@ internal sealed class FieldDefinitionService(
             Scale = request.Scale,
             Rules = request.Rules,
         };
-        var created = FieldDefinition.Create(objectCode, request.Code, request.Type, spec, timeProvider.GetUtcNow(), tenantContext.UserId!.Value); // RequireUser 已确认
+        var created = FieldDefinition.Create(
+            objectCode, request.Code, request.Type, request.ReferenceObject, code => registry.ReferenceOptionsFor(code) is not null, spec, timeProvider.GetUtcNow(), tenantContext.UserId!.Value); // RequireUser 已确认
         if (created.IsFailure)
         {
             return created.Error;
@@ -137,7 +138,7 @@ internal sealed class FieldDefinitionService(
             return CodeDuplicated(field.Code);
         }
 
-        return FieldDefinitionDto.From(field.ToObjectField(), field.Version);
+        return FieldDefinitionDto.From(field.ToObjectField(registry.ReferenceOptionsFor(field.ReferenceObject)), field.Version);
     }
 
     public async Task<Result<FieldDefinitionDto>> UpdateAsync(
@@ -195,7 +196,7 @@ internal sealed class FieldDefinitionService(
 
                     db.ExpectVersion(field, version);
                     await db.SaveChangesAsync(token).ConfigureAwait(false);
-                    return FieldDefinitionDto.From(field.ToObjectField(), field.Version);
+                    return FieldDefinitionDto.From(field.ToObjectField(registry.ReferenceOptionsFor(field.ReferenceObject)), field.Version);
                 },
                 cancellationToken).ConfigureAwait(false);
         }
@@ -248,7 +249,7 @@ internal sealed class FieldDefinitionService(
         IReadOnlyList<ObjectField> fields =
         [
             .. businessObject.SystemFields.Select(field => BusinessObjectRegistry.ToObjectField(businessObject, field)),
-            .. all.Where(field => !field.IsDeleted).Select(field => field.ToObjectField()),
+            .. all.Where(field => !field.IsDeleted).Select(field => field.ToObjectField(registry.ReferenceOptionsFor(field.ReferenceObject))),
         ];
         return new ObjectFieldSet(businessObject.Code, revision, fields);
     }
