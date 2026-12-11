@@ -14,6 +14,15 @@ public interface IUserRepository
 
     Task<bool> AccountExistsAsync(string account, CancellationToken cancellationToken);
 
+    /// <summary>本租户已启用的用户数（占用名额的用户）。</summary>
+    Task<int> CountEnabledAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// 取得本租户用户名额的事务级排他锁（<c>pg_advisory_xact_lock</c>，事务结束自动释放）。新增或启用用户前先加锁再计数，
+    /// 避免两个并发请求都看到「还有一个名额」而同时通过。
+    /// </summary>
+    Task LockQuotaAsync(CancellationToken cancellationToken);
+
     /// <summary>本租户是否已有租户管理员。</summary>
     Task<bool> TenantAdminExistsAsync(CancellationToken cancellationToken);
 

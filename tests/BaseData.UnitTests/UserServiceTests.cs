@@ -17,6 +17,7 @@ public class UserServiceTests
 
     private readonly IUserRepository _repository = Substitute.For<IUserRepository>();
     private readonly ITenantUserAccountRegistry _accounts = Substitute.For<ITenantUserAccountRegistry>();
+    private readonly ITenantEntitlements _entitlements = Substitute.For<ITenantEntitlements>();
     private readonly ITenantContext _tenant = Substitute.For<ITenantContext>();
     private readonly UserService _service;
 
@@ -27,7 +28,10 @@ public class UserServiceTests
         _tenant.IsResolved.Returns(true);
         _repository.ExecuteInTransactionAsync(Arg.Any<Func<CancellationToken, Task<Result<UserDto>>>>(), Arg.Any<CancellationToken>())
             .Returns(call => call.Arg<Func<CancellationToken, Task<Result<UserDto>>>>()(CancellationToken));
-        _service = new UserService(_repository, _accounts, _tenant, new FakeTimeProvider());
+        _entitlements.GetUserLimitAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns((int?)null);
+        _repository.ExecuteInTransactionAsync(Arg.Any<Func<CancellationToken, Task<int>>>(), Arg.Any<CancellationToken>())
+            .Returns(call => call.Arg<Func<CancellationToken, Task<int>>>()(CancellationToken));
+        _service = new UserService(_repository, _accounts, _entitlements, _tenant, new FakeTimeProvider());
     }
 
     [Fact]
@@ -83,5 +87,65 @@ public class UserServiceTests
         user.Account.ShouldBe("u1");
         user.Phone.ShouldBe("13800138000");
         user.DepartmentIds.ShouldBe([department]);
+    }
+
+    [Fact]
+    public async Task Create_EnabledUserAtLimit_IsRejectedWithUsedAndLimit()
+    {
+        _entitlements.GetUserLimitAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(3);
+        _repository.CountEnabledAsync(Arg.Any<CancellationToken>()).Returns(3);
+
+        var result = await _service.CreateAsync(new SaveUserRequest { Account = "u1", Name = "张三", Phone = "13800138000" }, CancellationToken);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Error.Code.ShouldBe(UserErrors.LimitReached);
+        result.Error.Args["used"].ShouldBe(3);
+        result.Error.Args["limit"].ShouldBe(3);
+        _repository.DidNotReceive().Add(Arg.Any<AppUser>());
+        await _accounts.DidNotReceive().RegisterAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Create_DisabledUserAtLimit_IsAllowed_BecauseItTakesNoSeat()
+    {
+        _entitlements.GetUserLimitAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(1);
+        _repository.CountEnabledAsync(Arg.Any<CancellationToken>()).Returns(1);
+        _accounts.RegisterAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Result.Ok());
+        _accounts.SetEnabledAsync(Arg.Any<Guid>(), false, Arg.Any<CancellationToken>()).Returns(Result.Ok());
+
+        var result = await _service.CreateAsync(new SaveUserRequest { Account = "u1", Name = "张三", Phone = "13800138000", IsEnabled = false }, CancellationToken);
+
+        result.IsSuccess.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Create_BelowLimit_TakesLockThenSucceeds()
+    {
+        _entitlements.GetUserLimitAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(3);
+        _repository.CountEnabledAsync(Arg.Any<CancellationToken>()).Returns(2);
+        _accounts.RegisterAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Result.Ok());
+
+        var result = await _service.CreateAsync(new SaveUserRequest { Account = "u1", Name = "张三", Phone = "13800138000" }, CancellationToken);
+
+        result.IsSuccess.ShouldBeTrue();
+        await _repository.Received(1).LockQuotaAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Quota_ReportsUsedLimitAndCanAdd()
+    {
+        _entitlements.GetUserLimitAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(5);
+        _repository.CountEnabledAsync(Arg.Any<CancellationToken>()).Returns(7);
+
+        var over = (await _service.GetQuotaAsync(CancellationToken)).Value;
+
+        over.Used.ShouldBe(7);
+        over.Limit.ShouldBe(5);
+        over.CanAdd.ShouldBeFalse("购买数被调低到已用之下：只能等降到购买数以下");
+
+        _entitlements.GetUserLimitAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns((int?)null);
+        var unlimited = (await _service.GetQuotaAsync(CancellationToken)).Value;
+        unlimited.Limit.ShouldBeNull();
+        unlimited.CanAdd.ShouldBeTrue();
     }
 }

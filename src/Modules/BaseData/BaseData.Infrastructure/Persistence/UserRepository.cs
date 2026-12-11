@@ -3,10 +3,11 @@ using BaseData.Contracts.Users;
 using BaseData.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Platform.Kernel.MultiTenancy;
 
 namespace BaseData.Infrastructure.Persistence;
 
-internal sealed class UserRepository(BaseDataDbContext db) : IUserRepository
+internal sealed class UserRepository(BaseDataDbContext db, ITenantContext tenantContext) : IUserRepository
 {
     public Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken) =>
         db.ExecuteInTransactionAsync(action, cancellationToken);
@@ -16,6 +17,15 @@ internal sealed class UserRepository(BaseDataDbContext db) : IUserRepository
 
     public Task<bool> AccountExistsAsync(string account, CancellationToken cancellationToken) =>
         db.Users.AnyAsync(user => user.Account == account, cancellationToken);
+
+    public Task<int> CountEnabledAsync(CancellationToken cancellationToken) =>
+        db.Users.CountAsync(user => user.IsEnabled, cancellationToken);
+
+    public async Task LockQuotaAsync(CancellationToken cancellationToken)
+    {
+        var key = $"basedata.user_quota:{tenantContext.TenantId}";
+        await db.Database.ExecuteSqlAsync($"select pg_advisory_xact_lock(hashtextextended({key}, 0))", cancellationToken).ConfigureAwait(false);
+    }
 
     public Task<bool> TenantAdminExistsAsync(CancellationToken cancellationToken) =>
         db.Users.AnyAsync(user => user.IsTenantAdmin, cancellationToken);

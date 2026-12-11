@@ -79,3 +79,16 @@ public sealed record UserListQuery
 
     public int PageSize { get; init; } = 20;
 }
+
+/// <summary>启用用户数配额（PRD F-O03）：已用 / 购买。停用的用户不占名额。</summary>
+public sealed record UserQuotaDto
+{
+    /// <summary>已启用的用户数。</summary>
+    public required int Used { get; init; }
+
+    /// <summary>购买数；为空表示不限制。</summary>
+    public int? Limit { get; init; }
+
+    /// <summary>是否还能新增或启用用户（已用 &lt; 购买数，或不限制）。</summary>
+    public required bool CanAdd { get; init; }
+}

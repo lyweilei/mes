@@ -27,6 +27,12 @@ internal static class UserEndpoints
             .WithSummary("用户列表（分页；keyword 匹配账号 / 姓名 / 手机号，departmentId 只含直属）")
             .Produces<UserListResponse>();
 
+        endpoints.MapGet(Resource + "/quota", async (UserService service, CancellationToken cancellationToken) =>
+            (await service.GetQuotaAsync(cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .WithName("GetUserQuota")
+            .WithSummary("启用用户数「已用 / 购买」（停用的用户不占名额；limit 为空表示不限制）")
+            .Produces<UserQuotaDto>();
+
         endpoints.MapGet(Item, async (Guid id, UserService service, CancellationToken cancellationToken) =>
             (await service.GetAsync(id, cancellationToken).ConfigureAwait(false)).ToHttpResult())
             .WithName("GetUser")

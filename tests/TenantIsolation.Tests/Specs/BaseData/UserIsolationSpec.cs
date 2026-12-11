@@ -46,6 +46,18 @@ public sealed class UserIsolationSpec : TenantIsolationSpec
             return new CrossTenantRequest(Users, Marker: created.Account);
         }),
 
+        CrossTenantCase.Custom("GET", "/api/basedata/users/quota", async (owner, other, cancellationToken) =>
+        {
+            // 「已用」只统计本租户的启用用户：本租户新增一个用户后，其他租户的已用数不变
+            var before = await other.GetAsync<JsonElement>("/api/basedata/users/quota", cancellationToken);
+            await CreateAsync(owner, UniqueAccount(), UniquePhone(), cancellationToken);
+            var mine = await owner.GetAsync<JsonElement>("/api/basedata/users/quota", cancellationToken);
+            var after = await other.GetAsync<JsonElement>("/api/basedata/users/quota", cancellationToken);
+
+            mine.GetProperty("used").GetInt32().ShouldBeGreaterThan(0);
+            after.GetProperty("used").GetInt32().ShouldBe(before.GetProperty("used").GetInt32());
+        }),
+
         CrossTenantCase.NotFound("GET", User, async (owner, cancellationToken) =>
         {
             var created = await CreateAsync(owner, UniqueAccount(), UniquePhone(), cancellationToken);

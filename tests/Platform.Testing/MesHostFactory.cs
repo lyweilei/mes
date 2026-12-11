@@ -15,6 +15,9 @@ namespace Platform.Testing;
 public sealed class MesHostFactory<TEntryPoint>(MesPostgresDatabase database) : WebApplicationFactory<TEntryPoint>
     where TEntryPoint : class
 {
+    /// <summary>宿主使用的额度来源（替换默认的读配置实现）：测试里按租户设定购买的用户数。</summary>
+    public TestTenantEntitlements Entitlements { get; } = new();
+
     /// <summary>宿主中注册的全部租户上下文（宿主构建后才有值）。</summary>
     public IReadOnlyList<Type> TenantDbContextTypes { get; private set; } = [];
 
@@ -74,6 +77,8 @@ public sealed class MesHostFactory<TEntryPoint>(MesPostgresDatabase database) : 
 
         builder.ConfigureTestServices(services =>
         {
+            services.AddSingleton<Platform.Kernel.MultiTenancy.ITenantEntitlements>(Entitlements);
+
             TenantDbContextTypes = [.. services
                 .Select(descriptor => descriptor.ServiceType)
                 .Where(type => type.IsSubclassOf(typeof(TenantDbContext)))

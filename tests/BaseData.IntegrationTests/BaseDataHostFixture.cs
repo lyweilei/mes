@@ -39,6 +39,9 @@ public sealed class BaseDataHostFixture : IAsyncLifetime
     public HttpClient CreateClient(Guid? tenantId = null, Guid? userId = null, bool withUser = true) =>
         Factory.CreateTenantClient(tenantId ?? Guid.CreateVersion7(), withUser ? userId ?? Guid.CreateVersion7() : null);
 
+    /// <summary>设定租户购买的用户数（PRD F-O03），未设定则不限制。</summary>
+    public void SetUserLimit(Guid tenantId, int limit) => Factory.Entitlements.SetUserLimit(tenantId, limit);
+
     /// <summary>按租户开通的方式调用基础资料的初始化钩子（BE-402 就绪前由测试代为执行）：租户上下文设为新租户、没有用户。</summary>
     public async Task ProvisionTenantAsync(Guid tenantId, string adminPhone, CancellationToken cancellationToken)
     {

@@ -17,6 +17,7 @@ namespace BaseData.Application.Users;
 public sealed class UserService(
     IUserRepository repository,
     ITenantUserAccountRegistry accounts,
+    ITenantEntitlements entitlements,
     ITenantContext tenantContext,
     TimeProvider timeProvider)
 {
@@ -59,6 +60,7 @@ public sealed class UserService(
         // 租户管理员只能由开通租户生成（ProvisionTenantAdminAsync），普通新增永远是普通用户
         return await CreateCoreAsync(
             () => AppUser.Create(request.Account, request.Name, request.Phone, request.DepartmentIds ?? [], request.IsEnabled, timeProvider.GetUtcNow(), tenantContext.UserId!.Value), // RequireUser 已确认
+            enforceQuota: true,
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -78,11 +80,11 @@ public sealed class UserService(
             return Result.Ok();
         }
 
-        var created = await CreateCoreAsync(() => AppUser.CreateTenantAdmin(adminPhone, timeProvider.GetUtcNow()), cancellationToken).ConfigureAwait(false);
+        var created = await CreateCoreAsync(() => AppUser.CreateTenantAdmin(adminPhone, timeProvider.GetUtcNow()), enforceQuota: false, cancellationToken).ConfigureAwait(false);
         return created.IsSuccess ? Result.Ok() : created.Error;
     }
 
-    private async Task<Result<UserDto>> CreateCoreAsync(Func<Result<AppUser>> build, CancellationToken cancellationToken)
+    private async Task<Result<UserDto>> CreateCoreAsync(Func<Result<AppUser>> build, bool enforceQuota, CancellationToken cancellationToken)
     {
         var registered = (Guid?)null;
         var account = "";
@@ -107,6 +109,12 @@ public sealed class UserService(
                     if (await CheckDepartmentsAsync(user.DepartmentIds, current: [], token).ConfigureAwait(false) is { } invalid)
                     {
                         return invalid;
+                    }
+
+                    // 租户管理员是开通时自带的，不受购买数限制；其余启用的新用户占一个名额
+                    if (enforceQuota && user.IsEnabled && await CheckQuotaAsync(token).ConfigureAwait(false) is { } full)
+                    {
+                        return full;
                     }
 
                     repository.Add(user);
@@ -201,6 +209,11 @@ public sealed class UserService(
                     }
 
                     var previous = user.IsEnabled;
+                    if (!previous && request.IsEnabled && await CheckQuotaAsync(token).ConfigureAwait(false) is { } full)
+                    {
+                        return full; // 重新启用同样占一个名额
+                    }
+
                     var updated = user.Update(request.Name, departmentIds, request.IsEnabled, timeProvider.GetUtcNow(), tenantContext.UserId!.Value); // RequireUser 已确认
                     if (updated.IsFailure)
                     {
@@ -238,6 +251,37 @@ public sealed class UserService(
             await accounts.SetEnabledAsync(done.UserId, done.Previous, CancellationToken.None).ConfigureAwait(false);
             throw;
         }
+    }
+
+    /// <summary>用户数配额：已用 / 购买。</summary>
+    public async Task<Result<UserQuotaDto>> GetQuotaAsync(CancellationToken cancellationToken)
+    {
+        if (!tenantContext.IsResolved)
+        {
+            return AuthErrors.SessionExpired;
+        }
+
+        var limit = await entitlements.GetUserLimitAsync(tenantContext.TenantId!.Value, cancellationToken).ConfigureAwait(false); // 上面已确认
+        var used = await repository.ExecuteInTransactionAsync(repository.CountEnabledAsync, cancellationToken).ConfigureAwait(false);
+        return new UserQuotaDto { Used = used, Limit = limit, CanAdd = limit is null || used < limit };
+    }
+
+    /// <summary>
+    /// 新增或启用用户前检查名额（PRD F-O03）：先加租户级锁再计数，已用 ≥ 购买数则拒绝。购买数被调低到已用之下时不动现有用户，
+    /// 只是在降到购买数以下之前不能新增或启用。必须在事务内调用。
+    /// </summary>
+    private async Task<AppError?> CheckQuotaAsync(CancellationToken cancellationToken)
+    {
+        if (await entitlements.GetUserLimitAsync(tenantContext.TenantId!.Value, cancellationToken).ConfigureAwait(false) is not { } limit) // 调用方已确认租户
+        {
+            return null;
+        }
+
+        await repository.LockQuotaAsync(cancellationToken).ConfigureAwait(false);
+        var used = await repository.CountEnabledAsync(cancellationToken).ConfigureAwait(false);
+        return used >= limit
+            ? new AppError(UserErrors.LimitReached, new Dictionary<string, object?>(StringComparer.Ordinal) { ["used"] = used, ["limit"] = limit })
+            : null;
     }
 
     private async Task SyncEnabledAsync(Guid userId, bool enabled, CancellationToken cancellationToken)

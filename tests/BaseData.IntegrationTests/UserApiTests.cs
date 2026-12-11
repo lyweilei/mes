@@ -290,4 +290,113 @@ public class UserApiTests(BaseDataHostFixture fixture)
         command.Parameters.AddWithValue("phone", phone);
         return (string?)await command.ExecuteScalarAsync(CancellationToken);
     }
+
+    [Fact]
+    public async Task Create_AtLimit_IsRejected_AndDisabledUsersTakeNoSeat()
+    {
+        var tenantId = Guid.CreateVersion7();
+        using var client = fixture.CreateClient(tenantId);
+        fixture.SetUserLimit(tenantId, 2);
+        await CreateAsync(client, "u-1", "A", UniquePhone());
+        await CreateAsync(client, "u-2", "B", UniquePhone());
+
+        var phone = UniquePhone();
+        using var rejected = await client.PostAsJsonAsync(Users, new { account = "u-3", name = "C", phone }, CancellationToken);
+        var problem = await ReadProblemAsync(rejected, HttpStatusCode.UnprocessableEntity, "basedata.user.limit_reached");
+        problem["args"]!["used"]!.GetValue<int>().ShouldBe(2);
+        problem["args"]!["limit"]!.GetValue<int>().ShouldBe(2);
+        (await AccountStatusAsync(phone)).ShouldBeNull("被拒绝的新增不应留下登录账号");
+
+        // 停用的用户不占名额：能新增停用用户，停用一个启用用户后也能再新增
+        await CreateAsync(client, "u-off", "D", UniquePhone(), isEnabled: false);
+        var quota = await client.GetFromJsonAsync<JsonObject>(Users + "/quota", CancellationToken);
+        quota!["used"]!.GetValue<int>().ShouldBe(2);
+        quota["limit"]!.GetValue<int>().ShouldBe(2);
+        quota["canAdd"]!.GetValue<bool>().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Enable_AtLimit_IsRejected_UntilASeatIsFreed()
+    {
+        var tenantId = Guid.CreateVersion7();
+        using var client = fixture.CreateClient(tenantId);
+        fixture.SetUserLimit(tenantId, 1);
+        var first = await CreateAsync(client, "u-1", "A", UniquePhone());
+        var off = await CreateAsync(client, "u-off", "B", UniquePhone(), isEnabled: false);
+
+        using var rejected = await PutAsync(client, off, isEnabled: true);
+        await ReadProblemAsync(rejected, HttpStatusCode.UnprocessableEntity, "basedata.user.limit_reached");
+        (await AccountStatusAsync(off["phone"]!.GetValue<string>())).ShouldBe("disabled");
+
+        // 已启用用户修改其他内容不受限制；停用后空出名额，再启用成功
+        var renamed = await UpdateAsync(client, first, name: "A2");
+        var freed = await UpdateAsync(client, renamed, isEnabled: false);
+        var enabled = await UpdateAsync(client, off, isEnabled: true);
+        enabled["isEnabled"]!.GetValue<bool>().ShouldBeTrue();
+        freed["isEnabled"]!.GetValue<bool>().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task LimitLoweredBelowUsed_KeepsExistingUsers_ButBlocksNewOnes()
+    {
+        var tenantId = Guid.CreateVersion7();
+        using var client = fixture.CreateClient(tenantId);
+        var a = await CreateAsync(client, "u-1", "A", UniquePhone());
+        await CreateAsync(client, "u-2", "B", UniquePhone());
+        await CreateAsync(client, "u-3", "C", UniquePhone());
+
+        fixture.SetUserLimit(tenantId, 1); // 运营调低购买数
+
+        var quota = await client.GetFromJsonAsync<JsonObject>(Users + "/quota", CancellationToken);
+        quota!["used"]!.GetValue<int>().ShouldBe(3);
+        quota["canAdd"]!.GetValue<bool>().ShouldBeFalse();
+        (await ListAsync(client, "?isEnabled=true")).Count.ShouldBe(3, "不自动停用任何人");
+        await UpdateAsync(client, a, name: "A2"); // 已有用户照常使用
+
+        using var rejected = await client.PostAsJsonAsync(Users, new { account = "u-4", name = "D", phone = UniquePhone() }, CancellationToken);
+        await ReadProblemAsync(rejected, HttpStatusCode.UnprocessableEntity, "basedata.user.limit_reached");
+    }
+
+    [Fact]
+    public async Task ConcurrentCreates_NeverExceedLimit()
+    {
+        var tenantId = Guid.CreateVersion7();
+        using var client = fixture.CreateClient(tenantId);
+        fixture.SetUserLimit(tenantId, 3);
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 8).Select(index =>
+            client.PostAsJsonAsync(Users, new { account = $"u-{index}", name = "N", phone = UniquePhone() }, CancellationToken)));
+
+        responses.Count(response => response.StatusCode == HttpStatusCode.Created).ShouldBe(3);
+        responses.Count(response => response.StatusCode == HttpStatusCode.UnprocessableEntity).ShouldBe(5);
+        foreach (var response in responses)
+        {
+            response.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task Provisioning_AdminIgnoresLimit_AndCountsAsUsed()
+    {
+        var tenantId = Guid.CreateVersion7();
+        fixture.SetUserLimit(tenantId, 1);
+
+        await fixture.ProvisionTenantAsync(tenantId, UniquePhone(), CancellationToken);
+
+        using var client = fixture.CreateClient(tenantId);
+        var quota = await client.GetFromJsonAsync<JsonObject>(Users + "/quota", CancellationToken);
+        quota!["used"]!.GetValue<int>().ShouldBe(1);
+        quota["canAdd"]!.GetValue<bool>().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Quota_WithoutConfiguredLimit_IsUnlimited()
+    {
+        using var client = fixture.CreateClient();
+
+        var quota = await client.GetFromJsonAsync<JsonObject>(Users + "/quota", CancellationToken);
+
+        quota!["limit"].ShouldBeNull();
+        quota["canAdd"]!.GetValue<bool>().ShouldBeTrue();
+    }
 }

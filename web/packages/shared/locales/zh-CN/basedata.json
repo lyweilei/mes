@@ -9,6 +9,7 @@
   "error.basedata.department.circular_parent": "上级部门不能是自己或自己的下级",
   "error.basedata.department.has_children": "存在下级部门，不能删除",
   "error.basedata.user.admin_protected": "租户管理员不能停用或删除",
+  "error.basedata.user.limit_reached": "用户数已达上限（已用 {used} / 购买 {limit}），请联系平台升级",
   "field.basedata.bom.child_material": "子项物料",
   "field.basedata.bom.loss_rate": "损耗率（%）",
   "field.basedata.bom.parent_material": "父项物料",
