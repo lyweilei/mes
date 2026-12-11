@@ -5,7 +5,9 @@ import ElementPlus from 'element-plus'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import { authPlugin, type AuthContext } from './auth-context'
+import { API_CLIENTS, type ApiClients } from '@/platform/api/api-clients'
+
+import { AUTH_SESSION } from './auth-context'
 import LoginPage from './LoginPage.vue'
 
 const i18n = createAppI18n()
@@ -23,14 +25,13 @@ function fakeAuth() {
       isAuthenticated: vi.fn(() => false),
       signIn: vi.fn(() => Promise.resolve()),
       signOut: vi.fn(() => Promise.resolve()),
-      onExpired: vi.fn(() => () => undefined),
     },
     authClient: {
       sendSmsCode: vi.fn((): Promise<SmsCodeSent> =>
         Promise.resolve({ resendAfterSeconds: 60, expiresInSeconds: 300 }),
       ),
     },
-  } satisfies AuthContext
+  }
 }
 
 async function mountPage(auth = fakeAuth(), path = '/login') {
@@ -43,7 +44,13 @@ async function mountPage(auth = fakeAuth(), path = '/login') {
   })
   await router.push(path)
   const wrapper = mount(LoginPage, {
-    global: { plugins: [ElementPlus, i18n, router, authPlugin(auth)] },
+    global: {
+      plugins: [ElementPlus, i18n, router],
+      provide: {
+        [AUTH_SESSION]: auth.session,
+        [API_CLIENTS]: { auth: auth.authClient } as unknown as ApiClients,
+      },
+    },
     attachTo: document.body,
   })
   const phone = wrapper.find('.login-page__phone input')

@@ -5,9 +5,10 @@ import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
+import { useApi } from '@/platform/api/api-clients'
 import { safeRedirect } from '@/router/auth-guard'
 
-import { useAuth } from './auth-context'
+import { useAuthSession } from './auth-context'
 import { useCountdown } from './useCountdown'
 
 /** 中国大陆手机号（与后端 PhoneNumber 一致）与 6 位数字验证码（PRD F-A01） */
@@ -21,7 +22,8 @@ type Field = 'phone' | 'code'
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
-const { session, authClient } = useAuth()
+const session = useAuthSession()
+const api = useApi()
 const countdown = useCountdown()
 
 const formRef = ref<FormInstance>()
@@ -97,7 +99,7 @@ async function sendCode(): Promise<void> {
   sending.value = true
   notice.value = null
   try {
-    const sent = await authClient.sendSmsCode({ phone: form.phone.trim() })
+    const sent = await api.auth.sendSmsCode({ phone: form.phone.trim() })
     countdown.start(sent.resendAfterSeconds)
     notice.value = {
       type: 'success',

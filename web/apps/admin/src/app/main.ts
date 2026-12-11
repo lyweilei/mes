@@ -8,7 +8,8 @@ import { createPinia } from 'pinia'
 import { createApp } from 'vue'
 import VxeUITable from 'vxe-table'
 
-import { authPlugin, createAuthContext } from '@/platform/auth/auth-context'
+import { API_CLIENTS, createApiClients } from '@/platform/api/api-clients'
+import { AUTH_SESSION } from '@/platform/auth/auth-context'
 import { createPageRegistry } from '@/platform/module/define-module'
 import { createAppRouter } from '@/router'
 
@@ -24,7 +25,8 @@ const session = createAuthSession()
 const app = createApp(AppRoot)
 app.use(createPinia())
 app.use(i18n)
-app.use(authPlugin(createAuthContext(session)))
+app.provide(AUTH_SESSION, session)
+app.provide(API_CLIENTS, createApiClients(session.http))
 app.use(createAppRouter(createPageRegistry(appModules), session))
 app.use(ElementPlus)
 app.use(VxeUITable)
