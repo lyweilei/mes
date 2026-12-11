@@ -7,12 +7,15 @@ public static class KernelMenus
 {
     public const string Root = "kernel.root";
 
+    public const string Role = "kernel.role";
+
     public const string Numbering = "kernel.numbering";
 
     /// <summary>目录排在各业务模块之后；页面 key 约定见前端 <c>router/dynamic-routes.ts</c>：<c>/kernel/numbering</c> → <c>kernel.numbering.list</c>。</summary>
     public static IReadOnlyList<MenuDefinition> All { get; } =
     [
         new(Root, null, null, null, 900),
+        new(Role, Root, "/kernel/role", KernelPermissions.RoleView, 10),
         new(Numbering, Root, "/kernel/numbering", KernelPermissions.NumberingView, 20),
     ];
 }

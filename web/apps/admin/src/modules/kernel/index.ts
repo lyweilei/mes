@@ -3,6 +3,8 @@ import { defineModule } from '@/platform/module/define-module'
 export default defineModule({
   code: 'kernel',
   pages: {
+    // 角色与权限（FE-104）：菜单路由 /kernel/role
+    'kernel.role.list': () => import('./pages/RoleManagePage.vue'),
     // 编码规则配置（FE-105）：菜单路由 /kernel/numbering，由后端 KernelMenus 声明
     'kernel.numbering.list': () => import('./pages/NumberingRulePage.vue'),
     'kernel.workbench.home': () => import('./pages/WorkbenchHomePage.vue'),
