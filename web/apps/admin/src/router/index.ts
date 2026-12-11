@@ -9,6 +9,12 @@ import {
 import type { PageLoader } from '@/platform/module/define-module'
 
 import { installAuthGuard, LOGIN_ROUTE_NAME, type AuthState } from './auth-guard'
+import {
+  installDynamicRoutes,
+  LAYOUT_ROUTE_NAME,
+  NOT_FOUND_ROUTE_NAME,
+  type ShellBridge,
+} from './dynamic-routes'
 
 /** 首页对应的页面 key */
 export const HOME_PAGE_KEY = 'kernel.workbench.home'
@@ -25,7 +31,7 @@ function devRoutes(registry: ReadonlyMap<string, PageLoader>): RouteRecordRaw[] 
 
 /**
  * 按页面 key 取页面组件。
- * 业务路由不在此硬编码：菜单与路由由后端元数据下发后，按页面 key 动态装配（FE-101）。
+ * 业务路由不在此硬编码：菜单由后端元数据下发后，按页面 key 动态装配（`dynamic-routes.ts`，FE-101）。
  */
 export function resolvePage(
   registry: ReadonlyMap<string, PageLoader>,
@@ -42,6 +48,7 @@ export function createAppRouter(
   registry: ReadonlyMap<string, PageLoader>,
   auth: AuthState,
   history: RouterHistory = createWebHistory(import.meta.env.BASE_URL),
+  shell?: ShellBridge,
 ): Router {
   const routes: RouteRecordRaw[] = [
     {
@@ -52,13 +59,14 @@ export function createAppRouter(
     },
     {
       path: '/',
+      name: LAYOUT_ROUTE_NAME,
       component: () => import('@/platform/layout/AdminLayout.vue'),
       children: [
         { path: '', name: 'home', component: resolvePage(registry, HOME_PAGE_KEY) },
         ...devRoutes(registry),
         {
           path: ':pathMatch(.*)*',
-          name: 'not-found',
+          name: NOT_FOUND_ROUTE_NAME,
           component: () => import('@/platform/layout/NotFoundPage.vue'),
         },
       ],
@@ -66,5 +74,8 @@ export function createAppRouter(
   ]
   const router = createRouter({ history, routes })
   installAuthGuard(router, auth)
+  if (shell) {
+    installDynamicRoutes(router, registry, shell)
+  }
   return router
 }

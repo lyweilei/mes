@@ -13,6 +13,8 @@ import VxeUITable from 'vxe-table'
 
 import { API_CLIENTS, createApiClients } from '@/platform/api/api-clients'
 import { AUTH_SESSION } from '@/platform/auth/auth-context'
+import { useShellStore } from '@/platform/layout/shell.store'
+import { vPermission } from '@/platform/directives/permission'
 import { createPageRegistry } from '@/platform/module/define-module'
 import { createAppRouter } from '@/router'
 
@@ -25,12 +27,27 @@ document.title = i18n.global.t('common.app.admin_title')
 // 登录会话：令牌存 localStorage（7 天免登录，PRD F-A05），生成的客户端都以 session.http 发请求
 const session = createAuthSession()
 
+const api = createApiClients(session.http)
+const pinia = createPinia()
 const app = createApp(AppRoot)
-app.use(createPinia())
+app.use(pinia)
+app.directive('permission', vPermission)
 app.use(i18n)
 app.provide(AUTH_SESSION, session)
-app.provide(API_CLIENTS, createApiClients(session.http))
-app.use(createAppRouter(createPageRegistry(appModules), session))
+app.provide(API_CLIENTS, api)
+app.use(
+  createAppRouter(createPageRegistry(appModules), session, undefined, {
+    // 外壳数据（用户、菜单、权限）在路由守卫里先加载；失败时放行，由菜单区提示重试
+    async load() {
+      const shell = useShellStore(pinia)
+      if (shell.status === 'idle') {
+        await shell.load(api)
+      }
+      return shell.status === 'ready' ? shell.menus : null
+    },
+    reset: () => useShellStore(pinia).reset(),
+  }),
+)
 app.use(ElementPlus)
 // vxe-table 的加载遮罩与溢出提示依赖 vxe-pc-ui 的这两个组件，按需注册
 app.use(VxeLoading)
