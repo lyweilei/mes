@@ -2284,6 +2284,15 @@ export interface IBasedataClient {
     createUnit(body: SaveUnitRequest, signal?: AbortSignal): Promise<UnitDto>;
 
     /**
+     * 计量单位候选项（只含启用的单位；引用字段 lookupUrl：keyword / page / pageSize）
+     * @param keyword (optional) 
+     * @param page (optional) 
+     * @param pageSize (optional) 
+     * @return OK
+     */
+    lookupUnits(keyword?: string | undefined, page?: number | undefined, pageSize?: number | undefined, signal?: AbortSignal): Promise<LookupResponse>;
+
+    /**
      * 单个计量单位
      * @return OK
      */
@@ -2312,6 +2321,15 @@ export interface IBasedataClient {
      * @return Created
      */
     createMaterialCategory(body: SaveMaterialCategoryRequest, signal?: AbortSignal): Promise<MaterialCategoryDto>;
+
+    /**
+     * 物料分类候选项（引用字段 lookupUrl：keyword / page / pageSize）
+     * @param keyword (optional) 
+     * @param page (optional) 
+     * @param pageSize (optional) 
+     * @return OK
+     */
+    lookupMaterialCategories(keyword?: string | undefined, page?: number | undefined, pageSize?: number | undefined, signal?: AbortSignal): Promise<LookupResponse>;
 
     /**
      * 单个物料分类
@@ -3463,6 +3481,101 @@ export class BasedataClient implements IBasedataClient {
     }
 
     /**
+     * 计量单位候选项（只含启用的单位；引用字段 lookupUrl：keyword / page / pageSize）
+     * @param keyword (optional) 
+     * @param page (optional) 
+     * @param pageSize (optional) 
+     * @return OK
+     */
+    lookupUnits(keyword?: string | undefined, page?: number | undefined, pageSize?: number | undefined, signal?: AbortSignal): Promise<LookupResponse> {
+        let url_ = this.baseUrl + "/api/basedata/units/lookup?";
+        if (keyword === null)
+            throw new globalThis.Error("The parameter 'keyword' cannot be null.");
+        else if (keyword !== undefined)
+            url_ += "keyword=" + encodeURIComponent("" + keyword) + "&";
+        if (page === null)
+            throw new globalThis.Error("The parameter 'page' cannot be null.");
+        else if (page !== undefined)
+            url_ += "page=" + encodeURIComponent("" + page) + "&";
+        if (pageSize === null)
+            throw new globalThis.Error("The parameter 'pageSize' cannot be null.");
+        else if (pageSize !== undefined)
+            url_ += "pageSize=" + encodeURIComponent("" + pageSize) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            signal,
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processLookupUnits(_response);
+        });
+    }
+
+    protected processLookupUnits(response: Response): Promise<LookupResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as LookupResponse;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<LookupResponse>(null as any);
+    }
+
+    /**
      * 单个计量单位
      * @return OK
      */
@@ -3874,6 +3987,101 @@ export class BasedataClient implements IBasedataClient {
             });
         }
         return Promise.resolve<MaterialCategoryDto>(null as any);
+    }
+
+    /**
+     * 物料分类候选项（引用字段 lookupUrl：keyword / page / pageSize）
+     * @param keyword (optional) 
+     * @param page (optional) 
+     * @param pageSize (optional) 
+     * @return OK
+     */
+    lookupMaterialCategories(keyword?: string | undefined, page?: number | undefined, pageSize?: number | undefined, signal?: AbortSignal): Promise<LookupResponse> {
+        let url_ = this.baseUrl + "/api/basedata/material-categories/lookup?";
+        if (keyword === null)
+            throw new globalThis.Error("The parameter 'keyword' cannot be null.");
+        else if (keyword !== undefined)
+            url_ += "keyword=" + encodeURIComponent("" + keyword) + "&";
+        if (page === null)
+            throw new globalThis.Error("The parameter 'page' cannot be null.");
+        else if (page !== undefined)
+            url_ += "page=" + encodeURIComponent("" + page) + "&";
+        if (pageSize === null)
+            throw new globalThis.Error("The parameter 'pageSize' cannot be null.");
+        else if (pageSize !== undefined)
+            url_ += "pageSize=" + encodeURIComponent("" + pageSize) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            signal,
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processLookupMaterialCategories(_response);
+        });
+    }
+
+    protected processLookupMaterialCategories(response: Response): Promise<LookupResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as LookupResponse;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<LookupResponse>(null as any);
     }
 
     /**
@@ -4890,6 +5098,21 @@ export interface ListSchema {
     /** 默认每页条数，必须在 IReadOnlyList&lt;int&gt; ListSchema.PageSizes 中。 */
     defaultPageSize: number;
     export: ExportOptions;
+}
+
+/** 引用字段的候选项（契约 §3.4 `lookupUrl` 的响应项）。 */
+export interface LookupItem {
+    id: string;
+    /** 显示文本。 */
+    label: string;
+}
+
+/** 候选项查询结果：`{ items: [{ id, label }], total, page, pageSize }`（契约 §3.4）。只返回启用的记录。 */
+export interface LookupResponse {
+    items: LookupItem[];
+    total: number;
+    page: number;
+    pageSize: number;
 }
 
 export interface MaterialCategoryDto {

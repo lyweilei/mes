@@ -23,6 +23,19 @@ internal sealed class MaterialCategoryRepository(BaseDataDbContext db, ITenantCo
             .ToDictionaryAsync(category => category.Id, category => category.ParentCategoryId, cancellationToken)
             .ConfigureAwait(false);
 
+    public async Task<(IReadOnlyList<MaterialCategory> Items, long Total)> LookupAsync(string? keyword, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var query = db.MaterialCategories.AsNoTracking();
+        if (LikePattern.For(keyword) is { } pattern)
+        {
+            query = query.Where(category => EF.Functions.ILike(category.Code, pattern, LikePattern.Escape) || EF.Functions.ILike(category.Name, pattern, LikePattern.Escape));
+        }
+
+        var total = await query.LongCountAsync(cancellationToken).ConfigureAwait(false);
+        var items = await query.OrderBy(category => category.Code).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return (items, total);
+    }
+
     public Task<bool> CodeExistsAsync(string code, CancellationToken cancellationToken) =>
         db.MaterialCategories.AnyAsync(category => category.Code == code, cancellationToken);
 
@@ -64,10 +77,4 @@ internal sealed class MaterialCategoryRepository(BaseDataDbContext db, ITenantCo
             throw new MaterialCategoryRelationViolatedException(exception);
         }
     }
-}
-
-/// <summary>物料表尚无分类字段（BE-115 加上），在此之前没有物料引用分类。</summary>
-internal sealed class NoMaterialCategoryUsage : IMaterialCategoryUsage
-{
-    public Task<bool> HasMaterialsAsync(Guid categoryId, CancellationToken cancellationToken) => Task.FromResult(false);
 }

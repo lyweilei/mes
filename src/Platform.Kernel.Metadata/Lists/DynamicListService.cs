@@ -74,9 +74,10 @@ internal sealed class DynamicListService(
 
         var listed = new HashSet<string>(schema.Fields.Select(field => field.Key), StringComparer.Ordinal);
         var visibleFields = fieldSet with { Fields = [.. fieldSet.Fields.Where(field => listed.Contains(field.Key))] };
-        foreach (var row in rows)
+        var records = await AttachDisplayAsync([.. rows.Select(row => ToRecord(row, sql, visibleFields))], visibleFields, cancellationToken).ConfigureAwait(false);
+        foreach (var record in records)
         {
-            yield return ToRecord(row, sql, visibleFields);
+            yield return record;
         }
     }
 
@@ -158,13 +159,63 @@ internal sealed class DynamicListService(
         var listed = new HashSet<string>(schema.Fields.Select(field => field.Key), StringComparer.Ordinal);
         var visibleFields = fieldSet with { Fields = [.. fieldSet.Fields.Where(field => listed.Contains(field.Key))] };
 
+        var items = await AttachDisplayAsync([.. rows.Select(row => ToRecord(row, sql, visibleFields))], visibleFields, cancellationToken).ConfigureAwait(false);
         return new ListQueryResponse
         {
-            Items = [.. rows.Select(row => ToRecord(row, sql, visibleFields))],
+            Items = items,
             Total = total,
             Page = page,
             PageSize = pageSize,
         };
+    }
+
+    /// <summary>
+    /// 给引用字段补显示名（契约 §6.1 <c>display</c>）：同一业务对象的 ID 合并成一次查询。没有登记解析器的引用对象不返回显示名。
+    /// 在读取行的事务之外执行，解析器自己开事务。
+    /// </summary>
+    private async Task<List<RecordData>> AttachDisplayAsync(List<RecordData> records, ObjectFieldSet fields, CancellationToken cancellationToken)
+    {
+        var references = fields.Fields.Where(field => field.Type == FieldType.Reference && field.Reference is not null).ToList();
+        if (references.Count == 0 || records.Count == 0)
+        {
+            return records;
+        }
+
+        var resolvers = services.GetServices<IReferenceDisplayResolver>().ToDictionary(resolver => resolver.ObjectCode, StringComparer.Ordinal);
+        var names = new Dictionary<string, IReadOnlyDictionary<Guid, string>>(StringComparer.Ordinal);
+        foreach (var group in references.GroupBy(field => field.Reference!.ObjectCode, StringComparer.Ordinal))
+        {
+            if (!resolvers.TryGetValue(group.Key, out var resolver))
+            {
+                continue;
+            }
+
+            var ids = records
+                .SelectMany(record => group.Select(field => IdOf(record, field.Key)))
+                .OfType<Guid>()
+                .ToHashSet();
+            if (ids.Count > 0)
+            {
+                names[group.Key] = await resolver.GetDisplayAsync(ids, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        return [.. records.Select(record =>
+        {
+            var display = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            foreach (var field in references)
+            {
+                if (IdOf(record, field.Key) is { } id && names.TryGetValue(field.Reference!.ObjectCode, out var map) && map.TryGetValue(id, out var name))
+                {
+                    display[field.Key] = JsonSerializer.SerializeToElement(name);
+                }
+            }
+
+            return display.Count == 0 ? record : record with { Display = display };
+        })];
+
+        static Guid? IdOf(RecordData record, string key) =>
+            record.Values.TryGetValue(key, out var value) && value.ValueKind == JsonValueKind.String && Guid.TryParse(value.GetString(), out var id) ? id : null;
     }
 
     /// <summary>

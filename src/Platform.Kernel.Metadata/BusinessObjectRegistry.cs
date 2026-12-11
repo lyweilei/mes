@@ -40,6 +40,7 @@ internal sealed class BusinessObjectRegistry : IBusinessObjectRegistry
         Type = field.Type,
         LabelKey = businessObject.FieldLabelKey(field),
         Options = field.Options,
+        Reference = field.Reference,
         Scale = field.Scale,
         Rules = field.Rules,
         Required = field.Required,

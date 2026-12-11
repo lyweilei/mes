@@ -17,6 +17,9 @@ public interface IMaterialCategoryRepository
     /// <summary>全部分类的「ID → 上级 ID」，用于循环判定。</summary>
     Task<IReadOnlyDictionary<Guid, Guid?>> GetParentMapAsync(CancellationToken cancellationToken);
 
+    /// <summary>候选项：按编码排序；<paramref name="keyword"/> 匹配编码或名称。</summary>
+    Task<(IReadOnlyList<MaterialCategory> Items, long Total)> LookupAsync(string? keyword, int page, int pageSize, CancellationToken cancellationToken);
+
     Task<bool> CodeExistsAsync(string code, CancellationToken cancellationToken);
 
     Task<bool> HasChildrenAsync(Guid id, CancellationToken cancellationToken);
@@ -47,8 +50,8 @@ public sealed class MaterialCategoryRelationViolatedException(Exception innerExc
     : Exception("物料分类的上下级关系冲突。", innerException);
 
 /// <summary>
-/// 物料分类对物料（F-B03，BE-115）的依赖：有物料属于该分类时不可删除。物料表在 BE-115 加上分类后，
-/// 由物料实现替换默认实现（<c>NoMaterialCategoryUsage</c>：当前没有物料引用分类）。在分类用例的事务内调用。
+/// 物料分类对物料（F-B03，BE-115）的依赖：有物料属于该分类时不可删除（<c>MaterialCategoryUsage</c> 查物料表）；
+/// 数据库外键 <c>fk_material_category_id</c>（RESTRICT）是并发下的最后一道防线。在分类用例的事务内调用。
 /// </summary>
 public interface IMaterialCategoryUsage
 {

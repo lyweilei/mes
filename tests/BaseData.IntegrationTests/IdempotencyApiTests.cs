@@ -23,7 +23,7 @@ public class IdempotencyApiTests(BaseDataHostFixture fixture)
     {
         using var client = fixture.CreateClient();
         var requestId = NewRequestId();
-        var body = Material("M-IDEM-1");
+        var body = await MaterialAsync(client, "M-IDEM-1");
 
         using var first = await SendAsync(client, HttpMethod.Post, Materials, body, requestId);
         using var second = await SendAsync(client, HttpMethod.Post, Materials, body, requestId);
@@ -43,10 +43,10 @@ public class IdempotencyApiTests(BaseDataHostFixture fixture)
     {
         using var client = fixture.CreateClient();
         var requestId = NewRequestId();
-        using var first = await SendAsync(client, HttpMethod.Post, Materials, Material("M-IDEM-2"), requestId);
+        using var first = await SendAsync(client, HttpMethod.Post, Materials, await MaterialAsync(client, "M-IDEM-2"), requestId);
         first.StatusCode.ShouldBe(HttpStatusCode.Created);
 
-        using var second = await SendAsync(client, HttpMethod.Post, Materials, Material("M-IDEM-3"), requestId);
+        using var second = await SendAsync(client, HttpMethod.Post, Materials, await MaterialAsync(client, "M-IDEM-3"), requestId);
 
         await ShouldBeProblemAsync(second, HttpStatusCode.UnprocessableEntity, "common.request.id_reused");
         (await CountMaterialsAsync("M-IDEM-3")).ShouldBe(0);
@@ -59,11 +59,11 @@ public class IdempotencyApiTests(BaseDataHostFixture fixture)
         using var alice = fixture.CreateClient(tenantId);
         using var bob = fixture.CreateClient(tenantId);
         var requestId = NewRequestId();
-        using var first = await SendAsync(alice, HttpMethod.Post, Materials, Material("M-IDEM-4"), requestId);
+        using var first = await SendAsync(alice, HttpMethod.Post, Materials, await MaterialAsync(alice, "M-IDEM-4"), requestId);
         first.StatusCode.ShouldBe(HttpStatusCode.Created);
 
         // 另一个用户拿不到别人的响应：请求照常执行，于是撞上编码唯一
-        using var second = await SendAsync(bob, HttpMethod.Post, Materials, Material("M-IDEM-4"), requestId);
+        using var second = await SendAsync(bob, HttpMethod.Post, Materials, await MaterialAsync(bob, "M-IDEM-4"), requestId);
 
         await ShouldBeProblemAsync(second, HttpStatusCode.UnprocessableEntity, "common.code.duplicated");
     }
@@ -139,7 +139,7 @@ public class IdempotencyApiTests(BaseDataHostFixture fixture)
     {
         using var client = fixture.CreateClient();
 
-        using var response = await SendAsync(client, HttpMethod.Post, Materials, Material("M-IDEM-8"), "has space");
+        using var response = await SendAsync(client, HttpMethod.Post, Materials, await MaterialAsync(client, "M-IDEM-8"), "has space");
 
         await ShouldBeProblemAsync(response, HttpStatusCode.BadRequest, "common.request.invalid");
         (await CountMaterialsAsync("M-IDEM-8")).ShouldBe(0);
@@ -150,8 +150,8 @@ public class IdempotencyApiTests(BaseDataHostFixture fixture)
     {
         using var client = fixture.CreateClient();
 
-        using var first = await SendAsync(client, HttpMethod.Post, Materials, Material("M-IDEM-9"), requestId: null);
-        using var second = await SendAsync(client, HttpMethod.Post, Materials, Material("M-IDEM-9"), requestId: null);
+        using var first = await SendAsync(client, HttpMethod.Post, Materials, await MaterialAsync(client, "M-IDEM-9"), requestId: null);
+        using var second = await SendAsync(client, HttpMethod.Post, Materials, await MaterialAsync(client, "M-IDEM-9"), requestId: null);
 
         first.StatusCode.ShouldBe(HttpStatusCode.Created);
         await ShouldBeProblemAsync(second, HttpStatusCode.UnprocessableEntity, "common.code.duplicated");
@@ -159,7 +159,8 @@ public class IdempotencyApiTests(BaseDataHostFixture fixture)
 
     private static string NewRequestId() => Guid.CreateVersion7().ToString();
 
-    private static object Material(string code) => new { values = new { code, name = "物料-" + code, unitName = "个" } };
+    private static async Task<object> MaterialAsync(HttpClient client, string code) =>
+        new { values = new { code, name = "物料-" + code, materialType = "self_made", uomId = await MaterialTestData.UnitAsync(client, TestContext.Current.CancellationToken) } };
 
     private static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string path, object? body, string? requestId)
     {
@@ -179,7 +180,7 @@ public class IdempotencyApiTests(BaseDataHostFixture fixture)
 
     private static async Task<JsonObject> CreateAsync(HttpClient client, string code)
     {
-        using var response = await SendAsync(client, HttpMethod.Post, Materials, Material(code), NewRequestId());
+        using var response = await SendAsync(client, HttpMethod.Post, Materials, await MaterialAsync(client, code), NewRequestId());
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
         return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken)).ShouldNotBeNull();
     }

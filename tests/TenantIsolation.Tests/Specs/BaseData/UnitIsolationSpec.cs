@@ -30,6 +30,12 @@ public sealed class UnitIsolationSpec : TenantIsolationSpec
             return new CrossTenantRequest(Units, Marker: created.Code);
         }),
 
+        CrossTenantCase.NotListed("GET", Units + "/lookup", async (owner, cancellationToken) =>
+        {
+            var created = await CreateAsync(owner, UniqueCode(), cancellationToken);
+            return new CrossTenantRequest(Units + "/lookup", Marker: created.Code);
+        }),
+
         CrossTenantCase.NotFound("GET", Unit, async (owner, cancellationToken) =>
         {
             var created = await CreateAsync(owner, UniqueCode(), cancellationToken);

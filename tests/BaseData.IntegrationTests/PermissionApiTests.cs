@@ -201,27 +201,27 @@ public class PermissionApiTests(BaseDataHostFixture fixture)
         var material = await CreateMaterialAsync(setup, "M-1", "螺丝", "个");
         var role = await CreateRoleAsync(
             setup, "物料维护", ["basedata.material.view", "basedata.material.update", "basedata.material.export"], "all",
-            fieldRules: [new { objectCode = "basedata.material", fieldKey = "unitName", access = "hidden" }, new { objectCode = "basedata.material", fieldKey = "name", access = "readonly" }]);
+            fieldRules: [new { objectCode = "basedata.material", fieldKey = "status", access = "hidden" }, new { objectCode = "basedata.material", fieldKey = "name", access = "readonly" }]);
         await SetUsersAsync(setup, role, user.Id);
         using var client = fixture.CreateClient(tenantId, user.Id, enforcePermissions: true);
 
         var fetched = await client.GetFromJsonAsync<JsonObject>($"{Materials}/{material["id"]}", CancellationToken);
         var values = fetched!["values"]!.AsObject();
-        values.ContainsKey("unitName").ShouldBeFalse();
+        values.ContainsKey("status").ShouldBeFalse();
         values["name"]!.GetValue<string>().ShouldBe("螺丝");
 
         var form = await client.GetFromJsonAsync<JsonObject>("/api/kernel/form-schemas/basedata.material?mode=edit", CancellationToken);
         var fields = form!["fields"]!.AsArray().ToDictionary(field => field!["key"]!.GetValue<string>(), field => field!);
-        fields.ShouldNotContainKey("unitName");
+        fields.ShouldNotContainKey("status");
         fields["name"]["readonly"]!.GetValue<bool>().ShouldBeTrue();
 
         var list = await client.GetFromJsonAsync<JsonObject>("/api/kernel/list-schemas/basedata.material", CancellationToken);
-        list!["fields"]!.AsArray().Select(field => field!["key"]!.GetValue<string>()).ShouldNotContain("unitName");
+        list!["fields"]!.AsArray().Select(field => field!["key"]!.GetValue<string>()).ShouldNotContain("status");
 
-        using var query = await client.PostAsJsonAsync(Materials + "/query", new { filters = new[] { new { field = "unitName", op = "eq", value = "个" } } }, CancellationToken);
+        using var query = await client.PostAsJsonAsync(Materials + "/query", new { filters = new[] { new { field = "status", op = "eq", value = "draft" } } }, CancellationToken);
         query.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 
-        using var hiddenWrite = await client.PutAsJsonAsync($"{Materials}/{material["id"]}", new { version = fetched["version"], values = new { name = "螺丝", unitName = "箱" } }, CancellationToken);
+        using var hiddenWrite = await client.PutAsJsonAsync($"{Materials}/{material["id"]}", new { version = fetched["version"], values = new { name = "螺丝", status = "active" } }, CancellationToken);
         await ReadProblemAsync(hiddenWrite, HttpStatusCode.UnprocessableEntity, "perm.field.readonly");
         using var readonlyWrite = await client.PutAsJsonAsync($"{Materials}/{material["id"]}", new { version = fetched["version"], values = new { name = "改名" } }, CancellationToken);
         await ReadProblemAsync(readonlyWrite, HttpStatusCode.UnprocessableEntity, "perm.field.readonly");
@@ -230,7 +230,7 @@ public class PermissionApiTests(BaseDataHostFixture fixture)
         using var ok = await client.PutAsJsonAsync($"{Materials}/{material["id"]}", new { version = fetched["version"], values = new { name = "螺丝" } }, CancellationToken);
         ok.StatusCode.ShouldBe(HttpStatusCode.OK, await ok.Content.ReadAsStringAsync(CancellationToken));
         var asAdmin = await setup.GetFromJsonAsync<JsonObject>($"{Materials}/{material["id"]}", CancellationToken);
-        asAdmin!["values"]!["unitName"]!.GetValue<string>().ShouldBe("个");
+        asAdmin!["values"]!["status"]!.GetValue<string>().ShouldBe("draft");
     }
 
     [Fact]
@@ -240,17 +240,17 @@ public class PermissionApiTests(BaseDataHostFixture fixture)
         using var setup = fixture.CreateClient(tenantId);
         var user = await CreateUserAsync(setup, "u-1");
         var material = await CreateMaterialAsync(setup, "M-1", "螺丝", "个");
-        var hide = new { objectCode = "basedata.material", fieldKey = "unitName", access = "hidden" };
+        var hide = new { objectCode = "basedata.material", fieldKey = "status", access = "hidden" };
         var first = await CreateRoleAsync(setup, "限制一", ["basedata.material.view"], "all", fieldRules: [hide]);
         await SetUsersAsync(setup, first, user.Id);
         using var client = fixture.CreateClient(tenantId, user.Id, enforcePermissions: true);
 
-        (await ReadValuesAsync(client, material)).ContainsKey("unitName").ShouldBeFalse();
+        (await ReadValuesAsync(client, material)).ContainsKey("status").ShouldBeFalse();
 
         // 另一个角色没有限制该字段：多角色取最宽松，字段重新可见
         var second = await CreateRoleAsync(setup, "无限制", ["basedata.material.view"], "all");
         await SetUsersAsync(setup, second, user.Id);
-        (await ReadValuesAsync(client, material)).ContainsKey("unitName").ShouldBeTrue();
+        (await ReadValuesAsync(client, material)).ContainsKey("status").ShouldBeTrue();
     }
 
     [Fact]
@@ -357,7 +357,7 @@ public class PermissionApiTests(BaseDataHostFixture fixture)
 
     private static async Task<JsonObject> CreateMaterialAsync(HttpClient client, string code, string name, string unit)
     {
-        using var response = await client.PostAsJsonAsync(Materials, new { values = new { code, name, unitName = unit } }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Materials, new { values = new { code, name, materialType = "self_made", uomId = await MaterialTestData.UnitAsync(client, CancellationToken, unit, unit) } }, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
         return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!;
     }

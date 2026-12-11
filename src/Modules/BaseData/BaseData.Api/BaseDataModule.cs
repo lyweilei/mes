@@ -10,6 +10,7 @@ using BaseData.Application.Units;
 using BaseData.Application.Users;
 using BaseData.Contracts.MaterialCategories;
 using BaseData.Contracts.Materials;
+using BaseData.Contracts.Units;
 using BaseData.Domain.Materials;
 using BaseData.Infrastructure;
 using Microsoft.AspNetCore.Routing;
@@ -43,14 +44,14 @@ public sealed class BaseDataModule : IAppModule
 
     public IEnumerable<BusinessObjectDefinition> BusinessObjects =>
     [
-        // Phase 0 简化版物料（BE-012）：预置字段的规则与领域对象 Material 一致
+        // 物料（F-B03，BE-012 / BE-115）：预置字段的规则与领域对象 Material 一致
         new BusinessObjectDefinition(MaterialObject.Code, MaterialObject.TableName)
         {
             SystemFields =
             [
+                // 编码是否必填取决于编码规则（手工输入时必填，自动生成时忽略提交的值），由 MaterialService 判定，Schema 里不标必填
                 new SystemFieldDefinition(MaterialFields.Code, FieldType.Text)
                 {
-                    Required = true,
                     Immutable = true, // 编码创建后不可修改（ADR 0013 #6）
                     Filterable = true,
                     Rules = new FieldRules { MaxLength = Material.CodeMaxLength },
@@ -61,11 +62,32 @@ public sealed class BaseDataModule : IAppModule
                     Filterable = true,
                     Rules = new FieldRules { MaxLength = Material.NameMaxLength },
                 },
-                new SystemFieldDefinition(MaterialFields.UnitName, FieldType.Text)
+                new SystemFieldDefinition(MaterialFields.Spec, FieldType.Text)
+                {
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = Material.SpecMaxLength },
+                },
+                new SystemFieldDefinition(MaterialFields.CategoryId, FieldType.Reference)
+                {
+                    Filterable = true,
+                    Reference = new ReferenceOptions { ObjectCode = MaterialCategoryObject.Code, LookupUrl = "/api/basedata/material-categories/lookup" },
+                },
+                new SystemFieldDefinition(MaterialFields.MaterialType, FieldType.Select)
                 {
                     Required = true,
                     Filterable = true,
-                    Rules = new FieldRules { MaxLength = Material.UnitNameMaxLength },
+                    Options = [.. MaterialTypes.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.material_type.{value}" })],
+                },
+                new SystemFieldDefinition(MaterialFields.UomId, FieldType.Reference)
+                {
+                    Required = true,
+                    Filterable = true,
+                    Reference = new ReferenceOptions { ObjectCode = UnitObject.Code, LookupUrl = "/api/basedata/units/lookup" },
+                },
+                new SystemFieldDefinition(MaterialFields.Status, FieldType.Select)
+                {
+                    Filterable = true,
+                    Options = [.. MaterialStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.material_status.{value}" })],
                 },
             ],
         },

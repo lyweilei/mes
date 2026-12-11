@@ -14,6 +14,9 @@ public interface IUnitRepository
     /// <summary>租户的全部单位，按编码排序。</summary>
     Task<IReadOnlyList<Unit>> ListAsync(CancellationToken cancellationToken);
 
+    /// <summary>候选项：只含启用的单位，按编码排序；<paramref name="keyword"/> 匹配编码或名称。</summary>
+    Task<(IReadOnlyList<Unit> Items, long Total)> LookupAsync(string? keyword, int page, int pageSize, CancellationToken cancellationToken);
+
     Task<bool> CodeExistsAsync(string code, CancellationToken cancellationToken);
 
     void Add(Unit unit);
@@ -32,8 +35,8 @@ public sealed class UnitCodeDuplicatedException(Exception innerException)
     : Exception("计量单位编码重复。", innerException);
 
 /// <summary>
-/// 计量单位对物料（F-B03，BE-115）的依赖：被物料使用的单位不可删除。物料表在 BE-115 引用单位后由物料实现替换默认实现
-/// （<c>NoUnitUsage</c>：当前没有物料引用单位——物料现在只存单位文本）。在单位用例的事务内调用。
+/// 计量单位对物料（F-B03，BE-115）的依赖：被物料使用的单位不可删除（<c>UnitUsage</c> 查物料表；BOM、工艺路线等后续引用方接入时扩展）。
+/// 数据库外键 <c>fk_material_uom_id</c>（RESTRICT）是并发下的最后一道防线。在单位用例的事务内调用。
 /// </summary>
 public interface IUnitUsage
 {

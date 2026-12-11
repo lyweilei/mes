@@ -16,6 +16,19 @@ internal sealed class UnitRepository(BaseDataDbContext db) : IUnitRepository
     public async Task<IReadOnlyList<Unit>> ListAsync(CancellationToken cancellationToken) =>
         await db.Units.AsNoTracking().OrderBy(unit => unit.Code).ToListAsync(cancellationToken).ConfigureAwait(false);
 
+    public async Task<(IReadOnlyList<Unit> Items, long Total)> LookupAsync(string? keyword, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var query = db.Units.AsNoTracking().Where(unit => unit.IsEnabled);
+        if (LikePattern.For(keyword) is { } pattern)
+        {
+            query = query.Where(unit => EF.Functions.ILike(unit.Code, pattern, LikePattern.Escape) || EF.Functions.ILike(unit.Name, pattern, LikePattern.Escape));
+        }
+
+        var total = await query.LongCountAsync(cancellationToken).ConfigureAwait(false);
+        var items = await query.OrderBy(unit => unit.Code).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return (items, total);
+    }
+
     public Task<bool> CodeExistsAsync(string code, CancellationToken cancellationToken) =>
         db.Units.AnyAsync(unit => unit.Code == code, cancellationToken);
 
@@ -40,10 +53,4 @@ internal sealed class UnitRepository(BaseDataDbContext db) : IUnitRepository
             throw new UnitCodeDuplicatedException(exception);
         }
     }
-}
-
-/// <summary>物料目前只存单位文本，没有引用单位（BE-115 改为引用），在此之前没有物料使用单位。</summary>
-internal sealed class NoUnitUsage : IUnitUsage
-{
-    public Task<bool> IsUsedAsync(Guid unitId, CancellationToken cancellationToken) => Task.FromResult(false);
 }

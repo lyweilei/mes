@@ -3,6 +3,7 @@ using BaseData.Contracts.MaterialCategories;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Platform.Kernel.Lists;
 using Platform.Kernel.Web;
 
 namespace BaseData.Api.MaterialCategories;
@@ -17,6 +18,8 @@ internal static class MaterialCategoryEndpoints
 
     private const string Item = Resource + "/{id:guid}";
 
+    private const string Lookup = Resource + "/lookup";
+
     public static void MapMaterialCategories(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet(Resource, async (MaterialCategoryService service, CancellationToken cancellationToken) =>
@@ -25,6 +28,13 @@ internal static class MaterialCategoryEndpoints
             .WithName("ListMaterialCategories")
             .WithSummary("物料分类列表（全部分类，平铺；按 parentId 组树）")
             .Produces<MaterialCategoryListResponse>();
+
+        endpoints.MapGet(Lookup, async (string? keyword, int? page, int? pageSize, MaterialCategoryService service, CancellationToken cancellationToken) =>
+            (await service.LookupAsync(keyword, page, pageSize, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(BaseDataPermissions.MaterialCategoryView)
+            .WithName("LookupMaterialCategories")
+            .WithSummary("物料分类候选项（引用字段 lookupUrl：keyword / page / pageSize）")
+            .Produces<LookupResponse>();
 
         endpoints.MapGet(Item, async (Guid id, MaterialCategoryService service, CancellationToken cancellationToken) =>
             (await service.GetAsync(id, cancellationToken).ConfigureAwait(false)).ToHttpResult())

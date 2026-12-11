@@ -83,9 +83,31 @@ public class BusinessObjectDefinitionTests
         new SystemFieldDefinition("rate", FieldType.Formula),
     ];
 
+    [Fact]
+    public void FromModules_WithReferenceFieldHavingOptions_IsAccepted()
+    {
+        var module = Module(new BusinessObjectDefinition("basedata.material", "basedata.material")
+        {
+            SystemFields = [new SystemFieldDefinition("categoryId", FieldType.Reference) { Reference = _categoryReference }],
+        });
+
+        Should.NotThrow(() => AppModuleCatalog.FromModules([module]));
+    }
+
+    [Fact]
+    public void FromModules_WithReferenceOptionsOnNonReferenceField_Throws()
+    {
+        var module = Module(new BusinessObjectDefinition("basedata.material", "basedata.material")
+        {
+            SystemFields = [new SystemFieldDefinition("name", FieldType.Text) { Reference = _categoryReference }],
+        });
+
+        Should.Throw<InvalidOperationException>(() => AppModuleCatalog.FromModules([module])).Message.ShouldContain("'name'");
+    }
+
     [Theory]
     [InlineData("code", "field.basedata.material.code")]
-    [InlineData("unitName", "field.basedata.material.unit_name")]
+    [InlineData("categoryId", "field.basedata.material.category_id")]
     [InlineData("defaultRoutingId", "field.basedata.material.default_routing_id")]
     public void FieldLabelKey_DerivesFromObjectCodeAndSnakeCaseKey(string key, string expected)
     {
@@ -93,6 +115,8 @@ public class BusinessObjectDefinitionTests
 
         businessObject.FieldLabelKey(new SystemFieldDefinition(key, FieldType.Text)).ShouldBe(expected);
     }
+
+    private static readonly ReferenceOptions _categoryReference = new() { ObjectCode = "basedata.material_category", LookupUrl = "/api/basedata/material-categories/lookup" };
 
     private static FakeModule Module(BusinessObjectDefinition businessObject) =>
         new("basedata") { BusinessObjects = [businessObject] };

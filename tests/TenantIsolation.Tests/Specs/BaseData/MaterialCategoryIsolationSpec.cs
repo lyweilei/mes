@@ -36,6 +36,12 @@ public sealed class MaterialCategoryIsolationSpec : TenantIsolationSpec
             return new CrossTenantRequest(Categories, Marker: created.Code);
         }),
 
+        CrossTenantCase.NotListed("GET", Categories + "/lookup", async (owner, cancellationToken) =>
+        {
+            var created = await CreateAsync(owner, UniqueCode(), parentId: null, cancellationToken);
+            return new CrossTenantRequest(Categories + "/lookup", Marker: created.Code);
+        }),
+
         CrossTenantCase.NotFound("GET", Category, async (owner, cancellationToken) =>
         {
             var created = await CreateAsync(owner, UniqueCode(), parentId: null, cancellationToken);

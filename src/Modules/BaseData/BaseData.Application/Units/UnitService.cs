@@ -3,6 +3,7 @@ using BaseData.Domain.Units;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Errors;
 using Platform.Kernel.Errors;
+using Platform.Kernel.Lists;
 using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Quantities;
 
@@ -42,6 +43,19 @@ public sealed class UnitService(
 
         var units = await repository.ExecuteInTransactionAsync(repository.ListAsync, cancellationToken).ConfigureAwait(false);
         return new UnitListResponse { Items = [.. units.Select(ToDto)] };
+    }
+
+    /// <summary>候选项（引用字段 <c>lookupUrl</c>，契约 §3.4）：只含启用的单位。</summary>
+    public async Task<Result<LookupResponse>> LookupAsync(string? keyword, int? page, int? pageSize, CancellationToken cancellationToken)
+    {
+        if (!tenantContext.IsResolved)
+        {
+            return AuthErrors.SessionExpired;
+        }
+
+        var (currentPage, size) = Paging.Normalize(page, pageSize);
+        var (items, total) = await repository.ExecuteInTransactionAsync(token => repository.LookupAsync(keyword, currentPage, size, token), cancellationToken).ConfigureAwait(false);
+        return new LookupResponse { Items = [.. items.Select(unit => new LookupItem { Id = unit.Id, Label = unit.Name })], Total = total, Page = currentPage, PageSize = size };
     }
 
     public async Task<Result<UnitDto>> GetAsync(Guid id, CancellationToken cancellationToken)

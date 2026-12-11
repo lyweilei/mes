@@ -4,6 +4,7 @@ using BaseData.Domain.MaterialCategories;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Errors;
 using Platform.Kernel.Errors;
+using Platform.Kernel.Lists;
 using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Numbering;
 
@@ -29,6 +30,19 @@ public sealed class MaterialCategoryService(
 
         var categories = await repository.ExecuteInTransactionAsync(repository.ListAsync, cancellationToken).ConfigureAwait(false);
         return new MaterialCategoryListResponse { Items = [.. categories.Select(ToDto)] };
+    }
+
+    /// <summary>候选项（引用字段 <c>lookupUrl</c>，契约 §3.4）。</summary>
+    public async Task<Result<LookupResponse>> LookupAsync(string? keyword, int? page, int? pageSize, CancellationToken cancellationToken)
+    {
+        if (!tenantContext.IsResolved)
+        {
+            return AuthErrors.SessionExpired;
+        }
+
+        var (currentPage, size) = Paging.Normalize(page, pageSize);
+        var (items, total) = await repository.ExecuteInTransactionAsync(token => repository.LookupAsync(keyword, currentPage, size, token), cancellationToken).ConfigureAwait(false);
+        return new LookupResponse { Items = [.. items.Select(category => new LookupItem { Id = category.Id, Label = category.Name })], Total = total, Page = currentPage, PageSize = size };
     }
 
     public async Task<Result<MaterialCategoryDto>> GetAsync(Guid id, CancellationToken cancellationToken)

@@ -67,6 +67,7 @@ public static class FormSchemaBuilder
             Label = field.Label,
             Help = field.Help,
             Options = field.Options,
+            Reference = field.Reference,
             Scale = field.Scale,
             Rules = field.Rules,
             Required = field.Required && field.Type != FieldType.Formula ? true : null,

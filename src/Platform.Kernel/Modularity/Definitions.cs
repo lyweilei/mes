@@ -64,7 +64,7 @@ public sealed record BusinessObjectDefinition(string Code, string TableName)
 /// <see cref="BusinessObjectDefinition.FieldLabelKey"/> 派生，不单独声明。
 /// </summary>
 /// <param name="Key">字段键，camelCase，如 <c>code</c>、<c>unitName</c>。</param>
-/// <param name="Type">字段类型。MVP 不支持 <c>reference</c> / <c>attachment</c> / <c>formula</c>（BE-110）。</param>
+/// <param name="Type">字段类型。<c>reference</c> 须同时给出 <see cref="Reference"/>；<c>attachment</c> / <c>formula</c> 暂不支持（BE-110）。</param>
 public sealed record SystemFieldDefinition(string Key, Schemas.FieldType Type)
 {
     /// <summary>选项，<c>select</c> / <c>multiSelect</c> 必有；预置枚举的显示名用 <c>enum.*</c> 资源键。</summary>
@@ -75,6 +75,9 @@ public sealed record SystemFieldDefinition(string Key, Schemas.FieldType Type)
 
     /// <summary>校验规则（契约 §4.3）。</summary>
     public Schemas.FieldRules? Rules { get; init; }
+
+    /// <summary>引用配置，<c>reference</c> 必有、其他类型不得有：被引用对象与候选项查询接口（契约 §3.4）。</summary>
+    public Schemas.ReferenceOptions? Reference { get; init; }
 
     /// <summary>必填。</summary>
     public bool Required { get; init; }

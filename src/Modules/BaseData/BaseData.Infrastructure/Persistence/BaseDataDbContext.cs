@@ -18,6 +18,8 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
 
     /// <summary>物料编码唯一索引。</summary>
     internal const string MaterialCodeIndex = "ux_material_tenant_id_code";
+    internal const string MaterialCategoryForeignKey = "fk_material_category_id";
+    internal const string MaterialUnitForeignKey = "fk_material_uom_id";
 
     public override string Schema => SchemaName;
 
@@ -170,7 +172,22 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
             entity.Property(material => material.Id).ValueGeneratedNever();
             entity.Property(material => material.Code).IsRequired();
             entity.Property(material => material.Name).IsRequired();
-            entity.Property(material => material.UnitName).IsRequired();
+            entity.Property(material => material.MaterialType).IsRequired();
+            entity.Property(material => material.Status).IsRequired();
+
+            // 同一 schema 内的外键（规范 06：只禁止跨 schema）；RESTRICT：被物料引用的分类 / 单位不能被物理删除
+            entity.HasOne<MaterialCategory>()
+                .WithMany()
+                .HasForeignKey(material => material.CategoryId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName(MaterialCategoryForeignKey);
+            entity.HasOne<Unit>()
+                .WithMany()
+                .HasForeignKey(material => material.UomId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName(MaterialUnitForeignKey);
+            entity.HasIndex(material => material.CategoryId).HasDatabaseName("ix_material_category_id");
+            entity.HasIndex(material => material.UomId).HasDatabaseName("ix_material_uom_id");
 
             // 物料唯一性只以物料编码判定（F-B03），编码在租户内唯一（docs/standards/06 §6）
             entity.HasIndex(material => new { material.TenantId, material.Code })

@@ -36,6 +36,9 @@ public sealed record ObjectField
     /// <summary>选项，<c>select</c> / <c>multiSelect</c> 必有。</summary>
     public IReadOnlyList<FieldOption>? Options { get; init; }
 
+    /// <summary>引用配置，<c>reference</c> 必有（目前只有预置字段，自定义引用字段随 BE-110）。</summary>
+    public ReferenceOptions? Reference { get; init; }
+
     /// <summary>小数位数，仅 <c>decimal</c>。</summary>
     public int? Scale { get; init; }
 

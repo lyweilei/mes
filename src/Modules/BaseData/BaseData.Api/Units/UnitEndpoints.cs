@@ -3,6 +3,7 @@ using BaseData.Contracts.Units;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Platform.Kernel.Lists;
 using Platform.Kernel.Web;
 
 namespace BaseData.Api.Units;
@@ -14,6 +15,8 @@ internal static class UnitEndpoints
 
     private const string Item = Resource + "/{id:guid}";
 
+    private const string Lookup = Resource + "/lookup";
+
     public static void MapUnits(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet(Resource, async (UnitService service, CancellationToken cancellationToken) =>
@@ -22,6 +25,13 @@ internal static class UnitEndpoints
             .WithName("ListUnits")
             .WithSummary("计量单位列表（全部单位，按编码排序）")
             .Produces<UnitListResponse>();
+
+        endpoints.MapGet(Lookup, async (string? keyword, int? page, int? pageSize, UnitService service, CancellationToken cancellationToken) =>
+            (await service.LookupAsync(keyword, page, pageSize, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(BaseDataPermissions.UnitView)
+            .WithName("LookupUnits")
+            .WithSummary("计量单位候选项（只含启用的单位；引用字段 lookupUrl：keyword / page / pageSize）")
+            .Produces<LookupResponse>();
 
         endpoints.MapGet(Item, async (Guid id, UnitService service, CancellationToken cancellationToken) =>
             (await service.GetAsync(id, cancellationToken).ConfigureAwait(false)).ToHttpResult())

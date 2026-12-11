@@ -70,12 +70,17 @@ public class RlsLeakproofTests(IsolationHostFixture fixture)
             connection,
             null,
             $"""
-             INSERT INTO {Table} (id, tenant_id, code, name, unit_name, ext, created_at, created_by, updated_at, updated_by)
+             WITH unit AS (
+                 INSERT INTO basedata.unit (id, tenant_id, code, name, scale, rounding, is_enabled, created_at, updated_at)
+                 VALUES (gen_random_uuid(), @tenant_id, 'U', 'u', 0, 'half_up', true, now(), now())
+                 RETURNING id
+             )
+             INSERT INTO {Table} (id, tenant_id, code, name, material_type, uom_id, status, ext, created_at, created_by, updated_at, updated_by)
              SELECT gen_random_uuid(), @tenant_id,
-                    @marker || '-' || i, @name, 'u',
+                    @marker || '-' || i, @name, 'self_made', unit.id, 'draft',
                     jsonb_build_object('spec', CASE WHEN i <= @hits THEN @marker ELSE 's' || i END),
                     now(), @tenant_id, now(), @tenant_id
-             FROM generate_series(1, 3000 + @hits) AS i
+             FROM generate_series(1, 3000 + @hits) AS i, unit
              """,
             ("tenant_id", tenantId),
             ("name", name),

@@ -148,9 +148,19 @@ public sealed partial class AppModuleCatalog
                 yield return $"{name} 的预置字段键 '{field.Key}' 不合法：必须是 camelCase，且不能是保留的 'id' / 'ext'。";
             }
 
-            if (field.Type is Schemas.FieldType.Reference or Schemas.FieldType.Attachment or Schemas.FieldType.Formula)
+            if (field.Type is Schemas.FieldType.Attachment or Schemas.FieldType.Formula)
             {
                 yield return $"{name} 的预置字段 '{field.Key}' 的类型 {field.Type} 暂不支持（BE-110）。";
+            }
+
+            if (field.Type == Schemas.FieldType.Reference && field.Reference is null)
+            {
+                yield return $"{name} 的预置字段 '{field.Key}' 是引用类型，必须声明引用配置（被引用对象与候选项接口）。";
+            }
+
+            if (field.Type != Schemas.FieldType.Reference && field.Reference is not null)
+            {
+                yield return $"{name} 的预置字段 '{field.Key}' 不是引用类型，不能声明引用配置。";
             }
 
             var isOptionType = field.Type is Schemas.FieldType.Select or Schemas.FieldType.MultiSelect;
