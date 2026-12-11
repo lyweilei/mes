@@ -16,12 +16,13 @@ usage() {
   cat <<'EOF'
 用法：./deploy/dev.sh <命令>
 
-  up       启动全部依赖并等待健康检查通过
-  down     停止并移除容器（保留数据）
-  reset    停止并删除全部数据卷后重新启动（数据库初始化脚本会重新执行）
-  status   查看容器状态
-  logs     跟踪日志，可附服务名：./deploy/dev.sh logs postgres
-  psql     以指定角色进入数据库，默认 erp_app：./deploy/dev.sh psql erp_owner
+  up         启动全部依赖并等待健康检查通过
+  down       停止并移除容器（保留数据）
+  reset      停止并删除全部数据卷后重新启动（数据库初始化脚本会重新执行）
+  status     查看容器状态
+  logs       跟踪日志，可附服务名：./deploy/dev.sh logs postgres
+  psql       以指定角色进入数据库，默认 erp_app：./deploy/dev.sh psql erp_owner
+  bootstrap  初始化开发库：建表并登记开发账号（幂等），可附 --phone <手机号> / --tenant-id <UUID>
 EOF
 }
 
@@ -34,6 +35,8 @@ print_endpoints() {
   RabbitMQ    localhost:5672   管理界面 http://localhost:15672  （erp / erp_dev）
   MinIO       localhost:9000   控制台   http://localhost:9001   （erp / erp_minio_dev，桶 erp）
   Jaeger      http://localhost:16686   OTLP gRPC localhost:4317 / HTTP localhost:4318
+
+新数据卷还没有表：执行 ./deploy/dev.sh bootstrap 建表并登记开发账号。
 EOF
 }
 
@@ -67,6 +70,10 @@ case "$command" in
     esac
     # 容器内经 Unix socket 连接（镜像默认 trust），以该角色身份登录，便于验证权限与 RLS
     compose exec postgres sh -c "exec psql -U $role -d \"\$ERP_DB\""
+    ;;
+  bootstrap)
+    # 仅开发用（ADR 0019）：以 erp_owner 为宿主的全部 DbContext 建表，并登记开发账号
+    dotnet run --project ../tools/Mes.DevBootstrap -- "$@"
     ;;
   *)
     usage

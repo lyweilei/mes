@@ -23,6 +23,7 @@ dotnet test --project tests/Platform.Kernel.UnitTests --filter-method "*FromModu
 dotnet format Mes.slnx --verify-no-changes              # 格式检查（CI 同款）；去掉 --verify-no-changes 即自动修复
 dotnet list Mes.slnx package --vulnerable --include-transitive   # 依赖漏洞扫描
 ./deploy/dev.sh up                                      # 启动本地依赖：PostgreSQL / Redis / RabbitMQ / MinIO / Jaeger（见 deploy/README.md）
+./deploy/dev.sh bootstrap                               # 初始化开发库（幂等）：建全部表 + 开发账号 13800138000（--phone 可改），新数据卷 / reset 后执行一次
 dotnet run --project src/Platform.Host                  # 宿主 http://localhost:5100，健康检查 /health
 dotnet run --project src/Platform.Gateway               # 网关 http://localhost:5000，/api/** 与 /ops-api/** 转发到宿主
 ```
@@ -34,6 +35,7 @@ dotnet run --project src/Platform.Gateway               # 网关 http://localhos
 - OpenAPI 文档 `http://localhost:5100/openapi/v1.json`（只在宿主上，网关不转发）；每个响应带 `X-Trace-Id`；日志为 Serilog（配置节 `Serilog`），`Otlp:Endpoint` 有值时追踪导出到 Jaeger（http://localhost:16686）
 - **可扩展业务对象（自定义字段）**：在 `IAppModule.BusinessObjects` 中声明 `BusinessObjectDefinition(代码, "<schema>.<表>") { SystemFields = [...] }`（预置字段显示名键 `field.<对象>.<键的蛇形>`），实体实现 `IExtensible`（`BuildingBlocks.Metadata`）即自动得到 `ext jsonb` 列与 GIN 索引 `gx_<表>_ext`；字段清单（预置 + 自定义 + `revision`）只通过 `IObjectFieldProvider` 读取。字段管理接口在 `/api/kernel/business-objects/{objectCode}/fields[/{fieldKey}]`（自定义字段键 `ext.<编码>`）；删除只做标记、编码不复用
 - **改了接口就要同步前端客户端**（FE-003）：构建宿主会把 OpenAPI 文档写到 `web/packages/api-client/openapi/openapi.json`，再在 `web/` 下 `pnpm api:generate`（NSwag，需先 `dotnet tool restore`）重新生成 `src/generated/client.ts`，两者一起提交，CI 分别检查。每个接口要 `.WithName("<操作名>")`（即客户端方法名，唯一）并用 `.Produces<T>()` 声明响应类型
+- **本地开发库初始化**（`tools/Mes.DevBootstrap`，仅开发用，决策见 `docs/adr/0019`）：按宿主开发环境装配，以 `erp_owner` 执行各 DbContext 的 `GenerateCreateScript()`（按表判断已建则跳过，部分缺失时报错、需 `./deploy/dev.sh reset`），再经 `ITenantUserAccountRegistry` 登记开发账号（固定开发租户 `01930000-0000-7000-8000-000000000001`）；登录验证码打印在宿主日志里。迁移执行器就绪后改为执行迁移
 - 测试公共库 `tests/Platform.Testing`（`MesPostgresDatabase`：按 `deploy/postgres/init` 初始化的 Testcontainers PostgreSQL；`MesHostFactory<Program>`：真实宿主 + 测试认证 + 自动建表，模块的 HTTP 集成测试用它，范本见 `tests/BaseData.IntegrationTests`），在测试项目中引用即可
 - 包版本只写在 `Directory.Packages.props`；禁用 API 清单在 `BannedSymbols.txt`
 - CI：`.github/workflows/backend-ci.yml`（格式、构建、架构测试、测试、漏洞扫描）、`pr-title.yml`（PR 标题符合 Conventional Commits）

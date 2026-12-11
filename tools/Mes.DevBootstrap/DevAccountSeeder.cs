@@ -1,0 +1,73 @@
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using Platform.Identity.Accounts;
+
+namespace Mes.DevBootstrap;
+
+/// <summary>
+/// 经 <see cref="ITenantUserAccountRegistry"/>（与基础资料【用户】、租户开通同一入口）登记开发账号。
+/// 租户开通（BE-402）就绪前没有租户记录，使用固定的开发租户 ID。
+/// </summary>
+internal sealed class DevAccountSeeder(IServiceProvider services, string ownerConnectionString)
+{
+    /// <summary>开发租户的固定 ID（形如 UUID v7，便于在日志与数据里一眼认出）。</summary>
+    public static readonly Guid DefaultTenantId = Guid.Parse("01930000-0000-7000-8000-000000000001");
+
+    /// <summary>
+    /// 开发用户 ID 由手机号确定（末段为 0 + 11 位手机号）：同一手机号重复执行得到同一用户，换手机号则是同租户下的另一个用户。
+    /// </summary>
+    public static Guid UserIdFor(string phone) => Guid.Parse($"01930000-0000-7000-8000-0{phone}");
+
+    public async Task<bool> RunAsync(Guid tenantId, string phone, CancellationToken cancellationToken)
+    {
+        var userId = UserIdFor(phone);
+
+        // 已登记则不再登记：登记接口对占用的手机号只返回「已占用」，这里直接查表以便说明归属
+        if (await FindByPhoneAsync(phone, cancellationToken) is { } existing)
+        {
+            if (existing.TenantId == tenantId && existing.UserId == userId)
+            {
+                if (existing.Status != "active")
+                {
+                    return Fail($"  账号 {phone} 已存在但已停用，无法登录；请执行 ./deploy/dev.sh reset 后重新初始化");
+                }
+
+                Console.WriteLine($"  账号 {phone} 已存在（租户 {tenantId}，用户 {userId}），跳过");
+                return true;
+            }
+
+            Console.WriteLine($"  手机号 {phone} 已登记在租户 {existing.TenantId}（用户 {existing.UserId}，状态 {existing.Status}），保持不变");
+            return true;
+        }
+
+        await using var scope = services.CreateAsyncScope();
+        var result = await scope.ServiceProvider.GetRequiredService<ITenantUserAccountRegistry>()
+            .RegisterAsync(tenantId, userId, phone, cancellationToken);
+        if (!result.IsSuccess)
+        {
+            return Fail($"  登记账号 {phone} 失败：{result.Error.Code}");
+        }
+
+        Console.WriteLine($"  已登记账号 {phone}（租户 {tenantId}，用户 {userId}）");
+        return true;
+    }
+
+    private static bool Fail(string message)
+    {
+        Console.Error.WriteLine(message);
+        return false;
+    }
+
+    /// <summary>以表属主读平台账号表（只读，不经 BYPASSRLS 的 SystemDbContext）。</summary>
+    private async Task<(Guid TenantId, Guid UserId, string Status)?> FindByPhoneAsync(string phone, CancellationToken cancellationToken)
+    {
+        await using var dataSource = NpgsqlDataSource.Create(ownerConnectionString);
+        await using var command = dataSource.CreateCommand(
+            "SELECT tenant_id, user_id, status FROM platform.tenant_user_account WHERE phone = $1");
+        command.Parameters.Add(new NpgsqlParameter { Value = phone });
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken)
+            ? (reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2))
+            : null;
+    }
+}

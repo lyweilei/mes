@@ -42,4 +42,7 @@
     <Project Path="tests/Platform.Testing/Platform.Testing.csproj" />
     <Project Path="tests/TenantIsolation.Tests/TenantIsolation.Tests.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Mes.DevBootstrap/Mes.DevBootstrap.csproj" />
+  </Folder>
 </Solution>
