@@ -1,0 +1,176 @@
+using System.Text.RegularExpressions;
+using BuildingBlocks.Concurrency;
+using BuildingBlocks.Errors;
+using BuildingBlocks.MultiTenancy;
+
+namespace BaseData.Domain.Users;
+
+/// <summary>
+/// 用户（PRD F-B09），表 <c>basedata.app_user</c>（<c>user</c> 是 PostgreSQL 保留字）。就是系统的登录账号，后台与微信端共用；
+/// 登录凭证是手机号，平台层的「手机号 → 租户 + 用户」映射由 <c>ITenantUserAccountRegistry</c> 维护。
+/// 账号（<see cref="Account"/>）只用于在系统内区分用户，<b>不用于登录</b>。
+/// </summary>
+public sealed partial class AppUser : ITenantOwned, IVersioned
+{
+    public const int AccountMaxLength = 50;
+
+    public const int NameMaxLength = 50;
+
+    private readonly List<AppUserDepartment> _departments = [];
+
+    private AppUser()
+    {
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid TenantId { get; private set; }
+
+    /// <summary>账号，租户内唯一，创建后不可修改。</summary>
+    public string Account { get; private set; } = "";
+
+    public string Name { get; private set; } = "";
+
+    /// <summary>手机号（11 位大陆号码），登录凭证；不可直接修改，换绑走 BE-103。</summary>
+    public string Phone { get; private set; } = "";
+
+    /// <summary>启用 / 停用。停用后不能登录（F-A05）。</summary>
+    public bool IsEnabled { get; private set; }
+
+    public DateTimeOffset CreatedAt { get; private set; }
+
+    public Guid CreatedBy { get; private set; }
+
+    public DateTimeOffset UpdatedAt { get; private set; }
+
+    public Guid UpdatedBy { get; private set; }
+
+    /// <summary>乐观并发版本（PostgreSQL <c>xmin</c>）。</summary>
+    public uint Version { get; private set; }
+
+    /// <summary>所属部门（多选，可为空）。</summary>
+    public IReadOnlyCollection<AppUserDepartment> Departments => _departments;
+
+    public IReadOnlyCollection<Guid> DepartmentIds => [.. _departments.Select(item => item.DepartmentId)];
+
+    public static Result<AppUser> Create(
+        string? account, string? name, string? phone, IEnumerable<Guid> departmentIds, bool isEnabled, DateTimeOffset now, Guid operatorId)
+    {
+        ArgumentNullException.ThrowIfNull(departmentIds);
+
+        var errors = new List<FieldError>();
+        CheckText(errors, UserFields.Account, account, AccountMaxLength);
+        CheckText(errors, UserFields.Name, name, NameMaxLength);
+        CheckPhone(errors, phone);
+        if (errors.Count > 0)
+        {
+            return AppError.Validation(errors);
+        }
+
+        var user = new AppUser
+        {
+            Id = Guid.CreateVersion7(),
+            Account = account!.Trim(), // CheckText 已保证非空
+            Name = name!.Trim(), // 同上
+            Phone = phone!.Trim(), // CheckPhone 已保证非空
+            IsEnabled = isEnabled,
+            CreatedAt = now,
+            CreatedBy = operatorId,
+            UpdatedAt = now,
+            UpdatedBy = operatorId,
+        };
+        user.SetDepartments(departmentIds);
+        return user;
+    }
+
+    /// <summary>修改姓名、所属部门与状态。账号、手机号不可修改（由调用方先行比对）。</summary>
+    public Result Update(string? name, IEnumerable<Guid> departmentIds, bool isEnabled, DateTimeOffset now, Guid operatorId)
+    {
+        ArgumentNullException.ThrowIfNull(departmentIds);
+
+        var errors = new List<FieldError>();
+        CheckText(errors, UserFields.Name, name, NameMaxLength);
+        if (errors.Count > 0)
+        {
+            return AppError.Validation(errors);
+        }
+
+        Name = name!.Trim(); // CheckText 已保证非空
+        IsEnabled = isEnabled;
+        SetDepartments(departmentIds);
+        UpdatedAt = now;
+        UpdatedBy = operatorId;
+        return Result.Ok();
+    }
+
+    /// <summary>按差异增删所属部门（重复的 ID 合并）。</summary>
+    private void SetDepartments(IEnumerable<Guid> departmentIds)
+    {
+        var wanted = departmentIds.ToHashSet();
+        _departments.RemoveAll(item => !wanted.Contains(item.DepartmentId));
+        foreach (var departmentId in wanted.Except(_departments.Select(item => item.DepartmentId)))
+        {
+            _departments.Add(new AppUserDepartment(Id, departmentId));
+        }
+    }
+
+    private static void CheckText(List<FieldError> errors, string key, string? value, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            errors.Add(FieldError.Validation(key, "validation.required"));
+        }
+        else if (value.Trim().EnumerateRunes().Count() > maxLength)
+        {
+            errors.Add(FieldError.Validation(key, "validation.max_length", new Dictionary<string, object?>(StringComparer.Ordinal) { ["max"] = maxLength }));
+        }
+    }
+
+    private static void CheckPhone(List<FieldError> errors, string? phone)
+    {
+        if (string.IsNullOrWhiteSpace(phone))
+        {
+            errors.Add(FieldError.Validation(UserFields.Phone, "validation.required"));
+        }
+        else if (!PhonePattern().IsMatch(phone.Trim()))
+        {
+            errors.Add(FieldError.Validation(UserFields.Phone, "validation.pattern"));
+        }
+    }
+
+    /// <summary>中国大陆手机号：11 位数字、以 1 开头（与登录一致，PRD F-A01）。</summary>
+    [GeneratedRegex("^1[0-9]{10}$", RegexOptions.CultureInvariant)]
+    private static partial Regex PhonePattern();
+}
+
+/// <summary>用户与部门的多对多关联，表 <c>basedata.app_user_department</c>（规范 06 §3）。</summary>
+public sealed class AppUserDepartment : ITenantOwned
+{
+    private AppUserDepartment()
+    {
+    }
+
+    internal AppUserDepartment(Guid userId, Guid departmentId)
+    {
+        UserId = userId;
+        DepartmentId = departmentId;
+    }
+
+    public Guid TenantId { get; private set; }
+
+    public Guid UserId { get; private set; }
+
+    public Guid DepartmentId { get; private set; }
+}
+
+/// <summary>用户请求 / 响应字段键（camelCase，同时是字段错误的路径）。</summary>
+public static class UserFields
+{
+    public const string Account = "account";
+
+    public const string Name = "name";
+
+    public const string Phone = "phone";
+
+    public const string DepartmentIds = "departmentIds";
+}

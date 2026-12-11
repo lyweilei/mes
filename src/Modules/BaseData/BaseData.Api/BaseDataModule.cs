@@ -1,7 +1,9 @@
 using BaseData.Api.Departments;
 using BaseData.Api.Materials;
+using BaseData.Api.Users;
 using BaseData.Application.Departments;
 using BaseData.Application.Materials;
+using BaseData.Application.Users;
 using BaseData.Contracts.Materials;
 using BaseData.Domain.Materials;
 using BaseData.Infrastructure;
@@ -57,12 +59,14 @@ public sealed class BaseDataModule : IAppModule
         services.AddBaseDataInfrastructure();
         services.AddScoped<MaterialService>();
         services.AddScoped<DepartmentService>();
+        services.AddScoped<UserService>();
     }
 
     public void RegisterEndpoints(IEndpointRouteBuilder endpoints)
     {
         endpoints.MapMaterials();
         endpoints.MapDepartments();
+        endpoints.MapUsers();
     }
 
     public Task OnTenantProvisionedAsync(TenantProvisionContext context, CancellationToken cancellationToken) => Task.CompletedTask;

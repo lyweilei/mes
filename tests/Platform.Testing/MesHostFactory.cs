@@ -55,6 +55,15 @@ public sealed class MesHostFactory<TEntryPoint>(MesPostgresDatabase database) : 
 
             await database.ExecuteAsOwnerAsync(script, cancellationToken);
         }
+
+        // 平台层表（登录账号等）：业务模块经 ITenantUserAccountRegistry 同步登录账号（BE-102），宿主里它是真实实现
+        string platformScript;
+        await using (var scope = services.CreateAsyncScope())
+        {
+            platformScript = scope.ServiceProvider.GetRequiredService<SystemDbContext>().Database.GenerateCreateScript();
+        }
+
+        await database.ExecuteAsOwnerAsync(platformScript, cancellationToken);
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)

@@ -1,0 +1,78 @@
+using System.Net;
+using System.Text.Json;
+using TenantIsolation.Tests.Framework;
+
+namespace TenantIsolation.Tests.Specs.BaseData;
+
+/// <summary>用户接口（BE-102）的跨租户用例：其他租户读不到、列不出、改不了；所属部门只在本租户内解析；账号在租户内唯一，手机号全平台唯一。</summary>
+public sealed class UserIsolationSpec : TenantIsolationSpec
+{
+    private const string Users = "/api/basedata/users";
+    private const string User = "/api/basedata/users/{id:guid}";
+
+    public override IEnumerable<CrossTenantCase> Cases =>
+    [
+        CrossTenantCase.Custom("POST", Users, async (owner, other, cancellationToken) =>
+        {
+            var account = UniqueAccount();
+            var created = await CreateAsync(owner, account, UniquePhone(), cancellationToken);
+
+            using var read = await other.SendAsync(HttpMethod.Get, $"{Users}/{created.Id}", null, cancellationToken);
+            read.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+            // 账号唯一性按租户判定：其他租户可使用同一账号
+            var sameAccount = await CreateAsync(other, account, UniquePhone(), cancellationToken);
+            sameAccount.Id.ShouldNotBe(created.Id);
+
+            // 手机号全平台唯一：其他租户不能再用，且提示不显示占用方
+            using var samePhone = await other.SendAsync(
+                HttpMethod.Post, Users, new { account = UniqueAccount(), name = "重号", phone = created.Phone }, cancellationToken);
+            samePhone.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+            (await samePhone.Content.ReadAsStringAsync(cancellationToken)).ShouldNotContain(created.Account);
+
+            // 其他租户不能把本租户的部门当作所属部门（按「不存在」处理）
+            var department = await owner.PostAsync<JsonElement>(Departments, new { code = UniqueAccount(), name = "部门" }, cancellationToken);
+            using var foreignDepartment = await other.SendAsync(
+                HttpMethod.Post,
+                Users,
+                new { account = UniqueAccount(), name = "越权", phone = UniquePhone(), departmentIds = new[] { department.GetProperty("id").GetGuid() } },
+                cancellationToken);
+            foreignDepartment.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        }),
+
+        CrossTenantCase.NotListed("GET", Users, async (owner, cancellationToken) =>
+        {
+            var created = await CreateAsync(owner, UniqueAccount(), UniquePhone(), cancellationToken);
+            return new CrossTenantRequest(Users, Marker: created.Account);
+        }),
+
+        CrossTenantCase.NotFound("GET", User, async (owner, cancellationToken) =>
+        {
+            var created = await CreateAsync(owner, UniqueAccount(), UniquePhone(), cancellationToken);
+            return new CrossTenantRequest($"{Users}/{created.Id}", Marker: created.Account);
+        }),
+
+        CrossTenantCase.NotFound("PUT", User, async (owner, cancellationToken) =>
+        {
+            var created = await CreateAsync(owner, UniqueAccount(), UniquePhone(), cancellationToken);
+            return new CrossTenantRequest(
+                $"{Users}/{created.Id}",
+                new { account = created.Account, name = "改名", isEnabled = false, version = created.Version },
+                Marker: created.Account);
+        }),
+    ];
+
+    private const string Departments = "/api/basedata/departments";
+
+    private static async Task<CreatedUser> CreateAsync(TenantClient client, string account, string phone, CancellationToken cancellationToken)
+    {
+        var record = await client.PostAsync<JsonElement>(Users, new { account, name = "用户-" + account, phone }, cancellationToken);
+        return new CreatedUser(record.GetProperty("id").GetGuid(), record.GetProperty("version").GetInt64(), account, phone);
+    }
+
+    private static string UniqueAccount() => "U-" + Guid.CreateVersion7().ToString("N")[^20..];
+
+    private static string UniquePhone() => "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private sealed record CreatedUser(Guid Id, long Version, string Account, string Phone);
+}

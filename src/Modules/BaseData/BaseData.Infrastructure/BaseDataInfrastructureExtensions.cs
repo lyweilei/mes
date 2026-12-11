@@ -1,5 +1,6 @@
 using BaseData.Application.Departments;
 using BaseData.Application.Materials;
+using BaseData.Application.Users;
 using BaseData.Infrastructure.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.Kernel.Data;
@@ -14,7 +15,8 @@ public static class BaseDataInfrastructureExtensions
         services.AddTenantDbContext<BaseDataDbContext>(BaseDataDbContext.SchemaName);
         services.AddScoped<IMaterialRepository, MaterialRepository>();
         services.AddScoped<IDepartmentRepository, DepartmentRepository>();
-        services.AddScoped<IDepartmentUserDirectory, NoUserDirectory>();
+        services.AddScoped<IDepartmentUserDirectory, DepartmentUserDirectory>();
+        services.AddScoped<IUserRepository, UserRepository>();
         return services;
     }
 }

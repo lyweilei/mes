@@ -1,0 +1,43 @@
+using BaseData.Contracts.Users;
+using BaseData.Domain.Users;
+using BuildingBlocks.Concurrency;
+
+namespace BaseData.Application.Users;
+
+/// <summary>用户聚合的持久化（实现在 Infrastructure，EF Core）。读写都要包在 <see cref="ExecuteInTransactionAsync{T}"/> 里。</summary>
+public interface IUserRepository
+{
+    Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken);
+
+    /// <summary>按 ID 取用户（含所属部门），被跟踪。</summary>
+    Task<AppUser?> FindAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<bool> AccountExistsAsync(string account, CancellationToken cancellationToken);
+
+    /// <summary>按条件分页查询（只读），按账号排序。</summary>
+    Task<(IReadOnlyList<AppUser> Items, int Total)> QueryAsync(UserListQuery query, CancellationToken cancellationToken);
+
+    /// <summary>按 ID 取部门的启用状态与名称（只含存在的）。</summary>
+    Task<IReadOnlyList<DepartmentRef>> FindDepartmentsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
+    void Add(AppUser user);
+
+    /// <summary>以客户端带回的版本作为并发检查的原值（docs/standards/01 §6）。</summary>
+    void ExpectVersion(AppUser user, long version);
+
+    /// <summary>
+    /// 保存。并发冲突抛 <see cref="ConcurrencyConflictException"/>；账号重复（唯一索引）抛 <see cref="UserAccountDuplicatedException"/>；
+    /// 所属部门外键冲突（校验后被并发删除）抛 <see cref="UserRelationViolatedException"/>。
+    /// </summary>
+    Task SaveChangesAsync(CancellationToken cancellationToken);
+}
+
+public sealed record DepartmentRef(Guid Id, string Name, bool IsEnabled);
+
+/// <summary>并发新增了同一账号，被唯一索引 <c>ux_app_user_tenant_id_account</c> 拦下。</summary>
+public sealed class UserAccountDuplicatedException(Exception innerException)
+    : Exception("用户账号重复。", innerException);
+
+/// <summary>违反所属部门外键。</summary>
+public sealed class UserRelationViolatedException(Exception innerException)
+    : Exception("用户与部门的关联冲突。", innerException);

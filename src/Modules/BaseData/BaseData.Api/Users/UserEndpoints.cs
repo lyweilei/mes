@@ -1,0 +1,49 @@
+using BaseData.Application.Users;
+using BaseData.Contracts.Users;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Platform.Kernel.Web;
+
+namespace BaseData.Api.Users;
+
+/// <summary>
+/// 用户接口（F-B09，BE-102），挂在 <c>/api/basedata</c> 下。所属部门是引用字段，内核 Schema 暂不支持预置引用字段（BE-110），
+/// 与部门一样用带类型的 DTO（ADR 0026）。没有删除接口：有历史业务数据的用户只能停用（F-A06），换绑手机号见 BE-103。
+/// </summary>
+internal static class UserEndpoints
+{
+    public const string Resource = "/users";
+
+    private const string Item = Resource + "/{id:guid}";
+
+    public static void MapUsers(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapGet(Resource, async (string? keyword, Guid? departmentId, bool? isEnabled, int? page, int? pageSize, UserService service, CancellationToken cancellationToken) =>
+            (await service.ListAsync(
+                new UserListQuery { Keyword = keyword, DepartmentId = departmentId, IsEnabled = isEnabled, Page = page ?? 1, PageSize = pageSize ?? 20 },
+                cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .WithName("ListUsers")
+            .WithSummary("用户列表（分页；keyword 匹配账号 / 姓名 / 手机号，departmentId 只含直属）")
+            .Produces<UserListResponse>();
+
+        endpoints.MapGet(Item, async (Guid id, UserService service, CancellationToken cancellationToken) =>
+            (await service.GetAsync(id, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .WithName("GetUser")
+            .WithSummary("单个用户")
+            .Produces<UserDto>();
+
+        endpoints.MapPost(Resource, async (SaveUserRequest request, UserService service, CancellationToken cancellationToken) =>
+            (await service.CreateAsync(request, cancellationToken).ConfigureAwait(false))
+                .ToHttpResult(created => Results.Created($"/api/basedata{Resource}/{created.Id}", created)))
+            .WithName("CreateUser")
+            .WithSummary("新增用户（同时登记登录账号；不发送任何通知）")
+            .Produces<UserDto>(StatusCodes.Status201Created);
+
+        endpoints.MapPut(Item, async (Guid id, SaveUserRequest request, UserService service, CancellationToken cancellationToken) =>
+            (await service.UpdateAsync(id, request, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .WithName("UpdateUser")
+            .WithSummary("修改用户（必须带回 version；账号、手机号不可改；停用即 isEnabled = false，停用后不能登录）")
+            .Produces<UserDto>();
+    }
+}
