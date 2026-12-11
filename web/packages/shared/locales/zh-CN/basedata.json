@@ -26,6 +26,8 @@
   "field.basedata.material.status": "状态",
   "field.basedata.material.unit_name": "单位",
   "field.basedata.material.uom": "计量单位",
+  "numbering.basedata.material": "物料",
+  "numbering.basedata.material.category.category": "物料分类编码",
   "perm.basedata.department.create": "新增部门",
   "perm.basedata.department.delete": "删除部门",
   "perm.basedata.department.update": "修改部门",

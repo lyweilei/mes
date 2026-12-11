@@ -29,6 +29,9 @@ public interface IAppModule
     /// </summary>
     IEnumerable<string> DataScopeObjects => [];
 
+    /// <summary>可配置编码规则的业务对象（BE-107）。代码以 <c>{Code}.</c> 开头。</summary>
+    IEnumerable<Numbering.NumberingObjectDefinition> NumberingObjects => [];
+
     /// <summary>注册本模块的服务。</summary>
     void RegisterServices(IServiceCollection services, IConfiguration configuration);
 

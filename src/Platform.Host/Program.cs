@@ -6,6 +6,7 @@ using Platform.Kernel.ImportExport;
 using Platform.Kernel.Metadata;
 using Platform.Kernel.Modularity;
 using Platform.Kernel.MultiTenancy;
+using Platform.Kernel.Numbering;
 using Platform.Kernel.Permissions;
 using Platform.Kernel.Web;
 using Platform.Observability;
@@ -30,6 +31,7 @@ builder.Services.AddPlatformIdentity(builder.Configuration, builder.Environment)
 builder.Services.AddAppModules(builder.Configuration, modules);
 builder.Services.AddKernelMetadata();
 builder.Services.AddKernelPermissions();
+builder.Services.AddKernelNumbering();
 builder.Services.AddKernelIdempotency();
 builder.Services.AddKernelListExport(builder.Configuration);
 
@@ -50,6 +52,7 @@ app.MapKernelOpenApi();
 app.MapPlatformIdentity();
 app.MapKernelMetadata();
 app.MapKernelPermissions();
+app.MapKernelNumbering();
 app.MapAppModules();
 
 await app.RunAsync();

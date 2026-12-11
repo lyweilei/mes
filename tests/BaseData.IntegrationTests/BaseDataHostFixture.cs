@@ -45,6 +45,14 @@ public sealed class BaseDataHostFixture : IAsyncLifetime
     /// <summary>设定租户购买的用户数（PRD F-O03），未设定则不限制。</summary>
     public void SetUserLimit(Guid tenantId, int limit) => Factory.Entitlements.SetUserLimit(tenantId, limit);
 
+    /// <summary>在给定租户（和用户）的上下文中解析服务并执行，用于测试内核服务（如编码生成）。</summary>
+    public async Task<T> InTenantAsync<T>(Guid tenantId, Func<IServiceProvider, Task<T>> action, Guid? userId = null)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ITenantContextInitializer>().Initialize(tenantId, userId);
+        return await action(scope.ServiceProvider);
+    }
+
     /// <summary>按租户开通的方式调用基础资料的初始化钩子（BE-402 就绪前由测试代为执行）：租户上下文设为新租户、没有用户。</summary>
     public async Task ProvisionTenantAsync(Guid tenantId, string adminPhone, CancellationToken cancellationToken)
     {

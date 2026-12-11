@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.Kernel.Modularity;
+using Platform.Kernel.Numbering;
 using Platform.Kernel.Permissions;
 using Platform.Kernel.Schemas;
 
@@ -27,6 +28,9 @@ public sealed class BaseDataModule : IAppModule
 
     /// <summary>部门、用户按数据范围过滤（F-K07）；物料没有部门归属，不做数据范围。</summary>
     public IEnumerable<string> DataScopeObjects => [BaseData.Application.BaseDataDataScopes.User, BaseData.Application.BaseDataDataScopes.Department];
+
+    /// <summary>物料编码可配置规则（BE-107）：默认手工输入；分类段取物料分类编码（BE-114 接入）。</summary>
+    public IEnumerable<NumberingObjectDefinition> NumberingObjects => [new(MaterialObject.Code) { CategoryKeys = ["category"] }];
 
     public IEnumerable<BusinessObjectDefinition> BusinessObjects =>
     [
