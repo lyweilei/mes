@@ -34,7 +34,7 @@ Windows 上没有 bash 时，可直接执行等价命令：`docker compose -f de
 
 ## 数据库角色与 schema
 
-首次创建数据卷时由 `postgres/init/01-roles-and-schemas.sh` 初始化，对应 `docs/standards/06` §1、§7：
+首次创建数据卷时由 `postgres/init/01-roles-and-schemas.sh` 初始化（随后执行 `02-leakproof-functions.sh`，见下文），对应 `docs/standards/06` §1、§7：
 
 | 角色 | 默认密码 | 用途 | 权限 |
 | --- | --- | --- | --- |
@@ -46,6 +46,15 @@ Windows 上没有 bash 时，可直接执行等价命令：`docker compose -f de
 - 迁移以 `erp_owner` 执行后新建的表会自动按上表授权（`ALTER DEFAULT PRIVILEGES`），无需在迁移里写 `GRANT`
 - `cap`、`hangfire` schema 归 `erp_app`，由框架启动时自建表
 - **新增业务模块**：在初始化脚本中追加该模块的 schema 及 `erp_app` 默认授权，然后执行 `./deploy/dev.sh reset`
+
+### LEAKPROOF 函数（`postgres/init/02-leakproof-functions.sh`）
+
+在业务库把经过安全评审的内置函数（目前只有 `jsonb_contains`，即 `jsonb @>`）标为 `LEAKPROOF`，使租户表在 RLS 下也能用 GIN 索引筛选自定义字段（决策与安全评审见 `docs/adr/0022`）。
+
+- 需要超级用户；语句可重复执行
+- **数据卷已存在时脚本不会自动执行**：`./deploy/dev.sh reset`，或以超级用户在业务库执行脚本中的 `ALTER FUNCTION` 语句
+- **`pg_upgrade` 大版本升级、`pg_dump` 逻辑备份恢复到新集群后标记会丢失**（它改的是系统目录），必须重新执行；丢失只会让自定义字段筛选变慢，不影响租户隔离。核对：`SELECT proleakproof FROM pg_proc WHERE oid = 'pg_catalog.jsonb_contains(jsonb,jsonb)'::regprocedure`
+- 名单之外的函数不得标为 LEAKPROOF：`tests/TenantIsolation.Tests` 的审计用例会失败
 
 应用连接串在 `src/Platform.Host/appsettings.Development.json`。
 
