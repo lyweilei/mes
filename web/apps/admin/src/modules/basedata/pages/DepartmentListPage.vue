@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n'
 
 import { useApi } from '@/platform/api/api-clients'
 import { notifyError } from '@/platform/api/errors'
+import RecordChangeDrawer from '@/platform/audit/RecordChangeDrawer.vue'
 
 import DepartmentFormDialog from '../components/DepartmentFormDialog.vue'
 import { buildDepartmentTree, filterDepartmentTree, type DepartmentNode } from './department-tree'
@@ -21,6 +22,8 @@ const loading = ref(false)
 const failed = ref(false)
 const keyword = ref('')
 const dialogOpen = ref(false)
+const historyOpen = ref(false)
+const historyId = ref<string | null>(null)
 const editing = shallowRef<DepartmentDto | null>(null)
 const defaultParentId = ref<string | null>(null)
 
@@ -63,6 +66,11 @@ function openCreate(parent: DepartmentDto | null = null): void {
   editing.value = null
   defaultParentId.value = parent?.id ?? null
   dialogOpen.value = true
+}
+
+function openHistory(row: DepartmentDto): void {
+  historyId.value = row.id
+  historyOpen.value = true
 }
 
 function openEdit(row: DepartmentDto): void {
@@ -147,7 +155,7 @@ void load()
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column :label="t('common.label.actions')" width="220" fixed="right">
+      <el-table-column :label="t('common.label.actions')" width="290" fixed="right">
         <template #default="{ row }">
           <el-button
             v-permission="'basedata.department.create'"
@@ -166,6 +174,14 @@ void load()
             {{ t('common.action.edit') }}
           </el-button>
           <el-button
+            v-permission="'kernel.audit.view'"
+            link
+            type="primary"
+            @click="openHistory(asDepartment(row))"
+          >
+            {{ t('ui.kernel.audit.record_title') }}
+          </el-button>
+          <el-button
             v-permission="'basedata.department.delete'"
             link
             type="danger"
@@ -176,6 +192,11 @@ void load()
         </template>
       </el-table-column>
     </el-table>
+    <RecordChangeDrawer
+      v-model:open="historyOpen"
+      object-code="basedata.department"
+      :record-id="historyId"
+    />
     <DepartmentFormDialog
       v-model:open="dialogOpen"
       :departments="departments"

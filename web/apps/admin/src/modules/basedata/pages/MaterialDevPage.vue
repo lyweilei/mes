@@ -9,6 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { useApi } from '@/platform/api/api-clients'
 import { notifyError } from '@/platform/api/errors'
 import { listViewSource } from '@/platform/api/list-views'
+import RecordChangeDrawer from '@/platform/audit/RecordChangeDrawer.vue'
 import { fetchListSchema } from '@/platform/api/schemas'
 import SfTable from '@/platform/schema-table/SfTable.vue'
 
@@ -24,6 +25,8 @@ const table = useTemplateRef<InstanceType<typeof SfTable>>('table')
 const schema = shallowRef<ListSchema | null>(null)
 const schemaFailed = ref(false)
 const dialogOpen = ref(false)
+const historyOpen = ref(false)
+const historyId = ref<string | null>(null)
 const editingId = ref<string | null>(null)
 
 async function loadSchema(): Promise<void> {
@@ -44,6 +47,11 @@ function openCreate(): void {
 function openEdit(row: RecordData): void {
   editingId.value = row.id
   dialogOpen.value = true
+}
+
+function openHistory(row: RecordData): void {
+  historyId.value = row.id
+  historyOpen.value = true
 }
 
 async function remove(row: RecordData): Promise<void> {
@@ -99,12 +107,20 @@ void loadSchema()
         <el-button link type="primary" @click="openEdit(row)">
           {{ t('common.action.edit') }}
         </el-button>
+        <el-button v-permission="'kernel.audit.view'" link type="primary" @click="openHistory(row)">
+          {{ t('ui.kernel.audit.record_title') }}
+        </el-button>
         <el-button link type="danger" @click="remove(row)">
           {{ t('common.action.delete') }}
         </el-button>
       </template>
     </SfTable>
     <div v-else v-loading="true" class="material-dev-loading" />
+    <RecordChangeDrawer
+      v-model:open="historyOpen"
+      :object-code="MATERIAL_OBJECT"
+      :record-id="historyId"
+    />
     <MaterialFormDialog v-model:open="dialogOpen" :record-id="editingId" @saved="table?.reload()" />
   </el-card>
 </template>
