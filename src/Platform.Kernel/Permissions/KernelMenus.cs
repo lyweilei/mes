@@ -1,0 +1,18 @@
+using Platform.Kernel.Modularity;
+
+namespace Platform.Kernel.Permissions;
+
+/// <summary>内核自带的菜单（系统设置）。内核不是业务模块、没有 <see cref="IAppModule"/>，所以菜单在这里声明，与各模块的菜单一起组装。</summary>
+public static class KernelMenus
+{
+    public const string Root = "kernel.root";
+
+    public const string Numbering = "kernel.numbering";
+
+    /// <summary>目录排在各业务模块之后；页面 key 约定见前端 <c>router/dynamic-routes.ts</c>：<c>/kernel/numbering</c> → <c>kernel.numbering.list</c>。</summary>
+    public static IReadOnlyList<MenuDefinition> All { get; } =
+    [
+        new(Root, null, null, null, 900),
+        new(Numbering, Root, "/kernel/numbering", KernelPermissions.NumberingView, 20),
+    ];
+}
