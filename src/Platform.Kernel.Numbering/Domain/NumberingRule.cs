@@ -1,9 +1,11 @@
+using BuildingBlocks.Auditing;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.MultiTenancy;
 
 namespace Platform.Kernel.Numbering.Domain;
 
 /// <summary>租户对某业务对象配置的编码规则，表 <c>kernel.numbering_rule</c>；每个租户每个对象至多一条。</summary>
+[Audited("kernel.numbering_rule", Category = "config", LabelProperty = "ObjectCode")]
 internal sealed class NumberingRule : ITenantOwned, IVersioned
 {
     private NumberingRule()

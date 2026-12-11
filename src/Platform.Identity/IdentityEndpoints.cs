@@ -5,10 +5,12 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using OpenIddict.Abstractions;
 using OpenIddict.Server.AspNetCore;
 using Platform.Identity.Accounts;
 using Platform.Identity.Sms;
+using Platform.Kernel.Auditing;
 using Platform.Kernel.Errors;
 using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Web;
@@ -152,6 +154,22 @@ public static class IdentityEndpoints
             }
 
             var verified = await verifications.VerifyAsync(phone, code.Trim(), cancellationToken).ConfigureAwait(false);
+            if (verified.IsSuccess && httpContext.RequestServices.GetService<IAuditLog>() is { } audit)
+            {
+                // 登录记入操作日志（F-K10）；登录时租户上下文尚未建立，按账号所属租户写入
+                var login = verified.Value;
+                await audit.WriteForAsync(
+                    login.TenantId,
+                    login.UserId,
+                    new AuditEntry
+                    {
+                        Category = AuditCategories.Auth,
+                        Action = AuditActions.Login,
+                        Detail = ReadDeviceId(httpContext) is { } device ? $"device={device}" : null,
+                    },
+                    cancellationToken).ConfigureAwait(false);
+            }
+
             return verified.ToHttpResult(SignIn);
         }
 

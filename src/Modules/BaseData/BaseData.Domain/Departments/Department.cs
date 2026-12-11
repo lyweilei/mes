@@ -1,3 +1,4 @@
+using BuildingBlocks.Auditing;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Errors;
 using BuildingBlocks.MultiTenancy;
@@ -8,6 +9,7 @@ namespace BaseData.Domain.Departments;
 /// 部门（PRD F-B07），表 <c>basedata.department</c>。树形、层级不限：上级部门为空即顶级部门。
 /// 负责人是用户（F-B09，BE-102 引入用户表前只保存其 ID，不建外键）。
 /// </summary>
+[Audited("basedata.department", LabelProperty = "Name")]
 public sealed class Department : ITenantOwned, IVersioned
 {
     public const int CodeMaxLength = 50;

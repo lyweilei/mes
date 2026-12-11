@@ -3,6 +3,8 @@ using BuildingBlocks.Errors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Npgsql;
+using Platform.Kernel.Auditing;
+using Platform.Kernel.Data;
 using Platform.Kernel.Errors;
 using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Permissions.Domain;
@@ -12,7 +14,7 @@ namespace Platform.Kernel.Permissions;
 
 /// <summary>
 /// 角色管理用例（F-K07）：角色增删改、复制、设置成员。一个命令一个事务；每次变更写一条结构化日志
-/// （权限变更单独记录，BE-108 操作日志就绪后改为写操作日志）。权限即时生效：本服务不缓存任何东西。
+/// （权限变更同时记入操作日志 <c>RoleAudit</c>，BE-108）。权限即时生效：本服务不缓存任何东西。
 /// </summary>
 internal sealed partial class RoleService(
     PermissionsDbContext db,
@@ -99,6 +101,7 @@ internal sealed partial class RoleService(
                         return AppError.NotFound();
                     }
 
+                    var before = RoleAudit.Snapshot(role);
                     var updated = role.Update(parsed.Value, timeProvider.GetUtcNow(), tenantContext.UserId);
                     if (updated.IsFailure)
                     {
@@ -112,6 +115,7 @@ internal sealed partial class RoleService(
 
                     db.ExpectVersion(role, version);
                     await db.SaveChangesAsync(token).ConfigureAwait(false);
+                    await RoleAudit.WriteAsync(db, AuditActions.Update, role.Id, role.Name, before, RoleAudit.Snapshot(role), token).ConfigureAwait(false);
                     LogChanged(logger, "update", role.Id, role.Name, tenantContext.UserId);
                     return ToDto(role);
                 },
@@ -149,8 +153,10 @@ internal sealed partial class RoleService(
                         return PermErrors.PresetRoleReadonly;
                     }
 
+                    var snapshot = RoleAudit.Snapshot(role);
                     db.Roles.Remove(role);
                     await db.SaveChangesAsync(token).ConfigureAwait(false);
+                    await RoleAudit.WriteAsync(db, AuditActions.Delete, role.Id, role.Name, snapshot, null, token).ConfigureAwait(false);
                     LogChanged(logger, "delete", role.Id, role.Name, tenantContext.UserId);
                     return Result.Ok();
                 },
@@ -224,6 +230,7 @@ internal sealed partial class RoleService(
                         return AppError.Validation(FieldError.Validation("userIds", "validation.reference_invalid"));
                     }
 
+                    var before = RoleAudit.Snapshot(role);
                     db.ExpectVersion(role, version);
                     var changed = role.SetUsers(wanted, timeProvider.GetUtcNow(), tenantContext.UserId);
                     if (changed.IsFailure)
@@ -232,6 +239,7 @@ internal sealed partial class RoleService(
                     }
 
                     await db.SaveChangesAsync(token).ConfigureAwait(false);
+                    await RoleAudit.WriteAsync(db, AuditActions.Update, role.Id, role.Name, before, RoleAudit.Snapshot(role), token).ConfigureAwait(false);
                     LogChanged(logger, "set_users", role.Id, role.Name, tenantContext.UserId);
                     return ToDto(role);
                 },
@@ -301,6 +309,7 @@ internal sealed partial class RoleService(
 
                     db.Roles.Add(role);
                     await db.SaveChangesAsync(token).ConfigureAwait(false);
+                    await RoleAudit.WriteAsync(db, AuditActions.Create, role.Id, role.Name, null, RoleAudit.Snapshot(role), token).ConfigureAwait(false);
                     LogChanged(logger, "create", role.Id, role.Name, tenantContext.UserId);
                     return ToDto(role);
                 },

@@ -19,6 +19,7 @@
     <ProjectReference Include="..\Platform.Kernel.Idempotency\Platform.Kernel.Idempotency.csproj" />
     <ProjectReference Include="..\Platform.Kernel.ImportExport\Platform.Kernel.ImportExport.csproj" />
     <ProjectReference Include="..\Platform.Kernel.Metadata\Platform.Kernel.Metadata.csproj" />
+    <ProjectReference Include="..\Platform.Kernel.AuditLog\Platform.Kernel.AuditLog.csproj" />
     <ProjectReference Include="..\Platform.Kernel.Numbering\Platform.Kernel.Numbering.csproj" />
     <ProjectReference Include="..\Platform.Kernel.Permissions\Platform.Kernel.Permissions.csproj" />
     <ProjectReference Include="..\Platform.Kernel.Web\Platform.Kernel.Web.csproj" />

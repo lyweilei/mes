@@ -1,5 +1,6 @@
 using System.Reflection;
 using Platform.Identity;
+using Platform.Kernel.AuditLog;
 using Platform.Kernel.Data;
 using Platform.Kernel.Idempotency;
 using Platform.Kernel.ImportExport;
@@ -32,6 +33,7 @@ builder.Services.AddAppModules(builder.Configuration, modules);
 builder.Services.AddKernelMetadata();
 builder.Services.AddKernelPermissions();
 builder.Services.AddKernelNumbering();
+builder.Services.AddKernelAuditLog();
 builder.Services.AddKernelIdempotency();
 builder.Services.AddKernelListExport(builder.Configuration);
 
@@ -53,6 +55,7 @@ app.MapPlatformIdentity();
 app.MapKernelMetadata();
 app.MapKernelPermissions();
 app.MapKernelNumbering();
+app.MapKernelAuditLog();
 app.MapAppModules();
 
 await app.RunAsync();

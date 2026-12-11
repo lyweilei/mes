@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- 元数据内核（BE-008）在真实 PostgreSQL（Testcontainers）上的行为：字段增删、不可改约束、软删除、跨租户、ext jsonb + GIN -->
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Platform.Kernel.AuditLog\Platform.Kernel.AuditLog.csproj" />
     <ProjectReference Include="..\..\src\Platform.Kernel.Metadata\Platform.Kernel.Metadata.csproj" />
     <ProjectReference Include="..\Platform.Testing\Platform.Testing.csproj" />
   </ItemGroup>

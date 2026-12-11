@@ -1,3 +1,4 @@
+using BuildingBlocks.Auditing;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Errors;
 using BuildingBlocks.MultiTenancy;
@@ -9,6 +10,7 @@ namespace BaseData.Domain.Units;
 /// 计量单位（PRD F-B01），表 <c>basedata.unit</c>：编码、名称、精度位数（0–6）、取舍规则、启用 / 停用。
 /// 全系统不做单位换算。精度与取舍规则修改后只影响之后的录入与计算（历史数据不回改）。
 /// </summary>
+[Audited("basedata.unit", LabelProperty = "Code")]
 public sealed class Unit : ITenantOwned, IVersioned
 {
     public const int CodeMaxLength = 20;

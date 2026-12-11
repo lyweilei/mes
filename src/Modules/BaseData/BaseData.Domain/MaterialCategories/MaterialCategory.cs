@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using BuildingBlocks.Auditing;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Errors;
 using BuildingBlocks.MultiTenancy;
@@ -9,6 +10,7 @@ namespace BaseData.Domain.MaterialCategories;
 /// 物料分类（PRD F-B02），表 <c>basedata.material_category</c>。树形、层级不限：上级分类为空即顶级分类。
 /// 有子分类或物料的分类不可删除。
 /// </summary>
+[Audited("basedata.material_category", LabelProperty = "Code")]
 public sealed partial class MaterialCategory : ITenantOwned, IVersioned
 {
     public const int CodeMaxLength = 50;

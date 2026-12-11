@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using BuildingBlocks.Auditing;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Errors;
 using BuildingBlocks.MultiTenancy;
@@ -10,6 +11,7 @@ namespace BaseData.Domain.Users;
 /// 登录凭证是手机号，平台层的「手机号 → 租户 + 用户」映射由 <c>ITenantUserAccountRegistry</c> 维护。
 /// 账号（<see cref="Account"/>）只用于在系统内区分用户，<b>不用于登录</b>。
 /// </summary>
+[Audited("basedata.user", LabelProperty = "Name")]
 public sealed partial class AppUser : ITenantOwned, IVersioned
 {
     public const int AccountMaxLength = 50;

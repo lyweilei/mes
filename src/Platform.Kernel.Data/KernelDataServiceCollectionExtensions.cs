@@ -28,7 +28,9 @@ public static class KernelDataServiceCollectionExtensions
         // 数据源包在内部类型里：模块拿不到平台连接（BYPASSRLS），也不能绕过 DbContext 自建应用连接
         services.TryAddSingleton(_ => new AppDataSource(BuildDataSource(configuration, AppConnectionStringName)));
         services.TryAddSingleton(_ => new PlatformDataSource(BuildDataSource(configuration, PlatformConnectionStringName)));
+        services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<TenantSaveChangesInterceptor>();
+        services.TryAddSingleton<AuditSaveChangesInterceptor>();
         services.TryAddSingleton<TenantTransactionInterceptor>();
         services.TryAddSingleton<TenantCommandInterceptor>();
 
@@ -57,6 +59,7 @@ public static class KernelDataServiceCollectionExtensions
             ConfigureTenantDbContext(options, provider.GetRequiredService<AppDataSource>().DataSource, schema)
                 .AddInterceptors(
                     provider.GetRequiredService<TenantSaveChangesInterceptor>(),
+                    provider.GetRequiredService<AuditSaveChangesInterceptor>(),
                     provider.GetRequiredService<TenantTransactionInterceptor>(),
                     provider.GetRequiredService<TenantCommandInterceptor>()));
 

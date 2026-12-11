@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using BuildingBlocks.Auditing;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Errors;
 using BuildingBlocks.Metadata;
@@ -10,6 +11,7 @@ namespace BaseData.Domain.Materials;
 /// 物料（PRD F-B03），表 <c>basedata.material</c>：编码、名称、规格型号、物料分类（引用 F-B02）、物料属性、
 /// 计量单位（引用 F-B01）、状态，另有自定义字段（<see cref="Ext"/>）。默认工艺路线（M2）与图片 / 图纸（附件，BE-109）待相应任务接入。
 /// </summary>
+[Audited("basedata.material", LabelProperty = "Code")]
 public sealed class Material : ITenantOwned, IExtensible, IVersioned
 {
     /// <summary>物料编码至多字数（与契约样例 <c>material.form.json</c> 一致）。</summary>

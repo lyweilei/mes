@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Time.Testing;
 using Platform.Identity.Accounts;
 using Platform.Kernel.Accounts;
+using Platform.Kernel.AuditLog.Persistence;
 using Platform.Kernel.Data;
 using Platform.Kernel.Messaging;
 using Platform.Kernel.MultiTenancy;
@@ -57,6 +58,14 @@ public sealed class IdentityHostFixture : IAsyncLifetime
         await using (var scope = Factory.Services.CreateAsyncScope())
         {
             script = scope.ServiceProvider.GetRequiredService<SystemDbContext>().Database.GenerateCreateScript();
+        }
+
+        await Database.ExecuteAsOwnerAsync(script, cancellationToken);
+
+        // 登录会写操作日志（F-K10），需要日志表
+        await using (var scope = Factory.Services.CreateAsyncScope())
+        {
+            script = scope.ServiceProvider.GetRequiredService<AuditLogDbContext>().Database.GenerateCreateScript();
         }
 
         await Database.ExecuteAsOwnerAsync(script, cancellationToken);
