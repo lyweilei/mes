@@ -29,6 +29,10 @@ internal sealed class TenantUserAccountStore(SystemDbContext db, TimeProvider ti
             .SingleOrDefaultAsync(account => account.UserId == userId && account.Status == TenantUserAccount.ActiveStatus, cancellationToken)
             .ConfigureAwait(false);
 
+    /// <summary>手机号是否已被任何账号（含已停用的）占用。</summary>
+    public async Task<bool> PhoneExistsAsync(string phone, CancellationToken cancellationToken) =>
+        await db.Set<TenantUserAccount>().AnyAsync(account => account.Phone == phone, cancellationToken).ConfigureAwait(false);
+
     public async Task<Result> RegisterAsync(Guid tenantId, Guid userId, string phone, CancellationToken cancellationToken)
     {
         if (PhoneNumber.Normalize(phone) is not { } normalized)

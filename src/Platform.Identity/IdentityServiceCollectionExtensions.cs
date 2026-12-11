@@ -35,6 +35,7 @@ public static class IdentityServiceCollectionExtensions
         services.TryAddScoped<TenantUserAccountStore>();
         services.TryAddScoped<ITenantUserAccountRegistry>(provider => provider.GetRequiredService<TenantUserAccountStore>());
         services.TryAddScoped<SmsVerificationService>();
+        services.TryAddScoped<IAccountPhoneChanger, AccountPhoneChanger>();
         AddSmsSender(services, settings.Sms, environment);
 
         services.AddOpenIddict()

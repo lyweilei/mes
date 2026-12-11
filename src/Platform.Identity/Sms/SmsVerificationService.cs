@@ -35,7 +35,17 @@ internal sealed partial class SmsVerificationService(
     ILogger<SmsVerificationService> logger)
 {
     /// <summary>发送验证码。手机号不存在或账号已停用时返回 <c>auth.login.unavailable</c>，不发短信，但同样计入限流。</summary>
-    public async Task<Result<SmsCodeSent>> SendAsync(SmsCodeRequest request, CancellationToken cancellationToken)
+    public Task<Result<SmsCodeSent>> SendAsync(SmsCodeRequest request, CancellationToken cancellationToken) =>
+        SendCoreAsync(request, changeForTenant: null, cancellationToken);
+
+    /// <summary>
+    /// 向换绑的新手机号发送验证码（BE-103）：新号码不是已有账号，所以不要求账号存在，反而要求它<b>没有被占用</b>（含已停用的账号）；
+    /// 被占用返回 <c>auth.phone.occupied</c>，同样计入限流。验证码记在 <paramref name="tenantId"/> 名下（短信用量按租户统计）。
+    /// </summary>
+    public Task<Result<SmsCodeSent>> SendPhoneChangeAsync(Guid tenantId, SmsCodeRequest request, CancellationToken cancellationToken) =>
+        SendCoreAsync(request, tenantId, cancellationToken);
+
+    private async Task<Result<SmsCodeSent>> SendCoreAsync(SmsCodeRequest request, Guid? changeForTenant, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         var settings = options.CurrentValue.Sms;
@@ -59,16 +69,32 @@ internal sealed partial class SmsVerificationService(
         };
         db.Add(verification);
 
-        var account = await accounts.FindActiveByPhoneAsync(request.Phone, cancellationToken).ConfigureAwait(false);
-        if (account is null)
+        Guid tenantId;
+        if (changeForTenant is { } changing)
         {
-            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            return AuthErrors.LoginUnavailable;
+            tenantId = changing;
+            if (await accounts.PhoneExistsAsync(request.Phone, cancellationToken).ConfigureAwait(false))
+            {
+                await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                return AuthErrors.PhoneOccupied;
+            }
+        }
+        else
+        {
+            var account = await accounts.FindActiveByPhoneAsync(request.Phone, cancellationToken).ConfigureAwait(false);
+            if (account is null)
+            {
+                await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                return AuthErrors.LoginUnavailable;
+            }
+
+            tenantId = account.TenantId;
         }
 
         var code = SmsCodeHasher.Generate();
-        verification.TenantId = account.TenantId;
+        verification.TenantId = tenantId;
         verification.CodeHash = SmsCodeHasher.Hash(verification.Id, code);
         verification.ExpiresAt = now + settings.CodeLifetime;
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -101,6 +127,44 @@ internal sealed partial class SmsVerificationService(
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await LockPhoneAsync(phone, cancellationToken).ConfigureAwait(false);
 
+        if (await ConsumeAsync(phone, code, settings, now, transaction, cancellationToken).ConfigureAwait(false) is { } failure)
+        {
+            return failure;
+        }
+
+        // 发码之后账号可能被停用；验证码照样消费掉，但不放行
+        var account = await accounts.FindActiveByPhoneAsync(phone, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return account is null ? AuthErrors.LoginUnavailable : new TenantUserIdentity(account.TenantId, account.UserId);
+    }
+
+    /// <summary>只校验并消费验证码，不看账号（换绑的新号码还没有账号，BE-103）。</summary>
+    public async Task<Result> VerifyCodeAsync(string phone, string code, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(phone);
+        ArgumentNullException.ThrowIfNull(code);
+        var settings = options.CurrentValue.Sms;
+        var now = timeProvider.GetUtcNow();
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await LockPhoneAsync(phone, cancellationToken).ConfigureAwait(false);
+
+        if (await ConsumeAsync(phone, code, settings, now, transaction, cancellationToken).ConfigureAwait(false) is { } failure)
+        {
+            return failure;
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return Result.Ok();
+    }
+
+    /// <summary>
+    /// 在已加锁的事务里校验验证码：成功返回 <see langword="null"/>（已标记消费，由调用方提交）；失败返回错误
+    /// （错误次数的累加在这里先行提交，其余失败不改任何数据）。
+    /// </summary>
+    private async Task<AppError?> ConsumeAsync(
+        string phone, string code, SmsCodeOptions settings, DateTimeOffset now, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction, CancellationToken cancellationToken)
+    {
         var verification = await db.Set<SmsVerification>()
             .Where(item => item.Phone == phone && item.CodeHash != null)
             .OrderByDescending(item => item.RequestedAt)
@@ -132,11 +196,7 @@ internal sealed partial class SmsVerificationService(
 
         verification.ConsumedAt = now;
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-
-        // 发码之后账号可能被停用；验证码照样消费掉，但不放行
-        var account = await accounts.FindActiveByPhoneAsync(phone, cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return account is null ? AuthErrors.LoginUnavailable : new TenantUserIdentity(account.TenantId, account.UserId);
+        return null;
     }
 
     private async Task<AppError?> CheckRateLimitsAsync(SmsCodeRequest request, SmsCodeOptions settings, DateTimeOffset now, CancellationToken cancellationToken)

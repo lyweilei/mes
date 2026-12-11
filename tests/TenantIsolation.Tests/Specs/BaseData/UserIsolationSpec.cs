@@ -64,6 +64,19 @@ public sealed class UserIsolationSpec : TenantIsolationSpec
             return new CrossTenantRequest($"{Users}/{created.Id}", Marker: created.Account);
         }),
 
+        CrossTenantCase.NotFound("POST", User + "/phone-change-codes", async (owner, cancellationToken) =>
+        {
+            var created = await CreateAsync(owner, UniqueAccount(), UniquePhone(), cancellationToken);
+            return new CrossTenantRequest($"{Users}/{created.Id}/phone-change-codes", new { newPhone = UniquePhone() }, Marker: created.Account);
+        }),
+
+        CrossTenantCase.NotFound("POST", User + "/phone", async (owner, cancellationToken) =>
+        {
+            var created = await CreateAsync(owner, UniqueAccount(), UniquePhone(), cancellationToken);
+            return new CrossTenantRequest(
+                $"{Users}/{created.Id}/phone", new { newPhone = UniquePhone(), code = "123456", version = created.Version }, Marker: created.Account);
+        }),
+
         CrossTenantCase.NotFound("PUT", User, async (owner, cancellationToken) =>
         {
             var created = await CreateAsync(owner, UniqueAccount(), UniquePhone(), cancellationToken);

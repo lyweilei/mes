@@ -18,6 +18,7 @@ namespace BaseData.Application.Users;
 public sealed class UserService(
     IUserRepository repository,
     ITenantUserAccountRegistry accounts,
+    IAccountPhoneChanger phoneChanger,
     ITenantEntitlements entitlements,
     IDataScopeProvider scopes,
     ITenantContext tenantContext,
@@ -258,6 +259,106 @@ public sealed class UserService(
         {
             // 提交失败：把登录账号恢复成原状态
             await accounts.SetEnabledAsync(done.UserId, done.Previous, CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// 向新手机号发送换绑验证码（BE-103）。只检查用户存在且在数据范围内、新号码合法且不同于当前号码、未被占用（占用返回 422 <c>auth.phone.occupied</c>）。
+    /// </summary>
+    public async Task<Result<PhoneCodeSent>> SendPhoneChangeCodeAsync(
+        Guid id, SendPhoneChangeCodeRequest request, string? clientIp, string? deviceId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (RequireUser() is { } unauthorized)
+        {
+            return unauthorized;
+        }
+
+        var scope = await scopes.GetAsync(BaseDataDataScopes.User, cancellationToken).ConfigureAwait(false);
+        var user = await repository.ExecuteInTransactionAsync(token => repository.FindAsync(id, token), cancellationToken).ConfigureAwait(false);
+        if (user is null || !CanSee(scope, user))
+        {
+            return AppError.NotFound();
+        }
+
+        // 用同一套规则预检新号码，错误与真正换绑时一致
+        if (user.CheckNewPhone(request.NewPhone) is { } invalid)
+        {
+            return invalid;
+        }
+
+        return await phoneChanger.SendCodeAsync(tenantContext.TenantId!.Value, request.NewPhone!.Trim(), clientIp, deviceId, cancellationToken).ConfigureAwait(false); // RequireUser 已确认
+    }
+
+    /// <summary>
+    /// 换绑手机号（BE-103，PRD F-A06）：校验新号码上的验证码 → 用户资料与登录账号都换成新号码，旧号码随即释放，可被新用户使用。
+    /// 同一事务里先改资料，再让平台层校验验证码并换号；平台层失败则回滚资料，提交阶段才失败则把账号换回旧号码。
+    /// 历史单据、操作日志按用户 ID 关联，不受影响；已有会话照常有效，下次登录用新号码。
+    /// </summary>
+    public async Task<Result<UserDto>> ChangePhoneAsync(Guid id, ChangePhoneRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (RequireUser() is { } unauthorized)
+        {
+            return unauthorized;
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Code))
+        {
+            return AppError.Validation(FieldError.Validation("code", "validation.required"));
+        }
+
+        var scope = await scopes.GetAsync(BaseDataDataScopes.User, cancellationToken).ConfigureAwait(false);
+        string? oldPhone = null;
+        try
+        {
+            return await repository.ExecuteInTransactionAsync<Result<UserDto>>(
+                async token =>
+                {
+                    if (await repository.FindAsync(id, token).ConfigureAwait(false) is not { } user || !CanSee(scope, user))
+                    {
+                        return AppError.NotFound();
+                    }
+
+                    if (request.Version is not { } version)
+                    {
+                        return AppError.Validation(FieldError.Validation("version", "validation.required"));
+                    }
+
+                    var previous = user.Phone;
+                    var changed = user.ChangePhone(request.NewPhone, timeProvider.GetUtcNow(), tenantContext.UserId!.Value); // RequireUser 已确认
+                    if (changed.IsFailure)
+                    {
+                        return changed.Error;
+                    }
+
+                    repository.ExpectVersion(user, version);
+                    await repository.SaveChangesAsync(token).ConfigureAwait(false);
+
+                    var result = await phoneChanger.ChangeAsync(tenantContext.TenantId!.Value, user.Id, user.Phone, request.Code.Trim(), token).ConfigureAwait(false);
+                    if (result.IsFailure)
+                    {
+                        throw new AccountSyncFailedException(result.Error);
+                    }
+
+                    oldPhone = previous;
+                    return ToDto(user);
+                },
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (AccountSyncFailedException failure)
+        {
+            return failure.Error;
+        }
+        catch (ConcurrencyConflictException)
+        {
+            return CommonErrors.ConcurrencyConflict;
+        }
+        catch when (oldPhone is not null)
+        {
+            // 提交失败：把登录账号换回旧号码，免得登录账号与用户资料不一致
+            await phoneChanger.RevertAsync(id, oldPhone, CancellationToken.None).ConfigureAwait(false);
             throw;
         }
     }

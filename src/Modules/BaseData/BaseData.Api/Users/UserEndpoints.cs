@@ -3,13 +3,14 @@ using BaseData.Contracts.Users;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Platform.Kernel.Accounts;
 using Platform.Kernel.Web;
 
 namespace BaseData.Api.Users;
 
 /// <summary>
 /// 用户接口（F-B09，BE-102），挂在 <c>/api/basedata</c> 下。所属部门是引用字段，内核 Schema 暂不支持预置引用字段（BE-110），
-/// 与部门一样用带类型的 DTO（ADR 0026）。没有删除接口：有历史业务数据的用户只能停用（F-A06），换绑手机号见 BE-103。
+/// 与部门一样用带类型的 DTO（ADR 0026）。没有删除接口：有历史业务数据的用户只能停用（F-A06），换绑手机号见 BE-103（ADR 0045）。
 /// </summary>
 internal static class UserEndpoints
 {
@@ -55,6 +56,25 @@ internal static class UserEndpoints
             .RequirePermission(BaseDataPermissions.UserUpdate)
             .WithName("UpdateUser")
             .WithSummary("修改用户（必须带回 version；账号、手机号不可改；停用即 isEnabled = false，停用后不能登录）")
+            .Produces<UserDto>();
+
+        endpoints.MapPost(Item + "/phone-change-codes", async (Guid id, SendPhoneChangeCodeRequest request, UserService service, HttpContext httpContext, CancellationToken cancellationToken) =>
+            (await service.SendPhoneChangeCodeAsync(
+                id,
+                request,
+                httpContext.Connection.RemoteIpAddress?.ToString(),
+                httpContext.Request.Headers["X-Device-Id"].FirstOrDefault(),
+                cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(BaseDataPermissions.UserUpdate)
+            .WithName("SendUserPhoneChangeCode")
+            .WithSummary("向新手机号发送换绑验证码（新号码已被占用返回 auth.phone.occupied；限流同登录验证码）")
+            .Produces<PhoneCodeSent>();
+
+        endpoints.MapPost(Item + "/phone", async (Guid id, ChangePhoneRequest request, UserService service, CancellationToken cancellationToken) =>
+            (await service.ChangePhoneAsync(id, request, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(BaseDataPermissions.UserUpdate)
+            .WithName("ChangeUserPhone")
+            .WithSummary("换绑手机号（必须带回 version 与新号码上的验证码；旧号码释放，换绑记入操作日志）")
             .Produces<UserDto>();
     }
 }

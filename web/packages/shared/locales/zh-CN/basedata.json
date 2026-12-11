@@ -13,6 +13,7 @@
   "error.basedata.material_category.has_children": "存在子分类，不能删除",
   "error.basedata.user.admin_protected": "租户管理员不能停用或删除",
   "error.basedata.user.limit_reached": "用户数已达上限（已用 {used} / 购买 {limit}），请联系平台升级",
+  "error.basedata.user.phone_unchanged": "新手机号与当前手机号相同",
   "field.basedata.bom.child_material": "子项物料",
   "field.basedata.bom.loss_rate": "损耗率（%）",
   "field.basedata.bom.parent_material": "父项物料",
