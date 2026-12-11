@@ -211,6 +211,48 @@ describe('SfTable 筛选、排序、分页', () => {
   })
 })
 
+describe('SfTable 接口失败', () => {
+  const problem = {
+    status: 400,
+    code: 'common.request.invalid',
+    messageKey: 'error.common.request.invalid',
+    traceId: 't-1',
+  }
+
+  it('查询失败时提示错误、保留当前行、结束加载', async () => {
+    let fail = false
+    const { wrapper } = mountTable({
+      query: () => (fail ? Promise.reject(problem) : Promise.resolve(response)),
+    })
+    await settle()
+    fail = true
+    await applyFilters(wrapper, [{ field: 'name', operator: 'eq', value: 'A' }])
+    expect(document.body.textContent).toContain(t('error.common.request.invalid'))
+    expect(wrapper.find('.vxe-table--body-wrapper').text()).toContain('M-0102')
+    expect(wrapper.findComponent({ name: 'VxeTable' }).props('loading')).toBe(false)
+  })
+
+  it('导出失败时提示错误并恢复导出按钮', async () => {
+    const { wrapper } = mountTable({
+      exportData: () =>
+        Promise.reject({
+          ...problem,
+          status: 422,
+          code: 'kernel.export.too_many_rows',
+          messageKey: 'error.kernel.export.too_many_rows',
+          args: { max: 5000 },
+        }),
+    })
+    await settle()
+    await wrapper.find('.sf-table__export').trigger('click')
+    await settle()
+    expect(document.body.textContent).toContain(
+      t('error.kernel.export.too_many_rows', { max: 5000 }),
+    )
+    expect(wrapper.find('.sf-table__export').classes()).not.toContain('is-loading')
+  })
+})
+
 describe('SfTable 列与导出', () => {
   it('列选择器打开的列追加显示，恢复默认列', async () => {
     const { wrapper } = mountTable()

@@ -16,6 +16,12 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace Platform.Identity;
 
+/// <summary>当前登录用户（顶部用户信息）。姓名等资料在基础资料【用户】（BE-102）就绪后补充。</summary>
+/// <param name="UserId">用户 ID（令牌的 <c>sub</c>）。</param>
+/// <param name="TenantId">所属租户。</param>
+/// <param name="Phone">登录手机号。</param>
+public sealed record CurrentUser(Guid UserId, Guid TenantId, string Phone);
+
 /// <summary>获取验证码的请求体。</summary>
 /// <param name="Phone">11 位手机号。</param>
 public sealed record SendSmsCodeRequest(string? Phone);
@@ -26,6 +32,7 @@ public sealed record SendSmsCodeRequest(string? Phone);
 /// <item><c>POST /api/auth/sms-codes</c> 获取验证码（JSON）。</item>
 /// <item><c>POST /api/auth/token</c> OAuth 2.0 令牌端点（表单）：<c>grant_type=sms_code</c> 用手机号 + 验证码登录；<c>grant_type=refresh_token</c> 续期。</item>
 /// <item><c>POST /api/auth/revoke</c> 吊销刷新令牌（退出登录），由 OpenIddict 直接处理。</item>
+/// <item><c>GET /api/auth/me</c> 当前登录用户（需要令牌）。</item>
 /// </list>
 /// </summary>
 public static class IdentityEndpoints
@@ -34,6 +41,7 @@ public static class IdentityEndpoints
     public const string SmsCodesRoute = RoutePrefix + "/sms-codes";
     public const string TokenRoute = RoutePrefix + "/token";
     public const string RevocationRoute = RoutePrefix + "/revoke";
+    public const string CurrentUserRoute = RoutePrefix + "/me";
 
     /// <summary>短信验证码登录的授权类型（OAuth 2.0 扩展授权，RFC 6749 §4.5）。</summary>
     public const string SmsCodeGrantType = "sms_code";
@@ -67,7 +75,33 @@ public static class IdentityEndpoints
             .WithSummary("验证码登录或刷新令牌（OAuth 2.0 令牌端点，application/x-www-form-urlencoded）")
             .ExcludeFromDescription();
 
+        // 需要令牌，不能放进上面的匿名路由组（AllowAnonymous 会覆盖 RequireAuthorization）
+        endpoints.MapGet(CurrentUserRoute, GetCurrentUserAsync)
+            .RequireAuthorization()
+            .WithTags("auth")
+            .WithName("GetCurrentUser")
+            .WithSummary("当前登录用户")
+            .Produces<CurrentUser>()
+            .ExemptFromTenantIsolation("只按令牌中的用户读取其平台层账号，不接受任何资源标识，不访问租户数据");
+
         return group;
+    }
+
+    private static async Task<IResult> GetCurrentUserAsync(
+        ITenantContext tenant,
+        TenantUserAccountStore accounts,
+        CancellationToken cancellationToken)
+    {
+        if (tenant is not { TenantId: { } tenantId, UserId: { } userId })
+        {
+            return new AppError(AuthErrors.SessionExpired).ToHttpResult();
+        }
+
+        // 账号已停用（或被移到其他租户）：与续期一致按会话失效处理（PRD F-A05）
+        var account = await accounts.FindActiveByUserIdAsync(userId, cancellationToken).ConfigureAwait(false);
+        return account is null || account.TenantId != tenantId
+            ? new AppError(AuthErrors.SessionExpired).ToHttpResult()
+            : Results.Ok(new CurrentUser(account.UserId, account.TenantId, account.Phone));
     }
 
     private static async Task<IResult> SendSmsCodeAsync(

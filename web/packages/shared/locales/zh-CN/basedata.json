@@ -25,5 +25,10 @@
   "ui.basedata.bom.group.basic": "基本信息",
   "ui.basedata.bom.tab.lines": "明细",
   "ui.basedata.material.group.basic": "基本信息",
-  "ui.basedata.material.title": "物料"
+  "ui.basedata.material.title": "物料",
+  "ui.basedata.material_dev.delete_confirm": "确定删除物料「{code}」吗？",
+  "ui.basedata.material_dev.dialog.create": "新增物料",
+  "ui.basedata.material_dev.dialog.edit": "编辑物料",
+  "ui.basedata.material_dev.schema_failed": "列表配置加载失败",
+  "ui.basedata.material_dev.title": "物料（接口联调）"
 }

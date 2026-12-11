@@ -1,0 +1,81 @@
+# 性能基线（QA-003，PRD NF-01）：10 万行物料 + 自定义字段，列表查询与筛选 P95 < 2 秒，超阈值即失败
+# 造数与反复查询约 2 分钟，不放进 backend-ci；改动列表查询、数据层、物料或数据库初始化时在 PR 上运行，另每周跑一次
+name: perf-baseline
+
+on:
+  pull_request:
+    paths:
+      - "src/Platform.Kernel.Metadata/**"
+      - "src/Platform.Kernel.Data/**"
+      - "src/Platform.Kernel/Schemas/**"
+      - "src/Modules/BaseData/**"
+      - "tests/Performance.Tests/**"
+      - "tests/Platform.Testing/**"
+      - "deploy/postgres/**"
+      - "Directory.Packages.props"
+      - ".github/workflows/perf-baseline.yml"
+  schedule:
+    # 每周三 03:41（UTC）
+    - cron: "41 3 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-baseline-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
+
+jobs:
+  list-query:
+    name: 列表查询 P95
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.NUGET_PACKAGES }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', 'Directory.Build.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: 构建
+        run: dotnet build tests/Performance.Tests --configuration Release
+
+      - name: 运行性能基线
+        env:
+          MES_RUN_PERF: "1"
+          MES_PERF_REPORT: ${{ runner.temp }}/perf-baseline.md
+        run: >
+          dotnet test --project tests/Performance.Tests
+          --no-build --configuration Release
+          --results-directory TestResults
+          --report-xunit-junit
+
+      - name: 写入运行摘要
+        if: always()
+        run: |
+          if [ -f "${{ runner.temp }}/perf-baseline.md" ]; then
+            cat "${{ runner.temp }}/perf-baseline.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: 上传报告
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: perf-baseline
+          path: |
+            ${{ runner.temp }}/perf-baseline.md
+            TestResults
+          if-no-files-found: ignore

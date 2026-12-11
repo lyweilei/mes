@@ -8,6 +8,8 @@ import {
 
 import type { PageLoader } from '@/platform/module/define-module'
 
+import { installAuthGuard, LOGIN_ROUTE_NAME, type AuthState } from './auth-guard'
+
 /** 首页对应的页面 key */
 export const HOME_PAGE_KEY = 'kernel.workbench.home'
 
@@ -38,9 +40,16 @@ export function resolvePage(
 
 export function createAppRouter(
   registry: ReadonlyMap<string, PageLoader>,
+  auth: AuthState,
   history: RouterHistory = createWebHistory(import.meta.env.BASE_URL),
 ): Router {
   const routes: RouteRecordRaw[] = [
+    {
+      path: '/login',
+      name: LOGIN_ROUTE_NAME,
+      component: () => import('@/platform/auth/LoginPage.vue'),
+      meta: { public: true },
+    },
     {
       path: '/',
       component: () => import('@/platform/layout/AdminLayout.vue'),
@@ -55,5 +64,7 @@ export function createAppRouter(
       ],
     },
   ]
-  return createRouter({ history, routes })
+  const router = createRouter({ history, routes })
+  installAuthGuard(router, auth)
+  return router
 }

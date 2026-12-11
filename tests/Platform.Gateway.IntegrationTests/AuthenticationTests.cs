@@ -86,6 +86,25 @@ public sealed class AuthenticationTests(DownstreamStub downstream) : IDisposable
     }
 
     [Fact]
+    public async Task TokenRequest_FormBody_IsForwardedIntact()
+    {
+        // 令牌请求是 form 请求体：网关的令牌校验不得读取它，否则转发出去的是空体
+        using var client = _gateway.CreateClient(accessToken: null);
+        using var content = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = "sms_code",
+            ["phone"] = "13800138000",
+            ["code"] = "123456",
+        });
+        var expected = await content.ReadAsStringAsync(Token);
+
+        using var response = await client.PostAsync(new Uri("/api/auth/token", UriKind.Relative), content, Token);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        downstream.Find("/api/auth/token")!.Body.ShouldBe(expected);
+    }
+
+    [Fact]
     public async Task LoginEndpoint_WithOtherMethod_IsNotAnonymous()
     {
         // 匿名名单精确到方法 + 路径

@@ -18,6 +18,7 @@ import { ElMessage } from 'element-plus'
 import { computed, provide, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { notifyError } from '@/platform/api/errors'
 import { isKnownType } from '@/platform/schema-form/field-text'
 
 import SfColumnPicker from './SfColumnPicker.vue'
@@ -101,6 +102,11 @@ async function load() {
       rows.value = response.items
       total.value = response.total
     }
+  } catch (error) {
+    // 查询失败保留当前行，只提示；过期的请求失败不提示
+    if (current === sequence) {
+      notifyError(error, t)
+    }
   } finally {
     if (current === sequence) {
       loading.value = false
@@ -155,6 +161,8 @@ async function exportRows() {
     if (result) {
       ElMessage.success(t('ui.kernel.schema_table.export.queued'))
     }
+  } catch (error) {
+    notifyError(error, t)
   } finally {
     exporting.value = false
   }

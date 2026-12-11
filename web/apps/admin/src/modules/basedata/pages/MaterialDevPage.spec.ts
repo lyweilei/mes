@@ -1,0 +1,128 @@
+import listSample from '@contracts/material.list.json'
+import responseSample from '@contracts/material.query-response.json'
+import { createAppI18n, type ListQueryResponse, type ListSchema } from '@mes/shared'
+import { flushPromises, mount } from '@vue/test-utils'
+import ElementPlus from 'element-plus'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as VxeTable from 'vxe-table'
+
+import { API_CLIENTS, type ApiClients } from '@/platform/api/api-clients'
+
+import MaterialDevPage from './MaterialDevPage.vue'
+
+const i18n = createAppI18n()
+const t = i18n.global.t
+const schema = listSample as unknown as ListSchema
+const response = responseSample as unknown as ListQueryResponse
+const firstRow = response.items[0]!
+
+function fakeApi() {
+  return {
+    kernel: {
+      getListSchema: vi.fn(() => Promise.resolve(schema)),
+      getFormSchema: vi.fn(),
+    },
+    basedata: {
+      queryMaterials: vi.fn(() => Promise.resolve(response)),
+      exportMaterials: vi.fn(() =>
+        Promise.resolve({ data: new Blob(['x']), status: 200, fileName: 'm.xlsx' }),
+      ),
+      deleteMaterial: vi.fn(() => Promise.resolve()),
+      getMaterial: vi.fn(),
+    },
+  }
+}
+
+const settle = async () => {
+  await flushPromises()
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  await flushPromises()
+}
+
+function mountPage(api = fakeApi()) {
+  const wrapper = mount(MaterialDevPage, {
+    global: {
+      plugins: [ElementPlus, VxeTable, i18n],
+      provide: { [API_CLIENTS]: api as unknown as ApiClients },
+    },
+    attachTo: document.body,
+  })
+  return { wrapper, api }
+}
+
+function clickButton(text: string, root: ParentNode = document.body, index = 0) {
+  const buttons = [...root.querySelectorAll('button')].filter((b) => b.textContent?.trim() === text)
+  const button = buttons[index]
+  if (!button) {
+    throw new Error(`button ${text} not found`)
+  }
+  button.click()
+}
+
+afterEach(() => {
+  document.body.innerHTML = ''
+  vi.restoreAllMocks()
+})
+
+describe('MaterialDevPage', () => {
+  it('取物料列表 Schema，表格经物料查询接口取数', async () => {
+    const { wrapper, api } = mountPage()
+    await settle()
+    expect(api.kernel.getListSchema).toHaveBeenCalledWith('basedata.material')
+    expect(api.basedata.queryMaterials).toHaveBeenCalledWith(
+      expect.objectContaining({ page: 1, pageSize: schema.defaultPageSize }),
+    )
+    expect(wrapper.text()).toContain(String(firstRow.values.code))
+  })
+
+  it('Schema 加载失败时显示重试，重试成功后渲染表格', async () => {
+    const api = fakeApi()
+    api.kernel.getListSchema.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    const { wrapper } = mountPage(api)
+    await settle()
+    expect(wrapper.text()).toContain(t('ui.basedata.material_dev.schema_failed'))
+    expect(document.body.textContent).toContain(t('common.error.network'))
+
+    await wrapper.find('.el-result button').trigger('click')
+    await settle()
+    expect(api.kernel.getListSchema).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('.sf-table').exists()).toBe(true)
+  })
+
+  it('导出把文件交给浏览器下载', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:test')
+    URL.revokeObjectURL = vi.fn()
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const { wrapper, api } = mountPage()
+    await settle()
+    await wrapper.find('.sf-table__export').trigger('click')
+    await settle()
+    expect(api.basedata.exportMaterials).toHaveBeenCalledTimes(1)
+    expect(click).toHaveBeenCalledTimes(1)
+  })
+
+  it('删除：确认后调用删除接口并刷新列表', async () => {
+    const { api } = mountPage()
+    await settle()
+    clickButton(t('common.action.delete'))
+    await settle()
+    const box = document.body.querySelector('.el-message-box')!
+    expect(box.textContent).toContain(
+      t('ui.basedata.material_dev.delete_confirm', { code: String(firstRow.values.code) }),
+    )
+    clickButton(t('common.action.delete'), box)
+    await settle()
+    expect(api.basedata.deleteMaterial).toHaveBeenCalledWith(firstRow.id)
+    expect(api.basedata.queryMaterials).toHaveBeenCalledTimes(2)
+  })
+
+  it('删除时取消确认不调用接口', async () => {
+    const { api } = mountPage()
+    await settle()
+    clickButton(t('common.action.delete'))
+    await settle()
+    clickButton(t('common.action.cancel'), document.body.querySelector('.el-message-box')!)
+    await settle()
+    expect(api.basedata.deleteMaterial).not.toHaveBeenCalled()
+  })
+})

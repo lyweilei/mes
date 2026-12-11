@@ -40,7 +40,9 @@ public static class GatewayAuthentication
             {
                 validation.SetIssuer(issuer);
                 validation.UseSystemNetHttp();
-                validation.UseAspNetCore();
+                // 令牌只从 Authorization 头取：OpenIddict 默认还会读取 form 请求体里的 access_token，
+                // 读过的请求体不再可读，YARP 转发时就成了空体（登录接口 /api/auth/token 正是 form 请求）
+                validation.UseAspNetCore().DisableAccessTokenExtractionFromBodyForm();
             });
 
         services.AddAuthentication(OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme);
