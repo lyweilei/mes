@@ -30,16 +30,16 @@ public class FormSchemaApiTests(BaseDataHostFixture fixture)
         SchemaChecker.CheckFormSchema(schema).ShouldBeEmpty();
         schema.Mode.ShouldBe(FormMode.Create);
         schema.FormCode.ShouldBe("basedata.material.default");
-        schema.Fields.Select(field => field.Key).ShouldBe(["code", "name", "unitName", "ext.customer_part_no"]);
-        schema.Groups.ShouldHaveSingleItem().Fields.ShouldBe(["code", "name", "unitName", "ext.customer_part_no"]);
+        schema.Fields.Select(field => field.Key).ShouldBe(["code", "name", "spec", "categoryId", "materialType", "uomId", "status", "ext.customer_part_no"]);
+        schema.Groups.ShouldHaveSingleItem().Fields.ShouldBe(["code", "name", "spec", "categoryId", "materialType", "uomId", "status", "ext.customer_part_no"]);
 
         var code = schema.Fields[0];
         code.LabelKey.ShouldBe("field.basedata.material.code");
-        code.Required.ShouldBe(true);
+        code.Required.ShouldBeNull(); // 编码是否必填取决于编码规则，由服务判定
         code.Readonly.ShouldBeNull();
         code.Rules!.MaxLength.ShouldBe(50);
 
-        var custom = schema.Fields[3];
+        var custom = schema.Fields[7];
         custom.Source.ShouldBe(FieldSource.Custom);
         custom.Label.ShouldBe("客户料号");
         custom.Help.ShouldBe("客户图纸上的料号");

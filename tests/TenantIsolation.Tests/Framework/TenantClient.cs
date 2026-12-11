@@ -32,5 +32,14 @@ public sealed class TenantClient(Guid tenantId, Guid userId, HttpClient httpClie
             ?? throw new InvalidOperationException($"POST {path} 返回了空响应。");
     }
 
+    /// <summary>GET 并读取响应；非 2xx 时抛出。</summary>
+    public async Task<T> GetAsync<T>(string path, CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(HttpMethod.Get, path, null, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<T>(cancellationToken))
+            ?? throw new InvalidOperationException($"GET {path} 返回了空响应。");
+    }
+
     public void Dispose() => Http.Dispose();
 }

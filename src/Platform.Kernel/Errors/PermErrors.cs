@@ -10,4 +10,10 @@ public static class PermErrors
 
     /// <summary>字段没有修改权限。参数：<c>field</c>。</summary>
     public static readonly ErrorCode FieldReadonly = new("perm.field.readonly", ErrorKind.BusinessRule);
+
+    /// <summary>预置角色不能修改、删除，也不能增减成员；可复制后修改。</summary>
+    public static readonly ErrorCode PresetRoleReadonly = new("perm.role.preset_readonly", ErrorKind.BusinessRule);
+
+    /// <summary>参数：<c>name</c>。</summary>
+    public static readonly ErrorCode RoleNameDuplicated = new("perm.role.name_duplicated", ErrorKind.BusinessRule);
 }

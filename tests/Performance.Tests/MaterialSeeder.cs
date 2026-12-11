@@ -29,6 +29,7 @@ internal static class MaterialSeeder
 
     private static readonly string[] _materials = ["钢", "铝", "铜", "不锈钢", "塑料", "橡胶"];
     private static readonly string[] _parts = ["底板", "侧板", "支架", "螺栓", "垫片", "轴套", "法兰", "外壳", "齿轮", "弹簧"];
+    private static readonly string[] _types = ["self_made", "purchased", "outsourced", "phantom"];
     private static readonly string[] _units = ["个", "件", "套", "kg", "m"];
     private static readonly string[] _grades = ["a", "b", "c", "d", "e"];
     private static readonly string[] _colors = ["red", "blue", "green", "black", "white"];
@@ -42,8 +43,23 @@ internal static class MaterialSeeder
 
         await using var connection = new NpgsqlConnection(superuserConnectionString);
         await connection.OpenAsync(cancellationToken);
+        var unitIds = new Guid[_units.Length];
+        for (var u = 0; u < _units.Length; u++)
+        {
+            unitIds[u] = Guid.CreateVersion7();
+            await using var insert = new NpgsqlCommand(
+                "INSERT INTO basedata.unit (id, tenant_id, code, name, scale, rounding, is_enabled, created_at, updated_at) VALUES (@id, @tenant, @code, @name, 0, 'half_up', true, @now, @now)",
+                connection);
+            insert.Parameters.AddWithValue("id", unitIds[u]);
+            insert.Parameters.AddWithValue("tenant", tenantId);
+            insert.Parameters.AddWithValue("code", "U" + u.ToString(CultureInfo.InvariantCulture));
+            insert.Parameters.AddWithValue("name", _units[u]);
+            insert.Parameters.AddWithValue("now", now);
+            await insert.ExecuteNonQueryAsync(cancellationToken);
+        }
+
         await using (var writer = await connection.BeginBinaryImportAsync(
-            "COPY basedata.material (id, tenant_id, code, name, unit_name, ext, created_at, created_by, updated_at, updated_by) FROM STDIN (FORMAT BINARY)",
+            "COPY basedata.material (id, tenant_id, code, name, material_type, uom_id, status, ext, created_at, created_by, updated_at, updated_by) FROM STDIN (FORMAT BINARY)",
             cancellationToken))
         {
             for (var i = 1; i <= rows; i++)
@@ -53,7 +69,9 @@ internal static class MaterialSeeder
                 await writer.WriteAsync(tenantId, NpgsqlDbType.Uuid, cancellationToken);
                 await writer.WriteAsync(string.Create(CultureInfo.InvariantCulture, $"M-{i:D6}"), NpgsqlDbType.Text, cancellationToken);
                 await writer.WriteAsync(Pick(random, _materials) + Pick(random, _parts) + random.Next(1, 100).ToString(CultureInfo.InvariantCulture), NpgsqlDbType.Text, cancellationToken);
-                await writer.WriteAsync(Pick(random, _units), NpgsqlDbType.Text, cancellationToken);
+                await writer.WriteAsync(Pick(random, _types), NpgsqlDbType.Text, cancellationToken);
+                await writer.WriteAsync(unitIds[random.Next(unitIds.Length)], NpgsqlDbType.Uuid, cancellationToken);
+                await writer.WriteAsync("active", NpgsqlDbType.Text, cancellationToken);
                 await writer.WriteAsync(Ext(random).ToJsonString(), NpgsqlDbType.Jsonb, cancellationToken);
                 await writer.WriteAsync(now, NpgsqlDbType.TimestampTz, cancellationToken);
                 await writer.WriteAsync(userId, NpgsqlDbType.Uuid, cancellationToken);

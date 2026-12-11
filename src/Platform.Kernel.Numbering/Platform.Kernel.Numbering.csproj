@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 编码规则（BE-107）：规则（kernel.numbering_rule）、流水计数（kernel.numbering_counter）、编码生成服务与配置接口 -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Dapper" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Platform.Kernel\Platform.Kernel.csproj" />
+    <ProjectReference Include="..\Platform.Kernel.Data\Platform.Kernel.Data.csproj" />
+    <ProjectReference Include="..\Platform.Kernel.Web\Platform.Kernel.Web.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Platform.Kernel.Numbering.UnitTests" />
+  </ItemGroup>
+</Project>

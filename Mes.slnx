@@ -8,6 +8,9 @@
     <Project Path="src/Platform.Kernel.Idempotency/Platform.Kernel.Idempotency.csproj" />
     <Project Path="src/Platform.Kernel.ImportExport/Platform.Kernel.ImportExport.csproj" />
     <Project Path="src/Platform.Kernel.Metadata/Platform.Kernel.Metadata.csproj" />
+    <Project Path="src/Platform.Kernel.AuditLog/Platform.Kernel.AuditLog.csproj" />
+    <Project Path="src/Platform.Kernel.Numbering/Platform.Kernel.Numbering.csproj" />
+    <Project Path="src/Platform.Kernel.Permissions/Platform.Kernel.Permissions.csproj" />
     <Project Path="src/Platform.Kernel.Web/Platform.Kernel.Web.csproj" />
     <Project Path="src/Platform.Kernel/Platform.Kernel.csproj" />
     <Project Path="src/Platform.Observability/Platform.Observability.csproj" />
@@ -24,6 +27,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Architecture.Tests/Architecture.Tests.csproj" />
     <Project Path="tests/BaseData.IntegrationTests/BaseData.IntegrationTests.csproj" />
+    <Project Path="tests/BaseData.UnitTests/BaseData.UnitTests.csproj" />
     <Project Path="tests/BuildingBlocks.UnitTests/BuildingBlocks.UnitTests.csproj" />
     <Project Path="tests/Performance.Tests/Performance.Tests.csproj" />
     <Project Path="tests/Platform.Gateway.IntegrationTests/Platform.Gateway.IntegrationTests.csproj" />
@@ -37,6 +41,7 @@
     <Project Path="tests/Platform.Kernel.ImportExport.UnitTests/Platform.Kernel.ImportExport.UnitTests.csproj" />
     <Project Path="tests/Platform.Kernel.Metadata.IntegrationTests/Platform.Kernel.Metadata.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Kernel.Metadata.UnitTests/Platform.Kernel.Metadata.UnitTests.csproj" />
+    <Project Path="tests/Platform.Kernel.Numbering.UnitTests/Platform.Kernel.Numbering.UnitTests.csproj" />
     <Project Path="tests/Platform.Kernel.UnitTests/Platform.Kernel.UnitTests.csproj" />
     <Project Path="tests/Platform.Kernel.Web.UnitTests/Platform.Kernel.Web.UnitTests.csproj" />
     <Project Path="tests/Platform.Observability.UnitTests/Platform.Observability.UnitTests.csproj" />

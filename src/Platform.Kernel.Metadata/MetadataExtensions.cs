@@ -6,7 +6,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Platform.Kernel.Data;
 using Platform.Kernel.Metadata.Lists;
 using Platform.Kernel.Metadata.Persistence;
+using Platform.Kernel.Metadata.Views;
 using Platform.Kernel.MultiTenancy;
+using Platform.Kernel.Permissions;
 using Platform.Kernel.Web;
 
 namespace Platform.Kernel.Metadata;
@@ -30,7 +32,10 @@ public static class MetadataExtensions
         services.TryAddSingleton<IBusinessObjectRegistry>(provider => provider.GetRequiredService<BusinessObjectRegistry>());
         services.AddTenantDbContext<MetadataDbContext>(MetadataDbContext.SchemaName);
         services.TryAddScoped<FieldDefinitionService>();
+        services.TryAddScoped<Views.ListViewService>();
         services.TryAddScoped<IObjectFieldProvider>(provider => provider.GetRequiredService<FieldDefinitionService>());
+        // 没有装配权限内核（AddKernelPermissions 会替换它）时字段不受限
+        services.TryAddScoped<Platform.Kernel.Permissions.IFieldAccessProvider, UnrestrictedFieldAccessProvider>();
         services.TryAddScoped<DynamicListService>();
         services.TryAddScoped<IDynamicListService>(provider => provider.GetRequiredService<DynamicListService>());
         services.TryAddScoped<Platform.Kernel.Lists.IListSchemaProvider>(provider => provider.GetRequiredService<DynamicListService>());
@@ -50,6 +55,7 @@ public static class MetadataExtensions
 
         var group = endpoints.MapGroup(RoutePrefix).WithTags("kernel");
         group.MapListSchemas();
+        group.MapListViews();
         group.MapMenus();
 
         group.MapGet("/business-objects", (IBusinessObjectRegistry registry) =>
@@ -58,6 +64,14 @@ public static class MetadataExtensions
             .WithSummary("业务对象清单")
             .Produces<List<BusinessObjectDto>>()
             .ExemptFromTenantIsolation("业务对象由各模块在代码中声明，所有租户相同，不访问租户数据");
+
+        group.MapGet("/reference-targets", (BusinessObjectRegistry registry) =>
+                Results.Ok(registry.ReferenceTargets.OrderBy(item => item.ObjectCode, StringComparer.Ordinal)
+                    .Select(item => new ReferenceTargetDto(item.ObjectCode, item.LookupUrl)).ToList()))
+            .WithName("ListReferenceTargets")
+            .WithSummary("自定义引用字段可指向的业务对象")
+            .Produces<List<ReferenceTargetDto>>()
+            .ExemptFromTenantIsolation("引用目标由各模块在代码中声明，所有租户相同，不访问租户数据");
 
         var businessObject = group.MapGroup("/business-objects/{objectCode}");
 
@@ -76,18 +90,21 @@ public static class MetadataExtensions
         businessObject.MapPost("/fields", async (string objectCode, CreateCustomFieldRequest request, FieldDefinitionService service, CancellationToken cancellationToken) =>
             (await service.CreateAsync(objectCode, request, cancellationToken).ConfigureAwait(false))
                 .ToHttpResult(created => Results.Created($"{RoutePrefix}/business-objects/{objectCode}/fields/{created.Key}", created)))
+            .RequirePermission(KernelPermissions.FieldManage)
             .WithName("CreateCustomField")
             .WithSummary("新增自定义字段")
             .Produces<FieldDefinitionDto>(StatusCodes.Status201Created);
 
         businessObject.MapPut("/fields/{fieldKey}", async (string objectCode, string fieldKey, UpdateCustomFieldRequest request, FieldDefinitionService service, CancellationToken cancellationToken) =>
             (await service.UpdateAsync(objectCode, fieldKey, request, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(KernelPermissions.FieldManage)
             .WithName("UpdateField")
             .WithSummary("修改字段")
             .Produces<FieldDefinitionDto>();
 
         businessObject.MapDelete("/fields/{fieldKey}", async (string objectCode, string fieldKey, FieldDefinitionService service, CancellationToken cancellationToken) =>
             (await service.DeleteAsync(objectCode, fieldKey, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(KernelPermissions.FieldManage)
             .WithName("DeleteCustomField")
             .WithSummary("删除自定义字段（只做标记，编码不复用）")
             .Produces(StatusCodes.Status204NoContent);
@@ -96,4 +113,11 @@ public static class MetadataExtensions
 
         return endpoints;
     }
+}
+
+/// <summary>字段不受限的默认实现，仅在没有权限内核时使用（如只装配元数据内核的测试）。</summary>
+internal sealed class UnrestrictedFieldAccessProvider : Platform.Kernel.Permissions.IFieldAccessProvider
+{
+    public Task<Platform.Kernel.Permissions.FieldAccess> GetAsync(string objectCode, CancellationToken cancellationToken) =>
+        Task.FromResult(Platform.Kernel.Permissions.FieldAccess.Unrestricted);
 }

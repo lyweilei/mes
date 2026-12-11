@@ -15,13 +15,24 @@ namespace Platform.Testing;
 public sealed class MesHostFactory<TEntryPoint>(MesPostgresDatabase database) : WebApplicationFactory<TEntryPoint>
     where TEntryPoint : class
 {
+    /// <summary>宿主使用的额度来源（替换默认的读配置实现）：测试里按租户设定购买的用户数。</summary>
+    public TestTenantEntitlements Entitlements { get; } = new();
+
     /// <summary>宿主中注册的全部租户上下文（宿主构建后才有值）。</summary>
     public IReadOnlyList<Type> TenantDbContextTypes { get; private set; } = [];
 
     /// <summary>以给定租户与用户调用宿主的客户端；<paramref name="userId"/> 为 <see langword="null"/> 时只有租户、没有用户。</summary>
-    public HttpClient CreateTenantClient(Guid tenantId, Guid? userId)
+    /// <param name="tenantId">租户。</param>
+    /// <param name="userId">用户；<see langword="null"/> 时只有租户。</param>
+    /// <param name="enforcePermissions">为 <see langword="true"/> 时该客户端的请求使用真实的权限计算（默认放行一切，见 <see cref="TestPermissionBypass"/>）。</param>
+    public HttpClient CreateTenantClient(Guid tenantId, Guid? userId, bool enforcePermissions = false)
     {
         var client = CreateClient();
+        if (enforcePermissions)
+        {
+            client.DefaultRequestHeaders.Add(TestPermissionBypass.EnforceHeader, "true");
+        }
+
         client.DefaultRequestHeaders.Add(TestAuthHandler.TenantHeader, tenantId.ToString());
         if (userId is { } user)
         {
@@ -55,6 +66,15 @@ public sealed class MesHostFactory<TEntryPoint>(MesPostgresDatabase database) : 
 
             await database.ExecuteAsOwnerAsync(script, cancellationToken);
         }
+
+        // 平台层表（登录账号等）：业务模块经 ITenantUserAccountRegistry 同步登录账号（BE-102），宿主里它是真实实现
+        string platformScript;
+        await using (var scope = services.CreateAsyncScope())
+        {
+            platformScript = scope.ServiceProvider.GetRequiredService<SystemDbContext>().Database.GenerateCreateScript();
+        }
+
+        await database.ExecuteAsOwnerAsync(platformScript, cancellationToken);
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -65,6 +85,9 @@ public sealed class MesHostFactory<TEntryPoint>(MesPostgresDatabase database) : 
 
         builder.ConfigureTestServices(services =>
         {
+            services.AddSingleton<Platform.Kernel.MultiTenancy.ITenantEntitlements>(Entitlements);
+            TestPermissionBypass.Install(services);
+
             TenantDbContextTypes = [.. services
                 .Select(descriptor => descriptor.ServiceType)
                 .Where(type => type.IsSubclassOf(typeof(TenantDbContext)))

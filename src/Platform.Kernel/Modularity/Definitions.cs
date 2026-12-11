@@ -3,6 +3,9 @@ namespace Platform.Kernel.Modularity;
 /// <summary>功能权限项，如 <c>basedata.material.create</c>。显示名资源键为 <c>perm.{Code}</c>（docs/standards/05）。</summary>
 public sealed record PermissionDefinition(string Code)
 {
+    /// <summary>默认拥有本权限的预置角色（<see cref="Permissions.PresetRoles"/> 的键）。租户管理员隐含全部权限，不必列出；租户可复制预置角色后修改。</summary>
+    public IReadOnlyList<string> PresetRoles { get; init; } = [];
+
     /// <summary>显示名资源键。</summary>
     public string NameKey => $"perm.{Code}";
 }
@@ -61,7 +64,7 @@ public sealed record BusinessObjectDefinition(string Code, string TableName)
 /// <see cref="BusinessObjectDefinition.FieldLabelKey"/> 派生，不单独声明。
 /// </summary>
 /// <param name="Key">字段键，camelCase，如 <c>code</c>、<c>unitName</c>。</param>
-/// <param name="Type">字段类型。MVP 不支持 <c>reference</c> / <c>attachment</c> / <c>formula</c>（BE-110）。</param>
+/// <param name="Type">字段类型。<c>reference</c> 须同时给出 <see cref="Reference"/>；<c>attachment</c> / <c>formula</c> 暂不支持（BE-110）。</param>
 public sealed record SystemFieldDefinition(string Key, Schemas.FieldType Type)
 {
     /// <summary>选项，<c>select</c> / <c>multiSelect</c> 必有；预置枚举的显示名用 <c>enum.*</c> 资源键。</summary>
@@ -72,6 +75,9 @@ public sealed record SystemFieldDefinition(string Key, Schemas.FieldType Type)
 
     /// <summary>校验规则（契约 §4.3）。</summary>
     public Schemas.FieldRules? Rules { get; init; }
+
+    /// <summary>引用配置，<c>reference</c> 必有、其他类型不得有：被引用对象与候选项查询接口（契约 §3.4）。</summary>
+    public Schemas.ReferenceOptions? Reference { get; init; }
 
     /// <summary>必填。</summary>
     public bool Required { get; init; }
@@ -91,5 +97,6 @@ public sealed record SystemFieldDefinition(string Key, Schemas.FieldType Type)
 
 /// <summary>租户开通上下文。</summary>
 /// <param name="TenantId">新开通的租户。</param>
-/// <param name="Services">本次开通作用域内的服务。</param>
-public sealed record TenantProvisionContext(Guid TenantId, IServiceProvider Services);
+/// <param name="Services">本次开通作用域内的服务；其中的 <c>ITenantContext</c> 已设定为新租户。</param>
+/// <param name="AdminPhone">租户管理员的手机号（开通时填写）；基础资料据此创建唯一的租户管理员用户。</param>
+public sealed record TenantProvisionContext(Guid TenantId, IServiceProvider Services, string AdminPhone);

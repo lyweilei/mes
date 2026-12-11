@@ -1,0 +1,61 @@
+using Platform.Kernel.Modularity;
+using Platform.Kernel.Permissions;
+
+namespace BaseData.Api;
+
+/// <summary>基础资料模块的功能权限项（F-K07）：<c>basedata.&lt;对象&gt;.&lt;动作&gt;</c>，显示名资源键 <c>perm.&lt;权限项&gt;</c>。</summary>
+internal static class BaseDataPermissions
+{
+    public const string MaterialView = "basedata.material.view";
+    public const string MaterialCreate = "basedata.material.create";
+    public const string MaterialUpdate = "basedata.material.update";
+    public const string MaterialDelete = "basedata.material.delete";
+    public const string MaterialExport = "basedata.material.export";
+
+    public const string DepartmentView = "basedata.department.view";
+    public const string DepartmentCreate = "basedata.department.create";
+    public const string DepartmentUpdate = "basedata.department.update";
+    public const string DepartmentDelete = "basedata.department.delete";
+
+    public const string UnitView = "basedata.unit.view";
+    public const string UnitCreate = "basedata.unit.create";
+    public const string UnitUpdate = "basedata.unit.update";
+    public const string UnitDelete = "basedata.unit.delete";
+
+    public const string MaterialCategoryView = "basedata.material_category.view";
+    public const string MaterialCategoryCreate = "basedata.material_category.create";
+    public const string MaterialCategoryUpdate = "basedata.material_category.update";
+    public const string MaterialCategoryDelete = "basedata.material_category.delete";
+
+    public const string UserView = "basedata.user.view";
+    public const string UserCreate = "basedata.user.create";
+    public const string UserUpdate = "basedata.user.update";
+
+    /// <summary>
+    /// 全部权限项及预置角色的默认授权（租户管理员隐含全部）：工艺员维护物料；车间主管、车间工人只读物料，主管另可查看部门与用户。
+    /// 租户可复制预置角色后调整。
+    /// </summary>
+    public static IReadOnlyList<PermissionDefinition> All { get; } =
+    [
+        new(MaterialView) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor, PresetRoles.ShopWorker] },
+        new(MaterialCreate) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(MaterialUpdate) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(MaterialDelete) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(MaterialExport) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor] },
+        new(UnitView) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor, PresetRoles.ShopWorker] },
+        new(UnitCreate) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(UnitUpdate) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(UnitDelete) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(MaterialCategoryView) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor, PresetRoles.ShopWorker] },
+        new(MaterialCategoryCreate) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(MaterialCategoryUpdate) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(MaterialCategoryDelete) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(DepartmentView) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor] },
+        new(DepartmentCreate),
+        new(DepartmentUpdate),
+        new(DepartmentDelete),
+        new(UserView) { PresetRoles = [PresetRoles.ShopSupervisor] },
+        new(UserCreate),
+        new(UserUpdate),
+    ];
+}

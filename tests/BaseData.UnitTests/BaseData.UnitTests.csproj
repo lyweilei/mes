@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 基础资料的领域规则与用例逻辑（部门树、负责人校验等），不需要数据库 -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Modules\BaseData\BaseData.Application\BaseData.Application.csproj" />
+  </ItemGroup>
+</Project>

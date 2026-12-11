@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -12,6 +13,9 @@ public static class TenantContextExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
+        // 最小容器（单元 / 集成测试）里可能没有 IConfiguration：此时视为没有任何额度配置，即不限制
+        services.TryAddSingleton<ITenantEntitlements>(provider =>
+            new ConfiguredTenantEntitlements(provider.GetService<IConfiguration>() ?? new ConfigurationBuilder().Build()));
         services.TryAddScoped<TenantContext>();
         services.TryAddScoped<ITenantContext>(provider => provider.GetRequiredService<TenantContext>());
         services.TryAddScoped<ITenantContextInitializer>(provider => provider.GetRequiredService<TenantContext>());

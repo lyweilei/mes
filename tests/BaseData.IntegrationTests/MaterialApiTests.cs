@@ -19,7 +19,8 @@ public class MaterialApiTests(BaseDataHostFixture fixture)
     {
         using var client = fixture.CreateClient();
 
-        using var response = await client.PostAsJsonAsync(Materials, Values(new { code = "M-0001", name = "电机安装支架", unitName = "个" }), CancellationToken);
+        var uomId = await MaterialTestData.UnitAsync(client, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Materials, Values(new { code = "M-0001", name = "电机安装支架", materialType = "self_made", uomId }), CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         var created = await ReadAsync(response);
@@ -28,8 +29,9 @@ public class MaterialApiTests(BaseDataHostFixture fixture)
         created["version"]!.GetValue<long>().ShouldBeGreaterThan(0);
 
         var fetched = await client.GetFromJsonAsync<JsonObject>($"{Materials}/{id}", CancellationToken);
-        JsonNode.DeepEquals(fetched!["values"], JsonNode.Parse("""{"code":"M-0001","name":"电机安装支架","unitName":"个","ext":{}}""")).ShouldBeTrue(fetched.ToJsonString());
+        JsonNode.DeepEquals(fetched!["values"], JsonNode.Parse($$$"""{"code":"M-0001","name":"电机安装支架","spec":null,"categoryId":null,"materialType":"self_made","uomId":"{{{uomId}}}","status":"draft","ext":{}}""")).ShouldBeTrue(fetched.ToJsonString());
         fetched["version"]!.GetValue<long>().ShouldBe(created["version"]!.GetValue<long>());
+        fetched["display"]!["uomId"]!.GetValue<string>().ShouldBe("个");
     }
 
     [Fact]
@@ -37,10 +39,10 @@ public class MaterialApiTests(BaseDataHostFixture fixture)
     {
         using var client = fixture.CreateClient();
 
-        using var response = await client.PostAsJsonAsync(Materials, Values(new { code = " ", unitName = (string?)null }), CancellationToken);
+        using var response = await client.PostAsJsonAsync(Materials, Values(new { code = " ", materialType = (string?)null }), CancellationToken);
 
         var problem = await ReadProblemAsync(response, HttpStatusCode.BadRequest, "common.validation.failed");
-        FieldErrors(problem).ShouldBe(["code:validation.required", "name:validation.required", "unitName:validation.required"]);
+        FieldErrors(problem).ShouldBe(["code:validation.required", "materialType:validation.required", "name:validation.required", "uomId:validation.required"]);
     }
 
     [Fact]
@@ -49,10 +51,10 @@ public class MaterialApiTests(BaseDataHostFixture fixture)
         using var client = fixture.CreateClient();
 
         // 50 个码点的编码放行（含代理对字符），51 个拒绝
-        using var ok = await client.PostAsJsonAsync(Materials, Values(new { code = string.Concat(Enumerable.Repeat("𠀀", 50)), name = "a", unitName = "个" }), CancellationToken);
+        using var ok = await client.PostAsJsonAsync(Materials, Values(new { code = string.Concat(Enumerable.Repeat("𠀀", 50)), name = "a", materialType = "self_made", uomId = await MaterialTestData.UnitAsync(client, CancellationToken) }), CancellationToken);
         ok.StatusCode.ShouldBe(HttpStatusCode.Created);
 
-        using var response = await client.PostAsJsonAsync(Materials, Values(new { code = new string('a', 51), name = "a", unitName = "个" }), CancellationToken);
+        using var response = await client.PostAsJsonAsync(Materials, Values(new { code = new string('a', 51), name = "a", materialType = "self_made", uomId = await MaterialTestData.UnitAsync(client, CancellationToken) }), CancellationToken);
         var problem = await ReadProblemAsync(response, HttpStatusCode.BadRequest, "common.validation.failed");
         var error = problem["errors"]!.AsArray().ShouldHaveSingleItem()!;
         error["field"]!.GetValue<string>().ShouldBe("code");
@@ -66,7 +68,7 @@ public class MaterialApiTests(BaseDataHostFixture fixture)
         using var client = fixture.CreateClient();
         await CreateAsync(client, "M-DUP");
 
-        using var response = await client.PostAsJsonAsync(Materials, Values(new { code = "M-DUP", name = "另一个", unitName = "个" }), CancellationToken);
+        using var response = await client.PostAsJsonAsync(Materials, Values(new { code = "M-DUP", name = "另一个", materialType = "self_made", uomId = await MaterialTestData.UnitAsync(client, CancellationToken) }), CancellationToken);
 
         var problem = await ReadProblemAsync(response, HttpStatusCode.UnprocessableEntity, "common.code.duplicated");
         problem["args"]!["code"]!.GetValue<string>().ShouldBe("M-DUP");
@@ -77,10 +79,10 @@ public class MaterialApiTests(BaseDataHostFixture fixture)
     {
         using var client = fixture.CreateClient();
 
-        using var response = await client.PostAsJsonAsync(Materials, Values(new { code = "M-1", name = "a", unitName = "个", spec = "x" }), CancellationToken);
+        using var response = await client.PostAsJsonAsync(Materials, Values(new { code = "M-1", name = "a", materialType = "self_made", uomId = await MaterialTestData.UnitAsync(client, CancellationToken), weight = "x" }), CancellationToken);
 
         var problem = await ReadProblemAsync(response, HttpStatusCode.UnprocessableEntity, "perm.field.readonly");
-        problem["args"]!["field"]!.GetValue<string>().ShouldBe("spec");
+        problem["args"]!["field"]!.GetValue<string>().ShouldBe("weight");
     }
 
     [Fact]
@@ -88,7 +90,7 @@ public class MaterialApiTests(BaseDataHostFixture fixture)
     {
         using var client = fixture.CreateClient();
 
-        using var response = await client.PostAsJsonAsync(Materials, Values(new { code = 1, name = "a", unitName = "个" }), CancellationToken);
+        using var response = await client.PostAsJsonAsync(Materials, Values(new { code = 1, name = "a", materialType = "self_made", uomId = await MaterialTestData.UnitAsync(client, CancellationToken) }), CancellationToken);
 
         await ReadProblemAsync(response, HttpStatusCode.BadRequest, "common.request.invalid");
     }
@@ -98,7 +100,7 @@ public class MaterialApiTests(BaseDataHostFixture fixture)
     {
         using var client = fixture.CreateClient(withUser: false);
 
-        using var response = await client.PostAsJsonAsync(Materials, Values(new { code = "M-1", name = "a", unitName = "个" }), CancellationToken);
+        using var response = await client.PostAsJsonAsync(Materials, Values(new { code = "M-1", name = "a", materialType = "self_made", uomId = Guid.CreateVersion7() }), CancellationToken);
 
         await ReadProblemAsync(response, HttpStatusCode.Unauthorized, "auth.session.expired");
     }
@@ -116,7 +118,8 @@ public class MaterialApiTests(BaseDataHostFixture fixture)
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var updated = await ReadAsync(response);
         updated["values"]!["name"]!.GetValue<string>().ShouldBe("新名称");
-        updated["values"]!["unitName"]!.GetValue<string>().ShouldBe("个");
+        updated["values"]!["materialType"]!.GetValue<string>().ShouldBe("self_made");
+        updated["values"]!["status"]!.GetValue<string>().ShouldBe("draft");
         updated["version"]!.GetValue<long>().ShouldNotBe(created["version"]!.GetValue<long>());
     }
 
@@ -211,7 +214,7 @@ public class MaterialApiTests(BaseDataHostFixture fixture)
 
         // 整数字段提交字符串：契约 §4.3 的类型校验，作为字段错误返回（与前端 validateField 一致）
         using var response = await client.PostAsJsonAsync(
-            Materials, Values(new { code = "M-1", name = "a", unitName = "个", ext = new { shelf_life_days = "365" } }), CancellationToken);
+            Materials, Values(new { code = "M-1", name = "a", materialType = "self_made", uomId = await MaterialTestData.UnitAsync(client, CancellationToken), ext = new { shelf_life_days = "365" } }), CancellationToken);
 
         var problem = await ReadProblemAsync(response, HttpStatusCode.BadRequest, "common.validation.failed");
         FieldErrors(problem).ShouldBe(["ext.shelf_life_days:validation.integer"]);
@@ -226,7 +229,7 @@ public class MaterialApiTests(BaseDataHostFixture fixture)
 
         using var response = await client.PostAsJsonAsync(
             Materials,
-            Values(new { code = "M-RULE", name = "a", unitName = "个", ext = new { customer_part_no = "cp-778", shelf_life_days = 0 } }),
+            Values(new { code = "M-RULE", name = "a", materialType = "self_made", uomId = await MaterialTestData.UnitAsync(client, CancellationToken), ext = new { customer_part_no = "cp-778", shelf_life_days = 0 } }),
             CancellationToken);
 
         var problem = await ReadProblemAsync(response, HttpStatusCode.BadRequest, "common.validation.failed");
@@ -236,7 +239,7 @@ public class MaterialApiTests(BaseDataHostFixture fixture)
         errors.Single(error => error!["field"]!.GetValue<string>() == "ext.shelf_life_days")!["args"]!["min"]!.GetValue<string>().ShouldBe("1");
 
         // 必填的自定义字段未填
-        using var missing = await client.PostAsJsonAsync(Materials, Values(new { code = "M-RULE", name = "a", unitName = "个" }), CancellationToken);
+        using var missing = await client.PostAsJsonAsync(Materials, Values(new { code = "M-RULE", name = "a", materialType = "self_made", uomId = await MaterialTestData.UnitAsync(client, CancellationToken) }), CancellationToken);
         FieldErrors(await ReadProblemAsync(missing, HttpStatusCode.BadRequest, "common.validation.failed")).ShouldBe(["ext.customer_part_no:validation.required"]);
 
         await CreateAsync(client, "M-RULE", new { customer_part_no = "CP-778", shelf_life_days = 365 });
@@ -263,7 +266,7 @@ public class MaterialApiTests(BaseDataHostFixture fixture)
         kept.StatusCode.ShouldBe(HttpStatusCode.OK, await kept.Content.ReadAsStringAsync(CancellationToken));
 
         // 新录入停用选项：拒绝
-        using var rejected = await client.PostAsJsonAsync(Materials, Values(new { code = "M-OPT2", name = "a", unitName = "个", ext = new { grade = "b" } }), CancellationToken);
+        using var rejected = await client.PostAsJsonAsync(Materials, Values(new { code = "M-OPT2", name = "a", materialType = "self_made", uomId = await MaterialTestData.UnitAsync(client, CancellationToken), ext = new { grade = "b" } }), CancellationToken);
         FieldErrors(await ReadProblemAsync(rejected, HttpStatusCode.BadRequest, "common.validation.failed")).ShouldBe(["ext.grade:validation.option_invalid"]);
     }
 
@@ -275,7 +278,7 @@ public class MaterialApiTests(BaseDataHostFixture fixture)
         using var other = fixture.CreateClient();
 
         using var response = await other.PostAsJsonAsync(
-            Materials, Values(new { code = "M-1", name = "a", unitName = "个", ext = new { batch_no = "B1" } }), CancellationToken);
+            Materials, Values(new { code = "M-1", name = "a", materialType = "self_made", uomId = await MaterialTestData.UnitAsync(other, CancellationToken), ext = new { batch_no = "B1" } }), CancellationToken);
 
         await ReadProblemAsync(response, HttpStatusCode.UnprocessableEntity, "perm.field.readonly");
     }
@@ -285,7 +288,7 @@ public class MaterialApiTests(BaseDataHostFixture fixture)
     private static async Task<JsonObject> CreateAsync(HttpClient client, string code, object? ext = null)
     {
         using var response = await client.PostAsJsonAsync(
-            Materials, Values(new { code, name = "物料-" + code, unitName = "个", ext = ext ?? new { } }), CancellationToken);
+            Materials, Values(new { code, name = "物料-" + code, materialType = "self_made", uomId = await MaterialTestData.UnitAsync(client, CancellationToken), ext = ext ?? new { } }), CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
         return await ReadAsync(response);
     }

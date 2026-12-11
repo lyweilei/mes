@@ -7,6 +7,7 @@ using OpenIddict.Validation.AspNetCore;
 using Platform.Identity.Accounts;
 using Platform.Identity.Persistence;
 using Platform.Identity.Sms;
+using Platform.Kernel.Accounts;
 using Platform.Kernel.Data;
 using Platform.Kernel.Messaging;
 using static OpenIddict.Abstractions.OpenIddictConstants;

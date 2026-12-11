@@ -1,11 +1,14 @@
 using System.Reflection;
 using Platform.Identity;
+using Platform.Kernel.AuditLog;
 using Platform.Kernel.Data;
 using Platform.Kernel.Idempotency;
 using Platform.Kernel.ImportExport;
 using Platform.Kernel.Metadata;
 using Platform.Kernel.Modularity;
 using Platform.Kernel.MultiTenancy;
+using Platform.Kernel.Numbering;
+using Platform.Kernel.Permissions;
 using Platform.Kernel.Web;
 using Platform.Observability;
 
@@ -28,6 +31,9 @@ builder.Services.AddKernelData(builder.Configuration);
 builder.Services.AddPlatformIdentity(builder.Configuration, builder.Environment);
 builder.Services.AddAppModules(builder.Configuration, modules);
 builder.Services.AddKernelMetadata();
+builder.Services.AddKernelPermissions();
+builder.Services.AddKernelNumbering();
+builder.Services.AddKernelAuditLog();
 builder.Services.AddKernelIdempotency();
 builder.Services.AddKernelListExport(builder.Configuration);
 
@@ -47,6 +53,9 @@ app.MapHealthChecks("/health").ExemptFromTenantIsolation("健康检查不访问�
 app.MapKernelOpenApi();
 app.MapPlatformIdentity();
 app.MapKernelMetadata();
+app.MapKernelPermissions();
+app.MapKernelNumbering();
+app.MapKernelAuditLog();
 app.MapAppModules();
 
 await app.RunAsync();

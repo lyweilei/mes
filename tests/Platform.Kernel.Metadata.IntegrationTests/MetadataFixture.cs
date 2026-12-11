@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Platform.Kernel.AuditLog;
+using Platform.Kernel.AuditLog.Persistence;
 using Platform.Kernel.Data;
 using Platform.Kernel.Metadata.Persistence;
 using Platform.Kernel.Modularity;
@@ -46,9 +48,10 @@ public sealed class MetadataFixture : IAsyncLifetime
         services.AddKernelData(configuration);
         services.AddAppModules(configuration, AppModuleCatalog.FromModules([new GadgetModule()]));
         services.AddKernelMetadata();
+        services.AddKernelAuditLog();
         _services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
 
-        foreach (var contextType in new[] { typeof(MetadataDbContext), typeof(GadgetDbContext) })
+        foreach (var contextType in new[] { typeof(MetadataDbContext), typeof(GadgetDbContext), typeof(AuditLogDbContext) })
         {
             string script;
             await using (var scope = _services.CreateAsyncScope())

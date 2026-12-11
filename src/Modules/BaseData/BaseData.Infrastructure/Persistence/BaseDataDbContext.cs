@@ -1,7 +1,12 @@
+using BaseData.Domain.Departments;
+using BaseData.Domain.MaterialCategories;
 using BaseData.Domain.Materials;
+using BaseData.Domain.Units;
+using BaseData.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 using Platform.Kernel.Data;
 using Platform.Kernel.MultiTenancy;
+using Platform.Kernel.Quantities;
 
 namespace BaseData.Infrastructure.Persistence;
 
@@ -13,19 +18,176 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
 
     /// <summary>物料编码唯一索引。</summary>
     internal const string MaterialCodeIndex = "ux_material_tenant_id_code";
+    internal const string MaterialCategoryForeignKey = "fk_material_category_id";
+    internal const string MaterialUnitForeignKey = "fk_material_uom_id";
 
     public override string Schema => SchemaName;
 
+    /// <summary>部门编码唯一索引。</summary>
+    internal const string DepartmentCodeIndex = "ux_department_tenant_id_code";
+
+    /// <summary>部门上级外键：禁止删除有下级的部门，也禁止挂到不存在的上级下。</summary>
+    internal const string DepartmentParentForeignKey = "fk_department_parent_department_id";
+
+    /// <summary>物料分类编码唯一索引。</summary>
+    internal const string MaterialCategoryCodeIndex = "ux_material_category_tenant_id_code";
+
+    /// <summary>物料分类上级外键：禁止删除有子分类的分类，也禁止挂到不存在的上级下。</summary>
+    internal const string MaterialCategoryParentForeignKey = "fk_material_category_parent_category_id";
+
+    /// <summary>计量单位编码唯一索引。</summary>
+    internal const string UnitCodeIndex = "ux_unit_tenant_id_code";
+
+    /// <summary>用户账号唯一索引。</summary>
+    internal const string UserAccountIndex = "ux_app_user_tenant_id_account";
+
+    /// <summary>每个租户至多一个租户管理员（部分唯一索引）。</summary>
+    internal const string TenantAdminIndex = "ux_app_user_tenant_id_admin";
+
+    /// <summary>用户所属部门外键：有用户的部门不能删除。</summary>
+    internal const string UserDepartmentForeignKey = "fk_app_user_department_department_id";
+
     public DbSet<Material> Materials => Set<Material>();
 
-    protected override void ConfigureModel(ModelBuilder modelBuilder) =>
+    public DbSet<AppUser> Users => Set<AppUser>();
+
+    public DbSet<Unit> Units => Set<Unit>();
+
+    public DbSet<Department> Departments => Set<Department>();
+
+    public DbSet<MaterialCategory> MaterialCategories => Set<MaterialCategory>();
+
+    protected override void ConfigureModel(ModelBuilder modelBuilder)
+    {
+        ConfigureMaterial(modelBuilder);
+        ConfigureDepartment(modelBuilder);
+        ConfigureUnit(modelBuilder);
+        ConfigureMaterialCategory(modelBuilder);
+        ConfigureUser(modelBuilder);
+    }
+
+    private static void ConfigureUser(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<AppUser>(entity =>
+        {
+            entity.HasKey(user => user.Id);
+            entity.Property(user => user.Id).ValueGeneratedNever();
+            entity.Property(user => user.Account).IsRequired();
+            entity.Property(user => user.Name).IsRequired();
+            entity.Property(user => user.Phone).IsRequired();
+
+            entity.HasIndex(user => new { user.TenantId, user.Account })
+                .IsUnique()
+                .HasDatabaseName(UserAccountIndex);
+
+            entity.Property(user => user.IsTenantAdmin).HasDefaultValue(false);
+            entity.HasIndex(user => user.TenantId)
+                .IsUnique()
+                .HasFilter("is_tenant_admin")
+                .HasDatabaseName(TenantAdminIndex);
+
+            // 手机号的全平台唯一由平台层账号表保证（ITenantUserAccountRegistry），这里只加租户内普通索引供列表搜索
+            entity.HasIndex(user => new { user.TenantId, user.Phone }).HasDatabaseName("ix_app_user_tenant_id_phone");
+
+            entity.HasMany(user => user.Departments)
+                .WithOne()
+                .HasForeignKey(item => item.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.Navigation(user => user.Departments).UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<AppUserDepartment>(entity =>
+        {
+            entity.HasKey(item => new { item.UserId, item.DepartmentId });
+            entity.HasOne<Department>()
+                .WithMany()
+                .HasForeignKey(item => item.DepartmentId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName(UserDepartmentForeignKey);
+            entity.HasIndex(item => item.DepartmentId).HasDatabaseName("ix_app_user_department_department_id");
+        });
+    }
+
+    private static void ConfigureDepartment(ModelBuilder modelBuilder) =>
+        modelBuilder.Entity<Department>(entity =>
+        {
+            entity.HasKey(department => department.Id);
+            entity.Property(department => department.Id).ValueGeneratedNever();
+            entity.Property(department => department.Code).IsRequired();
+            entity.Property(department => department.Name).IsRequired();
+
+            entity.HasIndex(department => new { department.TenantId, department.Code })
+                .IsUnique()
+                .HasDatabaseName(DepartmentCodeIndex);
+
+            // 同一 schema 内的外键（规范 06：只禁止跨 schema）；RESTRICT：有下级不能删
+            entity.HasOne<Department>()
+                .WithMany()
+                .HasForeignKey(department => department.ParentDepartmentId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName(DepartmentParentForeignKey);
+            entity.HasIndex(department => department.ParentDepartmentId).HasDatabaseName("ix_department_parent_department_id");
+        });
+
+    private static void ConfigureUnit(ModelBuilder modelBuilder) =>
+        modelBuilder.Entity<Unit>(entity =>
+        {
+            entity.HasKey(unit => unit.Id);
+            entity.Property(unit => unit.Id).ValueGeneratedNever();
+            entity.Property(unit => unit.Code).IsRequired();
+            entity.Property(unit => unit.Name).IsRequired();
+            entity.Property(unit => unit.Rounding).HasConversion(
+                rule => QuantityRounding.ToWire(rule),
+                value => QuantityRounding.FromWire(value)!.Value).IsRequired();
+            entity.ToTable(table => table.HasCheckConstraint("ck_unit_scale", "scale between 0 and 6"));
+            entity.HasIndex(unit => new { unit.TenantId, unit.Code }).IsUnique().HasDatabaseName(UnitCodeIndex);
+        });
+
+    private static void ConfigureMaterialCategory(ModelBuilder modelBuilder) =>
+        modelBuilder.Entity<MaterialCategory>(entity =>
+        {
+            entity.HasKey(category => category.Id);
+            entity.Property(category => category.Id).ValueGeneratedNever();
+            entity.Property(category => category.Code).IsRequired();
+            entity.Property(category => category.Name).IsRequired();
+            entity.Ignore(category => category.EffectiveCodeSegment);
+
+            entity.HasIndex(category => new { category.TenantId, category.Code })
+                .IsUnique()
+                .HasDatabaseName(MaterialCategoryCodeIndex);
+
+            // 同一 schema 内的外键（规范 06：只禁止跨 schema）；RESTRICT：有子分类不能删
+            entity.HasOne<MaterialCategory>()
+                .WithMany()
+                .HasForeignKey(category => category.ParentCategoryId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName(MaterialCategoryParentForeignKey);
+            entity.HasIndex(category => category.ParentCategoryId).HasDatabaseName("ix_material_category_parent_category_id");
+        });
+
+    private static void ConfigureMaterial(ModelBuilder modelBuilder) =>
         modelBuilder.Entity<Material>(entity =>
         {
             entity.HasKey(material => material.Id);
             entity.Property(material => material.Id).ValueGeneratedNever();
             entity.Property(material => material.Code).IsRequired();
             entity.Property(material => material.Name).IsRequired();
-            entity.Property(material => material.UnitName).IsRequired();
+            entity.Property(material => material.MaterialType).IsRequired();
+            entity.Property(material => material.Status).IsRequired();
+
+            // 同一 schema 内的外键（规范 06：只禁止跨 schema）；RESTRICT：被物料引用的分类 / 单位不能被物理删除
+            entity.HasOne<MaterialCategory>()
+                .WithMany()
+                .HasForeignKey(material => material.CategoryId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName(MaterialCategoryForeignKey);
+            entity.HasOne<Unit>()
+                .WithMany()
+                .HasForeignKey(material => material.UomId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName(MaterialUnitForeignKey);
+            entity.HasIndex(material => material.CategoryId).HasDatabaseName("ix_material_category_id");
+            entity.HasIndex(material => material.UomId).HasDatabaseName("ix_material_uom_id");
 
             // 物料唯一性只以物料编码判定（F-B03），编码在租户内唯一（docs/standards/06 §6）
             entity.HasIndex(material => new { material.TenantId, material.Code })

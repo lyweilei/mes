@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.OpenApi;
+using Platform.Kernel.Auditing;
 using Platform.Kernel.Idempotency;
 using Platform.Kernel.ImportExport.Export;
 using Platform.Kernel.Schemas;
@@ -49,9 +50,25 @@ public static class ImportExportExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(pattern);
         ArgumentException.ThrowIfNullOrWhiteSpace(objectCode);
 
-        return endpoints.MapPost(pattern, async (ExportRequest request, ListExportService service, CancellationToken cancellationToken) =>
-                (await service.ExportAsync(objectCode, request, cancellationToken).ConfigureAwait(false))
-                    .ToHttpResult(file => Results.File(file.Content, ListExcelWriter.ContentType, file.FileName)))
+        return endpoints.MapPost(pattern, async (ExportRequest request, ListExportService service, IServiceProvider services, CancellationToken cancellationToken) =>
+            {
+                var exported = await service.ExportAsync(objectCode, request, cancellationToken).ConfigureAwait(false);
+                if (exported.IsSuccess && services.GetService<IAuditLog>() is { } audit)
+                {
+                    // 导出记入操作日志（F-K10）：谁、导出了哪个对象的多少行
+                    await audit.WriteAsync(
+                        new AuditEntry
+                        {
+                            Category = AuditCategories.ImportExport,
+                            Action = AuditActions.Export,
+                            ObjectCode = objectCode,
+                            Detail = $"rows={exported.Value.RowCount}; file={exported.Value.FileName}",
+                        },
+                        cancellationToken).ConfigureAwait(false);
+                }
+
+                return exported.ToHttpResult(file => Results.File(file.Content, ListExcelWriter.ContentType, file.FileName));
+            })
             .Produces(StatusCodes.Status200OK, responseType: null, ListExcelWriter.ContentType)
             .WithoutIdempotency("导出只读，重复请求应按当前数据重新生成；文件也不应保存为幂等响应（ADR 0018）")
             .AddOpenApiOperationTransformer(DescribeFileResponse);

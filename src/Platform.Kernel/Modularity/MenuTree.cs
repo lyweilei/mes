@@ -10,6 +10,15 @@ public sealed record MenuNode(string Code, string TitleKey, string? Route, IRead
 /// <summary>把各模块声明的扁平菜单组装成树。</summary>
 public static class MenuTree
 {
+    /// <summary>只保留当前用户有权限看到的菜单（<see cref="MenuDefinition.PermissionCode"/> 为空的不限），再组装成树。目录节点下没有可见菜单时一并省略。</summary>
+    public static IReadOnlyList<MenuNode> Build(IEnumerable<MenuDefinition> menus, Permissions.EffectivePermissions permissions)
+    {
+        ArgumentNullException.ThrowIfNull(menus);
+        ArgumentNullException.ThrowIfNull(permissions);
+
+        return Build(menus.Where(menu => menu.PermissionCode is null || permissions.Has(menu.PermissionCode)));
+    }
+
     /// <summary>
     /// 按 <see cref="MenuDefinition.ParentCode"/> 组装；同级按 <see cref="MenuDefinition.Order"/>、再按代码排序。
     /// 没有路由也没有下级的目录节点不返回（按权限过滤后目录可能为空）。

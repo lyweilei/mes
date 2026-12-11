@@ -31,8 +31,8 @@ public class MaterialQueryTests(BaseDataHostFixture fixture)
         SchemaChecker.CheckListSchema(schema).ShouldBeEmpty();
         schema.ObjectCode.ShouldBe("basedata.material");
         schema.ListCode.ShouldBe("basedata.material.default");
-        schema.Fields.Select(field => field.Key).ShouldBe(["code", "name", "unitName", "ext.customer_part_no", "ext.colors"]);
-        schema.Columns.Select(column => column.Key).ShouldBe(["code", "name", "unitName", "ext.customer_part_no", "ext.colors"]);
+        schema.Fields.Select(field => field.Key).ShouldBe(["code", "name", "spec", "categoryId", "materialType", "uomId", "status", "ext.customer_part_no", "ext.colors"]);
+        schema.Columns.Select(column => column.Key).ShouldBe(["code", "name", "spec", "categoryId", "materialType", "uomId", "status", "ext.customer_part_no", "ext.colors"]);
         schema.DefaultSort.ShouldNotBeNull().ShouldHaveSingleItem().ShouldBe(new SortSpec { Field = "code", Direction = SortDirection.Asc });
         schema.DefaultPageSize.ShouldBe(20);
         schema.PageSizes.ShouldBe([20, 50, 100, 200]);
@@ -79,9 +79,13 @@ public class MaterialQueryTests(BaseDataHostFixture fixture)
         });
         Codes(combined).ShouldBe(["M-0102"]);
         var row = combined["items"]!.AsArray().Single()!;
-        JsonNode.DeepEquals(
-            row["values"],
-            JsonNode.Parse("""{"code":"M-0102","name":"侧板","unitName":"个","ext":{"customer_part_no":"xa-102"}}""")).ShouldBeTrue(row.ToJsonString());
+        var values = row["values"]!;
+        values["code"]!.GetValue<string>().ShouldBe("M-0102");
+        values["name"]!.GetValue<string>().ShouldBe("侧板");
+        values["materialType"]!.GetValue<string>().ShouldBe("self_made");
+        values["status"]!.GetValue<string>().ShouldBe("draft");
+        values["ext"]!["customer_part_no"]!.GetValue<string>().ShouldBe("xa-102");
+        row["display"]!["uomId"]!.GetValue<string>().ShouldBe("个");
         row["version"].ShouldBeNull();
     }
 
@@ -316,7 +320,7 @@ public class MaterialQueryTests(BaseDataHostFixture fixture)
     private static async Task CreateAsync(HttpClient client, string code, string? name = null, object? ext = null)
     {
         using var response = await client.PostAsJsonAsync(
-            Materials, new { values = new { code, name = name ?? "物料-" + code, unitName = "个", ext = ext ?? new { } } }, CancellationToken);
+            Materials, new { values = new { code, name = name ?? "物料-" + code, materialType = "self_made", uomId = await MaterialTestData.UnitAsync(client, CancellationToken), ext = ext ?? new { } } }, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
     }
 

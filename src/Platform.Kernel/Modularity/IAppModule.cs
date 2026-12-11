@@ -23,6 +23,21 @@ public interface IAppModule
     /// <summary>可扩展业务对象，注册给元数据内核。代码必须以 <c>{Code}.</c> 开头。</summary>
     IEnumerable<BusinessObjectDefinition> BusinessObjects { get; }
 
+    /// <summary>
+    /// 除可扩展业务对象外，另外可单独设定数据范围的对象代码（如不带自定义字段的部门、用户）。角色上按这些代码设置数据范围，
+    /// 模块用 <c>IDataScopeProvider</c> 以同一代码取用。代码以 <c>{Code}.</c> 开头。
+    /// </summary>
+    IEnumerable<string> DataScopeObjects => [];
+
+    /// <summary>可配置编码规则的业务对象（BE-107）。代码以 <c>{Code}.</c> 开头。</summary>
+    IEnumerable<Numbering.NumberingObjectDefinition> NumberingObjects => [];
+
+    /// <summary>
+    /// 可被自定义引用字段指向的业务对象（BE-110）：对象代码与候选项接口。模块须同时提供同代码的 <c>IReferenceDisplayResolver</c>，
+    /// 内核据此校验被引用记录存在、并解析显示名。代码以 <c>{Code}.</c> 开头。
+    /// </summary>
+    IEnumerable<ReferenceTargetDefinition> ReferenceTargets => [];
+
     /// <summary>注册本模块的服务。</summary>
     void RegisterServices(IServiceCollection services, IConfiguration configuration);
 

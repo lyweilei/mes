@@ -11,8 +11,10 @@ using Npgsql;
 using NpgsqlTypes;
 using Platform.Kernel.Data;
 using Platform.Kernel.Errors;
+using Platform.Kernel.Forms;
 using Platform.Kernel.Lists;
 using Platform.Kernel.MultiTenancy;
+using Platform.Kernel.Permissions;
 using Platform.Kernel.Schemas;
 
 namespace Platform.Kernel.Metadata.Lists;
@@ -23,6 +25,7 @@ namespace Platform.Kernel.Metadata.Lists;
 /// </summary>
 internal sealed class DynamicListService(
     IObjectFieldProvider fieldProvider,
+    IFieldAccessProvider fieldAccess,
     IBusinessObjectRegistry registry,
     ITenantContext tenantContext,
     IServiceProvider services) : IDynamicListService, IListSchemaProvider, IListRowSource
@@ -50,7 +53,7 @@ internal sealed class DynamicListService(
 
         var schema = query.Schema;
         if (registry.Find(schema.ObjectCode) is not { } businessObject
-            || await fieldProvider.GetAsync(schema.ObjectCode, cancellationToken).ConfigureAwait(false) is not { } fieldSet)
+            || await GetAccessibleFieldsAsync(schema.ObjectCode, cancellationToken).ConfigureAwait(false) is not { } fieldSet)
         {
             yield break;
         }
@@ -72,10 +75,24 @@ internal sealed class DynamicListService(
 
         var listed = new HashSet<string>(schema.Fields.Select(field => field.Key), StringComparer.Ordinal);
         var visibleFields = fieldSet with { Fields = [.. fieldSet.Fields.Where(field => listed.Contains(field.Key))] };
-        foreach (var row in rows)
+        var records = await AttachDisplayAsync([.. rows.Select(row => ToRecord(row, sql, visibleFields))], visibleFields, cancellationToken).ConfigureAwait(false);
+        foreach (var record in records)
         {
-            yield return ToRecord(row, sql, visibleFields);
+            yield return record;
         }
+    }
+
+    /// <summary>字段清单，已按当前用户的字段权限处理：隐藏的字段不能出现在列、筛选、排序与导出里（F-K07）。</summary>
+    private async Task<ObjectFieldSet?> GetAccessibleFieldsAsync(string objectCode, CancellationToken cancellationToken)
+    {
+        var fieldSet = await fieldProvider.GetAsync(objectCode, cancellationToken).ConfigureAwait(false);
+        if (fieldSet is null)
+        {
+            return null;
+        }
+
+        var access = await fieldAccess.GetAsync(objectCode, cancellationToken).ConfigureAwait(false);
+        return fieldSet.Apply(access);
     }
 
     public async Task<Result<ListSchema>> GetSchemaAsync(string objectCode, CancellationToken cancellationToken)
@@ -85,7 +102,7 @@ internal sealed class DynamicListService(
             return AuthErrors.SessionExpired;
         }
 
-        var fieldSet = await fieldProvider.GetAsync(objectCode, cancellationToken).ConfigureAwait(false);
+        var fieldSet = await GetAccessibleFieldsAsync(objectCode, cancellationToken).ConfigureAwait(false);
         return fieldSet is null ? AppError.NotFound($"业务对象 {objectCode} 未登记") : ListSchemaFactory.Create(fieldSet);
     }
 
@@ -98,7 +115,7 @@ internal sealed class DynamicListService(
         }
 
         if (registry.Find(objectCode) is not { } businessObject
-            || await fieldProvider.GetAsync(objectCode, cancellationToken).ConfigureAwait(false) is not { } fieldSet)
+            || await GetAccessibleFieldsAsync(objectCode, cancellationToken).ConfigureAwait(false) is not { } fieldSet)
         {
             return AppError.NotFound($"业务对象 {objectCode} 未登记");
         }
@@ -143,13 +160,63 @@ internal sealed class DynamicListService(
         var listed = new HashSet<string>(schema.Fields.Select(field => field.Key), StringComparer.Ordinal);
         var visibleFields = fieldSet with { Fields = [.. fieldSet.Fields.Where(field => listed.Contains(field.Key))] };
 
+        var items = await AttachDisplayAsync([.. rows.Select(row => ToRecord(row, sql, visibleFields))], visibleFields, cancellationToken).ConfigureAwait(false);
         return new ListQueryResponse
         {
-            Items = [.. rows.Select(row => ToRecord(row, sql, visibleFields))],
+            Items = items,
             Total = total,
             Page = page,
             PageSize = pageSize,
         };
+    }
+
+    /// <summary>
+    /// 给引用字段补显示名（契约 §6.1 <c>display</c>）：同一业务对象的 ID 合并成一次查询。没有登记解析器的引用对象不返回显示名。
+    /// 在读取行的事务之外执行，解析器自己开事务。
+    /// </summary>
+    private async Task<List<RecordData>> AttachDisplayAsync(List<RecordData> records, ObjectFieldSet fields, CancellationToken cancellationToken)
+    {
+        var references = fields.Fields.Where(field => field.Type == FieldType.Reference && field.Reference is not null).ToList();
+        if (references.Count == 0 || records.Count == 0)
+        {
+            return records;
+        }
+
+        var resolvers = services.GetServices<IReferenceDisplayResolver>().ToDictionary(resolver => resolver.ObjectCode, StringComparer.Ordinal);
+        var names = new Dictionary<string, IReadOnlyDictionary<Guid, string>>(StringComparer.Ordinal);
+        foreach (var group in references.GroupBy(field => field.Reference!.ObjectCode, StringComparer.Ordinal))
+        {
+            if (!resolvers.TryGetValue(group.Key, out var resolver))
+            {
+                continue;
+            }
+
+            var ids = records
+                .SelectMany(record => group.Select(field => IdOf(record, field.Key)))
+                .OfType<Guid>()
+                .ToHashSet();
+            if (ids.Count > 0)
+            {
+                names[group.Key] = await resolver.GetDisplayAsync(ids, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        return [.. records.Select(record =>
+        {
+            var display = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            foreach (var field in references)
+            {
+                if (IdOf(record, field.Key) is { } id && names.TryGetValue(field.Reference!.ObjectCode, out var map) && map.TryGetValue(id, out var name))
+                {
+                    display[field.Key] = JsonSerializer.SerializeToElement(name);
+                }
+            }
+
+            return display.Count == 0 ? record : record with { Display = display };
+        })];
+
+        static Guid? IdOf(RecordData record, string key) =>
+            RecordValues.Get(record.Values, key) is { ValueKind: JsonValueKind.String } value && Guid.TryParse(value.GetString(), out var id) ? id : null;
     }
 
     /// <summary>

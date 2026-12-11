@@ -1,3 +1,5 @@
+using BuildingBlocks.Auditing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
@@ -23,10 +25,10 @@ internal sealed class TenantMigrationsSqlGenerator(IServiceProvider services, Mi
         MigrationsSqlGenerationOptions options = MigrationsSqlGenerationOptions.Default)
     {
         ArgumentNullException.ThrowIfNull(operations);
-        return _inner.Generate(AppendRowLevelSecurity(operations), model, options);
+        return _inner.Generate(AppendRowLevelSecurity(operations, model), model, options);
     }
 
-    private List<MigrationOperation> AppendRowLevelSecurity(IReadOnlyList<MigrationOperation> operations)
+    private List<MigrationOperation> AppendRowLevelSecurity(IReadOnlyList<MigrationOperation> operations, IModel? model)
     {
         var result = new List<MigrationOperation>(operations.Count);
         foreach (var operation in operations)
@@ -38,9 +40,21 @@ internal sealed class TenantMigrationsSqlGenerator(IServiceProvider services, Mi
             {
                 var table = dependencies.SqlGenerationHelper.DelimitIdentifier(createTable.Name, createTable.Schema);
                 result.AddRange(RowLevelSecurity.EnableStatements(table).Select(sql => new SqlOperation { Sql = sql + dependencies.SqlGenerationHelper.StatementTerminator }));
+
+                // 只追加的表（操作日志）：拒绝修改 / 删除 / 清空
+                if (IsAppendOnly(model, createTable))
+                {
+                    result.AddRange(AppendOnly.Statements(table, createTable.Name).Select(sql => new SqlOperation { Sql = sql + dependencies.SqlGenerationHelper.StatementTerminator }));
+                }
             }
         }
 
         return result;
     }
+
+    private static bool IsAppendOnly(IModel? model, CreateTableOperation createTable) =>
+        model?.GetEntityTypes().Any(type =>
+            type.GetTableName() == createTable.Name
+            && type.GetSchema() == createTable.Schema
+            && typeof(IAppendOnly).IsAssignableFrom(type.ClrType)) == true;
 }

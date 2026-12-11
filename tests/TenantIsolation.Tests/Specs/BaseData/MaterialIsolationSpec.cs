@@ -10,6 +10,7 @@ namespace TenantIsolation.Tests.Specs.BaseData;
 public sealed class MaterialIsolationSpec : TenantIsolationSpec
 {
     private const string Materials = "/api/basedata/materials";
+    private const string Units = "/api/basedata/units";
     private const string Material = "/api/basedata/materials/{id:guid}";
     private const string Query = "/api/basedata/materials/query";
     private const string Export = "/api/basedata/materials/export";
@@ -77,9 +78,11 @@ public sealed class MaterialIsolationSpec : TenantIsolationSpec
 
     private static async Task<CreatedMaterial> CreateAsync(TenantClient owner, string code, CancellationToken cancellationToken)
     {
+        var unit = await owner.PostAsync<JsonElement>(
+            Units, new { code = "U" + code[^8..], name = "个", scale = 0, rounding = "half_up" }, cancellationToken);
         var record = await owner.PostAsync<JsonElement>(
             Materials,
-            new { values = new { code, name = "物料-" + code, unitName = "个" } },
+            new { values = new { code, name = "物料-" + code, materialType = "self_made", uomId = unit.GetProperty("id").GetGuid() } },
             cancellationToken);
         return new CreatedMaterial(record.GetProperty("id").GetGuid(), record.GetProperty("version").GetInt64(), code);
     }

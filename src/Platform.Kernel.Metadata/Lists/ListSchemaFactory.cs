@@ -46,11 +46,11 @@ internal static class ListSchemaFactory
     }
 
     /// <summary>
-    /// 进入列表 Schema 的字段：可在列表显示或可筛选的（契约 §5.1）。引用与计算字段需要 <c>reference</c> / <c>formula</c> 配置，
-    /// 字段清单目前不携带（ADR 0009：MVP 不支持这两类），暂不列出。
+    /// 进入列表 Schema 的字段：可在列表显示或可筛选的（契约 §5.1）。引用字段需带引用配置（预置引用字段有，BE-115）；
+    /// 计算字段需要 <c>formula</c> 配置，字段清单目前不携带（BE-110），暂不列出。
     /// </summary>
     private static bool IsListed(ObjectField field) =>
-        (field.ListVisible || field.Filterable) && field.Type is not (FieldType.Reference or FieldType.Formula);
+        (field.ListVisible || field.Filterable) && field.Type != FieldType.Formula && (field.Type != FieldType.Reference || field.Reference is not null);
 
     private static ListFieldSchema ToListField(ObjectField field) => new()
     {
@@ -61,6 +61,7 @@ internal static class ListSchemaFactory
         Label = field.Label,
         Help = field.Help,
         Options = field.Options,
+        Reference = field.Reference,
         Scale = field.Type == FieldType.Decimal ? field.Scale : null,
         Sortable = FilterOperatorMatrix.IsSortable(field.Type) ? true : null,
         Filterable = field.Filterable ? true : null,

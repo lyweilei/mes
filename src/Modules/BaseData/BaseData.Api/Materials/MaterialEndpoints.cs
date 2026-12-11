@@ -28,36 +28,42 @@ internal static class MaterialEndpoints
     {
         endpoints.MapGet(Item, async (Guid id, MaterialService service, CancellationToken cancellationToken) =>
             (await service.GetAsync(id, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(BaseDataPermissions.MaterialView)
             .WithName("GetMaterial")
             .WithSummary("单个物料")
             .Produces<RecordData>();
 
         endpoints.MapPost(Query, async (ListQueryRequest request, MaterialService service, CancellationToken cancellationToken) =>
             (await service.QueryAsync(request, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(BaseDataPermissions.MaterialView)
             .WithName("QueryMaterials")
             .WithSummary("物料列表查询（筛选、排序、分页；列表 Schema 见 GET /api/kernel/list-schemas/basedata.material）")
             .Produces<ListQueryResponse>()
             .WithoutIdempotency("列表查询只读，重复请求应返回当前数据（ADR 0018）");
 
         endpoints.MapListExport(Export, MaterialObject.Code)
+            .RequirePermission(BaseDataPermissions.MaterialExport)
             .WithName("ExportMaterials")
             .WithSummary("导出物料（当前筛选结果，Excel）");
 
         endpoints.MapPost(Resource, async (SaveRecordRequest request, MaterialService service, CancellationToken cancellationToken) =>
             (await service.CreateAsync(request, cancellationToken).ConfigureAwait(false))
                 .ToHttpResult(created => Results.Created($"/api/basedata{Resource}/{created.Id}", created)))
+            .RequirePermission(BaseDataPermissions.MaterialCreate)
             .WithName("CreateMaterial")
             .WithSummary("新增物料")
             .Produces<RecordData>(StatusCodes.Status201Created);
 
         endpoints.MapPut(Item, async (Guid id, SaveRecordRequest request, MaterialService service, CancellationToken cancellationToken) =>
             (await service.UpdateAsync(id, request, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(BaseDataPermissions.MaterialUpdate)
             .WithName("UpdateMaterial")
             .WithSummary("修改物料（必须带回 version）")
             .Produces<RecordData>();
 
         endpoints.MapDelete(Item, async (Guid id, MaterialService service, CancellationToken cancellationToken) =>
             (await service.DeleteAsync(id, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(BaseDataPermissions.MaterialDelete)
             .WithName("DeleteMaterial")
             .WithSummary("删除物料")
             .Produces(StatusCodes.Status204NoContent);

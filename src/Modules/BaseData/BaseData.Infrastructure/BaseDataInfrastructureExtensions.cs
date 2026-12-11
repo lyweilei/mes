@@ -1,7 +1,13 @@
+using BaseData.Application.Departments;
+using BaseData.Application.MaterialCategories;
 using BaseData.Application.Materials;
+using BaseData.Application.Units;
+using BaseData.Application.Users;
 using BaseData.Infrastructure.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.Kernel.Data;
+using Platform.Kernel.Lists;
+using Platform.Kernel.Permissions;
 
 namespace BaseData.Infrastructure;
 
@@ -12,6 +18,17 @@ public static class BaseDataInfrastructureExtensions
     {
         services.AddTenantDbContext<BaseDataDbContext>(BaseDataDbContext.SchemaName);
         services.AddScoped<IMaterialRepository, MaterialRepository>();
+        services.AddScoped<IDepartmentRepository, DepartmentRepository>();
+        services.AddScoped<IDepartmentUserDirectory, DepartmentUserDirectory>();
+        services.AddScoped<IMaterialCategoryRepository, MaterialCategoryRepository>();
+        services.AddScoped<IMaterialCategoryUsage, MaterialCategoryUsage>();
+        services.AddScoped<IUnitRepository, UnitRepository>();
+        services.AddScoped<IUnitUsage, UnitUsage>();
+        services.AddScoped<IMaterialReferences, NoMaterialReferences>();
+        services.AddScoped<IReferenceDisplayResolver, MaterialCategoryDisplayResolver>();
+        services.AddScoped<IReferenceDisplayResolver, UnitDisplayResolver>();
+        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IOrganizationDirectory, OrganizationDirectory>();
         return services;
     }
 }

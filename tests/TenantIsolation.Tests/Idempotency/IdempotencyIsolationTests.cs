@@ -23,11 +23,12 @@ public class IdempotencyIsolationTests(IsolationHostFixture fixture)
         using var other = fixture.CreateClient(Guid.CreateVersion7(), userId);
         var requestId = Guid.CreateVersion7().ToString();
         var code = "M-" + Guid.CreateVersion7().ToString("N")[^20..];
-        var body = new { values = new { code, name = "物料-" + code, unitName = "个" } };
+        var ownerBody = await BodyAsync(owner.Http, code);
+        var otherBody = await BodyAsync(other.Http, code);
 
-        using var ownerFirst = await PostAsync(owner.Http, body, requestId);
-        using var otherFirst = await PostAsync(other.Http, body, requestId);
-        using var ownerRetry = await PostAsync(owner.Http, body, requestId);
+        using var ownerFirst = await PostAsync(owner.Http, ownerBody, requestId);
+        using var otherFirst = await PostAsync(other.Http, otherBody, requestId);
+        using var ownerRetry = await PostAsync(owner.Http, ownerBody, requestId);
 
         ownerFirst.StatusCode.ShouldBe(HttpStatusCode.Created);
         otherFirst.StatusCode.ShouldBe(HttpStatusCode.Created);
@@ -37,6 +38,15 @@ public class IdempotencyIsolationTests(IsolationHostFixture fixture)
 
         ownerRetry.Headers.GetValues("Idempotent-Replayed").ShouldBe(["true"]);
         (await IdOfAsync(ownerRetry)).ShouldBe(ownerId);
+    }
+
+    /// <summary>物料引用租户自己的计量单位：每个租户先建一个单位，再构造请求体。</summary>
+    private static async Task<object> BodyAsync(HttpClient client, string code)
+    {
+        using var unit = await client.PostAsJsonAsync("/api/basedata/units", new { code = "PCS", name = "个", scale = 0, rounding = "half_up" }, CancellationToken);
+        unit.EnsureSuccessStatusCode();
+        var uomId = (await unit.Content.ReadFromJsonAsync<JsonElement>(CancellationToken)).GetProperty("id").GetGuid();
+        return new { values = new { code, name = "物料-" + code, materialType = "self_made", uomId } };
     }
 
     private static async Task<HttpResponseMessage> PostAsync(HttpClient client, object body, string requestId)

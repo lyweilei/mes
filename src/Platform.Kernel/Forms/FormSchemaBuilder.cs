@@ -56,7 +56,8 @@ public static class FormSchemaBuilder
     {
         var isReadonly = mode == FormMode.View
             || (mode == FormMode.Edit && field.Immutable)
-            || field.Type == FieldType.Formula;
+            || field.Type == FieldType.Formula
+            || field.ReadOnlyByPermission;
         return new FormFieldSchema
         {
             Key = field.Key,
@@ -66,6 +67,7 @@ public static class FormSchemaBuilder
             Label = field.Label,
             Help = field.Help,
             Options = field.Options,
+            Reference = field.Reference,
             Scale = field.Scale,
             Rules = field.Rules,
             Required = field.Required && field.Type != FieldType.Formula ? true : null,

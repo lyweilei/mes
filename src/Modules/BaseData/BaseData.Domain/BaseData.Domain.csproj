@@ -2,5 +2,6 @@
   <!-- 聚合、实体、值对象、领域服务、领域事件。不依赖任何基础设施 -->
   <ItemGroup>
     <ProjectReference Include="..\..\..\BuildingBlocks\BuildingBlocks.csproj" />
+    <ProjectReference Include="..\BaseData.Contracts\BaseData.Contracts.csproj" />
   </ItemGroup>
 </Project>
