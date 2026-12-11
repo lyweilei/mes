@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 using OpenIddict.Validation.AspNetCore;
 using Platform.Identity.Accounts;
 using Platform.Identity.Persistence;
+using Platform.Identity.Sessions;
 using Platform.Identity.Sms;
 using Platform.Kernel.Accounts;
 using Platform.Kernel.Data;
@@ -34,7 +35,9 @@ public static class IdentityServiceCollectionExtensions
         services.AddSingleton(new SystemModelConfiguration(IdentityModel.Configure));
         services.TryAddScoped<TenantUserAccountStore>();
         services.TryAddScoped<ITenantUserAccountRegistry>(provider => provider.GetRequiredService<TenantUserAccountStore>());
+        services.TryAddScoped<SessionService>();
         services.TryAddScoped<SmsVerificationService>();
+        services.TryAddScoped<IAccountPhoneChanger, AccountPhoneChanger>();
         AddSmsSender(services, settings.Sms, environment);
 
         services.AddOpenIddict()
@@ -74,6 +77,9 @@ public static class IdentityServiceCollectionExtensions
             .AddValidation(validation =>
             {
                 validation.UseLocalServer();
+
+                // 会话可被立即下线（BE-105）：校验访问令牌时核对其授权（会话）是否仍有效；刷新令牌的授权核对服务端默认就做
+                validation.EnableAuthorizationEntryValidation();
                 validation.UseAspNetCore();
             });
 

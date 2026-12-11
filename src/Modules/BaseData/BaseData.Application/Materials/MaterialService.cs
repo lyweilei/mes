@@ -6,6 +6,7 @@ using BaseData.Domain.Materials;
 using BaseData.Domain.Units;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Errors;
+using Platform.Kernel.Attachments;
 using Platform.Kernel.Errors;
 using Platform.Kernel.Forms;
 using Platform.Kernel.Lists;
@@ -32,7 +33,9 @@ public sealed class MaterialService(
     INumberingService numbering,
     IObjectFieldProvider fieldProvider,
     IFieldAccessProvider fieldAccess,
+    IFormLayoutProvider formLayouts,
     IEnumerable<IReferenceDisplayResolver> referenceResolvers,
+    IAttachmentService attachments,
     IDynamicListService listService,
     ITenantContext tenantContext,
     TimeProvider timeProvider)
@@ -85,7 +88,8 @@ public sealed class MaterialService(
             return mode.Error;
         }
 
-        var validated = FormSubmission.Validate(FormSchemaBuilder.Build(fields, FormMode.Create), request.Values);
+        var layout = await formLayouts.ResolveAsync(MaterialObject.Code, cancellationToken).ConfigureAwait(false);
+        var validated = FormSubmission.Validate(FormSchemaBuilder.Build(fields, FormMode.Create, layout), request.Values);
         if (validated.IsFailure)
         {
             var error = validated.Error;
@@ -109,6 +113,12 @@ public sealed class MaterialService(
         if (extReferences.IsFailure)
         {
             return extReferences.Error;
+        }
+
+        var extAttachments = await AttachmentFieldValues.CheckAsync(attachments, MaterialObject.Code, fields, ext.Value, null, cancellationToken).ConfigureAwait(false);
+        if (extAttachments.IsFailure)
+        {
+            return extAttachments.Error;
         }
 
         var now = timeProvider.GetUtcNow();
@@ -192,7 +202,7 @@ public sealed class MaterialService(
         }
 
         var fields = await GetFieldsAsync(cancellationToken).ConfigureAwait(false);
-        var schema = FormSchemaBuilder.Build(fields, FormMode.Edit);
+        var schema = FormSchemaBuilder.Build(fields, FormMode.Edit, await formLayouts.ResolveAsync(MaterialObject.Code, cancellationToken).ConfigureAwait(false));
         var input = ReadInput(request, out var invalid);
         if (invalid is not null)
         {
@@ -234,6 +244,12 @@ public sealed class MaterialService(
                     if (extReferences.IsFailure)
                     {
                         return extReferences.Error;
+                    }
+
+                    var extAttachments = await AttachmentFieldValues.CheckAsync(attachments, MaterialObject.Code, fields, ext.Value, material.Ext, token).ConfigureAwait(false);
+                    if (extAttachments.IsFailure)
+                    {
+                        return extAttachments.Error;
                     }
 
                     // 未提交（或被字段权限隐藏）的字段保持原值；提交了 null 表示清空（仅分类 / 规格可空）
@@ -370,6 +386,11 @@ public sealed class MaterialService(
         foreach (var (key, name) in await ReferenceExistence.DisplayAsync(referenceResolvers, fields, material.Ext, cancellationToken).ConfigureAwait(false))
         {
             display[key] = name;
+        }
+
+        foreach (var (key, names) in await AttachmentFieldValues.DisplayAsync(attachments, fields, material.Ext, cancellationToken).ConfigureAwait(false))
+        {
+            display[key] = names;
         }
 
         return new RecordData

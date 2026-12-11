@@ -39,6 +39,9 @@ public sealed record ObjectField
     /// <summary>引用配置，<c>reference</c> 必有（目前只有预置字段，自定义引用字段随 BE-110）。</summary>
     public ReferenceOptions? Reference { get; init; }
 
+    /// <summary>附件配置，仅 <c>attachment</c>（自定义字段，BE-110）；省略的项用附件对象的默认值。</summary>
+    public AttachmentOptions? Attachment { get; init; }
+
     /// <summary>小数位数，仅 <c>decimal</c>。</summary>
     public int? Scale { get; init; }
 

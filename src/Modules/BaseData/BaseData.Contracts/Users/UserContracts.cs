@@ -50,6 +50,25 @@ public sealed record SaveUserRequest
     public long? Version { get; init; }
 }
 
+/// <summary>向新手机号发送换绑验证码。</summary>
+public sealed record SendPhoneChangeCodeRequest
+{
+    /// <summary>新手机号（11 位大陆号码）。</summary>
+    public string? NewPhone { get; init; }
+}
+
+/// <summary>换绑手机号：新号码 + 发到新号码上的验证码。</summary>
+public sealed record ChangePhoneRequest
+{
+    public string? NewPhone { get; init; }
+
+    /// <summary>发到新号码上的验证码。</summary>
+    public string? Code { get; init; }
+
+    /// <summary>读取用户时得到的版本，与库中不一致返回 409。</summary>
+    public long? Version { get; init; }
+}
+
 /// <summary>用户列表（分页，按账号排序）。</summary>
 public sealed record UserListResponse
 {

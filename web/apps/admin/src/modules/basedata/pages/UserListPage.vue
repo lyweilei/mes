@@ -1,9 +1,7 @@
 <script setup lang="ts">
-// 用户管理（FE-103，F-B09 / F-A06 / F-O03）：分页列表、按部门 / 状态 / 关键字筛选、新增 / 修改、启用 / 停用，
-// 以及启用用户数「已用 / 购买」。用户是带类型的 DTO 接口（ADR 0026 #2），故为手写页。
-// 换绑手机号随后端 BE-103；用户不能删除，只能停用（ADR 0026 #3）。
+// 用户管理（FE-103）：列表筛选、新增 / 修改、启用 / 停用、换绑手机号（UserPhoneChangeDialog）、已用 / 购买。
+// 用户是带类型的 DTO 接口（ADR 0026 #2），故为手写页；用户不能删除，只能停用。
 import type { DepartmentDto, UserDto, UserQuotaDto } from '@mes/api-client'
-import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -11,7 +9,9 @@ import { useApi } from '@/platform/api/api-clients'
 import { notifyError } from '@/platform/api/errors'
 
 import UserFormDialog from '../components/UserFormDialog.vue'
+import UserPhoneChangeDialog from '../components/UserPhoneChangeDialog.vue'
 import { buildDepartmentTree } from './department-tree'
+import { toggleUser } from './user-toggle'
 
 const PAGE_SIZE = 20
 
@@ -30,7 +30,8 @@ const loading = ref(false)
 const failed = ref(false)
 const dialogOpen = ref(false)
 const editing = shallowRef<UserDto | null>(null)
-
+const phoneDialogOpen = ref(false)
+const phoneUser = shallowRef<UserDto | null>(null)
 const departmentNames = computed(() => new Map(departments.value.map((d) => [d.id, d.name])))
 const departmentTree = computed(() => buildDepartmentTree(departments.value))
 const quotaText = computed(() =>
@@ -114,40 +115,13 @@ function openEdit(user: UserDto): void {
   dialogOpen.value = true
 }
 
-/** 启用 / 停用：用当前资料原样提交，只改 isEnabled；重新启用满额时由后端拒绝并提示已用 / 购买 */
-async function toggle(user: UserDto): Promise<void> {
-  const enabling = !user.isEnabled
-  if (!enabling) {
-    const confirmed = await ElMessageBox.confirm(
-      t('ui.basedata.user.disable_confirm', { name: user.name }),
-      {
-        type: 'warning',
-        confirmButtonText: t('ui.basedata.user.action.disable'),
-        cancelButtonText: t('common.action.cancel'),
-      },
-    ).then(
-      () => true,
-      () => false,
-    )
-    if (!confirmed) {
-      return
-    }
-  }
-  try {
-    await api.basedata.updateUser(user.id, {
-      account: user.account,
-      phone: user.phone,
-      name: user.name,
-      departmentIds: user.departmentIds,
-      isEnabled: enabling,
-      version: user.version,
-    })
-    ElMessage.success(t('common.message.saved'))
-  } catch (error) {
-    notifyError(error, t)
-  }
-  await loadUsers()
+function openChangePhone(user: UserDto): void {
+  phoneUser.value = user
+  phoneDialogOpen.value = true
 }
+
+/** 启用 / 停用见 user-toggle.ts；结束后重新加载 */
+const toggle = (user: UserDto): Promise<void> => toggleUser(api, t, user, loadUsers)
 
 void init()
 </script>
@@ -236,7 +210,7 @@ void init()
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.label.actions')" width="160" fixed="right">
+        <el-table-column :label="t('common.label.actions')" width="240" fixed="right">
           <template #default="{ row }">
             <el-button
               v-permission="'basedata.user.update'"
@@ -245,6 +219,14 @@ void init()
               @click="openEdit(asUser(row))"
             >
               {{ t('common.action.edit') }}
+            </el-button>
+            <el-button
+              v-permission="'basedata.user.update'"
+              link
+              type="primary"
+              @click="openChangePhone(asUser(row))"
+            >
+              {{ t('ui.basedata.user.action.change_phone') }}
             </el-button>
             <el-button
               v-if="!asUser(row).isTenantAdmin"
@@ -279,6 +261,7 @@ void init()
       :user="editing"
       @saved="loadUsers"
     />
+    <UserPhoneChangeDialog v-model:open="phoneDialogOpen" :user="phoneUser" @changed="loadUsers" />
   </el-card>
 </template>
 

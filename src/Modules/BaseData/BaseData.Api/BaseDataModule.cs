@@ -16,6 +16,7 @@ using BaseData.Infrastructure;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Platform.Kernel.Attachments;
 using Platform.Kernel.Modularity;
 using Platform.Kernel.Numbering;
 using Platform.Kernel.Permissions;
@@ -52,6 +53,12 @@ public sealed class BaseDataModule : IAppModule
     [
         new(MaterialObject.Code) { CategoryKeys = ["category"] },
         new(MaterialCategoryObject.Code),
+    ];
+
+    /// <summary>物料可挂附件（图纸、说明书，F-K11）：默认 20MB / 个；查看随物料查看权限，上传 / 删除随物料修改权限。</summary>
+    public IEnumerable<AttachmentObjectDefinition> AttachmentObjects =>
+    [
+        new(MaterialObject.Code, BaseDataPermissions.MaterialView, BaseDataPermissions.MaterialUpdate),
     ];
 
     public IEnumerable<BusinessObjectDefinition> BusinessObjects =>

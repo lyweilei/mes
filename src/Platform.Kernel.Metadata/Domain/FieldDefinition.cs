@@ -60,6 +60,9 @@ internal sealed class FieldDefinition : ITenantOwned, IVersioned
 
     public FieldRules? Rules { get; private set; }
 
+    /// <summary>附件配置（BE-110），仅 <c>attachment</c>；省略的项用附件对象的默认值。</summary>
+    public AttachmentOptions? Attachment { get; private set; }
+
     /// <summary><c>active</c> / <c>deleted</c>。</summary>
     public string Status { get; private set; } = StatusActive;
 
@@ -166,6 +169,7 @@ internal sealed class FieldDefinition : ITenantOwned, IVersioned
         Options = Options,
         Scale = Scale,
         Rules = Rules,
+        Attachment = Attachment,
         Required = IsRequired,
         Filterable = IsFilterable,
         ListVisible = IsListVisible,
@@ -190,7 +194,17 @@ internal sealed class FieldDefinition : ITenantOwned, IVersioned
             })];
         Scale = spec.Scale;
         Rules = spec.Rules is { MinLength: null, MaxLength: null, Min: null, Max: null, Pattern: null } ? null : spec.Rules;
+        Attachment = spec.Attachment is null ? null : Normalize(spec.Attachment);
         UpdatedAt = now;
         UpdatedBy = userId;
+    }
+
+    /// <summary>扩展名去重（已由校验保证为小写带点）；全空的配置不存。</summary>
+    private static AttachmentOptions? Normalize(AttachmentOptions options)
+    {
+        var accept = options.Accept is { Count: > 0 } list ? (IReadOnlyList<string>)[.. list.Distinct(StringComparer.Ordinal)] : null;
+        return options.MaxCount is null && options.MaxSizeMb is null && accept is null
+            ? null
+            : new AttachmentOptions { MaxCount = options.MaxCount, MaxSizeMb = options.MaxSizeMb, Accept = accept };
     }
 }

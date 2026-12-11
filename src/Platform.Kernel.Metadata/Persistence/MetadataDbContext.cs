@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Platform.Kernel.Data;
+using Platform.Kernel.Forms;
 using Platform.Kernel.Metadata.Domain;
 using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Schemas;
@@ -21,6 +22,8 @@ internal sealed class MetadataDbContext(DbContextOptions<MetadataDbContext> opti
 
     public DbSet<SavedListView> ListViews => Set<SavedListView>();
 
+    public DbSet<FormDefinition> FormDefinitions => Set<FormDefinition>();
+
     /// <summary>选项与规则以契约 JSON 存入 jsonb（不是导航到其他实体）。</summary>
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -37,6 +40,15 @@ internal sealed class MetadataDbContext(DbContextOptions<MetadataDbContext> opti
         configurationBuilder.Properties<IReadOnlyList<SortSpec>>()
             .HaveColumnType("jsonb")
             .HaveConversion<JsonColumnConverter<IReadOnlyList<SortSpec>>, JsonColumnComparer<IReadOnlyList<SortSpec>>>();
+        configurationBuilder.Properties<IReadOnlyList<FormLayoutGroup>>()
+            .HaveColumnType("jsonb")
+            .HaveConversion<JsonColumnConverter<IReadOnlyList<FormLayoutGroup>>, JsonColumnComparer<IReadOnlyList<FormLayoutGroup>>>();
+        configurationBuilder.Properties<IReadOnlyList<Guid>>()
+            .HaveColumnType("jsonb")
+            .HaveConversion<JsonColumnConverter<IReadOnlyList<Guid>>, JsonColumnComparer<IReadOnlyList<Guid>>>();
+        configurationBuilder.Properties<AttachmentOptions>()
+            .HaveColumnType("jsonb")
+            .HaveConversion<JsonColumnConverter<AttachmentOptions>, JsonColumnComparer<AttachmentOptions>>();
         configurationBuilder.Properties<FieldRules>()
             .HaveColumnType("jsonb")
             .HaveConversion<JsonColumnConverter<FieldRules>, JsonColumnComparer<FieldRules>>();
@@ -46,7 +58,27 @@ internal sealed class MetadataDbContext(DbContextOptions<MetadataDbContext> opti
     {
         ConfigureFieldDefinition(modelBuilder);
         ConfigureListView(modelBuilder);
+        ConfigureFormDefinition(modelBuilder);
     }
+
+    private static void ConfigureFormDefinition(ModelBuilder modelBuilder) =>
+        modelBuilder.Entity<FormDefinition>(entity =>
+        {
+            entity.ToTable("form_definition", table => table.HasCheckConstraint("ck_form_definition_columns", "columns BETWEEN 1 AND 4"));
+            entity.HasKey(form => form.Id);
+            entity.Property(form => form.Id).ValueGeneratedNever();
+            entity.Property(form => form.BusinessObjectCode).IsRequired();
+            entity.Property(form => form.Name).IsRequired();
+
+            // 名称在对象内唯一；一个对象至多一套默认表单
+            entity.HasIndex(form => new { form.TenantId, form.BusinessObjectCode, form.Name })
+                .IsUnique()
+                .HasDatabaseName("ux_form_definition_name");
+            entity.HasIndex(form => new { form.TenantId, form.BusinessObjectCode })
+                .IsUnique()
+                .HasFilter("is_default")
+                .HasDatabaseName("ux_form_definition_default");
+        });
 
     private static void ConfigureListView(ModelBuilder modelBuilder) =>
         modelBuilder.Entity<SavedListView>(entity =>

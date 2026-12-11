@@ -10,7 +10,7 @@ namespace Platform.Kernel.Permissions;
 /// 不跨请求缓存，所以权限变更下一个请求即生效。
 /// </summary>
 internal sealed class PermissionEvaluator(PermissionsDbContext db, ITenantContext tenantContext, IOrganizationDirectory organization)
-    : IPermissionService, IDataScopeProvider, IFieldAccessProvider
+    : IPermissionService, IDataScopeProvider, IFieldAccessProvider, IRoleDirectory
 {
     private Task<IReadOnlyList<Role>>? _roles;
 
@@ -70,6 +70,24 @@ internal sealed class PermissionEvaluator(PermissionsDbContext db, ITenantContex
         }
 
         return restrictions.Count == 0 ? FieldAccess.Unrestricted : new FieldAccess(restrictions);
+    }
+
+    async Task<IReadOnlySet<Guid>> IRoleDirectory.GetCurrentUserRoleIdsAsync(CancellationToken cancellationToken) =>
+        (await LoadRolesAsync(cancellationToken).ConfigureAwait(false)).Select(role => role.Id).ToHashSet();
+
+    async Task<IReadOnlySet<Guid>> IRoleDirectory.GetExistingRoleIdsAsync(IReadOnlyCollection<Guid> roleIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(roleIds);
+        if (roleIds.Count == 0)
+        {
+            return new HashSet<Guid>();
+        }
+
+        var ids = roleIds.Distinct().ToList();
+        var existing = await db.ExecuteInTransactionAsync(
+            token => db.Roles.AsNoTracking().Where(role => ids.Contains(role.Id)).Select(role => role.Id).ToListAsync(token),
+            cancellationToken).ConfigureAwait(false);
+        return existing.ToHashSet();
     }
 
     internal async Task<DataScope> ResolveAsync(IReadOnlySet<DataScopeKind> kinds, CancellationToken cancellationToken)

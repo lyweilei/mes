@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using NpgsqlTypes;
+using Platform.Kernel.Attachments;
 using Platform.Kernel.Data;
 using Platform.Kernel.Errors;
 using Platform.Kernel.Forms;
@@ -171,13 +172,66 @@ internal sealed class DynamicListService(
     }
 
     /// <summary>
-    /// 给引用字段补显示名（契约 §6.1 <c>display</c>）：同一业务对象的 ID 合并成一次查询。没有登记解析器的引用对象不返回显示名。
+    /// 给引用字段补显示名、给附件字段补文件名（契约 §6.1 <c>display</c>）：同一业务对象的 ID 合并成一次查询。没有登记解析器的引用对象不返回显示名。
     /// 在读取行的事务之外执行，解析器自己开事务。
     /// </summary>
     private async Task<List<RecordData>> AttachDisplayAsync(List<RecordData> records, ObjectFieldSet fields, CancellationToken cancellationToken)
     {
+        if (records.Count == 0)
+        {
+            return records;
+        }
+
+        records = await AttachReferenceDisplayAsync(records, fields, cancellationToken).ConfigureAwait(false);
+        return await AttachAttachmentDisplayAsync(records, fields, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<List<RecordData>> AttachAttachmentDisplayAsync(List<RecordData> records, ObjectFieldSet fields, CancellationToken cancellationToken)
+    {
+        var attachmentFields = fields.Fields.Where(field => field is { Type: FieldType.Attachment, Source: FieldSource.Custom }).ToList();
+        if (attachmentFields.Count == 0 || services.GetService<IAttachmentService>() is not { } attachments)
+        {
+            return records;
+        }
+
+        var idsByRecord = records
+            .Select(record => attachmentFields
+                .Select(field => (field.Key, Ids: AttachmentIds(record, field.Key)))
+                .Where(item => item.Ids.Count > 0)
+                .ToList())
+            .ToList();
+        var all = idsByRecord.SelectMany(items => items).SelectMany(item => item.Ids).Distinct().ToList();
+        if (all.Count == 0)
+        {
+            return records;
+        }
+
+        var infos = await attachments.GetInfosAsync(all, cancellationToken).ConfigureAwait(false);
+        return [.. records.Select((record, index) =>
+        {
+            var display = record.Display is null ? new Dictionary<string, JsonElement>(StringComparer.Ordinal) : new Dictionary<string, JsonElement>(record.Display, StringComparer.Ordinal);
+            foreach (var (key, ids) in idsByRecord[index])
+            {
+                var names = ids.Where(infos.ContainsKey).Select(id => infos[id].FileName).ToList();
+                if (names.Count > 0)
+                {
+                    display[key] = JsonSerializer.SerializeToElement(names);
+                }
+            }
+
+            return display.Count == 0 ? record : record with { Display = display };
+        })];
+
+        static List<Guid> AttachmentIds(RecordData record, string key) =>
+            RecordValues.Get(record.Values, key) is { ValueKind: JsonValueKind.Array } array
+                ? [.. array.EnumerateArray().Select(item => item.ValueKind == JsonValueKind.String && Guid.TryParse(item.GetString(), out var id) ? id : (Guid?)null).OfType<Guid>()]
+                : [];
+    }
+
+    private async Task<List<RecordData>> AttachReferenceDisplayAsync(List<RecordData> records, ObjectFieldSet fields, CancellationToken cancellationToken)
+    {
         var references = fields.Fields.Where(field => field.Type == FieldType.Reference && field.Reference is not null).ToList();
-        if (references.Count == 0 || records.Count == 0)
+        if (references.Count == 0)
         {
             return records;
         }

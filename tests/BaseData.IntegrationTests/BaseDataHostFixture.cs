@@ -42,6 +42,12 @@ public sealed class BaseDataHostFixture : IAsyncLifetime
     public HttpClient CreateClient(Guid? tenantId = null, Guid? userId = null, bool withUser = true, bool enforcePermissions = false) =>
         Factory.CreateTenantClient(tenantId ?? Guid.CreateVersion7(), withUser ? userId ?? Guid.CreateVersion7() : null, enforcePermissions);
 
+    /// <summary>替代对象存储的内存实现；测试用 <see cref="InMemoryObjectStorage.Put"/> 模拟浏览器直传完成。</summary>
+    public InMemoryObjectStorage Storage => Factory.Storage;
+
+    /// <summary>捕获发出的短信验证码。</summary>
+    public CapturingSmsSender Sms => Factory.Sms;
+
     /// <summary>设定租户购买的用户数（PRD F-O03），未设定则不限制。</summary>
     public void SetUserLimit(Guid tenantId, int limit) => Factory.Entitlements.SetUserLimit(tenantId, limit);
 

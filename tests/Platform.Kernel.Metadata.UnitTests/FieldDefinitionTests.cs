@@ -47,7 +47,7 @@ public class FieldDefinitionTests
     [Fact]
     public void Create_WithUnsupportedType_ReturnsOptionInvalidOnType()
     {
-        var result = Create("drawing", FieldType.Attachment, Spec());
+        var result = Create("calc", FieldType.Formula, Spec());
 
         result.Error.FieldErrors.ShouldHaveSingleItem().ShouldBe(FieldError.Validation("type", "validation.option_invalid"));
     }
@@ -67,6 +67,60 @@ public class FieldDefinitionTests
     [Fact]
     public void Create_ReferenceObjectOnNonReference_IsRejected() =>
         Create("note", FieldType.Text, Spec(), "basedata.unit").IsFailure.ShouldBeTrue();
+
+    [Fact]
+    public void Create_Attachment_StoresNormalizedOptions()
+    {
+        var field = Create("drawing", FieldType.Attachment, Spec() with
+        {
+            Attachment = new AttachmentOptions { MaxCount = 3, MaxSizeMb = 50, Accept = [".pdf", ".dwg", ".pdf"] },
+        }).Value;
+
+        field.Attachment.ShouldNotBeNull();
+        field.Attachment.MaxCount.ShouldBe(3);
+        field.Attachment.MaxSizeMb.ShouldBe(50);
+        field.Attachment.Accept.ShouldBe([".pdf", ".dwg"]);
+        field.ToObjectField().Attachment.ShouldBe(field.Attachment);
+    }
+
+    [Fact]
+    public void Create_AttachmentWithoutOptions_IsAllowedAndKeepsNone()
+    {
+        Create("drawing", FieldType.Attachment, Spec()).Value.Attachment.ShouldBeNull();
+        Create("drawing", FieldType.Attachment, Spec() with { Attachment = new AttachmentOptions() }).Value.Attachment.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Create_AttachmentOptions_AreRangeChecked()
+    {
+        var result = Create("drawing", FieldType.Attachment, Spec() with
+        {
+            Attachment = new AttachmentOptions { MaxCount = 0, MaxSizeMb = 201, Accept = ["pdf", ".exe!"] },
+        });
+
+        result.Error.FieldErrors.Select(error => (error.Field, error.Code)).ShouldBe(
+            [
+                ("attachment.maxCount", "validation.min"),
+                ("attachment.maxSizeMb", "validation.max"),
+                ("attachment.accept[0]", "validation.pattern"),
+                ("attachment.accept[1]", "validation.pattern"),
+            ],
+            ignoreOrder: true);
+    }
+
+    [Fact]
+    public void Create_AttachmentOptionsOnOtherType_IsRejected() =>
+        Create("note", FieldType.Text, Spec() with { Attachment = new AttachmentOptions { MaxCount = 1 } }).IsFailure.ShouldBeTrue();
+
+    [Fact]
+    public void Update_Attachment_ReplacesOptions()
+    {
+        var field = Create("drawing", FieldType.Attachment, Spec() with { Attachment = new AttachmentOptions { MaxCount = 3 } }).Value;
+
+        field.Update(null, Spec() with { Attachment = new AttachmentOptions { MaxCount = 5 } }, _now, _user).IsSuccess.ShouldBeTrue();
+
+        field.Attachment!.MaxCount.ShouldBe(5);
+    }
 
     [Fact]
     public void ToObjectField_MapsToCustomFieldOfContract()

@@ -101,6 +101,7 @@ internal sealed class FieldDefinitionService(
             Options = request.Options,
             Scale = request.Scale,
             Rules = request.Rules,
+            Attachment = request.Attachment,
         };
         var created = FieldDefinition.Create(
             objectCode, request.Code, request.Type, request.ReferenceObject, code => registry.ReferenceOptionsFor(code) is not null, spec, timeProvider.GetUtcNow(), tenantContext.UserId!.Value); // RequireUser 已确认
@@ -171,6 +172,7 @@ internal sealed class FieldDefinitionService(
             Options = request.Options,
             Scale = request.Scale,
             Rules = request.Rules,
+            Attachment = request.Attachment,
         };
 
         try

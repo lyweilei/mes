@@ -128,7 +128,7 @@
 
 候选接口只返回启用的记录（PRD 基础资料通用规则「停用后不能在新单据中被选择」）。
 
-`AttachmentOptions`：`maxCount`（最多文件数）、`accept`（允许的扩展名，如 `[".pdf", ".dwg"]`）、`maxSizeMb`（单个文件上限）。都可省略，省略时用内核默认值。
+`AttachmentOptions`：`maxCount`（最多文件数）、`accept`（允许的扩展名，如 `[".pdf", ".dwg"]`）、`maxSizeMb`（单个文件上限）。都可省略，省略时用内核默认值（文件数 20，类型与大小随附件对象的配置）。字段上的 `accept` / `maxSizeMb` 只能在附件对象的配置之内收窄（上传时按对象校验，保存单据时按字段校验，字段错误 `validation.attachment_type` / `validation.attachment_size`、超过 `maxCount` 为 `validation.max`）。
 
 `FormulaOptions`：`resultType`，取值 `text` / `integer` / `decimal` / `date` / `datetime` / `switch`。表达式本身不下发给前端。
 
@@ -447,6 +447,8 @@ F-K03 的个人视图 / 公共视图保存的是「列 + 筛选 + 排序」：
 | `validation.date` | — | 日期格式不正确 |
 | `validation.option_invalid` | — | 选项无效 |
 | `validation.reference_invalid` | — | 引用的数据不存在 |
+| `validation.attachment_type` | — | 不支持该类型的文件 |
+| `validation.attachment_size` | `max` | 单个文件不能超过 {max} MB |
 
 ---
 

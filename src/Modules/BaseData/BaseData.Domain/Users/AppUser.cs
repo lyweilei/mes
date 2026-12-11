@@ -38,7 +38,7 @@ public sealed partial class AppUser : ITenantOwned, IVersioned
 
     public string Name { get; private set; } = "";
 
-    /// <summary>手机号（11 位大陆号码），登录凭证；不可直接修改，换绑走 BE-103。</summary>
+    /// <summary>手机号（11 位大陆号码），登录凭证；不可直接修改，只能经 <see cref="ChangePhone"/> 换绑（BE-103）。</summary>
     public string Phone { get; private set; } = "";
 
     /// <summary>
@@ -147,6 +147,36 @@ public sealed partial class AppUser : ITenantOwned, IVersioned
         return Result.Ok();
     }
 
+    /// <summary>
+    /// 换绑手机号（BE-103，PRD F-A06）：新号码须是合法手机号且不同于当前号码。验证码与平台层账号换号由调用方负责；
+    /// 变更前后的号码由操作日志拦截器记入 <c>basedata.user</c> 的修改日志（字段 <c>phone</c>，含操作人与时间）。租户管理员也可换绑，身份不变。
+    /// </summary>
+    public Result ChangePhone(string? newPhone, DateTimeOffset now, Guid operatorId)
+    {
+        if (CheckNewPhone(newPhone) is { } error)
+        {
+            return error;
+        }
+
+        Phone = newPhone!.Trim(); // CheckNewPhone 已保证非空
+        UpdatedAt = now;
+        UpdatedBy = operatorId;
+        return Result.Ok();
+    }
+
+    /// <summary>新号码的规则（换绑与发送验证码前的预检共用）：合法手机号，且不同于当前号码。</summary>
+    public AppError? CheckNewPhone(string? newPhone)
+    {
+        var errors = new List<FieldError>();
+        CheckPhone(errors, newPhone, "newPhone");
+        if (errors.Count > 0)
+        {
+            return AppError.Validation(errors);
+        }
+
+        return string.Equals(newPhone!.Trim(), Phone, StringComparison.Ordinal) ? new AppError(UserErrors.PhoneUnchanged) : null; // CheckPhone 已保证非空
+    }
+
     /// <summary>按差异增删所属部门（重复的 ID 合并）。</summary>
     private void SetDepartments(IEnumerable<Guid> departmentIds)
     {
@@ -170,15 +200,15 @@ public sealed partial class AppUser : ITenantOwned, IVersioned
         }
     }
 
-    private static void CheckPhone(List<FieldError> errors, string? phone)
+    private static void CheckPhone(List<FieldError> errors, string? phone, string key = UserFields.Phone)
     {
         if (string.IsNullOrWhiteSpace(phone))
         {
-            errors.Add(FieldError.Validation(UserFields.Phone, "validation.required"));
+            errors.Add(FieldError.Validation(key, "validation.required"));
         }
         else if (!PhonePattern().IsMatch(phone.Trim()))
         {
-            errors.Add(FieldError.Validation(UserFields.Phone, "validation.pattern"));
+            errors.Add(FieldError.Validation(key, "validation.pattern"));
         }
     }
 

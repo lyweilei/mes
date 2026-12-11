@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Platform.Kernel.Data;
 
 namespace Platform.Testing;
@@ -19,6 +20,12 @@ public sealed class MesHostFactory<TEntryPoint>(MesPostgresDatabase database) : 
     public TestTenantEntitlements Entitlements { get; } = new();
 
     /// <summary>宿主中注册的全部租户上下文（宿主构建后才有值）。</summary>
+    /// <summary>替代对象存储的内存实现，测试用 <see cref="InMemoryObjectStorage.Put"/> 模拟直传完成。</summary>
+    public InMemoryObjectStorage Storage { get; } = new();
+
+    /// <summary>替代短信服务商的捕获实现，测试从这里取验证码（登录、换绑手机号）。</summary>
+    public CapturingSmsSender Sms { get; } = new();
+
     public IReadOnlyList<Type> TenantDbContextTypes { get; private set; } = [];
 
     /// <summary>以给定租户与用户调用宿主的客户端；<paramref name="userId"/> 为 <see langword="null"/> 时只有租户、没有用户。</summary>
@@ -87,6 +94,14 @@ public sealed class MesHostFactory<TEntryPoint>(MesPostgresDatabase database) : 
         {
             services.AddSingleton<Platform.Kernel.MultiTenancy.ITenantEntitlements>(Entitlements);
             TestPermissionBypass.Install(services);
+
+            services.RemoveAll<Platform.Kernel.Messaging.ISmsSender>();
+            services.AddSingleton<Platform.Kernel.Messaging.ISmsSender>(Sms);
+
+            // 附件直传不碰真实对象存储（BE-109）
+            services.RemoveAll<Platform.Kernel.Attachments.IObjectStorage>();
+            services.AddSingleton(Storage);
+            services.AddSingleton<Platform.Kernel.Attachments.IObjectStorage>(Storage);
 
             TenantDbContextTypes = [.. services
                 .Select(descriptor => descriptor.ServiceType)

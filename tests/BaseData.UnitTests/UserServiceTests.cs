@@ -18,6 +18,7 @@ public class UserServiceTests
 
     private readonly IUserRepository _repository = Substitute.For<IUserRepository>();
     private readonly ITenantUserAccountRegistry _accounts = Substitute.For<ITenantUserAccountRegistry>();
+    private readonly IAccountPhoneChanger _phoneChanger = Substitute.For<IAccountPhoneChanger>();
     private readonly ITenantEntitlements _entitlements = Substitute.For<ITenantEntitlements>();
     private readonly ITenantContext _tenant = Substitute.For<ITenantContext>();
     private readonly UserService _service;
@@ -32,9 +33,11 @@ public class UserServiceTests
         _entitlements.GetUserLimitAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns((int?)null);
         _repository.ExecuteInTransactionAsync(Arg.Any<Func<CancellationToken, Task<int>>>(), Arg.Any<CancellationToken>())
             .Returns(call => call.Arg<Func<CancellationToken, Task<int>>>()(CancellationToken));
+        _repository.ExecuteInTransactionAsync(Arg.Any<Func<CancellationToken, Task<AppUser?>>>(), Arg.Any<CancellationToken>())
+            .Returns(call => call.Arg<Func<CancellationToken, Task<AppUser?>>>()(CancellationToken));
         var scopes = Substitute.For<IDataScopeProvider>();
         scopes.GetAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(DataScope.Everything);
-        _service = new UserService(_repository, _accounts, _entitlements, scopes, _tenant, new FakeTimeProvider());
+        _service = new UserService(_repository, _accounts, _phoneChanger, _entitlements, scopes, _tenant, new FakeTimeProvider());
     }
 
     [Fact]
@@ -78,6 +81,102 @@ public class UserServiceTests
     {
         await action(CancellationToken); // 登记已发生
         throw new InvalidOperationException("提交失败");
+    }
+
+    private AppUser ExistingUser(string phone = "13800138000")
+    {
+        var user = AppUser.Create("u1", "张三", phone, [], true, DateTimeOffset.UnixEpoch, Guid.CreateVersion7()).Value;
+        _repository.FindAsync(user.Id, Arg.Any<CancellationToken>()).Returns(user);
+        return user;
+    }
+
+    [Fact]
+    public async Task ChangePhone_Success_UpdatesUserAndAccount()
+    {
+        var user = ExistingUser();
+        _phoneChanger.ChangeAsync(Arg.Any<Guid>(), user.Id, "13900139000", "123456", Arg.Any<CancellationToken>()).Returns(Result.Ok());
+
+        var result = await _service.ChangePhoneAsync(user.Id, new ChangePhoneRequest { NewPhone = " 13900139000 ", Code = " 123456 ", Version = 1 }, CancellationToken);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Phone.ShouldBe("13900139000");
+        user.Phone.ShouldBe("13900139000");
+        _repository.Received(1).ExpectVersion(user, 1);
+        await _phoneChanger.DidNotReceive().RevertAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ChangePhone_AccountSideFails_ReturnsItsErrorWithoutRevert()
+    {
+        var user = ExistingUser();
+        _phoneChanger.ChangeAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Fail(AuthErrors.SmsCodeInvalid));
+
+        var result = await _service.ChangePhoneAsync(user.Id, new ChangePhoneRequest { NewPhone = "13900139000", Code = "000000", Version = 1 }, CancellationToken);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Error.Code.ShouldBe(AuthErrors.SmsCodeInvalid);
+        await _phoneChanger.DidNotReceive().RevertAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ChangePhone_SamePhone_IsRejectedBeforeTouchingAccount()
+    {
+        var user = ExistingUser();
+
+        var result = await _service.ChangePhoneAsync(user.Id, new ChangePhoneRequest { NewPhone = "13800138000", Code = "123456", Version = 1 }, CancellationToken);
+
+        result.Error.Code.ShouldBe(UserErrors.PhoneUnchanged);
+        await _phoneChanger.DidNotReceive().ChangeAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(null, "123456", "version")]
+    [InlineData("13900139000", "", "code")]
+    [InlineData("12345", "123456", "newPhone")]
+    public async Task ChangePhone_InvalidInput_ReturnsFieldError(string? newPhone, string code, string field)
+    {
+        var user = ExistingUser();
+
+        var result = await _service.ChangePhoneAsync(
+            user.Id, new ChangePhoneRequest { NewPhone = newPhone ?? "13900139000", Code = code, Version = field == "version" ? null : 1 }, CancellationToken);
+
+        result.Error.FieldErrors.ShouldContain(error => error.Field == field);
+    }
+
+    [Fact]
+    public async Task ChangePhone_UnknownUser_IsNotFound()
+    {
+        var result = await _service.ChangePhoneAsync(Guid.CreateVersion7(), new ChangePhoneRequest { NewPhone = "13900139000", Code = "123456", Version = 1 }, CancellationToken);
+
+        result.Error.Code.ShouldBe(CommonErrors.NotFound);
+    }
+
+    [Fact]
+    public async Task ChangePhone_FailureAfterAccountChanged_RevertsAccountAndRethrows()
+    {
+        var user = ExistingUser();
+        _phoneChanger.ChangeAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Result.Ok());
+        _repository.ExecuteInTransactionAsync(Arg.Any<Func<CancellationToken, Task<Result<UserDto>>>>(), Arg.Any<CancellationToken>())
+            .Returns(call => RunThenFailAsync(call.Arg<Func<CancellationToken, Task<Result<UserDto>>>>()));
+
+        await Should.ThrowAsync<InvalidOperationException>(() =>
+            _service.ChangePhoneAsync(user.Id, new ChangePhoneRequest { NewPhone = "13900139000", Code = "123456", Version = 1 }, CancellationToken));
+
+        await _phoneChanger.Received(1).RevertAsync(user.Id, "13800138000", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SendPhoneChangeCode_ChecksNewPhoneThenDelegates()
+    {
+        var user = ExistingUser();
+        _phoneChanger.SendCodeAsync(Arg.Any<Guid>(), "13900139000", "1.2.3.4", "dev", Arg.Any<CancellationToken>()).Returns(new PhoneCodeSent(60, 300));
+
+        (await _service.SendPhoneChangeCodeAsync(user.Id, new SendPhoneChangeCodeRequest { NewPhone = "bad" }, null, null, CancellationToken)).IsFailure.ShouldBeTrue();
+        (await _service.SendPhoneChangeCodeAsync(user.Id, new SendPhoneChangeCodeRequest { NewPhone = "13800138000" }, null, null, CancellationToken)).Error.Code.ShouldBe(UserErrors.PhoneUnchanged);
+        var sent = await _service.SendPhoneChangeCodeAsync(user.Id, new SendPhoneChangeCodeRequest { NewPhone = "13900139000" }, "1.2.3.4", "dev", CancellationToken);
+
+        sent.Value.ShouldBe(new PhoneCodeSent(60, 300));
     }
 
     [Fact]

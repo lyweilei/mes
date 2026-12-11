@@ -23,6 +23,16 @@ public interface IFieldAccessProvider
     Task<FieldAccess> GetAsync(string objectCode, CancellationToken cancellationToken);
 }
 
+/// <summary>角色目录：表单设计（F-K02）按角色分配表单时，需要知道当前用户的角色，以及设计里填的角色是否存在。</summary>
+public interface IRoleDirectory
+{
+    /// <summary>当前用户所属的全部角色 ID；未登录或没有角色时为空。每个请求读一次库。</summary>
+    Task<IReadOnlySet<Guid>> GetCurrentUserRoleIdsAsync(CancellationToken cancellationToken);
+
+    /// <summary>给定角色 ID 中真实存在的那些（当前租户内）。</summary>
+    Task<IReadOnlySet<Guid>> GetExistingRoleIdsAsync(IReadOnlyCollection<Guid> roleIds, CancellationToken cancellationToken);
+}
+
 /// <summary>
 /// 组织架构（部门、用户所属部门）由基础资料模块持有，内核只通过本抽象读取，用于展开数据权限范围。
 /// 由基础资料模块实现，在调用方的租户上下文内执行。

@@ -27,7 +27,7 @@ internal static class FieldTypes
 
     /// <summary>
     /// 自定义字段 MVP 可建的类型：契约 MVP（FE-005：文本、数字、日期、单选、多选、开关）。
-    /// 引用字段随 BE-110 开放；附件需要附件服务（BE-109），计算字段需要公式引擎（BE-202）。
+    /// 引用字段、附件字段随 BE-110 开放；计算字段需要公式引擎（BE-202）。
     /// </summary>
     public static readonly IReadOnlySet<FieldType> CustomSupported = new HashSet<FieldType>
     {
@@ -41,6 +41,7 @@ internal static class FieldTypes
         FieldType.MultiSelect,
         FieldType.Switch,
         FieldType.Reference,
+        FieldType.Attachment,
     };
 
     public static IEnumerable<string> AllStoreNames => _storeNames.Values;

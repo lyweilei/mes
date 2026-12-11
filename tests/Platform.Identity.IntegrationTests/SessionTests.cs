@@ -50,7 +50,7 @@ public class SessionTests(IdentityHostFixture fixture)
     }
 
     [Fact]
-    public async Task Refresh_AfterAccountDisabled_ReturnsSessionExpired()
+    public async Task Refresh_AfterAccountDisabled_IsRejected_BecauseSessionIsRevoked()
     {
         var phone = AuthApi.NewPhone();
         var account = await fixture.RegisterAccountAsync(phone);
@@ -60,9 +60,9 @@ public class SessionTests(IdentityHostFixture fixture)
         await fixture.SetEnabledAsync(account.UserId, enabled: false);
         using var response = await AuthApi.RefreshAsync(client, login.RefreshToken!);
 
-        var problem = await AuthApi.ReadProblemAsync(response);
-        problem.Status.ShouldBe(401);
-        problem.Code.ShouldBe(AuthErrors.SessionExpired.Code);
+        // 停用账号会吊销其全部会话（BE-105），刷新令牌随之失效，由 OpenIddict 以协议错误应答；前端把任何续期失败都当作回到登录页
+        response.StatusCode.ShouldBe(System.Net.HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).ShouldContain("invalid_grant");
     }
 
     [Fact]

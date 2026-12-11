@@ -27,6 +27,9 @@ internal sealed record CustomFieldSpec
     public int? Scale { get; init; }
 
     public FieldRules? Rules { get; init; }
+
+    /// <summary>附件配置（BE-110），仅 <c>attachment</c> 类型。</summary>
+    public AttachmentOptions? Attachment { get; init; }
 }
 
 /// <summary>
@@ -40,6 +43,9 @@ internal static partial class CustomFieldValidator
     public const int MaxOptions = 200;
     public const int MaxTextLength = 10000;
     public const int MaxPatternLength = 500;
+    public const int MaxAttachmentCount = 20;
+    public const int MaxAttachmentSizeMb = 200;
+    public const int MaxAcceptCount = 50;
 
     public static IReadOnlyList<FieldError> ValidateCode(string? code)
     {
@@ -87,6 +93,7 @@ internal static partial class CustomFieldValidator
         CheckOptions(errors, type, spec.Options);
         CheckScale(errors, type, spec.Scale);
         CheckRules(errors, type, spec.Scale, spec.Rules);
+        CheckAttachment(errors, type, spec.Attachment);
         return errors;
     }
 
@@ -161,6 +168,53 @@ internal static partial class CustomFieldValidator
             }
 
             CheckText(errors, $"{path}.label", option.Label, required: true, MaxNameLength);
+        }
+    }
+
+    /// <summary>附件配置只出现在附件字段上；省略的项用附件对象的默认值（文件数 ≤ 20、扩展名与大小随对象）。</summary>
+    private static void CheckAttachment(List<FieldError> errors, FieldType type, AttachmentOptions? attachment)
+    {
+        if (attachment is null)
+        {
+            return;
+        }
+
+        if (type != FieldType.Attachment)
+        {
+            errors.Add(FieldError.FromCode("attachment", CommonErrors.RequestInvalid));
+            return;
+        }
+
+        if (attachment.MaxCount is { } count && (count < 1 || count > MaxAttachmentCount))
+        {
+            errors.Add(FieldError.Validation(
+                "attachment.maxCount",
+                count < 1 ? "validation.min" : "validation.max",
+                count < 1 ? Args("min", "1") : Args("max", MaxAttachmentCount)));
+        }
+
+        if (attachment.MaxSizeMb is { } size && (size < 1 || size > MaxAttachmentSizeMb))
+        {
+            errors.Add(FieldError.Validation(
+                "attachment.maxSizeMb",
+                size < 1 ? "validation.min" : "validation.max",
+                size < 1 ? Args("min", "1") : Args("max", MaxAttachmentSizeMb)));
+        }
+
+        if (attachment.Accept is { } accept)
+        {
+            if (accept.Count == 0 || accept.Count > MaxAcceptCount)
+            {
+                errors.Add(FieldError.Validation("attachment.accept", accept.Count == 0 ? "validation.required" : "validation.max", Args("max", MaxAcceptCount)));
+            }
+
+            for (var index = 0; index < accept.Count; index++)
+            {
+                if (accept[index] is not { } extension || !AcceptPattern().IsMatch(extension))
+                {
+                    errors.Add(FieldError.Validation($"attachment.accept[{index}]", "validation.pattern"));
+                }
+            }
         }
     }
 
@@ -302,6 +356,10 @@ internal static partial class CustomFieldValidator
     /// <summary>租户选项值：小写字母数字下划线。</summary>
     [GeneratedRegex("^[a-z0-9][a-z0-9_]{0,39}$")]
     private static partial Regex OptionValuePattern();
+
+    /// <summary>扩展名：小写、带点（如 <c>.pdf</c>）。</summary>
+    [GeneratedRegex(@"^\.[a-z0-9]{1,10}$")]
+    private static partial Regex AcceptPattern();
 
     [GeneratedRegex(@"^-?\d{1,16}$")]
     private static partial Regex IntegerPattern();
