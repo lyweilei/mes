@@ -258,7 +258,7 @@ describe('SfTable 列与导出', () => {
     const { wrapper } = mountTable()
     await settle()
     const picker = wrapper.findComponent(SfColumnPicker)
-    picker.vm.$emit('update:modelValue', ['code', 'ext.safety_stock'])
+    picker.vm.$emit('update:modelValue', [{ key: 'code' }, { key: 'ext.safety_stock' }])
     await settle()
     expect(headers(wrapper)).toEqual([t('field.basedata.material.code'), '安全库存'])
   })
@@ -268,7 +268,9 @@ describe('SfTable 列与导出', () => {
     const { wrapper } = mountTable({ exportData })
     await settle()
     await applyFilters(wrapper, [{ field: 'name', operator: 'eq', value: 'A' }])
-    wrapper.findComponent(SfColumnPicker).vm.$emit('update:modelValue', ['code', 'ext.drawings'])
+    wrapper
+      .findComponent(SfColumnPicker)
+      .vm.$emit('update:modelValue', [{ key: 'code' }, { key: 'ext.drawings' }])
     await settle()
 
     await wrapper.find('.sf-table__export').trigger('click')

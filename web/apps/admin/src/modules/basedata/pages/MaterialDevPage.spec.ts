@@ -3,6 +3,7 @@ import responseSample from '@contracts/material.query-response.json'
 import { createAppI18n, type ListQueryResponse, type ListSchema } from '@mes/shared'
 import { flushPromises, mount } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
+import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as VxeTable from 'vxe-table'
 
@@ -21,6 +22,7 @@ function fakeApi() {
     kernel: {
       getListSchema: vi.fn(() => Promise.resolve(schema)),
       getFormSchema: vi.fn(),
+      listListViews: vi.fn(() => Promise.resolve([])),
     },
     basedata: {
       queryMaterials: vi.fn(() => Promise.resolve(response)),
@@ -42,7 +44,7 @@ const settle = async () => {
 function mountPage(api = fakeApi()) {
   const wrapper = mount(MaterialDevPage, {
     global: {
-      plugins: [ElementPlus, VxeTable, i18n],
+      plugins: [ElementPlus, VxeTable, i18n, createPinia()],
       provide: { [API_CLIENTS]: api as unknown as ApiClients },
     },
     attachTo: document.body,

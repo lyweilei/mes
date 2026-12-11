@@ -25,8 +25,22 @@ const devLinks = computed<DevLink[]>(() =>
     .map((r) => ({ path: r.path, label: r.path.slice('/dev/'.length) })),
 )
 
-function load(): Promise<void> {
-  return shell.load(api)
+async function load(): Promise<void> {
+  await shell.load(api)
+}
+
+// 菜单路由在进入页面前由路由守卫装配（router/dynamic-routes.ts）；重试成功后重走一遍守卫
+async function retry(): Promise<void> {
+  await load()
+  if (shell.status === 'ready') {
+    // 地址不变，需要 force 才会重走守卫
+    await router.replace({
+      path: router.currentRoute.value.path,
+      query: router.currentRoute.value.query,
+      hash: router.currentRoute.value.hash,
+      force: true,
+    })
+  }
 }
 
 async function logout(): Promise<void> {
@@ -35,7 +49,12 @@ async function logout(): Promise<void> {
   await router.replace({ name: LOGIN_ROUTE_NAME })
 }
 
-onMounted(load)
+// 守卫通常已经加载过；没有加载（如首次进入即失败）才在此加载
+onMounted(() => {
+  if (shell.status === 'idle') {
+    void load()
+  }
+})
 </script>
 
 <template>
@@ -47,7 +66,7 @@ onMounted(load)
       <SideMenu :menus="shell.menus" :dev-links="devLinks" />
       <div v-if="shell.status === 'error'" class="admin-layout__menu-error">
         <span>{{ t('common.nav.menu_load_failed') }}</span>
-        <el-button link type="primary" @click="load">{{ t('common.action.retry') }}</el-button>
+        <el-button link type="primary" @click="retry">{{ t('common.action.retry') }}</el-button>
       </div>
     </el-aside>
     <el-container>

@@ -2,13 +2,13 @@
 import {
   buildFilters,
   checkListQuery,
-  checkListSchema,
   isSupportedSchemaVersion,
   toExportRequest,
   type FieldError,
   type FilterCondition,
   type FilterDraft,
   type JsonValue,
+  type ListColumn,
   type ListQueryRequest,
   type ListSchema,
   type RecordData,
@@ -19,19 +19,27 @@ import { computed, provide, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { notifyError } from '@/platform/api/errors'
-import { isKnownType } from '@/platform/schema-form/field-text'
 
 import SfColumnPicker from './SfColumnPicker.vue'
 import SfFilterPanel from './SfFilterPanel.vue'
 import SfTableCell from './SfTableCell.vue'
+import SfViewBar from './SfViewBar.vue'
 import {
   MIN_COLUMN_WIDTH,
   buildColumns,
-  defaultVisibleKeys,
+  defaultColumns,
   fromTableSort,
   toTableSort,
 } from './table-columns'
-import { REFERENCE_LOOKUP, type ExportFn, type ListQueryFn, type ReferenceLookup } from './types'
+import { warnSchemaProblems } from './dev-checks'
+import { useTableViewActions } from './use-table-view-actions'
+import {
+  REFERENCE_LOOKUP,
+  type ExportFn,
+  type ListQueryFn,
+  type ReferenceLookup,
+  type TableViews,
+} from './types'
 
 /**
  * Schema 表格（契约 §5、§7，07 规范 §4）：按列表 Schema 渲染列、筛选面板（含自定义字段）、排序、分页与导出。
@@ -44,6 +52,8 @@ const props = defineProps<{
   exportData?: ExportFn
   /** 引用字段筛选的候选查询 */
   lookup?: ReferenceLookup
+  /** 提供视图接口时显示视图选择与保存（个人 / 公共视图，F-K03） */
+  views?: TableViews
 }>()
 defineSlots<{
   toolbar?: () => unknown
@@ -68,10 +78,11 @@ const rows = shallowRef<RecordData[]>([])
 const total = ref(0)
 const loading = ref(false)
 const exporting = ref(false)
-const visibleKeys = ref<string[]>([])
+const columnSettings = ref<ListColumn[]>([])
+const tableKey = ref(0)
 
-const columns = computed(() => buildColumns(props.schema, visibleKeys.value, t))
-const initialSort = computed(() => toTableSort(props.schema.defaultSort ?? []))
+const columns = computed(() => buildColumns(props.schema, columnSettings.value, t))
+const initialSort = computed(() => toTableSort(sort.value))
 const errorTexts = computed(() =>
   draftErrors.value.map((error) =>
     error ? t(error.messageKey, (error.args ?? {}) as Messages) : '',
@@ -149,9 +160,7 @@ function onPaginationChange() {
 }
 
 async function exportRows() {
-  if (!props.exportData) {
-    return
-  }
+  if (!props.exportData) return
   const keys = columns.value.map((column) => column.key)
   exporting.value = true
   try {
@@ -168,9 +177,15 @@ async function exportRows() {
   }
 }
 
+const { snapshot, applyView, onColumnResize } = useTableViewActions(
+  () => props.schema,
+  { drafts, draftErrors, applied, sort, page, columnSettings, tableKey },
+  load,
+)
+
 defineExpose({ reload: load, search })
 
-/** Schema 变化（换了对象或 revision 变了）时恢复默认视图并重新查询 */
+// Schema 变化（换了对象或 revision 变了）时恢复默认视图并重新查询
 watch(
   () => props.schema,
   (schema) => {
@@ -181,19 +196,10 @@ watch(
     page.value = 1
     pageSize.value = schema.defaultPageSize
     appliedPageSize = schema.defaultPageSize
-    visibleKeys.value = defaultVisibleKeys(schema)
-    if (import.meta.env.DEV) {
-      const problems = checkListSchema(schema)
-      if (problems.length > 0) {
-        console.warn(`[SfTable] ${schema.listCode} schema problems`, problems)
-      }
-    }
-    for (const field of schema.fields.filter((item) => !isKnownType(item.type))) {
-      console.warn(`[SfTable] unknown field type '${field.type}' of ${field.key}, shown as text`)
-    }
-    if (isSupportedSchemaVersion(schema.schemaVersion)) {
-      void load()
-    }
+    columnSettings.value = defaultColumns(schema)
+    tableKey.value++
+    warnSchemaProblems(schema)
+    if (isSupportedSchemaVersion(schema.schemaVersion)) void load()
   },
   { immediate: true },
 )
@@ -214,14 +220,15 @@ watch(
       @reset="reset"
     />
     <div class="sf-table__toolbar">
+      <SfViewBar v-if="views" :views="views" :snapshot="snapshot" @apply="applyView" />
       <div class="sf-table__toolbar-start"><slot name="toolbar" /></div>
       <el-button v-if="canExport" :loading="exporting" class="sf-table__export" @click="exportRows">
         {{ t('common.action.export') }}
       </el-button>
-      <SfColumnPicker v-model="visibleKeys" :schema="schema" />
+      <SfColumnPicker v-model="columnSettings" :schema="schema" />
     </div>
     <vxe-table
-      :key="`${schema.listCode}:${schema.revision}`"
+      :key="`${schema.listCode}:${schema.revision}:${tableKey}`"
       :data="rows"
       :loading="loading"
       :row-config="{ keyField: 'id', isHover: true }"
@@ -232,13 +239,15 @@ watch(
       show-overflow
       class="sf-table__grid"
       @sort-change="onSortChange"
+      @column-resizable-change="onColumnResize"
     >
       <vxe-column
         v-for="column in columns"
         :key="column.key"
         :field="column.key"
         :title="column.title"
-        :min-width="column.width ?? MIN_COLUMN_WIDTH"
+        :width="column.width"
+        :min-width="column.width ? undefined : MIN_COLUMN_WIDTH"
         :fixed="column.fixed"
         :sortable="column.sortable"
         :align="column.align"

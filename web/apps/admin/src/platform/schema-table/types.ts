@@ -2,7 +2,15 @@
  * Schema 表格与调用方之间的约定。数据接口由页面通过生成的 API 客户端实现后传入（07 规范 §5），
  * 渲染器本身不直接调用后端，因此同一个表格可以接任意业务对象的查询、导出与候选接口。
  */
-import type { ExportRequest, ListQueryRequest, ListQueryResponse } from '@mes/shared'
+import type {
+  ExportRequest,
+  FilterCondition,
+  ListColumn,
+  ListQueryRequest,
+  ListQueryResponse,
+  ListView,
+  SortSpec,
+} from '@mes/shared'
 import type { InjectionKey } from 'vue'
 
 /** 列表查询：`POST /api/{模块}/{资源}/query`（契约 §7.4） */
@@ -41,3 +49,25 @@ export type ReferenceLookup = (lookupUrl: string, params: LookupParams) => Promi
 
 /** 表格向筛选控件提供候选查询 */
 export const REFERENCE_LOOKUP: InjectionKey<ReferenceLookup | undefined> = Symbol('referenceLookup')
+
+/** 一个视图的内容：列（顺序、宽度、冻结）、筛选与排序（契约 §5.3） */
+export interface ViewSnapshot {
+  columns: ListColumn[]
+  filters: FilterCondition[]
+  sort: SortSpec[]
+}
+
+/** 已保存的视图；`editable` 为当前用户能否修改 / 删除，`version` 修改时带回 */
+export interface SavedView extends ListView {
+  version: number
+  editable: boolean
+}
+
+/** 视图接口（`/api/kernel/list-views/{objectCode}`），由页面用生成的客户端实现；表格不直接调用后端 */
+export interface TableViews {
+  list(): Promise<SavedView[]>
+  create(name: string, scope: ListView['scope'], snapshot: ViewSnapshot): Promise<SavedView>
+  /** 覆盖保存：名称与范围不变，内容换成快照 */
+  overwrite(view: SavedView, snapshot: ViewSnapshot): Promise<SavedView>
+  remove(view: SavedView): Promise<void>
+}

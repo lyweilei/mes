@@ -4,6 +4,7 @@
 import {
   effectiveType,
   type FilterOperator,
+  type ListColumn,
   type ListFieldSchema,
   type ListSchema,
   type SortSpec,
@@ -33,6 +34,12 @@ export function defaultVisibleKeys(schema: ListSchema): string[] {
   return schema.columns.map((column) => column.key).filter((key) => keys.has(key))
 }
 
+/** 默认视图的列（含宽度、冻结）：Schema `columns` 中引用了存在字段的那些，按其顺序 */
+export function defaultColumns(schema: ListSchema): ListColumn[] {
+  const keys = new Set(schema.fields.map((field) => field.key))
+  return schema.columns.filter((column) => keys.has(column.key)).map((column) => ({ ...column }))
+}
+
 /** 列选择器中的全部字段：默认列在前（按默认顺序），其余按 `fields` 顺序 */
 export function pickableFields(schema: ListSchema): ListFieldSchema[] {
   const fields = new Map(schema.fields.map((field) => [field.key, field]))
@@ -41,28 +48,32 @@ export function pickableFields(schema: ListSchema): ListFieldSchema[] {
   return [...ordered, ...rest]
 }
 
-/** 可见列的定义，按列选择器顺序；宽度与冻结取 Schema 默认列的设置 */
+/** 可见列的定义，按给定的列顺序；字段已不存在的列（契约 §5.3）与重复的列静默丢弃 */
 export function buildColumns(
   schema: ListSchema,
-  visibleKeys: readonly string[],
+  columns: readonly ListColumn[],
   t: Translate,
 ): TableColumn[] {
-  const settings = new Map(schema.columns.map((column) => [column.key, column]))
-  const visible = new Set(visibleKeys)
-  return pickableFields(schema)
-    .filter((field) => visible.has(field.key))
-    .map((field) => {
-      const setting = settings.get(field.key)
-      return {
+  const fields = new Map(schema.fields.map((field) => [field.key, field]))
+  const seen = new Set<string>()
+  return columns.flatMap((column) => {
+    const field = fields.get(column.key)
+    if (!field || seen.has(column.key)) {
+      return []
+    }
+    seen.add(column.key)
+    return [
+      {
         key: field.key,
         field,
         title: fieldLabel(t, field),
-        width: setting?.width ?? undefined,
-        fixed: setting?.fixed ?? undefined,
+        width: column.width ?? undefined,
+        fixed: column.fixed ?? undefined,
         sortable: field.sortable === true,
-        align: NUMERIC_TYPES.has(effectiveType(field)) ? 'right' : 'left',
-      }
-    })
+        align: NUMERIC_TYPES.has(effectiveType(field)) ? ('right' as const) : ('left' as const),
+      },
+    ]
+  })
 }
 
 /** vxe-table 的排序状态（单列排序） */

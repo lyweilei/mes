@@ -14,7 +14,7 @@ internal static class MenuEndpoints
     {
         kernel.MapGet("/menus", async (AppModuleCatalog catalog, IPermissionService permissions, CancellationToken cancellationToken) =>
                 Results.Ok(MenuTree.Build(
-                    catalog.Modules.SelectMany(module => module.Menus), await permissions.GetAsync(cancellationToken).ConfigureAwait(false))))
+                    catalog.Modules.SelectMany(module => module.Menus).Concat(KernelMenus.All), await permissions.GetAsync(cancellationToken).ConfigureAwait(false))))
             .RequireAuthorization()
             .WithName("ListMenus")
             .WithSummary("当前用户可见的菜单树")
