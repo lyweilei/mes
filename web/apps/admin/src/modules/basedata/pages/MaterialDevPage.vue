@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n'
 
 import { useApi } from '@/platform/api/api-clients'
 import { notifyError } from '@/platform/api/errors'
+import { listViewSource } from '@/platform/api/list-views'
 import { fetchListSchema } from '@/platform/api/schemas'
 import SfTable from '@/platform/schema-table/SfTable.vue'
 
@@ -17,6 +18,7 @@ import { MATERIAL_OBJECT, materialListSource } from './material-api'
 const { t } = useI18n()
 const api = useApi()
 const { query, exportData } = materialListSource(api)
+const views = listViewSource(api, MATERIAL_OBJECT)
 const table = useTemplateRef<InstanceType<typeof SfTable>>('table')
 
 const schema = shallowRef<ListSchema | null>(null)
@@ -88,6 +90,7 @@ void loadSchema()
       :schema="schema"
       :query="query"
       :export-data="exportData"
+      :views="views"
     >
       <template #toolbar>
         <el-button type="primary" @click="openCreate">{{ t('common.action.create') }}</el-button>
