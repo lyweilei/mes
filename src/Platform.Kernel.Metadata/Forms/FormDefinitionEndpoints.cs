@@ -14,23 +14,23 @@ internal static class FormDefinitionEndpoints
 {
     public static void MapFormDefinitions(this RouteGroupBuilder kernel)
     {
-        var forms = kernel.MapGroup("/business-objects/{objectCode}/forms").WithTags("kernel");
+        var forms = kernel.MapGroup("/business-objects/{objectCode}").WithTags("kernel");
 
-        forms.MapGet("", async (string objectCode, FormDefinitionService service, CancellationToken cancellationToken) =>
+        forms.MapGet("/forms", async (string objectCode, FormDefinitionService service, CancellationToken cancellationToken) =>
                 (await service.ListAsync(objectCode, cancellationToken).ConfigureAwait(false)).ToHttpResult())
             .RequirePermission(KernelPermissions.FormManage)
             .WithName("ListFormDefinitions")
             .WithSummary("业务对象的全部表单设计，按创建顺序")
             .Produces<List<FormDefinitionDto>>();
 
-        forms.MapGet("/{id:guid}", async (string objectCode, Guid id, FormDefinitionService service, CancellationToken cancellationToken) =>
+        forms.MapGet("/forms/{id:guid}", async (string objectCode, Guid id, FormDefinitionService service, CancellationToken cancellationToken) =>
                 (await service.GetAsync(objectCode, id, cancellationToken).ConfigureAwait(false)).ToHttpResult())
             .RequirePermission(KernelPermissions.FormManage)
             .WithName("GetFormDefinition")
             .WithSummary("单套表单设计")
             .Produces<FormDefinitionDto>();
 
-        forms.MapPost("", async (string objectCode, SaveFormDefinitionRequest request, FormDefinitionService service, CancellationToken cancellationToken) =>
+        forms.MapPost("/forms", async (string objectCode, SaveFormDefinitionRequest request, FormDefinitionService service, CancellationToken cancellationToken) =>
                 (await service.CreateAsync(objectCode, request, cancellationToken).ConfigureAwait(false))
                     .ToHttpResult(created => Results.Created($"{MetadataExtensions.RoutePrefix}/business-objects/{objectCode}/forms/{created.Id}", created)))
             .RequirePermission(KernelPermissions.FormManage)
@@ -38,14 +38,14 @@ internal static class FormDefinitionEndpoints
             .WithSummary("新增表单设计")
             .Produces<FormDefinitionDto>(StatusCodes.Status201Created);
 
-        forms.MapPut("/{id:guid}", async (string objectCode, Guid id, SaveFormDefinitionRequest request, FormDefinitionService service, CancellationToken cancellationToken) =>
+        forms.MapPut("/forms/{id:guid}", async (string objectCode, Guid id, SaveFormDefinitionRequest request, FormDefinitionService service, CancellationToken cancellationToken) =>
                 (await service.UpdateAsync(objectCode, id, request, cancellationToken).ConfigureAwait(false)).ToHttpResult())
             .RequirePermission(KernelPermissions.FormManage)
             .WithName("UpdateFormDefinition")
             .WithSummary("修改表单设计")
             .Produces<FormDefinitionDto>();
 
-        forms.MapDelete("/{id:guid}", async (string objectCode, Guid id, FormDefinitionService service, CancellationToken cancellationToken) =>
+        forms.MapDelete("/forms/{id:guid}", async (string objectCode, Guid id, FormDefinitionService service, CancellationToken cancellationToken) =>
                 (await service.DeleteAsync(objectCode, id, cancellationToken).ConfigureAwait(false)).ToHttpResult())
             .RequirePermission(KernelPermissions.FormManage)
             .WithName("DeleteFormDefinition")

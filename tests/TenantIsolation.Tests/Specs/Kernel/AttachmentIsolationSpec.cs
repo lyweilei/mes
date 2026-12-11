@@ -20,14 +20,28 @@ public sealed class AttachmentIsolationSpec : TenantIsolationSpec
             read.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         }),
 
-        CrossTenantCase.NotFound("POST", "/api/kernel/attachments/{id:guid}/complete", async (owner, cancellationToken) =>
-            new CrossTenantRequest($"/api/kernel/attachments/{await CreateAsync(owner, cancellationToken)}/complete")),
+        // 测试里无法直传对象：本租户确认得到「尚未上传」(422)，其他租户则必须是 404
+        CrossTenantCase.Custom("POST", "/api/kernel/attachments/{id:guid}/complete", async (owner, other, cancellationToken) =>
+        {
+            var id = await CreateAsync(owner, cancellationToken);
+            using var own = await owner.SendAsync(HttpMethod.Post, $"/api/kernel/attachments/{id}/complete", null, cancellationToken);
+            own.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+            using var foreign = await other.SendAsync(HttpMethod.Post, $"/api/kernel/attachments/{id}/complete", null, cancellationToken);
+            foreign.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        }),
 
         CrossTenantCase.NotFound("GET", Attachment, async (owner, cancellationToken) =>
             new CrossTenantRequest($"/api/kernel/attachments/{await CreateAsync(owner, cancellationToken)}")),
 
-        CrossTenantCase.NotFound("GET", "/api/kernel/attachments/{id:guid}/download-url", async (owner, cancellationToken) =>
-            new CrossTenantRequest($"/api/kernel/attachments/{await CreateAsync(owner, cancellationToken)}/download-url")),
+        // 未上传完成的附件对本租户也是 404，故先确认元信息本租户可读、其他租户不可读，再核对下载地址
+        CrossTenantCase.Custom("GET", "/api/kernel/attachments/{id:guid}/download-url", async (owner, other, cancellationToken) =>
+        {
+            var id = await CreateAsync(owner, cancellationToken);
+            using var own = await owner.SendAsync(HttpMethod.Get, $"/api/kernel/attachments/{id}", null, cancellationToken);
+            own.StatusCode.ShouldBe(HttpStatusCode.OK);
+            using var foreign = await other.SendAsync(HttpMethod.Get, $"/api/kernel/attachments/{id}/download-url", null, cancellationToken);
+            foreign.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        }),
 
         CrossTenantCase.NotFound("DELETE", Attachment, async (owner, cancellationToken) =>
             new CrossTenantRequest($"/api/kernel/attachments/{await CreateAsync(owner, cancellationToken)}")),

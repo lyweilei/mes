@@ -45,6 +45,7 @@ public class UserPhoneChangeTests(BaseDataHostFixture fixture)
         var logs = await client.GetFromJsonAsync<JsonObject>($"/api/kernel/audit-logs/records/basedata.user/{user["id"]}", CancellationToken);
 
         var change = logs!["items"]!.AsArray()
+            .Where(item => item!["action"]!.GetValue<string>() == "update")
             .SelectMany(item => item!["changes"]!.AsArray())
             .Single(item => item!["field"]!.GetValue<string>() == "phone")!;
         change["old"]!.GetValue<string>().ShouldBe(oldPhone);

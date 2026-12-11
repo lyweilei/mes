@@ -78,7 +78,7 @@ internal sealed class FormDefinition : ITenantOwned, IVersioned
     /// <summary>应用到字段清单上的布局。表单代码 <c>{对象}.{ID}</c>；修订后缀随设计的版本变化，前端缓存据此失效。</summary>
     public FormLayout ToLayout() => new()
     {
-        FormCode = $"{BusinessObjectCode}.{Id:N}",
+        FormCode = $"{BusinessObjectCode}.f{Id:N}",
         RevisionSuffix = $".f{Id.ToString("N")[^8..]}{Version}",
         Columns = Columns,
         Groups = Groups,

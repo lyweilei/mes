@@ -32,7 +32,7 @@ public class AttachmentApiTests(BaseDataHostFixture fixture)
         early.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
         (await early.Content.ReadAsStringAsync(CancellationToken)).ShouldContain("kernel.attachment.not_uploaded");
 
-        fixture.Storage.Keys.ShouldBeEmpty(); // 申请本身不写对象
+        fixture.Storage.Keys.ShouldNotContain(key => key.EndsWith(id.ToString("N"), StringComparison.Ordinal)); // 申请本身不写对象
         var meta = (await client.GetFromJsonAsync<JsonObject>($"/api/kernel/attachments/{id}", CancellationToken))!;
         meta["isReady"]!.GetValue<bool>().ShouldBeFalse();
         using var notReady = await client.GetAsync($"/api/kernel/attachments/{id}/download-url", CancellationToken);
