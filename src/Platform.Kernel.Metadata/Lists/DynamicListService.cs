@@ -55,7 +55,8 @@ internal sealed class DynamicListService(
             yield break;
         }
 
-        var sql = ListQuerySqlBuilder.BuildRows(businessObject.TableName, schema, query.Filters, query.Sort, query.Limit);
+        var sql = ListQuerySqlBuilder.BuildRows(
+            businessObject.TableName, schema, query.Filters, query.Sort, query.Limit, ListQuerySqlBuilder.NeverEmptyFields(fieldSet));
         var db = ContextFor(businessObject.TableName);
         var rows = await db.ExecuteInTransactionAsync(
             async token =>
@@ -114,7 +115,9 @@ internal sealed class DynamicListService(
         var sort = request.Sort is { Count: > 0 } requested ? requested : schema.DefaultSort ?? [];
         var page = request.Page ?? 1;
         var pageSize = request.PageSize ?? schema.DefaultPageSize;
-        var sql = ListQuerySqlBuilder.Build(businessObject.TableName, schema, request, sort, page, pageSize);
+        var sql = ListQuerySqlBuilder.Build(
+            businessObject.TableName, schema, request, sort, page, pageSize, ListQuerySqlBuilder.NeverEmptyFields(fieldSet));
+        var offset = (long)(page - 1) * pageSize;
 
         var db = ContextFor(businessObject.TableName);
         var (total, rows) = await db.ExecuteInTransactionAsync(
@@ -125,11 +128,14 @@ internal sealed class DynamicListService(
                     ?? throw new InvalidOperationException("动态列表查询必须在事务内执行（RLS）。");
                 var parameters = ToDapper(sql.Parameters);
 
-                var count = await connection.ExecuteScalarAsync<long>(
-                    new CommandDefinition(sql.CountSql, parameters, transaction, cancellationToken: token)).ConfigureAwait(false);
-                var page = await connection.QueryAsync(
-                    new CommandDefinition(sql.PageSql, parameters, transaction, cancellationToken: token)).ConfigureAwait(false);
-                return (count, page.Cast<IDictionary<string, object?>>().ToList());
+                var items = (await connection.QueryAsync(
+                    new CommandDefinition(sql.PageSql, parameters, transaction, cancellationToken: token)).ConfigureAwait(false))
+                    .Cast<IDictionary<string, object?>>()
+                    .ToList();
+                var count = TotalFromPage(offset, pageSize, items.Count)
+                    ?? await connection.ExecuteScalarAsync<long>(
+                        new CommandDefinition(sql.CountSql, parameters, transaction, cancellationToken: token)).ConfigureAwait(false);
+                return (count, items);
             },
             cancellationToken).ConfigureAwait(false);
 
@@ -145,6 +151,13 @@ internal sealed class DynamicListService(
             PageSize = pageSize,
         };
     }
+
+    /// <summary>
+    /// 能由本页直接得出的总数（ADR 0021）：本页不满且不是「超出范围的空页」时，总数 = 偏移 + 本页条数，省掉一次 <c>count(*)</c>。
+    /// 这时总数来自同一条语句，反而比分两条语句计数更一致。其余情况返回 <see langword="null"/>，照常计数。
+    /// </summary>
+    internal static long? TotalFromPage(long offset, int pageSize, int rows) =>
+        rows < pageSize && (rows > 0 || offset == 0) ? offset + rows : null;
 
     /// <summary>表所在 schema 的租户上下文（由 <c>AddTenantDbContext</c> 以 schema 为键登记）。</summary>
     private TenantDbContext ContextFor(string tableName)

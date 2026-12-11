@@ -25,7 +25,9 @@ internal sealed record ListQuerySql(
 /// <remarks>
 /// <list type="bullet">
 /// <item>用户给出的值一律作为参数传入；SQL 中的标识符只来自业务对象注册表（表名）与预置字段键（列名），并经过格式校验后加引号</item>
-/// <item>自定义字段编码也作为参数传入（<c>ext -&gt;&gt; @k</c>）；等于、多选包含用 <c>ext @&gt; @p</c>，可走 GIN 索引 <c>gx_&lt;表&gt;_ext</c></item>
+/// <item>自定义字段编码也作为参数传入（<c>ext -&gt;&gt; @k</c>）；等于、在列表中、多选包含 / 有交集用 <c>ext @&gt; @p</c> / <c>ext @&gt; ANY(@p)</c>，
+/// 可走 GIN 索引 <c>gx_&lt;表&gt;_ext</c>。RLS 下能用上该索引的前提是 <c>jsonb_contains</c> 被标为 LEAKPROOF（ADR 0021）</item>
+/// <item>预置必填字段排序不加 <c>NULLIF</c> 与 <c>NULLS LAST</c>，使 <c>(tenant_id, 列)</c> 索引能直接提供顺序（ADR 0021）</item>
 /// <item>不写 <c>tenant_id</c> 条件：租户隔离由事务内的 RLS 变量与策略保证（docs/standards/01 §5）</item>
 /// </list>
 /// </remarks>
@@ -45,9 +47,11 @@ internal sealed partial class ListQuerySqlBuilder
 
     private readonly Dictionary<string, SqlParameterValue> _parameters = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _keyParameters = new(StringComparer.Ordinal);
+    private readonly IReadOnlySet<string> _neverEmpty;
 
-    private ListQuerySqlBuilder()
+    private ListQuerySqlBuilder(IReadOnlySet<string> neverEmpty)
     {
+        _neverEmpty = neverEmpty;
     }
 
     /// <summary>构造查询。</summary>
@@ -57,13 +61,33 @@ internal sealed partial class ListQuerySqlBuilder
     /// <param name="sort">实际使用的排序（请求未给时为默认排序）。</param>
     /// <param name="page">页码，从 1 开始。</param>
     /// <param name="pageSize">每页条数。</param>
+    /// <param name="neverEmpty">值必然非空（非 null、非空串）的预置字段键，见 <see cref="NeverEmptyFields"/>；排序时不必为空值调整顺序。</param>
     public static ListQuerySql Build(
-        string tableName, ListSchema schema, ListQueryRequest request, IReadOnlyList<SortSpec> sort, int page, int pageSize)
+        string tableName,
+        ListSchema schema,
+        ListQueryRequest request,
+        IReadOnlyList<SortSpec> sort,
+        int page,
+        int pageSize,
+        IReadOnlySet<string>? neverEmpty = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
-        return Build(tableName, schema, request.Filters ?? [], sort, pageSize, (long)(page - 1) * pageSize);
+        return Build(tableName, schema, request.Filters ?? [], sort, pageSize, (long)(page - 1) * pageSize, neverEmpty);
+    }
+
+    /// <summary>
+    /// 值必然非空的字段：预置且必填的字段。必填由保存时的表单校验保证（<c>FormSubmission.Validate</c>，空串同样判为未填），
+    /// 自定义字段可能在已有数据之后才改为必填，不算在内。
+    /// </summary>
+    public static IReadOnlySet<string> NeverEmptyFields(ObjectFieldSet fieldSet)
+    {
+        ArgumentNullException.ThrowIfNull(fieldSet);
+        return fieldSet.Fields
+            .Where(field => field.Source == FieldSource.System && field.Required)
+            .Select(field => field.Key)
+            .ToHashSet(StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -71,24 +95,35 @@ internal sealed partial class ListQuerySqlBuilder
     /// 只用 <see cref="ListQuerySql.PageSql"/>。
     /// </summary>
     public static ListQuerySql BuildRows(
-        string tableName, ListSchema schema, IReadOnlyList<FilterCondition> filters, IReadOnlyList<SortSpec> sort, int? limit)
+        string tableName,
+        ListSchema schema,
+        IReadOnlyList<FilterCondition> filters,
+        IReadOnlyList<SortSpec> sort,
+        int? limit,
+        IReadOnlySet<string>? neverEmpty = null)
     {
         if (limit is { } value)
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
         }
 
-        return Build(tableName, schema, filters, sort, limit, offset: null);
+        return Build(tableName, schema, filters, sort, limit, offset: null, neverEmpty);
     }
 
     private static ListQuerySql Build(
-        string tableName, ListSchema schema, IReadOnlyList<FilterCondition> filters, IReadOnlyList<SortSpec> sort, int? limit, long? offset)
+        string tableName,
+        ListSchema schema,
+        IReadOnlyList<FilterCondition> filters,
+        IReadOnlyList<SortSpec> sort,
+        int? limit,
+        long? offset,
+        IReadOnlySet<string>? neverEmpty)
     {
         ArgumentNullException.ThrowIfNull(schema);
         ArgumentNullException.ThrowIfNull(filters);
         ArgumentNullException.ThrowIfNull(sort);
 
-        var builder = new ListQuerySqlBuilder();
+        var builder = new ListQuerySqlBuilder(neverEmpty ?? new HashSet<string>());
         var fields = schema.Fields.ToDictionary(field => field.Key, StringComparer.Ordinal);
         var from = $"FROM {QuoteTable(tableName)} AS t";
 
@@ -100,8 +135,7 @@ internal sealed partial class ListQuerySqlBuilder
 
         var orderBy = string.Join(
             ", ",
-            sort.Select(spec => $"{builder.SortExpression(Lookup(fields, spec.Field))} {(spec.Direction == SortDirection.Desc ? "DESC" : "ASC")} NULLS LAST")
-                .Append("t.\"id\" ASC"));
+            sort.Select(spec => builder.SortKey(Lookup(fields, spec.Field), spec.Direction)).Append("t.\"id\" ASC"));
 
         var systemColumns = schema.Fields
             .Where(field => field.Source == FieldSource.System)
@@ -240,9 +274,22 @@ internal sealed partial class ListQuerySqlBuilder
 
     private string NotEmptyOf(ListFieldSchema field) => $"NOT ({EmptyOf(field)})";
 
-    /// <summary>排序表达式：文本类的空字符串按空值处理，与 NULLS LAST 一起排在最后。</summary>
-    private string SortExpression(ListFieldSchema field) =>
-        IsTextual(field.Type) ? $"NULLIF({ValueOf(field)}, '')" : ValueOf(field);
+    /// <summary>
+    /// 一个排序键（契约 §7.3：空值排在最后，两个方向都是）。文本类的空字符串按空值处理：<c>NULLIF(值, '') … NULLS LAST</c>。
+    /// 值必然非空的预置字段直接按列排序、不写 <c>NULLS LAST</c>，顺序相同，但能由 <c>(tenant_id, 列)</c> B 树索引正向 / 反向扫描直接提供，
+    /// 不必数完本租户的全部行再取前 N 条。
+    /// </summary>
+    private string SortKey(ListFieldSchema field, SortDirection direction)
+    {
+        var order = direction == SortDirection.Desc ? "DESC" : "ASC";
+        if (!IsCustom(field) && _neverEmpty.Contains(field.Key))
+        {
+            return $"{Column(field)} {order}";
+        }
+
+        var value = IsTextual(field.Type) ? $"NULLIF({ValueOf(field)}, '')" : ValueOf(field);
+        return $"{value} {order} NULLS LAST";
+    }
 
     /// <summary>一个筛选条件；<c>between</c> 两端都为 null 时没有限制，返回 <see langword="null"/>。</summary>
     private string? Condition(ListFieldSchema field, FilterCondition condition)
@@ -259,6 +306,7 @@ internal sealed partial class ListQuerySqlBuilder
             FilterOperator.NotContains => $"({NotEmptyOf(field)} AND {ValueOf(field)} NOT ILIKE {Like(value, prefix: false)} ESCAPE '\\')",
             FilterOperator.StartsWith => $"{ValueOf(field)} ILIKE {Like(value, prefix: true)} ESCAPE '\\'",
             FilterOperator.In when field.Type == FieldType.MultiSelect => ArrayOverlaps(field, value),
+            FilterOperator.In when IsContainable(field) => $"{Ext} @> ANY({ContainmentsOf(field, value, asArray: false)})",
             FilterOperator.In => $"{ValueOf(field)} = ANY({Array(field, value)})",
             FilterOperator.NotIn when field.Type == FieldType.MultiSelect => $"({NotEmptyOf(field)} AND NOT {ArrayOverlaps(field, value)})",
             FilterOperator.NotIn => $"({NotEmptyOf(field)} AND {ValueOf(field)} <> ALL({Array(field, value)}))",
@@ -271,23 +319,24 @@ internal sealed partial class ListQuerySqlBuilder
         };
     }
 
-    /// <summary>等于。自定义的文本、单选、引用、整数、开关字段用 jsonb 包含（<c>ext @&gt; {"code": 值}</c>），可走 GIN 索引。</summary>
-    private string Equal(ListFieldSchema field, JsonElement value)
-    {
-        if (IsCustom(field) && field.Type is FieldType.Text or FieldType.Select or FieldType.Reference or FieldType.Integer or FieldType.Switch)
-        {
-            var node = field.Type switch
-            {
-                FieldType.Integer => JsonValue.Create(value.GetInt64()),
-                FieldType.Switch => JsonValue.Create(value.GetBoolean()),
-                FieldType.Reference => JsonValue.Create(Guid.ParseExact(value.GetString()!, "D").ToString("D")), // 已校验为 UUID
-                _ => JsonValue.Create(value.GetString()!), // 已校验为字符串
-            };
-            return $"{Ext} @> {ContainmentOf(field, node!)}"; // 值非 null，Create 不会返回 null
-        }
+    /// <summary>可用 jsonb 包含表达「等于」的自定义字段：文本、单选、引用、整数、开关。</summary>
+    private static bool IsContainable(ListFieldSchema field) =>
+        IsCustom(field) && field.Type is FieldType.Text or FieldType.Select or FieldType.Reference or FieldType.Integer or FieldType.Switch;
 
-        return $"{ValueOf(field)} = {Scalar(field, value)}";
-    }
+    /// <summary>等于。<see cref="IsContainable"/> 的字段用 jsonb 包含（<c>ext @&gt; {"code": 值}</c>），可走 GIN 索引。</summary>
+    private string Equal(ListFieldSchema field, JsonElement value) =>
+        IsContainable(field)
+            ? $"{Ext} @> {ContainmentOf(field, JsonOfValue(field, value))}"
+            : $"{ValueOf(field)} = {Scalar(field, value)}";
+
+    /// <summary>筛选值 → 与 <c>ext</c> 中存储形态一致的 JSON 值（整数为数字、开关为布尔、引用为规范 UUID 文本）。</summary>
+    private static JsonValue JsonOfValue(ListFieldSchema field, JsonElement value) => field.Type switch
+    {
+        FieldType.Integer => JsonValue.Create(value.GetInt64()),
+        FieldType.Switch => JsonValue.Create(value.GetBoolean()),
+        FieldType.Reference => JsonValue.Create(Guid.ParseExact(value.GetString()!, "D").ToString("D")), // 已校验为 UUID
+        _ => JsonValue.Create(value.GetString()!), // 已校验为字符串；值非 null，Create 不会返回 null
+    };
 
     /// <summary>多选「含有该选项」。</summary>
     private string ArrayContains(ListFieldSchema field, JsonElement value)
@@ -300,13 +349,30 @@ internal sealed partial class ListQuerySqlBuilder
         return $"{Scalar(field, value)} = ANY({Column(field)})";
     }
 
-    /// <summary>多选「与给定集合有交集」。</summary>
+    /// <summary>
+    /// 多选「与给定集合有交集」。自定义字段写作「含有其中任一项」：<c>ext @&gt; ANY({"code": ["a"]}, {"code": ["b"]})</c>，
+    /// 可走 GIN 索引（位图扫描逐项查索引再合并）；与 <c>jsonb_exists_any</c> 语义相同，非数组的值不匹配。
+    /// </summary>
     private string ArrayOverlaps(ListFieldSchema field, JsonElement value)
     {
+        if (IsCustom(field))
+        {
+            return $"({Ext} @> ANY({ContainmentsOf(field, value, asArray: true)}))";
+        }
+
         var values = Add(value.EnumerateArray().Select(item => item.GetString()!).ToArray(), NpgsqlDbType.Array | NpgsqlDbType.Text);
-        return IsCustom(field)
-            ? $"(jsonb_typeof({JsonOf(field)}) = 'array' AND jsonb_exists_any({JsonOf(field)}, {values}))"
-            : $"({Column(field)} && {values})";
+        return $"({Column(field)} && {values})";
+    }
+
+    /// <summary><c>in</c> 的各项 → jsonb 数组参数，每项为 <c>{"code": 值}</c>（多选为 <c>{"code": [值]}</c>）。</summary>
+    private string ContainmentsOf(ListFieldSchema field, JsonElement values, bool asArray)
+    {
+        var code = CustomFields.CodeOf(field.Key)!; // 调用方已确认是自定义字段
+        var items = values.EnumerateArray()
+            .Select(item => asArray ? new JsonArray(JsonValue.Create(item.GetString())) : (JsonNode)JsonOfValue(field, item))
+            .Select(node => new JsonObject { [code] = node }.ToJsonString())
+            .ToArray();
+        return Add(items, NpgsqlDbType.Array | NpgsqlDbType.Jsonb);
     }
 
     /// <summary>范围：两端都含；<c>datetime</c> 为左闭右开（契约 §7.2）。</summary>

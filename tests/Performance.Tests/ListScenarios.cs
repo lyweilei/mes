@@ -18,11 +18,13 @@ public static class ListScenarios
     public static readonly IReadOnlyList<ListScenario> All =
     [
         new("default_first_page", "默认排序（编码）首页，每页 20", new { }),
-        new("last_page_200", "最后一页：每页 200、第 500 页（OFFSET 99800）", new { page = 500, pageSize = 200 }),
+        new("last_page_200", "深分页：每页 200、第 500 页（OFFSET 99800，10 万行时即最后一页）", new { page = 500, pageSize = 200 }),
+        new("sort_code_desc", "按编码降序首页", new { sort = new[] { Sort("code", "desc") } }),
         new("system_name_contains", "预置字段：名称包含「支架」", Body(Filter("name", "contains", "支架"))),
         new("system_code_starts_with", "预置字段：编码开头为 M-05", Body(Filter("code", "startsWith", "M-05"))),
         new("custom_text_contains", "自定义文本：客户料号包含 123（不区分大小写）", Body(Filter("ext.customer_part_no", "contains", "123"))),
         new("custom_text_eq", "自定义文本：规格型号等于某值", Body(Filter("ext.spec", "eq", "50x50"))),
+        new("custom_text_in", "自定义文本：规格型号在两个值之中", Body(Filter("ext.spec", "in", new[] { "50x50", "51x51" }))),
         new("custom_select_eq", "自定义单选：等级等于 b", Body(Filter("ext.grade", "eq", "b"))),
         new("custom_multiselect_contains", "自定义多选：颜色含 red", Body(Filter("ext.colors", "contains", "red"))),
         new("custom_integer_between", "自定义整数：最小包装数 1000–2000", Body(Filter("ext.qty", "between", new object?[] { 1000, 2000 }))),

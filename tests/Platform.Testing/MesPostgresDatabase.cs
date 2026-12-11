@@ -7,7 +7,7 @@ using Testcontainers.PostgreSql;
 namespace Platform.Testing;
 
 /// <summary>
-/// 一次性的 PostgreSQL 16（Testcontainers），用仓库中的 <c>deploy/postgres/init</c> 脚本建立
+/// 一次性的 PostgreSQL 16（Testcontainers），用仓库中的 <c>deploy/postgres/init</c> 脚本（按文件名顺序全部执行）建立
 /// <c>erp_owner</c> / <c>erp_app</c> / <c>erp_platform</c> / <c>erp_readonly</c> 四个角色与 <c>platform</c> / <c>kernel</c> / <c>basedata</c> schema。
 /// </summary>
 public sealed class MesPostgresDatabase : IAsyncDisposable
@@ -21,20 +21,9 @@ public sealed class MesPostgresDatabase : IAsyncDisposable
     private const string PlatformPassword = "platform_test";
     private const string ReadonlyPassword = "readonly_test";
 
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:16-alpine")
-        .WithUsername("postgres")
-        .WithPassword(SuperuserPassword)
-        .WithDatabase("postgres")
-        .WithEnvironment("ERP_DB", DatabaseName)
-        .WithEnvironment("ERP_OWNER_PASSWORD", OwnerPassword)
-        .WithEnvironment("ERP_APP_PASSWORD", AppPassword)
-        .WithEnvironment("ERP_PLATFORM_PASSWORD", PlatformPassword)
-        .WithEnvironment("ERP_READONLY_PASSWORD", ReadonlyPassword)
-        .WithResourceMapping(
-            ReadInitScript(),
-            FilePath.Of("/docker-entrypoint-initdb.d/01-roles-and-schemas.sh"),
-            fileMode: UnixFileModes.UserRead | UnixFileModes.UserWrite | UnixFileModes.UserExecute | UnixFileModes.GroupRead | UnixFileModes.OtherRead)
-        .Build();
+    private const string InitScriptPrefix = "PostgresInit.";
+
+    private readonly PostgreSqlContainer _container = CreateContainer();
 
     /// <summary>应用角色：非表属主、受 RLS 约束。</summary>
     public string AppConnectionString => ConnectionString("erp_app", AppPassword);
@@ -97,10 +86,43 @@ public sealed class MesPostgresDatabase : IAsyncDisposable
             Password = password,
         }.ConnectionString;
 
-    private static byte[] ReadInitScript()
+    /// <summary>容器按文件名顺序执行 <c>deploy/postgres/init</c> 下的全部脚本，与本地开发环境一致。</summary>
+    private static PostgreSqlContainer CreateContainer()
     {
-        using var stream = typeof(MesPostgresDatabase).Assembly.GetManifestResourceStream("PostgresInit.01-roles-and-schemas.sh")
-            ?? throw new InvalidOperationException("找不到嵌入的数据库初始化脚本。");
+        var builder = new PostgreSqlBuilder("postgres:16-alpine")
+            .WithUsername("postgres")
+            .WithPassword(SuperuserPassword)
+            .WithDatabase("postgres")
+            .WithEnvironment("ERP_DB", DatabaseName)
+            .WithEnvironment("ERP_OWNER_PASSWORD", OwnerPassword)
+            .WithEnvironment("ERP_APP_PASSWORD", AppPassword)
+            .WithEnvironment("ERP_PLATFORM_PASSWORD", PlatformPassword)
+            .WithEnvironment("ERP_READONLY_PASSWORD", ReadonlyPassword);
+
+        var scripts = typeof(MesPostgresDatabase).Assembly.GetManifestResourceNames()
+            .Where(name => name.StartsWith(InitScriptPrefix, StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        if (scripts.Count == 0)
+        {
+            throw new InvalidOperationException("找不到嵌入的数据库初始化脚本。");
+        }
+
+        foreach (var name in scripts)
+        {
+            builder = builder.WithResourceMapping(
+                ReadResource(name),
+                FilePath.Of("/docker-entrypoint-initdb.d/" + name[InitScriptPrefix.Length..]),
+                fileMode: UnixFileModes.UserRead | UnixFileModes.UserWrite | UnixFileModes.UserExecute | UnixFileModes.GroupRead | UnixFileModes.OtherRead);
+        }
+
+        return builder.Build();
+    }
+
+    private static byte[] ReadResource(string name)
+    {
+        using var stream = typeof(MesPostgresDatabase).Assembly.GetManifestResourceStream(name)
+            ?? throw new InvalidOperationException($"找不到嵌入的资源 {name}。");
         using var memory = new MemoryStream();
         stream.CopyTo(memory);
         return memory.ToArray();

@@ -21,6 +21,6 @@
 
   <!-- 与本地开发环境共用同一份角色与 schema 初始化脚本：测试的就是线上会用的权限模型 -->
   <ItemGroup>
-    <EmbeddedResource Include="..\..\deploy\postgres\init\01-roles-and-schemas.sh" LogicalName="PostgresInit.01-roles-and-schemas.sh" />
+    <EmbeddedResource Include="..\..\deploy\postgres\init\*.sh" LogicalName="PostgresInit.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
