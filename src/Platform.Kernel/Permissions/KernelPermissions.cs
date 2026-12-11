@@ -21,12 +21,16 @@ public static class KernelPermissions
     /// <summary>发布、修改、删除公共列表视图（F-K03）；个人视图人人可存，不需要此权限。</summary>
     public const string ListViewPublish = "kernel.listview.publish";
 
+    /// <summary>设计业务对象的表单（分组、列数、隐藏、只读、按角色分配，F-K02）。</summary>
+    public const string FormManage = "kernel.form.manage";
+
     /// <summary>权限变更即时生效，本项只给租户管理员（预置角色 admin 隐含全部权限）。</summary>
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
         new(RoleView),
         new(RoleManage),
         new(FieldManage),
+        new(FormManage),
         new(NumberingView),
         new(NumberingManage),
         new(AuditView),

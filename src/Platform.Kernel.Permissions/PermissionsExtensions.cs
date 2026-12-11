@@ -29,6 +29,7 @@ public static class PermissionsExtensions
         services.Replace(ServiceDescriptor.Scoped<IDataScopeProvider>(provider => provider.GetRequiredService<PermissionEvaluator>()));
         // 元数据内核装配时注册了「不受限」的默认实现，这里替换成真实实现
         services.Replace(ServiceDescriptor.Scoped<IFieldAccessProvider>(provider => provider.GetRequiredService<PermissionEvaluator>()));
+        services.TryAddScoped<IRoleDirectory>(provider => provider.GetRequiredService<PermissionEvaluator>());
         services.TryAddScoped<IRoleProvisioning, RoleProvisioning>();
         services.TryAddScoped<RoleService>();
         return services;

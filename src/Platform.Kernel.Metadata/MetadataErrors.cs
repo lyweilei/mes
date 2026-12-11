@@ -11,6 +11,12 @@ public static class MetadataErrors
     /// <summary>列表视图名称重复（公共视图在对象内、个人视图在本人名下唯一）。参数：<c>name</c>。</summary>
     public static readonly ErrorCode ListViewNameDuplicated = new("kernel.list_view.name_duplicated", ErrorKind.BusinessRule);
 
+    /// <summary>表单名称重复（对象内唯一）。参数：<c>name</c>。</summary>
+    public static readonly ErrorCode FormNameDuplicated = new("kernel.form.name_duplicated", ErrorKind.BusinessRule);
+
+    /// <summary>角色已属于该对象的另一套表单（一个角色在一个对象下只能用一套表单）。参数：<c>form</c> 为那套表单的名称。</summary>
+    public static readonly ErrorCode FormRoleConflict = new("kernel.form.role_conflict", ErrorKind.BusinessRule);
+
     /// <summary>字段类型创建后不能修改（F-K01 规则 2）。</summary>
     public static readonly ErrorCode TypeImmutable = new("kernel.field.type_immutable", ErrorKind.BusinessRule);
 

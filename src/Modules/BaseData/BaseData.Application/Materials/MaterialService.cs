@@ -32,6 +32,7 @@ public sealed class MaterialService(
     INumberingService numbering,
     IObjectFieldProvider fieldProvider,
     IFieldAccessProvider fieldAccess,
+    IFormLayoutProvider formLayouts,
     IEnumerable<IReferenceDisplayResolver> referenceResolvers,
     IDynamicListService listService,
     ITenantContext tenantContext,
@@ -85,7 +86,8 @@ public sealed class MaterialService(
             return mode.Error;
         }
 
-        var validated = FormSubmission.Validate(FormSchemaBuilder.Build(fields, FormMode.Create), request.Values);
+        var layout = await formLayouts.ResolveAsync(MaterialObject.Code, cancellationToken).ConfigureAwait(false);
+        var validated = FormSubmission.Validate(FormSchemaBuilder.Build(fields, FormMode.Create, layout), request.Values);
         if (validated.IsFailure)
         {
             var error = validated.Error;
@@ -192,7 +194,7 @@ public sealed class MaterialService(
         }
 
         var fields = await GetFieldsAsync(cancellationToken).ConfigureAwait(false);
-        var schema = FormSchemaBuilder.Build(fields, FormMode.Edit);
+        var schema = FormSchemaBuilder.Build(fields, FormMode.Edit, await formLayouts.ResolveAsync(MaterialObject.Code, cancellationToken).ConfigureAwait(false));
         var input = ReadInput(request, out var invalid);
         if (invalid is not null)
         {
