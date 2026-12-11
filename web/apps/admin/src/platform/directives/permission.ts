@@ -7,7 +7,6 @@ export type PermissionValue = string | readonly string[]
 
 interface Binding {
   required: Ref<PermissionValue>
-  display: string
   stop: WatchHandle
 }
 
@@ -22,14 +21,11 @@ export const vPermission: Directive<HTMLElement, PermissionValue> = {
   mounted(el, binding) {
     const store = usePermissionStore()
     const required = ref<PermissionValue>(binding.value)
-    const state: Binding = {
-      required,
-      display: el.style.display,
-      stop: watchEffect(() => {
-        el.style.display = store.canAny(required.value) ? state.display : 'none'
-      }),
-    }
-    bindings.set(el, state)
+    const display = el.style.display
+    const stop = watchEffect(() => {
+      el.style.display = store.canAny(required.value) ? display : 'none'
+    })
+    bindings.set(el, { required, stop })
   },
   updated(el, binding) {
     const state = bindings.get(el)

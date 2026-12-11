@@ -30,7 +30,12 @@ public sealed class BaseDataModule : IAppModule
 
     public IEnumerable<PermissionDefinition> Permissions => BaseDataPermissions.All;
 
-    public IEnumerable<MenuDefinition> Menus => [];
+    /// <summary>菜单（FE-101 起按路由装配页面）：路由 <c>/basedata/department</c> 对应前端页面 key <c>basedata.department.list</c>。</summary>
+    public IEnumerable<MenuDefinition> Menus =>
+    [
+        new("basedata.root", null, null, null, 10),
+        new("basedata.department", "basedata.root", "/basedata/department", BaseDataPermissions.DepartmentView, 10),
+    ];
 
     /// <summary>部门、用户按数据范围过滤（F-K07）；物料没有部门归属，不做数据范围。</summary>
     public IEnumerable<string> DataScopeObjects => [BaseData.Application.BaseDataDataScopes.User, BaseData.Application.BaseDataDataScopes.Department];

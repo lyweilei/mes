@@ -98,8 +98,9 @@ describe('AdminLayout', () => {
     const text = wrapper.find('.side-menu').text()
 
     expect(text).toContain(t('common.nav.home'))
-    // 缺文案的菜单退回显示代码
-    expect(text).toContain('basedata.root')
+    // 有文案的菜单显示文案；缺文案的退回显示代码
+    expect(text).toContain(t('menu.basedata.root'))
+    expect(text).toContain('basedata.material')
     expect(text).toContain(t('common.nav.dev_pages'))
   })
 
