@@ -1,4 +1,5 @@
 using BaseData.Application.Departments;
+using BaseData.Application.MaterialCategories;
 using BaseData.Application.Materials;
 using BaseData.Application.Users;
 using BaseData.Infrastructure.Persistence;
@@ -17,6 +18,8 @@ public static class BaseDataInfrastructureExtensions
         services.AddScoped<IMaterialRepository, MaterialRepository>();
         services.AddScoped<IDepartmentRepository, DepartmentRepository>();
         services.AddScoped<IDepartmentUserDirectory, DepartmentUserDirectory>();
+        services.AddScoped<IMaterialCategoryRepository, MaterialCategoryRepository>();
+        services.AddScoped<IMaterialCategoryUsage, NoMaterialCategoryUsage>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IOrganizationDirectory, OrganizationDirectory>();
         return services;

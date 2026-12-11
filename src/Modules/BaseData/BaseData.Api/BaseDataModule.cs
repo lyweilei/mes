@@ -1,9 +1,12 @@
 using BaseData.Api.Departments;
+using BaseData.Api.MaterialCategories;
 using BaseData.Api.Materials;
 using BaseData.Api.Users;
 using BaseData.Application.Departments;
+using BaseData.Application.MaterialCategories;
 using BaseData.Application.Materials;
 using BaseData.Application.Users;
+using BaseData.Contracts.MaterialCategories;
 using BaseData.Contracts.Materials;
 using BaseData.Domain.Materials;
 using BaseData.Infrastructure;
@@ -30,7 +33,11 @@ public sealed class BaseDataModule : IAppModule
     public IEnumerable<string> DataScopeObjects => [BaseData.Application.BaseDataDataScopes.User, BaseData.Application.BaseDataDataScopes.Department];
 
     /// <summary>物料编码可配置规则（BE-107）：默认手工输入；分类段取物料分类编码（BE-114 接入）。</summary>
-    public IEnumerable<NumberingObjectDefinition> NumberingObjects => [new(MaterialObject.Code) { CategoryKeys = ["category"] }];
+    public IEnumerable<NumberingObjectDefinition> NumberingObjects =>
+    [
+        new(MaterialObject.Code) { CategoryKeys = ["category"] },
+        new(MaterialCategoryObject.Code),
+    ];
 
     public IEnumerable<BusinessObjectDefinition> BusinessObjects =>
     [
@@ -67,6 +74,7 @@ public sealed class BaseDataModule : IAppModule
         services.AddBaseDataInfrastructure();
         services.AddScoped<MaterialService>();
         services.AddScoped<DepartmentService>();
+        services.AddScoped<MaterialCategoryService>();
         services.AddScoped<UserService>();
     }
 
@@ -74,6 +82,7 @@ public sealed class BaseDataModule : IAppModule
     {
         endpoints.MapMaterials();
         endpoints.MapDepartments();
+        endpoints.MapMaterialCategories();
         endpoints.MapUsers();
     }
 
