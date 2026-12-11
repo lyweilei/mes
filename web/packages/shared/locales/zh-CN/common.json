@@ -38,6 +38,8 @@
   "error.common.resource.not_found": "数据不存在或已被删除",
   "error.common.server.error": "系统繁忙，请稍后再试（追踪号：{traceId}）",
   "error.common.validation.failed": "填写内容有误，请检查标红的字段",
+  "validation.attachment_size": "单个文件不能超过 {max} MB",
+  "validation.attachment_type": "不支持该类型的文件",
   "validation.date": "日期格式不正确",
   "validation.decimal": "请输入数字",
   "validation.decimal_scale": "最多 {scale} 位小数",

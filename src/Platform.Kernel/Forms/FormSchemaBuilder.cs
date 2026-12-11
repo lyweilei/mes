@@ -144,6 +144,7 @@ public static class FormSchemaBuilder
             Help = field.Help,
             Options = field.Options,
             Reference = field.Reference,
+            Attachment = field.Attachment,
             Scale = field.Scale,
             Rules = field.Rules,
             Required = field.Required && field.Type != FieldType.Formula ? true : null,

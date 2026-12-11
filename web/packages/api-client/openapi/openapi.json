@@ -7463,6 +7463,19 @@
                 "$ref": "#/components/schemas/FieldRules"
               }
             ]
+          },
+          "attachment": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/AttachmentOptions"
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -7742,6 +7755,19 @@
               },
               {
                 "$ref": "#/components/schemas/ReferenceOptions"
+              }
+            ]
+          },
+          "attachment": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/AttachmentOptions"
               }
             ]
           },
@@ -9825,6 +9851,19 @@
               },
               {
                 "$ref": "#/components/schemas/FieldRules"
+              }
+            ]
+          },
+          "attachment": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/AttachmentOptions"
               }
             ]
           }

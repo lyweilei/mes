@@ -36,6 +36,9 @@ public sealed record FieldDefinitionDto
     /// <summary>引用字段指向的对象与候选项接口（契约 §3.4）。</summary>
     public ReferenceOptions? Reference { get; init; }
 
+    /// <summary>附件字段的文件数、类型与大小限制（契约 §3.4）。</summary>
+    public AttachmentOptions? Attachment { get; init; }
+
     public bool Required { get; init; }
 
     public bool Filterable { get; init; }
@@ -59,6 +62,7 @@ public sealed record FieldDefinitionDto
         Scale = field.Scale,
         Rules = field.Rules,
         Reference = field.Reference,
+        Attachment = field.Attachment,
         Required = field.Required,
         Filterable = field.Filterable,
         ListVisible = field.ListVisible,
@@ -73,7 +77,7 @@ public sealed record CreateCustomFieldRequest
     /// <summary>字段编码 <c>^[a-z][a-z0-9_]{0,39}$</c>，创建后不可改；同一对象内不可与现有或已删除的字段重复。</summary>
     public string? Code { get; init; }
 
-    /// <summary>字段类型，创建后不可改。text / textarea / integer / decimal / date / datetime / select / multiSelect / switch / reference（附件、计算字段暂不开放）。</summary>
+    /// <summary>字段类型，创建后不可改。text / textarea / integer / decimal / date / datetime / select / multiSelect / switch / reference / attachment（计算字段暂不开放）。</summary>
     public FieldType? Type { get; init; }
 
     /// <summary>引用的业务对象代码，仅 <c>reference</c> 类型必填（如 <c>basedata.unit</c>），创建后不可改；可选对象见 <c>GET /api/kernel/reference-targets</c>。</summary>
@@ -102,6 +106,9 @@ public sealed record CreateCustomFieldRequest
 
     /// <summary>校验规则（契约 §4.3）。</summary>
     public FieldRules? Rules { get; init; }
+
+    /// <summary>附件配置，仅 attachment：最多文件数（1–20）、允许的扩展名（小写带点）、单个文件上限 MB（1–200）；省略的项随附件对象默认值。</summary>
+    public AttachmentOptions? Attachment { get; init; }
 }
 
 /// <summary>修改自定义字段（整体替换可变属性）。编码不可改；类型可省略，给出时必须与原类型一致。</summary>
@@ -131,4 +138,7 @@ public sealed record UpdateCustomFieldRequest
     public int? Scale { get; init; }
 
     public FieldRules? Rules { get; init; }
+
+    /// <summary>附件配置，整体替换。</summary>
+    public AttachmentOptions? Attachment { get; init; }
 }

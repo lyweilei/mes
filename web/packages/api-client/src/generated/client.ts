@@ -6443,6 +6443,7 @@ export interface CreateCustomFieldRequest {
     options?: FieldOption[] | null;
     scale?: number | null;
     rules?: FieldRules | null;
+    attachment?: AttachmentOptions | null;
 }
 
 export interface CurrentUser {
@@ -6514,6 +6515,7 @@ export interface FieldDefinitionDto {
     scale?: number | null;
     rules?: FieldRules | null;
     reference?: ReferenceOptions | null;
+    attachment?: AttachmentOptions | null;
     required?: boolean;
     filterable?: boolean;
     listVisible?: boolean;
@@ -7108,6 +7110,7 @@ export interface UpdateCustomFieldRequest {
     options?: FieldOption[] | null;
     scale?: number | null;
     rules?: FieldRules | null;
+    attachment?: AttachmentOptions | null;
 }
 
 export interface UploadTargetDto {
