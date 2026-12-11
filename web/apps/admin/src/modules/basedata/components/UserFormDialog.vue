@@ -22,7 +22,7 @@ const MAX_NAME = 100
 const PHONE_PATTERN = /^1\d{10}$/
 
 /**
- * 用户新增 / 修改（F-B09，BE-102）：账号与手机号创建后不可改（换绑手机号是 BE-103）；
+ * 用户新增 / 修改（F-B09，BE-102）：账号与手机号创建后不可改（换绑走 UserPhoneChangeDialog，BE-103）；
  * 所属部门多选，新选的须启用；启用用户数达上限时新增启用用户会被后端拒绝（BE-104），提示即后端给的文案。
  */
 const props = defineProps<{
