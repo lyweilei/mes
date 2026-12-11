@@ -1,3 +1,4 @@
+using BaseData.Application.Units;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Platform.Identity.Accounts;
@@ -38,6 +39,7 @@ internal sealed class DevAccountSeeder(IServiceProvider services, string ownerCo
                 Console.WriteLine($"  账号 {phone} 已存在（租户 {tenantId}，用户 {userId}），跳过");
                 await EnsureUserRowAsync(tenantId, userId, phone, cancellationToken);
                 await EnsureRolesAsync(tenantId, userId, cancellationToken);
+                await EnsureUnitsAsync(tenantId, cancellationToken);
                 return true;
             }
 
@@ -56,6 +58,7 @@ internal sealed class DevAccountSeeder(IServiceProvider services, string ownerCo
         Console.WriteLine($"  已登记账号 {phone}（租户 {tenantId}，用户 {userId}）");
         await EnsureUserRowAsync(tenantId, userId, phone, cancellationToken);
         await EnsureRolesAsync(tenantId, userId, cancellationToken);
+        await EnsureUnitsAsync(tenantId, cancellationToken);
         return true;
     }
 
@@ -112,6 +115,15 @@ internal sealed class DevAccountSeeder(IServiceProvider services, string ownerCo
             await roles.AddUserToPresetRoleAsync(PresetRoles.Admin, userId, cancellationToken);
             Console.WriteLine($"  已把 {userId} 放进预置角色「租户管理员」");
         }
+    }
+
+    /// <summary>预置常用计量单位（BE-113），与开通租户时基础资料做的一致；已有的不动。</summary>
+    private async Task EnsureUnitsAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        await using var scope = services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ITenantContextInitializer>().Initialize(tenantId, null);
+        await scope.ServiceProvider.GetRequiredService<UnitService>().EnsureDefaultUnitsAsync(cancellationToken);
+        Console.WriteLine("  已预置常用计量单位");
     }
 
     private async Task<bool> IsTenantAdminAsync(Guid tenantId, Guid userId, CancellationToken cancellationToken)

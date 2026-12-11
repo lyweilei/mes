@@ -1,10 +1,12 @@
 using BaseData.Domain.Departments;
 using BaseData.Domain.MaterialCategories;
 using BaseData.Domain.Materials;
+using BaseData.Domain.Units;
 using BaseData.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 using Platform.Kernel.Data;
 using Platform.Kernel.MultiTenancy;
+using Platform.Kernel.Quantities;
 
 namespace BaseData.Infrastructure.Persistence;
 
@@ -31,6 +33,9 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
     /// <summary>物料分类上级外键：禁止删除有子分类的分类，也禁止挂到不存在的上级下。</summary>
     internal const string MaterialCategoryParentForeignKey = "fk_material_category_parent_category_id";
 
+    /// <summary>计量单位编码唯一索引。</summary>
+    internal const string UnitCodeIndex = "ux_unit_tenant_id_code";
+
     /// <summary>用户账号唯一索引。</summary>
     internal const string UserAccountIndex = "ux_app_user_tenant_id_account";
 
@@ -44,6 +49,8 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
 
     public DbSet<AppUser> Users => Set<AppUser>();
 
+    public DbSet<Unit> Units => Set<Unit>();
+
     public DbSet<Department> Departments => Set<Department>();
 
     public DbSet<MaterialCategory> MaterialCategories => Set<MaterialCategory>();
@@ -52,6 +59,7 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
     {
         ConfigureMaterial(modelBuilder);
         ConfigureDepartment(modelBuilder);
+        ConfigureUnit(modelBuilder);
         ConfigureMaterialCategory(modelBuilder);
         ConfigureUser(modelBuilder);
     }
@@ -117,6 +125,20 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
                 .OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName(DepartmentParentForeignKey);
             entity.HasIndex(department => department.ParentDepartmentId).HasDatabaseName("ix_department_parent_department_id");
+        });
+
+    private static void ConfigureUnit(ModelBuilder modelBuilder) =>
+        modelBuilder.Entity<Unit>(entity =>
+        {
+            entity.HasKey(unit => unit.Id);
+            entity.Property(unit => unit.Id).ValueGeneratedNever();
+            entity.Property(unit => unit.Code).IsRequired();
+            entity.Property(unit => unit.Name).IsRequired();
+            entity.Property(unit => unit.Rounding).HasConversion(
+                rule => QuantityRounding.ToWire(rule),
+                value => QuantityRounding.FromWire(value)!.Value).IsRequired();
+            entity.ToTable(table => table.HasCheckConstraint("ck_unit_scale", "scale between 0 and 6"));
+            entity.HasIndex(unit => new { unit.TenantId, unit.Code }).IsUnique().HasDatabaseName(UnitCodeIndex);
         });
 
     private static void ConfigureMaterialCategory(ModelBuilder modelBuilder) =>

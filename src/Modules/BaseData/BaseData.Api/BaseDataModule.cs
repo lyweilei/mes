@@ -1,10 +1,12 @@
 using BaseData.Api.Departments;
 using BaseData.Api.MaterialCategories;
 using BaseData.Api.Materials;
+using BaseData.Api.Units;
 using BaseData.Api.Users;
 using BaseData.Application.Departments;
 using BaseData.Application.MaterialCategories;
 using BaseData.Application.Materials;
+using BaseData.Application.Units;
 using BaseData.Application.Users;
 using BaseData.Contracts.MaterialCategories;
 using BaseData.Contracts.Materials;
@@ -74,6 +76,7 @@ public sealed class BaseDataModule : IAppModule
         services.AddBaseDataInfrastructure();
         services.AddScoped<MaterialService>();
         services.AddScoped<DepartmentService>();
+        services.AddScoped<UnitService>();
         services.AddScoped<MaterialCategoryService>();
         services.AddScoped<UserService>();
     }
@@ -82,11 +85,12 @@ public sealed class BaseDataModule : IAppModule
     {
         endpoints.MapMaterials();
         endpoints.MapDepartments();
+        endpoints.MapUnits();
         endpoints.MapMaterialCategories();
         endpoints.MapUsers();
     }
 
-    /// <summary>开通租户：生成唯一的租户管理员用户，建好预置角色并把管理员放进「租户管理员」角色（幂等，失败可重试）。</summary>
+    /// <summary>开通租户：生成唯一的租户管理员用户，预置常用计量单位，建好预置角色并把管理员放进「租户管理员」角色（幂等，失败可重试）。</summary>
     public async Task OnTenantProvisionedAsync(TenantProvisionContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -96,6 +100,8 @@ public sealed class BaseDataModule : IAppModule
         {
             throw new InvalidOperationException($"创建租户管理员失败：{admin.Error.Code.Code}");
         }
+
+        await context.Services.GetRequiredService<UnitService>().EnsureDefaultUnitsAsync(cancellationToken).ConfigureAwait(false);
 
         var roles = context.Services.GetRequiredService<IRoleProvisioning>();
         await roles.EnsurePresetRolesAsync(cancellationToken).ConfigureAwait(false);
