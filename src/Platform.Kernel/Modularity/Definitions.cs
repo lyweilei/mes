@@ -3,6 +3,9 @@ namespace Platform.Kernel.Modularity;
 /// <summary>功能权限项，如 <c>basedata.material.create</c>。显示名资源键为 <c>perm.{Code}</c>（docs/standards/05）。</summary>
 public sealed record PermissionDefinition(string Code)
 {
+    /// <summary>默认拥有本权限的预置角色（<see cref="Permissions.PresetRoles"/> 的键）。租户管理员隐含全部权限，不必列出；租户可复制预置角色后修改。</summary>
+    public IReadOnlyList<string> PresetRoles { get; init; } = [];
+
     /// <summary>显示名资源键。</summary>
     public string NameKey => $"perm.{Code}";
 }

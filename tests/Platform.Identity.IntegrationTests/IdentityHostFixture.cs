@@ -118,6 +118,7 @@ public sealed class IdentityHostFixture : IAsyncLifetime
                 services.RemoveAll<ISmsSender>();
                 services.AddSingleton<ISmsSender>(fixture.Sms);
                 services.AddTransient<IStartupFilter, WhoAmIStartupFilter>();
+                Platform.Testing.TestPermissionBypass.Install(services); // 本夹具不建租户表，权限计算放行
             });
         }
     }

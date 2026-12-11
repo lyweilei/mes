@@ -22,9 +22,17 @@ public sealed class MesHostFactory<TEntryPoint>(MesPostgresDatabase database) : 
     public IReadOnlyList<Type> TenantDbContextTypes { get; private set; } = [];
 
     /// <summary>以给定租户与用户调用宿主的客户端；<paramref name="userId"/> 为 <see langword="null"/> 时只有租户、没有用户。</summary>
-    public HttpClient CreateTenantClient(Guid tenantId, Guid? userId)
+    /// <param name="tenantId">租户。</param>
+    /// <param name="userId">用户；<see langword="null"/> 时只有租户。</param>
+    /// <param name="enforcePermissions">为 <see langword="true"/> 时该客户端的请求使用真实的权限计算（默认放行一切，见 <see cref="TestPermissionBypass"/>）。</param>
+    public HttpClient CreateTenantClient(Guid tenantId, Guid? userId, bool enforcePermissions = false)
     {
         var client = CreateClient();
+        if (enforcePermissions)
+        {
+            client.DefaultRequestHeaders.Add(TestPermissionBypass.EnforceHeader, "true");
+        }
+
         client.DefaultRequestHeaders.Add(TestAuthHandler.TenantHeader, tenantId.ToString());
         if (userId is { } user)
         {
@@ -78,6 +86,7 @@ public sealed class MesHostFactory<TEntryPoint>(MesPostgresDatabase database) : 
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<Platform.Kernel.MultiTenancy.ITenantEntitlements>(Entitlements);
+            TestPermissionBypass.Install(services);
 
             TenantDbContextTypes = [.. services
                 .Select(descriptor => descriptor.ServiceType)

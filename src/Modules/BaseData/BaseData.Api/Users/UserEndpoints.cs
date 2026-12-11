@@ -23,18 +23,21 @@ internal static class UserEndpoints
             (await service.ListAsync(
                 new UserListQuery { Keyword = keyword, DepartmentId = departmentId, IsEnabled = isEnabled, Page = page ?? 1, PageSize = pageSize ?? 20 },
                 cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(BaseDataPermissions.UserView)
             .WithName("ListUsers")
             .WithSummary("用户列表（分页；keyword 匹配账号 / 姓名 / 手机号，departmentId 只含直属）")
             .Produces<UserListResponse>();
 
         endpoints.MapGet(Resource + "/quota", async (UserService service, CancellationToken cancellationToken) =>
             (await service.GetQuotaAsync(cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(BaseDataPermissions.UserView)
             .WithName("GetUserQuota")
             .WithSummary("启用用户数「已用 / 购买」（停用的用户不占名额；limit 为空表示不限制）")
             .Produces<UserQuotaDto>();
 
         endpoints.MapGet(Item, async (Guid id, UserService service, CancellationToken cancellationToken) =>
             (await service.GetAsync(id, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(BaseDataPermissions.UserView)
             .WithName("GetUser")
             .WithSummary("单个用户")
             .Produces<UserDto>();
@@ -42,12 +45,14 @@ internal static class UserEndpoints
         endpoints.MapPost(Resource, async (SaveUserRequest request, UserService service, CancellationToken cancellationToken) =>
             (await service.CreateAsync(request, cancellationToken).ConfigureAwait(false))
                 .ToHttpResult(created => Results.Created($"/api/basedata{Resource}/{created.Id}", created)))
+            .RequirePermission(BaseDataPermissions.UserCreate)
             .WithName("CreateUser")
             .WithSummary("新增用户（同时登记登录账号；不发送任何通知）")
             .Produces<UserDto>(StatusCodes.Status201Created);
 
         endpoints.MapPut(Item, async (Guid id, SaveUserRequest request, UserService service, CancellationToken cancellationToken) =>
             (await service.UpdateAsync(id, request, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(BaseDataPermissions.UserUpdate)
             .WithName("UpdateUser")
             .WithSummary("修改用户（必须带回 version；账号、手机号不可改；停用即 isEnabled = false，停用后不能登录）")
             .Produces<UserDto>();

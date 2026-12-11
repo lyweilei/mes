@@ -21,12 +21,14 @@ internal static class DepartmentEndpoints
     {
         endpoints.MapGet(Resource, async (DepartmentService service, CancellationToken cancellationToken) =>
             (await service.ListAsync(cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(BaseDataPermissions.DepartmentView)
             .WithName("ListDepartments")
             .WithSummary("部门列表（全部部门，平铺；按 parentId 组树）")
             .Produces<DepartmentListResponse>();
 
         endpoints.MapGet(Item, async (Guid id, DepartmentService service, CancellationToken cancellationToken) =>
             (await service.GetAsync(id, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(BaseDataPermissions.DepartmentView)
             .WithName("GetDepartment")
             .WithSummary("单个部门")
             .Produces<DepartmentDto>();
@@ -34,18 +36,21 @@ internal static class DepartmentEndpoints
         endpoints.MapPost(Resource, async (SaveDepartmentRequest request, DepartmentService service, CancellationToken cancellationToken) =>
             (await service.CreateAsync(request, cancellationToken).ConfigureAwait(false))
                 .ToHttpResult(created => Results.Created($"/api/basedata{Resource}/{created.Id}", created)))
+            .RequirePermission(BaseDataPermissions.DepartmentCreate)
             .WithName("CreateDepartment")
             .WithSummary("新增部门")
             .Produces<DepartmentDto>(StatusCodes.Status201Created);
 
         endpoints.MapPut(Item, async (Guid id, SaveDepartmentRequest request, DepartmentService service, CancellationToken cancellationToken) =>
             (await service.UpdateAsync(id, request, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(BaseDataPermissions.DepartmentUpdate)
             .WithName("UpdateDepartment")
             .WithSummary("修改部门（必须带回 version；编码不可改；停用即 isEnabled = false）")
             .Produces<DepartmentDto>();
 
         endpoints.MapDelete(Item, async (Guid id, DepartmentService service, CancellationToken cancellationToken) =>
             (await service.DeleteAsync(id, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(BaseDataPermissions.DepartmentDelete)
             .WithName("DeleteDepartment")
             .WithSummary("删除部门（有下级或有用户时不可删除）")
             .Produces(StatusCodes.Status204NoContent);

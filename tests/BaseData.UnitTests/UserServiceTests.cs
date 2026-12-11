@@ -7,6 +7,7 @@ using NSubstitute;
 using Platform.Kernel.Accounts;
 using Platform.Kernel.Errors;
 using Platform.Kernel.MultiTenancy;
+using Platform.Kernel.Permissions;
 
 namespace BaseData.UnitTests;
 
@@ -31,7 +32,9 @@ public class UserServiceTests
         _entitlements.GetUserLimitAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns((int?)null);
         _repository.ExecuteInTransactionAsync(Arg.Any<Func<CancellationToken, Task<int>>>(), Arg.Any<CancellationToken>())
             .Returns(call => call.Arg<Func<CancellationToken, Task<int>>>()(CancellationToken));
-        _service = new UserService(_repository, _accounts, _entitlements, _tenant, new FakeTimeProvider());
+        var scopes = Substitute.For<IDataScopeProvider>();
+        scopes.GetAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(DataScope.Everything);
+        _service = new UserService(_repository, _accounts, _entitlements, scopes, _tenant, new FakeTimeProvider());
     }
 
     [Fact]

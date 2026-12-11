@@ -1,0 +1,50 @@
+namespace Platform.Kernel.Permissions;
+
+/// <summary>当前用户的功能权限。Scoped，同一请求内只读一次库；权限变更在下一个请求即生效（F-K07）。</summary>
+public interface IPermissionService
+{
+    /// <summary>当前用户的有效功能权限；未登录或没有任何角色时为 <see cref="EffectivePermissions.None"/>。</summary>
+    Task<EffectivePermissions> GetAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>当前用户对某业务对象的数据范围。</summary>
+public interface IDataScopeProvider
+{
+    /// <summary>角色上为该对象单独设定的范围优先，否则用角色的默认范围；多个角色取并集；租户管理员为全部。</summary>
+    Task<DataScope> GetAsync(string objectCode, CancellationToken cancellationToken);
+}
+
+/// <summary>当前用户对某业务对象的字段权限。</summary>
+public interface IFieldAccessProvider
+{
+    /// <summary>
+    /// 每个角色未设置的字段按可编辑算，多个角色取最宽松的：只有所有角色都限制该字段时才受限。租户管理员不受限。
+    /// </summary>
+    Task<FieldAccess> GetAsync(string objectCode, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// 组织架构（部门、用户所属部门）由基础资料模块持有，内核只通过本抽象读取，用于展开数据权限范围。
+/// 由基础资料模块实现，在调用方的租户上下文内执行。
+/// </summary>
+public interface IOrganizationDirectory
+{
+    /// <summary>用户所属的部门；没有则为空。</summary>
+    Task<IReadOnlySet<Guid>> GetUserDepartmentIdsAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>给定用户 ID 中真实存在的那些（设置角色成员时校验）。</summary>
+    Task<IReadOnlySet<Guid>> GetExistingUserIdsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken);
+
+    /// <summary>给定部门及其全部下级部门。</summary>
+    Task<IReadOnlySet<Guid>> ExpandWithDescendantsAsync(IReadOnlyCollection<Guid> departmentIds, CancellationToken cancellationToken);
+}
+
+/// <summary>开通租户时由业务模块调用的角色初始化入口（BE-402 开通流程中，基础资料创建管理员之后）。</summary>
+public interface IRoleProvisioning
+{
+    /// <summary>创建（缺失的）预置角色及其功能权限，幂等。</summary>
+    Task EnsurePresetRolesAsync(CancellationToken cancellationToken);
+
+    /// <summary>把用户加入预置角色，幂等。</summary>
+    Task AddUserToPresetRoleAsync(string presetKey, Guid userId, CancellationToken cancellationToken);
+}

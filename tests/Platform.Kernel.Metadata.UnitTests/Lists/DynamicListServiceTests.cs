@@ -5,6 +5,7 @@ using Platform.Kernel.Errors;
 using Platform.Kernel.Metadata.Lists;
 using Platform.Kernel.Modularity;
 using Platform.Kernel.MultiTenancy;
+using Platform.Kernel.Permissions;
 using Platform.Kernel.Schemas;
 
 namespace Platform.Kernel.Metadata.UnitTests.Lists;
@@ -100,11 +101,14 @@ public class DynamicListServiceTests
         var fieldProvider = Substitute.For<IObjectFieldProvider>();
         fieldProvider.GetAsync(ListTestFields.ObjectCode, Arg.Any<CancellationToken>()).Returns(ListTestFields.Create());
 
+        var fieldAccess = Substitute.For<IFieldAccessProvider>();
+        fieldAccess.GetAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(FieldAccess.Unrestricted);
+
         var registry = Substitute.For<IBusinessObjectRegistry>();
         registry.Find(ListTestFields.ObjectCode).Returns(new BusinessObjectDefinition(ListTestFields.ObjectCode, ListTestFields.TableName));
 
         var services = Substitute.For<IServiceProvider>();
-        return new DynamicListService(fieldProvider, registry, new FakeTenantContext(withTenant ? Guid.CreateVersion7() : null), services);
+        return new DynamicListService(fieldProvider, fieldAccess, registry, new FakeTenantContext(withTenant ? Guid.CreateVersion7() : null), services);
     }
 
     private sealed class FakeTenantContext(Guid? tenantId) : ITenantContext

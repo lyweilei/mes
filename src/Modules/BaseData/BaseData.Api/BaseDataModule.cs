@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.Kernel.Modularity;
+using Platform.Kernel.Permissions;
 using Platform.Kernel.Schemas;
 
 namespace BaseData.Api;
@@ -20,9 +21,12 @@ public sealed class BaseDataModule : IAppModule
 {
     public string Code => "basedata";
 
-    public IEnumerable<PermissionDefinition> Permissions => [];
+    public IEnumerable<PermissionDefinition> Permissions => BaseDataPermissions.All;
 
     public IEnumerable<MenuDefinition> Menus => [];
+
+    /// <summary>部门、用户按数据范围过滤（F-K07）；物料没有部门归属，不做数据范围。</summary>
+    public IEnumerable<string> DataScopeObjects => [BaseData.Application.BaseDataDataScopes.User, BaseData.Application.BaseDataDataScopes.Department];
 
     public IEnumerable<BusinessObjectDefinition> BusinessObjects =>
     [
@@ -69,15 +73,19 @@ public sealed class BaseDataModule : IAppModule
         endpoints.MapUsers();
     }
 
-    /// <summary>开通租户：生成唯一的租户管理员用户（幂等，失败可重试）。</summary>
+    /// <summary>开通租户：生成唯一的租户管理员用户，建好预置角色并把管理员放进「租户管理员」角色（幂等，失败可重试）。</summary>
     public async Task OnTenantProvisionedAsync(TenantProvisionContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        var result = await context.Services.GetRequiredService<UserService>().ProvisionTenantAdminAsync(context.AdminPhone, cancellationToken).ConfigureAwait(false);
-        if (result.IsFailure)
+        var admin = await context.Services.GetRequiredService<UserService>().ProvisionTenantAdminAsync(context.AdminPhone, cancellationToken).ConfigureAwait(false);
+        if (admin.IsFailure)
         {
-            throw new InvalidOperationException($"创建租户管理员失败：{result.Error.Code.Code}");
+            throw new InvalidOperationException($"创建租户管理员失败：{admin.Error.Code.Code}");
         }
+
+        var roles = context.Services.GetRequiredService<IRoleProvisioning>();
+        await roles.EnsurePresetRolesAsync(cancellationToken).ConfigureAwait(false);
+        await roles.AddUserToPresetRoleAsync(PresetRoles.Admin, admin.Value, cancellationToken).ConfigureAwait(false);
     }
 }

@@ -4,6 +4,7 @@ using BaseData.Application.Users;
 using BaseData.Infrastructure.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.Kernel.Data;
+using Platform.Kernel.Permissions;
 
 namespace BaseData.Infrastructure;
 
@@ -17,6 +18,7 @@ public static class BaseDataInfrastructureExtensions
         services.AddScoped<IDepartmentRepository, DepartmentRepository>();
         services.AddScoped<IDepartmentUserDirectory, DepartmentUserDirectory>();
         services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IOrganizationDirectory, OrganizationDirectory>();
         return services;
     }
 }

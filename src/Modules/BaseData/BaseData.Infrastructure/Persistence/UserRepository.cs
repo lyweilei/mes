@@ -27,12 +27,22 @@ internal sealed class UserRepository(BaseDataDbContext db, ITenantContext tenant
         await db.Database.ExecuteSqlAsync($"select pg_advisory_xact_lock(hashtextextended({key}, 0))", cancellationToken).ConfigureAwait(false);
     }
 
-    public Task<bool> TenantAdminExistsAsync(CancellationToken cancellationToken) =>
-        db.Users.AnyAsync(user => user.IsTenantAdmin, cancellationToken);
+    public async Task<Guid?> FindTenantAdminIdAsync(CancellationToken cancellationToken) =>
+        await db.Users.AsNoTracking().Where(user => user.IsTenantAdmin).Select(user => (Guid?)user.Id).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
 
-    public async Task<(IReadOnlyList<AppUser> Items, int Total)> QueryAsync(UserListQuery query, CancellationToken cancellationToken)
+    public async Task<(IReadOnlyList<AppUser> Items, int Total)> QueryAsync(UserListQuery query, Platform.Kernel.Permissions.DataScope scope, Guid? currentUserId, CancellationToken cancellationToken)
     {
         var users = db.Users.AsNoTracking();
+        if (!scope.All)
+        {
+            // 数据范围：范围含「本人」则含自己；其余按所属部门（ID 集合参数化传入，不拼接 SQL）
+            var departmentIds = scope.DepartmentIds.ToList();
+            var includeSelf = scope.Self;
+            users = users.Where(user =>
+                (includeSelf && user.Id == currentUserId)
+                || user.Departments.Any(item => departmentIds.Contains(item.DepartmentId)));
+        }
+
         if (!string.IsNullOrWhiteSpace(query.Keyword))
         {
             var pattern = $"%{EscapeLike(query.Keyword.Trim())}%";

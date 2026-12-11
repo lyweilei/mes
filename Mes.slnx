@@ -8,6 +8,7 @@
     <Project Path="src/Platform.Kernel.Idempotency/Platform.Kernel.Idempotency.csproj" />
     <Project Path="src/Platform.Kernel.ImportExport/Platform.Kernel.ImportExport.csproj" />
     <Project Path="src/Platform.Kernel.Metadata/Platform.Kernel.Metadata.csproj" />
+    <Project Path="src/Platform.Kernel.Permissions/Platform.Kernel.Permissions.csproj" />
     <Project Path="src/Platform.Kernel.Web/Platform.Kernel.Web.csproj" />
     <Project Path="src/Platform.Kernel/Platform.Kernel.csproj" />
     <Project Path="src/Platform.Observability/Platform.Observability.csproj" />

@@ -5,6 +5,7 @@ using BuildingBlocks.Errors;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 using Platform.Kernel.MultiTenancy;
+using Platform.Kernel.Permissions;
 
 namespace BaseData.UnitTests;
 
@@ -27,7 +28,14 @@ public class DepartmentServiceTests
             .Returns(call => call.Arg<Func<CancellationToken, Task<Result<DepartmentDto>>>>()(CancellationToken));
         _repository.ExecuteInTransactionAsync(Arg.Any<Func<CancellationToken, Task<Result>>>(), Arg.Any<CancellationToken>())
             .Returns(call => call.Arg<Func<CancellationToken, Task<Result>>>()(CancellationToken));
-        _service = new DepartmentService(_repository, _users, _tenant, new FakeTimeProvider());
+        _service = new DepartmentService(_repository, _users, Unrestricted(), Substitute.For<IOrganizationDirectory>(), _tenant, new FakeTimeProvider());
+    }
+
+    private static IDataScopeProvider Unrestricted()
+    {
+        var scopes = Substitute.For<IDataScopeProvider>();
+        scopes.GetAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(DataScope.Everything);
+        return scopes;
     }
 
     [Fact]

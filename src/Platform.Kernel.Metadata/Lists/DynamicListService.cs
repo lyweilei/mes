@@ -13,6 +13,7 @@ using Platform.Kernel.Data;
 using Platform.Kernel.Errors;
 using Platform.Kernel.Lists;
 using Platform.Kernel.MultiTenancy;
+using Platform.Kernel.Permissions;
 using Platform.Kernel.Schemas;
 
 namespace Platform.Kernel.Metadata.Lists;
@@ -23,6 +24,7 @@ namespace Platform.Kernel.Metadata.Lists;
 /// </summary>
 internal sealed class DynamicListService(
     IObjectFieldProvider fieldProvider,
+    IFieldAccessProvider fieldAccess,
     IBusinessObjectRegistry registry,
     ITenantContext tenantContext,
     IServiceProvider services) : IDynamicListService, IListSchemaProvider, IListRowSource
@@ -50,7 +52,7 @@ internal sealed class DynamicListService(
 
         var schema = query.Schema;
         if (registry.Find(schema.ObjectCode) is not { } businessObject
-            || await fieldProvider.GetAsync(schema.ObjectCode, cancellationToken).ConfigureAwait(false) is not { } fieldSet)
+            || await GetAccessibleFieldsAsync(schema.ObjectCode, cancellationToken).ConfigureAwait(false) is not { } fieldSet)
         {
             yield break;
         }
@@ -78,6 +80,19 @@ internal sealed class DynamicListService(
         }
     }
 
+    /// <summary>字段清单，已按当前用户的字段权限处理：隐藏的字段不能出现在列、筛选、排序与导出里（F-K07）。</summary>
+    private async Task<ObjectFieldSet?> GetAccessibleFieldsAsync(string objectCode, CancellationToken cancellationToken)
+    {
+        var fieldSet = await fieldProvider.GetAsync(objectCode, cancellationToken).ConfigureAwait(false);
+        if (fieldSet is null)
+        {
+            return null;
+        }
+
+        var access = await fieldAccess.GetAsync(objectCode, cancellationToken).ConfigureAwait(false);
+        return fieldSet.Apply(access);
+    }
+
     public async Task<Result<ListSchema>> GetSchemaAsync(string objectCode, CancellationToken cancellationToken)
     {
         if (!tenantContext.IsResolved)
@@ -85,7 +100,7 @@ internal sealed class DynamicListService(
             return AuthErrors.SessionExpired;
         }
 
-        var fieldSet = await fieldProvider.GetAsync(objectCode, cancellationToken).ConfigureAwait(false);
+        var fieldSet = await GetAccessibleFieldsAsync(objectCode, cancellationToken).ConfigureAwait(false);
         return fieldSet is null ? AppError.NotFound($"业务对象 {objectCode} 未登记") : ListSchemaFactory.Create(fieldSet);
     }
 
@@ -98,7 +113,7 @@ internal sealed class DynamicListService(
         }
 
         if (registry.Find(objectCode) is not { } businessObject
-            || await fieldProvider.GetAsync(objectCode, cancellationToken).ConfigureAwait(false) is not { } fieldSet)
+            || await GetAccessibleFieldsAsync(objectCode, cancellationToken).ConfigureAwait(false) is not { } fieldSet)
         {
             return AppError.NotFound($"业务对象 {objectCode} 未登记");
         }

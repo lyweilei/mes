@@ -5,6 +5,7 @@ using BuildingBlocks.Errors;
 using Platform.Kernel.Accounts;
 using Platform.Kernel.Errors;
 using Platform.Kernel.MultiTenancy;
+using Platform.Kernel.Permissions;
 
 namespace BaseData.Application.Users;
 
@@ -18,6 +19,7 @@ public sealed class UserService(
     IUserRepository repository,
     ITenantUserAccountRegistry accounts,
     ITenantEntitlements entitlements,
+    IDataScopeProvider scopes,
     ITenantContext tenantContext,
     TimeProvider timeProvider)
 {
@@ -34,7 +36,9 @@ public sealed class UserService(
             return new AppError(CommonErrors.RequestInvalid, detail: $"page ≥ 1，pageSize 在 1–{UserListQuery.MaxPageSize} 之间");
         }
 
-        var (items, total) = await repository.ExecuteInTransactionAsync(token => repository.QueryAsync(query, token), cancellationToken).ConfigureAwait(false);
+        var scope = await scopes.GetAsync(BaseDataDataScopes.User, cancellationToken).ConfigureAwait(false);
+        var (items, total) = await repository.ExecuteInTransactionAsync(
+            token => repository.QueryAsync(query, scope, tenantContext.UserId, token), cancellationToken).ConfigureAwait(false);
         return new UserListResponse { Items = [.. items.Select(ToDto)], Total = total, Page = query.Page, PageSize = query.PageSize };
     }
 
@@ -45,8 +49,9 @@ public sealed class UserService(
             return AuthErrors.SessionExpired;
         }
 
+        var scope = await scopes.GetAsync(BaseDataDataScopes.User, cancellationToken).ConfigureAwait(false);
         var user = await repository.ExecuteInTransactionAsync(token => repository.FindAsync(id, token), cancellationToken).ConfigureAwait(false);
-        return user is null ? AppError.NotFound() : ToDto(user);
+        return user is null || !CanSee(scope, user) ? AppError.NotFound() : ToDto(user); // 范围之外与不存在不作区分
     }
 
     public async Task<Result<UserDto>> CreateAsync(SaveUserRequest request, CancellationToken cancellationToken)
@@ -66,23 +71,26 @@ public sealed class UserService(
 
     /// <summary>
     /// 开通租户时创建租户管理员（PRD F-A07；<c>OnTenantProvisionedAsync</c> 调用）。调用方须已把租户上下文设为新租户（没有用户）。
-    /// <b>幂等</b>：本租户已有管理员则直接成功（BE-402 要求开通失败可重试不重复）。
+    /// <b>幂等</b>：本租户已有管理员则直接返回其用户 ID（BE-402 要求开通失败可重试不重复）。
     /// </summary>
-    public async Task<Result> ProvisionTenantAdminAsync(string adminPhone, CancellationToken cancellationToken)
+    public async Task<Result<Guid>> ProvisionTenantAdminAsync(string adminPhone, CancellationToken cancellationToken)
     {
         if (!tenantContext.IsResolved)
         {
             return AuthErrors.SessionExpired;
         }
 
-        if (await repository.ExecuteInTransactionAsync(repository.TenantAdminExistsAsync, cancellationToken).ConfigureAwait(false))
+        if (await repository.ExecuteInTransactionAsync(repository.FindTenantAdminIdAsync, cancellationToken).ConfigureAwait(false) is { } existing)
         {
-            return Result.Ok();
+            return existing;
         }
 
         var created = await CreateCoreAsync(() => AppUser.CreateTenantAdmin(adminPhone, timeProvider.GetUtcNow()), enforceQuota: false, cancellationToken).ConfigureAwait(false);
-        return created.IsSuccess ? Result.Ok() : created.Error;
+        return created.IsSuccess ? created.Value.Id : created.Error;
     }
+
+    private bool CanSee(DataScope scope, AppUser user) =>
+        DataScopeRules.CanSeeUser(scope, tenantContext.UserId, user.Id, user.DepartmentIds);
 
     private async Task<Result<UserDto>> CreateCoreAsync(Func<Result<AppUser>> build, bool enforceQuota, CancellationToken cancellationToken)
     {
@@ -176,13 +184,14 @@ public sealed class UserService(
             return unauthorized;
         }
 
+        var scope = await scopes.GetAsync(BaseDataDataScopes.User, cancellationToken).ConfigureAwait(false);
         (Guid UserId, bool Previous)? synced = null;
         try
         {
             return await repository.ExecuteInTransactionAsync<Result<UserDto>>(
                 async token =>
                 {
-                    if (await repository.FindAsync(id, token).ConfigureAwait(false) is not { } user)
+                    if (await repository.FindAsync(id, token).ConfigureAwait(false) is not { } user || !CanSee(scope, user))
                     {
                         return AppError.NotFound();
                     }

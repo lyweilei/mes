@@ -8,6 +8,7 @@ using Platform.Kernel.Errors;
 using Platform.Kernel.Forms;
 using Platform.Kernel.Metadata;
 using Platform.Kernel.MultiTenancy;
+using Platform.Kernel.Permissions;
 using Platform.Kernel.Schemas;
 
 using FieldError = BuildingBlocks.Errors.FieldError;
@@ -22,6 +23,7 @@ namespace BaseData.Application.Materials;
 public sealed class MaterialService(
     IMaterialRepository repository,
     IObjectFieldProvider fieldProvider,
+    IFieldAccessProvider fieldAccess,
     IDynamicListService listService,
     ITenantContext tenantContext,
     TimeProvider timeProvider)
@@ -217,14 +219,27 @@ public sealed class MaterialService(
     {
         Id = material.Id,
         Version = material.Version,
-        Values = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
-        {
-            [MaterialFields.Code] = JsonSerializer.SerializeToElement(material.Code),
-            [MaterialFields.Name] = JsonSerializer.SerializeToElement(material.Name),
-            [MaterialFields.UnitName] = JsonSerializer.SerializeToElement(material.UnitName),
-            [ExtensionValues.ValuesKey] = JsonSerializer.SerializeToElement(ExtensionValues.Visible(material.Ext, fields)),
-        },
+        Values = ToValues(material, fields),
     };
+
+    /// <summary>记录值；字段清单里没有的预置字段（被字段权限隐藏）不返回。</summary>
+    private static Dictionary<string, JsonElement> ToValues(Material material, ObjectFieldSet fields)
+    {
+        var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        AddIfVisible(MaterialFields.Code, material.Code);
+        AddIfVisible(MaterialFields.Name, material.Name);
+        AddIfVisible(MaterialFields.UnitName, material.UnitName);
+        values[ExtensionValues.ValuesKey] = JsonSerializer.SerializeToElement(ExtensionValues.Visible(material.Ext, fields));
+        return values;
+
+        void AddIfVisible(string key, string value)
+        {
+            if (fields.Fields.Any(field => field.Key == key))
+            {
+                values[key] = JsonSerializer.SerializeToElement(value);
+            }
+        }
+    }
 
     /// <summary>预置文本字段：字符串或 <c>null</c>；缺省为 <c>null</c>。</summary>
     private static Dictionary<string, string?> ReadTexts(SaveRecordRequest request, out AppError? invalid)
@@ -253,9 +268,13 @@ public sealed class MaterialService(
     private static AppError CodeDuplicated(string code) =>
         new(CommonErrors.CodeDuplicated, new Dictionary<string, object?>(StringComparer.Ordinal) { ["code"] = code });
 
-    private async Task<ObjectFieldSet> GetFieldsAsync(CancellationToken cancellationToken) =>
-        await fieldProvider.GetAsync(MaterialObject.Code, cancellationToken).ConfigureAwait(false)
-        ?? throw new InvalidOperationException($"业务对象 {MaterialObject.Code} 未登记到元数据内核。");
+    /// <summary>字段清单，已按当前用户的字段权限处理（F-K07）：隐藏的字段不返回、不接受；只读的字段不能改。</summary>
+    private async Task<ObjectFieldSet> GetFieldsAsync(CancellationToken cancellationToken)
+    {
+        var fields = await fieldProvider.GetAsync(MaterialObject.Code, cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidOperationException($"业务对象 {MaterialObject.Code} 未登记到元数据内核。");
+        return fields.Apply(await fieldAccess.GetAsync(MaterialObject.Code, cancellationToken).ConfigureAwait(false));
+    }
 
     private AppError? RequireUser() =>
         tenantContext.IsResolved && tenantContext.UserId is not null ? null : new AppError(AuthErrors.SessionExpired);

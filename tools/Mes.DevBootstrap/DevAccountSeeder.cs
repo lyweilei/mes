@@ -2,6 +2,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Platform.Identity.Accounts;
 using Platform.Kernel.Accounts;
+using Platform.Kernel.MultiTenancy;
+using Platform.Kernel.Permissions;
 
 namespace Mes.DevBootstrap;
 
@@ -35,6 +37,7 @@ internal sealed class DevAccountSeeder(IServiceProvider services, string ownerCo
 
                 Console.WriteLine($"  账号 {phone} 已存在（租户 {tenantId}，用户 {userId}），跳过");
                 await EnsureUserRowAsync(tenantId, userId, phone, cancellationToken);
+                await EnsureRolesAsync(tenantId, userId, cancellationToken);
                 return true;
             }
 
@@ -52,6 +55,7 @@ internal sealed class DevAccountSeeder(IServiceProvider services, string ownerCo
 
         Console.WriteLine($"  已登记账号 {phone}（租户 {tenantId}，用户 {userId}）");
         await EnsureUserRowAsync(tenantId, userId, phone, cancellationToken);
+        await EnsureRolesAsync(tenantId, userId, cancellationToken);
         return true;
     }
 
@@ -90,6 +94,40 @@ internal sealed class DevAccountSeeder(IServiceProvider services, string ownerCo
         await transaction.CommitAsync(cancellationToken);
 
         Console.WriteLine(inserted > 0 ? $"  已补用户资料 {phone}" : $"  用户资料 {phone} 已存在，跳过");
+    }
+
+    /// <summary>
+    /// 建好预置角色（已有则按当前权限目录同步），租户管理员放进「租户管理员」角色（BE-106）；与开通租户时基础资料做的一致。
+    /// 普通开发账号不加角色，需要时在角色管理里分配。
+    /// </summary>
+    private async Task EnsureRolesAsync(Guid tenantId, Guid userId, CancellationToken cancellationToken)
+    {
+        await using var scope = services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ITenantContextInitializer>().Initialize(tenantId, null);
+        var roles = scope.ServiceProvider.GetRequiredService<IRoleProvisioning>();
+        await roles.EnsurePresetRolesAsync(cancellationToken);
+
+        if (await IsTenantAdminAsync(tenantId, userId, cancellationToken))
+        {
+            await roles.AddUserToPresetRoleAsync(PresetRoles.Admin, userId, cancellationToken);
+            Console.WriteLine($"  已把 {userId} 放进预置角色「租户管理员」");
+        }
+    }
+
+    private async Task<bool> IsTenantAdminAsync(Guid tenantId, Guid userId, CancellationToken cancellationToken)
+    {
+        await using var dataSource = NpgsqlDataSource.Create(ownerConnectionString);
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using (var setTenant = new NpgsqlCommand("SELECT set_config('app.tenant_id', $1, true)", connection, transaction))
+        {
+            setTenant.Parameters.Add(new NpgsqlParameter { Value = tenantId.ToString() });
+            await setTenant.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await using var query = new NpgsqlCommand("SELECT is_tenant_admin FROM basedata.app_user WHERE id = $1", connection, transaction);
+        query.Parameters.Add(new NpgsqlParameter { Value = userId });
+        return await query.ExecuteScalarAsync(cancellationToken) is true;
     }
 
     private static bool Fail(string message)

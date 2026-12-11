@@ -23,11 +23,11 @@ public interface IUserRepository
     /// </summary>
     Task LockQuotaAsync(CancellationToken cancellationToken);
 
-    /// <summary>本租户是否已有租户管理员。</summary>
-    Task<bool> TenantAdminExistsAsync(CancellationToken cancellationToken);
+    /// <summary>本租户租户管理员的用户 ID；还没有则为 <see langword="null"/>。</summary>
+    Task<Guid?> FindTenantAdminIdAsync(CancellationToken cancellationToken);
 
-    /// <summary>按条件分页查询（只读），按账号排序。</summary>
-    Task<(IReadOnlyList<AppUser> Items, int Total)> QueryAsync(UserListQuery query, CancellationToken cancellationToken);
+    /// <summary>按条件分页查询（只读），按账号排序；只返回 <paramref name="scope"/> 数据范围内的用户（<paramref name="currentUserId"/> 为当前用户，供「本人」范围）。</summary>
+    Task<(IReadOnlyList<AppUser> Items, int Total)> QueryAsync(UserListQuery query, Platform.Kernel.Permissions.DataScope scope, Guid? currentUserId, CancellationToken cancellationToken);
 
     /// <summary>按 ID 取部门的启用状态与名称（只含存在的）。</summary>
     Task<IReadOnlyList<DepartmentRef>> FindDepartmentsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);

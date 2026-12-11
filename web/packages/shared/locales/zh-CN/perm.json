@@ -1,4 +1,6 @@
 {
   "error.perm.field.readonly": "字段「{field}」没有修改权限",
-  "error.perm.function.denied": "没有执行该操作的权限"
+  "error.perm.function.denied": "没有执行该操作的权限",
+  "error.perm.role.name_duplicated": "角色名称「{name}」已存在",
+  "error.perm.role.preset_readonly": "预置角色不能修改、删除或调整成员，请复制后再修改"
 }

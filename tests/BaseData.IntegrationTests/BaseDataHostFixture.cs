@@ -35,9 +35,12 @@ public sealed class BaseDataHostFixture : IAsyncLifetime
         await Database.DisposeAsync();
     }
 
-    /// <summary>以给定租户与用户调用宿主；默认新租户、新用户。</summary>
-    public HttpClient CreateClient(Guid? tenantId = null, Guid? userId = null, bool withUser = true) =>
-        Factory.CreateTenantClient(tenantId ?? Guid.CreateVersion7(), withUser ? userId ?? Guid.CreateVersion7() : null);
+    /// <summary>
+    /// 以给定租户与用户调用宿主；默认新租户、新用户。默认放行一切权限（见 <see cref="TestPermissionBypass"/>），
+    /// <paramref name="enforcePermissions"/> 为 <see langword="true"/> 时按该用户的角色真实计算（BE-106）。
+    /// </summary>
+    public HttpClient CreateClient(Guid? tenantId = null, Guid? userId = null, bool withUser = true, bool enforcePermissions = false) =>
+        Factory.CreateTenantClient(tenantId ?? Guid.CreateVersion7(), withUser ? userId ?? Guid.CreateVersion7() : null, enforcePermissions);
 
     /// <summary>设定租户购买的用户数（PRD F-O03），未设定则不限制。</summary>
     public void SetUserLimit(Guid tenantId, int limit) => Factory.Entitlements.SetUserLimit(tenantId, limit);
