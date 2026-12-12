@@ -93,7 +93,7 @@ export default defineConfigWithVueTs(
       'vue/custom-event-name-casing': ['error', 'camelCase'],
       'vue/no-undef-components': [
         'error',
-        { ignorePatterns: ['^el-', '^vxe-', '^router-(view|link)$', '^i18n-t$'] },
+        { ignorePatterns: ['^el-', '^vxe-', '^van-', '^router-(view|link)$', '^i18n-t$'] },
       ],
       // 禁止行内 style 写布局（§8）
       'vue/no-static-inline-styles': 'error',

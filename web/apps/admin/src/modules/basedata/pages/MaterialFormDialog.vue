@@ -44,8 +44,8 @@ const saving = ref(false)
 const title = computed(() =>
   t(
     props.recordId === null
-      ? 'ui.basedata.material_dev.dialog.create'
-      : 'ui.basedata.material_dev.dialog.edit',
+      ? 'ui.basedata.material.dialog.create'
+      : 'ui.basedata.material.dialog.edit',
   ),
 )
 

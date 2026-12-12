@@ -38,6 +38,7 @@ describe('field-draft', () => {
       options: null,
       scale: null,
       rules: { maxLength: 30 },
+      attachment: null,
     })
   })
 
@@ -154,5 +155,71 @@ describe('field-draft', () => {
     expect(fieldsOf(draft({ maxLength: 20000 }))).toEqual(['rules.maxLength:validation.max'])
     expect(fieldsOf(draft({ pattern: '[a-' }))).toEqual(['rules.pattern:validation.pattern'])
     expect(fieldsOf(draft({ pattern: '[A-Z]{2}\\d+' }))).toEqual([])
+  })
+
+  it('引用字段：创建带引用对象且必选，修改请求不再带', () => {
+    expect(fieldsOf(draft({ type: 'reference' }))).toEqual(['referenceObject:validation.required'])
+    const request = toCreateRequest(draft({ type: 'reference', referenceObject: 'basedata.unit' }))
+    expect(request).toMatchObject({ type: 'reference', referenceObject: 'basedata.unit' })
+    expect(toCreateRequest(draft({ referenceObject: 'basedata.unit' }))).not.toHaveProperty(
+      'referenceObject',
+    )
+    expect(toUpdateRequest(draft({ type: 'reference' }))).not.toHaveProperty('referenceObject')
+    expect(fieldsOf(draft({ type: 'reference' }), false)).toEqual([])
+  })
+
+  it('附件字段：配置只在有值时给出，扩展名统一小写并拆分', () => {
+    expect(toCreateRequest(draft({ type: 'attachment' })).attachment).toBeNull()
+    const request = toCreateRequest(
+      draft({
+        type: 'attachment',
+        attachmentMaxCount: 3,
+        attachmentMaxSizeMb: 10,
+        attachmentAccept: '.PDF, .png；.jpg',
+      }),
+    )
+    expect(request.attachment).toEqual({
+      maxCount: 3,
+      maxSizeMb: 10,
+      accept: ['.pdf', '.png', '.jpg'],
+    })
+    expect(toCreateRequest(draft({ attachmentMaxCount: 3 })).attachment).toBeNull()
+  })
+
+  it('附件字段校验：数量、大小边界与扩展名格式，路径同后端', () => {
+    expect(
+      fieldsOf(
+        draft({
+          type: 'attachment',
+          attachmentMaxCount: 21,
+          attachmentMaxSizeMb: 0,
+          attachmentAccept: 'pdf',
+        }),
+      ),
+    ).toEqual([
+      'attachment.maxCount:validation.max',
+      'attachment.maxSizeMb:validation.min',
+      'attachment.accept:validation.pattern',
+    ])
+    expect(fieldsOf(draft({ type: 'attachment', attachmentAccept: '.pdf' }))).toEqual([])
+  })
+
+  it('读取附件 / 引用字段还原草稿', () => {
+    const read = draftFromField({
+      key: 'ext.drawing',
+      source: 'custom',
+      type: 'attachment',
+      label: '图纸',
+      attachment: { maxCount: 2, accept: ['.pdf', '.dwg'] },
+    })
+    expect(read).toMatchObject({ attachmentMaxCount: 2, attachmentAccept: '.pdf, .dwg' })
+    expect(
+      draftFromField({
+        key: 'ext.unit',
+        source: 'custom',
+        type: 'reference',
+        reference: { objectCode: 'basedata.unit', lookupUrl: '/x' },
+      }).referenceObject,
+    ).toBe('basedata.unit')
   })
 })

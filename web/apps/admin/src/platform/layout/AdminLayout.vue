@@ -71,7 +71,7 @@ onMounted(() => {
     </el-aside>
     <el-container>
       <el-header class="admin-layout__header">
-        <UserMenu :user="shell.user" @logout="logout" />
+        <UserMenu :user="shell.user" @logout="logout" @profile="router.push({ name: 'profile' })" />
       </el-header>
       <el-main>
         <router-view />

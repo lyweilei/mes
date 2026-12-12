@@ -84,7 +84,7 @@ export function formatFieldValue(
   }
 }
 
-/** 渲染器能编辑的类型（FE-005 MVP）；其余类型按只读展示（引用、附件待后续任务） */
+/** 渲染器能编辑的类型（FE-005 MVP）；引用类型按只读展示；附件由 AttachmentUploader 渲染（FE-107） */
 const EDITABLE_TYPES = new Set([
   'text',
   'textarea',

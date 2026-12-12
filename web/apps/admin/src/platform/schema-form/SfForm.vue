@@ -167,6 +167,7 @@ watch(
             :field="item.field"
             :model-value="getFieldValue(values, item.field.key)"
             :readonly="readonly"
+            :object-code="schema.objectCode"
             :display="display"
             :error="fieldError(item.field.key)"
             @update:model-value="(value) => update(item.field, value)"

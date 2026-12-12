@@ -13,6 +13,10 @@ public static class KernelMenus
 
     public const string Audit = "kernel.audit";
 
+    public const string Field = "kernel.field";
+
+    public const string Form = "kernel.form";
+
     /// <summary>目录排在各业务模块之后；页面 key 约定见前端 <c>router/dynamic-routes.ts</c>：<c>/kernel/numbering</c> → <c>kernel.numbering.list</c>。</summary>
     public static IReadOnlyList<MenuDefinition> All { get; } =
     [
@@ -20,5 +24,7 @@ public static class KernelMenus
         new(Role, Root, "/kernel/role", KernelPermissions.RoleView, 10),
         new(Numbering, Root, "/kernel/numbering", KernelPermissions.NumberingView, 20),
         new(Audit, Root, "/kernel/audit", KernelPermissions.AuditView, 30),
+        new(Field, Root, "/kernel/field", KernelPermissions.FieldManage, 40),
+        new(Form, Root, "/kernel/form", KernelPermissions.FormManage, 50),
     ];
 }

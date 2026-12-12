@@ -15,6 +15,8 @@ import ElementPlus from 'element-plus'
 import { describe, expect, it } from 'vitest'
 import { nextTick, ref } from 'vue'
 
+import { API_CLIENTS, type ApiClients } from '@/platform/api/api-clients'
+
 import SfForm from './SfForm.vue'
 
 const sample = formSample as unknown as FormSchema
@@ -38,7 +40,15 @@ function mountForm(mode: FormMode = 'edit', overrides: Partial<FormSchema> = {})
       display: mode === 'create' ? null : record.display,
       original: mode === 'create' ? null : record.values,
     },
-    global: { plugins: [ElementPlus, i18n] },
+    global: {
+      plugins: [ElementPlus, i18n],
+      // 样例里有附件字段，其控件会取用 API 客户端（文件名查询）
+      provide: {
+        [API_CLIENTS]: {
+          kernel: { getAttachment: () => Promise.resolve({ fileName: '文件' }) },
+        } as unknown as ApiClients,
+      },
+    },
   })
   return { wrapper, values }
 }

@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { useApi } from '@/platform/api/api-clients'
 import { errorText, notifyError } from '@/platform/api/errors'
 
+import FieldAttachmentEditor from './FieldAttachmentEditor.vue'
 import FieldOptionsEditor from './FieldOptionsEditor.vue'
 import {
   CUSTOM_FIELD_TYPES,
@@ -15,16 +16,19 @@ import {
   MAX_TEXT_LENGTH,
   draftFromField,
   emptyDraft,
+  hasAttachment,
   hasLength,
   hasOptions,
   hasPattern,
   hasRange,
+  hasReference,
   toCreateRequest,
   toUpdateRequest,
   validateDraft,
   type FieldDraft,
 } from './field-draft'
 import { fieldTypeLabelKey } from './field-labels'
+import { useReferenceTargets } from './useReferenceTargets'
 
 /** 乐观并发冲突（BE-014）：别人已改过这个字段 */
 const CONCURRENCY_CONFLICT = 'common.concurrency.conflict'
@@ -73,16 +77,26 @@ const showScale = computed(() => draft.value.type === 'decimal')
 const showLength = computed(() => hasLength(draft.value.type))
 const showRange = computed(() => hasRange(draft.value.type))
 const showPattern = computed(() => hasPattern(draft.value.type))
+const showReference = computed(() => hasReference(draft.value.type))
+const showAttachment = computed(() => hasAttachment(draft.value.type))
 const showRules = computed(() => showLength.value || showRange.value || showPattern.value)
+
+const { targets, load: loadTargets, label: targetLabel } = useReferenceTargets()
 
 function reset(field: FieldDefinitionDto | null): void {
   editingKey.value = field?.key ?? null
   draft.value = field ? draftFromField(field) : emptyDraft()
   errorList.value = []
+  if (hasReference(draft.value.type)) {
+    void loadTargets()
+  }
 }
 
 function onTypeChange(type: FieldType): void {
   // 选择类型至少要有一个选项，切换过来时给一行空白选项
+  if (hasReference(type)) {
+    void loadTargets()
+  }
   if (hasOptions(type) && draft.value.options.length === 0) {
     draft.value.options.push({ value: '', label: '', disabled: false, saved: false })
   }
@@ -200,6 +214,24 @@ watch(
         <div class="field-edit__hint">{{ t('ui.kernel.field_manage.form.filterable_hint') }}</div>
       </el-form-item>
       <el-form-item
+        v-if="showReference"
+        :label="t('ui.kernel.field_manage.form.reference_object')"
+        :error="errors.get('referenceObject')"
+        required
+      >
+        <el-select v-model="draft.referenceObject" :disabled="!creating">
+          <el-option
+            v-for="item in targets"
+            :key="item.objectCode"
+            :value="item.objectCode"
+            :label="targetLabel(item.objectCode)"
+          />
+        </el-select>
+        <div class="field-edit__hint">
+          {{ t('ui.kernel.field_manage.form.reference_object_hint') }}
+        </div>
+      </el-form-item>
+      <el-form-item
         v-if="showOptions"
         :label="t('ui.kernel.field_manage.form.options')"
         :error="errors.get('options')"
@@ -214,6 +246,7 @@ watch(
       >
         <el-input-number v-model="draft.scale" :min="0" :max="MAX_SCALE" :value-on-clear="null" />
       </el-form-item>
+      <FieldAttachmentEditor v-if="showAttachment" v-model="draft" :errors="errors" />
       <el-divider v-if="showRules" content-position="left">
         {{ t('ui.kernel.field_manage.form.rules') }}
       </el-divider>

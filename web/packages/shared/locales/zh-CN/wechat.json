@@ -1,0 +1,8 @@
+{
+  "ui.wechat.home.empty": "暂无待办",
+  "ui.wechat.load_failed": "加载失败",
+  "ui.wechat.login.pending": "登录功能即将开放",
+  "ui.wechat.mine.phone": "登录手机号",
+  "ui.wechat.nav.mine": "我的",
+  "ui.wechat.open_in_wechat": "请在微信中打开"
+}
