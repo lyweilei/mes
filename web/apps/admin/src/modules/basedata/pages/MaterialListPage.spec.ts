@@ -3,11 +3,13 @@ import responseSample from '@contracts/material.query-response.json'
 import { createAppI18n, type ListQueryResponse, type ListSchema } from '@mes/shared'
 import { flushPromises, mount } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
-import { createPinia } from 'pinia'
+import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as VxeTable from 'vxe-table'
 
 import { API_CLIENTS, type ApiClients } from '@/platform/api/api-clients'
+import { vPermission } from '@/platform/directives/permission'
+import { usePermissionStore } from '@/platform/permission/permission.store'
 
 import MaterialListPage from './MaterialListPage.vue'
 
@@ -126,5 +128,60 @@ describe('MaterialListPage', () => {
     clickButton(t('common.action.cancel'), document.body.querySelector('.el-message-box')!)
     await settle()
     expect(api.basedata.deleteMaterial).not.toHaveBeenCalled()
+  })
+})
+
+describe('MaterialListPage 按钮级权限（QA-101）', () => {
+  function mountWith(codes: string[], isAdmin = false) {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    usePermissionStore().apply({ isAdmin, codes })
+    const api = fakeApi()
+    mount(MaterialListPage, {
+      global: {
+        plugins: [ElementPlus, VxeTable, i18n, pinia],
+        directives: { permission: vPermission },
+        provide: { [API_CLIENTS]: api as unknown as ApiClients },
+      },
+      attachTo: document.body,
+    })
+    return api
+  }
+
+  // v-permission 用 display:none 隐藏，所以只算仍然可见的按钮
+  const buttonTexts = () =>
+    [...document.body.querySelectorAll('button')]
+      .filter((b) => b.style.display !== 'none')
+      .map((b) => b.textContent?.trim())
+  const actions = () => [
+    t('common.action.create'),
+    t('common.action.edit'),
+    t('common.action.delete'),
+    t('ui.kernel.audit.record_title'),
+  ]
+
+  it('只有查看权限：新增 / 修改 / 删除 / 变更记录按钮都不显示', async () => {
+    mountWith(['basedata.material.view'])
+    await settle()
+    for (const text of actions()) {
+      expect(buttonTexts()).not.toContain(text)
+    }
+  })
+
+  it('有新增和修改、没有删除：只显示对应的按钮', async () => {
+    mountWith(['basedata.material.view', 'basedata.material.create', 'basedata.material.update'])
+    await settle()
+    expect(buttonTexts()).toContain(t('common.action.create'))
+    expect(buttonTexts()).toContain(t('common.action.edit'))
+    expect(buttonTexts()).not.toContain(t('common.action.delete'))
+    expect(buttonTexts()).not.toContain(t('ui.kernel.audit.record_title'))
+  })
+
+  it('租户管理员显示全部按钮', async () => {
+    mountWith([], true)
+    await settle()
+    for (const text of actions()) {
+      expect(buttonTexts()).toContain(text)
+    }
   })
 })
