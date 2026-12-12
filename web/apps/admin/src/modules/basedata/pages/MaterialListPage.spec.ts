@@ -9,7 +9,7 @@ import * as VxeTable from 'vxe-table'
 
 import { API_CLIENTS, type ApiClients } from '@/platform/api/api-clients'
 
-import MaterialDevPage from './MaterialDevPage.vue'
+import MaterialListPage from './MaterialListPage.vue'
 
 const i18n = createAppI18n()
 const t = i18n.global.t
@@ -42,7 +42,7 @@ const settle = async () => {
 }
 
 function mountPage(api = fakeApi()) {
-  const wrapper = mount(MaterialDevPage, {
+  const wrapper = mount(MaterialListPage, {
     global: {
       plugins: [ElementPlus, VxeTable, i18n, createPinia()],
       provide: { [API_CLIENTS]: api as unknown as ApiClients },
@@ -66,7 +66,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('MaterialDevPage', () => {
+describe('MaterialListPage', () => {
   it('取物料列表 Schema，表格经物料查询接口取数', async () => {
     const { wrapper, api } = mountPage()
     await settle()
@@ -82,7 +82,7 @@ describe('MaterialDevPage', () => {
     api.kernel.getListSchema.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     const { wrapper } = mountPage(api)
     await settle()
-    expect(wrapper.text()).toContain(t('ui.basedata.material_dev.schema_failed'))
+    expect(wrapper.text()).toContain(t('ui.basedata.material.schema_failed'))
     expect(document.body.textContent).toContain(t('common.error.network'))
 
     await wrapper.find('.el-result button').trigger('click')
@@ -110,7 +110,7 @@ describe('MaterialDevPage', () => {
     await settle()
     const box = document.body.querySelector('.el-message-box')!
     expect(box.textContent).toContain(
-      t('ui.basedata.material_dev.delete_confirm', { code: String(firstRow.values.code) }),
+      t('ui.basedata.material.delete_confirm', { code: String(firstRow.values.code) }),
     )
     clickButton(t('common.action.delete'), box)
     await settle()

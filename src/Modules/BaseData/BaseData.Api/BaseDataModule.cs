@@ -37,6 +37,9 @@ public sealed class BaseDataModule : IAppModule
         new("basedata.root", null, null, null, 10),
         new("basedata.department", "basedata.root", "/basedata/department", BaseDataPermissions.DepartmentView, 10),
         new("basedata.user", "basedata.root", "/basedata/user", BaseDataPermissions.UserView, 20),
+        new("basedata.unit", "basedata.root", "/basedata/unit", BaseDataPermissions.UnitView, 30),
+        new("basedata.material_category", "basedata.root", "/basedata/material-category", BaseDataPermissions.MaterialCategoryView, 40),
+        new("basedata.material", "basedata.root", "/basedata/material", BaseDataPermissions.MaterialView, 50),
     ];
 
     /// <summary>部门、用户按数据范围过滤（F-K07）；物料没有部门归属，不做数据范围。</summary>

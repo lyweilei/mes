@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// 仅开发环境：Schema 表格（FE-006）与 Schema 表单（FE-005）接物料真实接口联调（BE-009 / BE-010 / BE-011 / BE-012）。
-// 正式的物料页面由 FE-110 实现
+// 物料（FE-110，F-B03）：Schema 表格 + Schema 表单渲染，页面只写工具栏与行操作插槽、删除确认。
+// 页面 key basedata.material.list，菜单路由 /basedata/material；按钮级权限用 v-permission。
 import type { ListSchema, RecordData } from '@mes/shared'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ref, shallowRef, useTemplateRef } from 'vue'
@@ -56,7 +56,7 @@ function openHistory(row: RecordData): void {
 
 async function remove(row: RecordData): Promise<void> {
   const confirmed = await ElMessageBox.confirm(
-    t('ui.basedata.material_dev.delete_confirm', { code: String(row.values.code ?? '') }),
+    t('ui.basedata.material.delete_confirm', { code: String(row.values.code ?? '') }),
     {
       type: 'warning',
       confirmButtonText: t('common.action.delete'),
@@ -82,12 +82,8 @@ void loadSchema()
 </script>
 
 <template>
-  <el-card :header="t('ui.basedata.material_dev.title')">
-    <el-result
-      v-if="schemaFailed"
-      icon="error"
-      :title="t('ui.basedata.material_dev.schema_failed')"
-    >
+  <el-card :header="t('ui.basedata.material.title')">
+    <el-result v-if="schemaFailed" icon="error" :title="t('ui.basedata.material.schema_failed')">
       <template #extra>
         <el-button type="primary" @click="loadSchema">{{ t('common.action.retry') }}</el-button>
       </template>
@@ -101,21 +97,33 @@ void loadSchema()
       :views="views"
     >
       <template #toolbar>
-        <el-button type="primary" @click="openCreate">{{ t('common.action.create') }}</el-button>
+        <el-button v-permission="'basedata.material.create'" type="primary" @click="openCreate">{{
+          t('common.action.create')
+        }}</el-button>
       </template>
       <template #rowActions="{ row }">
-        <el-button link type="primary" @click="openEdit(row)">
+        <el-button
+          v-permission="'basedata.material.update'"
+          link
+          type="primary"
+          @click="openEdit(row)"
+        >
           {{ t('common.action.edit') }}
         </el-button>
         <el-button v-permission="'kernel.audit.view'" link type="primary" @click="openHistory(row)">
           {{ t('ui.kernel.audit.record_title') }}
         </el-button>
-        <el-button link type="danger" @click="remove(row)">
+        <el-button
+          v-permission="'basedata.material.delete'"
+          link
+          type="danger"
+          @click="remove(row)"
+        >
           {{ t('common.action.delete') }}
         </el-button>
       </template>
     </SfTable>
-    <div v-else v-loading="true" class="material-dev-loading" />
+    <div v-else v-loading="true" class="material-list-loading" />
     <RecordChangeDrawer
       v-model:open="historyOpen"
       :object-code="MATERIAL_OBJECT"
@@ -126,7 +134,7 @@ void loadSchema()
 </template>
 
 <style scoped>
-.material-dev-loading {
+.material-list-loading {
   min-height: 200px;
 }
 </style>
