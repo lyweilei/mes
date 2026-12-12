@@ -32,8 +32,8 @@ function formatTime(value: string): string {
 }
 
 const deviceText = (session: SessionInfo): string =>
-  describeUserAgent(session.userAgent, t('ui.profile.session.wechat')) ??
-  t('ui.profile.session.unknown_device')
+  describeUserAgent(session.userAgent, t('ui.auth.profile.session.wechat')) ??
+  t('ui.auth.profile.session.unknown_device')
 
 async function load(): Promise<void> {
   loading.value = true
@@ -51,7 +51,7 @@ async function load(): Promise<void> {
 async function confirm(message: string): Promise<boolean> {
   return ElMessageBox.confirm(message, {
     type: 'warning',
-    confirmButtonText: t('ui.profile.session.revoke'),
+    confirmButtonText: t('ui.auth.profile.session.revoke'),
     cancelButtonText: t('common.action.cancel'),
   }).then(
     () => true,
@@ -60,12 +60,14 @@ async function confirm(message: string): Promise<boolean> {
 }
 
 async function revoke(session: SessionInfo): Promise<void> {
-  if (!(await confirm(t('ui.profile.session.revoke_confirm', { device: deviceText(session) })))) {
+  if (
+    !(await confirm(t('ui.auth.profile.session.revoke_confirm', { device: deviceText(session) })))
+  ) {
     return
   }
   try {
     await api.auth.revokeSession(session.id)
-    ElMessage.success(t('ui.profile.session.revoked'))
+    ElMessage.success(t('ui.auth.profile.session.revoked'))
   } catch (error) {
     notifyError(error, t)
   }
@@ -73,12 +75,12 @@ async function revoke(session: SessionInfo): Promise<void> {
 }
 
 async function revokeOthers(): Promise<void> {
-  if (!(await confirm(t('ui.profile.session.revoke_others_confirm')))) {
+  if (!(await confirm(t('ui.auth.profile.session.revoke_others_confirm')))) {
     return
   }
   try {
     const { count } = await api.auth.revokeOtherSessions()
-    ElMessage.success(t('ui.profile.session.revoked_count', { count }))
+    ElMessage.success(t('ui.auth.profile.session.revoked_count', { count }))
   } catch (error) {
     notifyError(error, t)
   }
@@ -90,19 +92,19 @@ void load()
 
 <template>
   <div class="profile">
-    <el-card :header="t('ui.profile.title')" class="profile__card">
+    <el-card :header="t('ui.auth.profile.title')" class="profile__card">
       <el-descriptions :column="1">
-        <el-descriptions-item :label="t('ui.profile.phone')">{{ phone }}</el-descriptions-item>
+        <el-descriptions-item :label="t('ui.auth.profile.phone')">{{ phone }}</el-descriptions-item>
       </el-descriptions>
     </el-card>
-    <el-card :header="t('ui.profile.session.title')">
+    <el-card :header="t('ui.auth.profile.session.title')">
       <div class="profile__toolbar">
-        <span class="profile__hint">{{ t('ui.profile.session.hint') }}</span>
+        <span class="profile__hint">{{ t('ui.auth.profile.session.hint') }}</span>
         <el-button type="danger" plain :disabled="!hasOthers" @click="revokeOthers">
-          {{ t('ui.profile.session.revoke_others') }}
+          {{ t('ui.auth.profile.session.revoke_others') }}
         </el-button>
       </div>
-      <el-result v-if="failed" icon="error" :title="t('ui.profile.session.load_failed')">
+      <el-result v-if="failed" icon="error" :title="t('ui.auth.profile.session.load_failed')">
         <template #extra>
           <el-button type="primary" @click="load">{{ t('common.action.retry') }}</el-button>
         </template>
@@ -114,28 +116,32 @@ void load()
         row-key="id"
         :empty-text="t('common.state.empty')"
       >
-        <el-table-column :label="t('ui.profile.session.column.device')" min-width="200">
+        <el-table-column :label="t('ui.auth.profile.session.column.device')" min-width="200">
           <template #default="{ row }">
             {{ deviceText(asSession(row)) }}
             <el-tag v-if="row.isCurrent" size="small" type="success" class="profile__tag">
-              {{ t('ui.profile.session.current') }}
+              {{ t('ui.auth.profile.session.current') }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('ui.profile.session.column.ip')" prop="ipAddress" width="150" />
-        <el-table-column :label="t('ui.profile.session.column.created_at')" width="170">
+        <el-table-column
+          :label="t('ui.auth.profile.session.column.ip')"
+          prop="ipAddress"
+          width="150"
+        />
+        <el-table-column :label="t('ui.auth.profile.session.column.created_at')" width="170">
           <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
         </el-table-column>
-        <el-table-column :label="t('ui.profile.session.column.last_active_at')" width="170">
+        <el-table-column :label="t('ui.auth.profile.session.column.last_active_at')" width="170">
           <template #default="{ row }">{{ formatTime(row.lastActiveAt) }}</template>
         </el-table-column>
-        <el-table-column :label="t('ui.profile.session.column.expires_at')" width="170">
+        <el-table-column :label="t('ui.auth.profile.session.column.expires_at')" width="170">
           <template #default="{ row }">{{ formatTime(row.expiresAt) }}</template>
         </el-table-column>
         <el-table-column :label="t('common.label.actions')" width="100" fixed="right">
           <template #default="{ row }">
             <el-button v-if="!row.isCurrent" link type="danger" @click="revoke(asSession(row))">
-              {{ t('ui.profile.session.revoke') }}
+              {{ t('ui.auth.profile.session.revoke') }}
             </el-button>
           </template>
         </el-table-column>

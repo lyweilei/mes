@@ -74,12 +74,12 @@ describe('ProfilePage', () => {
     await settle()
     expect(wrapper.text()).toContain('138****8000')
     expect(wrapper.text()).toContain('Chrome · Windows')
-    expect(wrapper.text()).toContain(t('ui.profile.session.unknown_device'))
-    expect(wrapper.text()).toContain(t('ui.profile.session.current'))
+    expect(wrapper.text()).toContain(t('ui.auth.profile.session.unknown_device'))
+    expect(wrapper.text()).toContain(t('ui.auth.profile.session.current'))
     // 两行里只有非当前会话有「下线」
     expect(
       [...document.body.querySelectorAll('.el-table__body button')].filter(
-        (b) => b.textContent?.trim() === t('ui.profile.session.revoke'),
+        (b) => b.textContent?.trim() === t('ui.auth.profile.session.revoke'),
       ),
     ).toHaveLength(1)
   })
@@ -97,7 +97,7 @@ describe('ProfilePage', () => {
   it('下线其他全部；没有其他会话时按钮禁用', async () => {
     const { api } = setup()
     await settle()
-    bodyButton(t('ui.profile.session.revoke_others'))!.click()
+    bodyButton(t('ui.auth.profile.session.revoke_others'))!.click()
     await settle()
     await confirmBox()
     expect(api.auth.revokeOtherSessions).toHaveBeenCalled()
@@ -105,7 +105,9 @@ describe('ProfilePage', () => {
     document.body.innerHTML = ''
     setup([session('s1', true)])
     await settle()
-    expect(bodyButton(t('ui.profile.session.revoke_others'))!.hasAttribute('disabled')).toBe(true)
+    expect(bodyButton(t('ui.auth.profile.session.revoke_others'))!.hasAttribute('disabled')).toBe(
+      true,
+    )
   })
 
   it('加载失败显示重试', async () => {
@@ -119,6 +121,6 @@ describe('ProfilePage', () => {
       },
     })
     await settle()
-    expect(wrapper.text()).toContain(t('ui.profile.session.load_failed'))
+    expect(wrapper.text()).toContain(t('ui.auth.profile.session.load_failed'))
   })
 })

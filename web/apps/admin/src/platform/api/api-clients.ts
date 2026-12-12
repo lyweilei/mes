@@ -1,30 +1,10 @@
-import {
-  AuthClient,
-  BasedataClient,
-  KernelClient,
-  type IAuthClient,
-  type IBasedataClient,
-  type IKernelClient,
-} from '@mes/api-client'
-import type { HttpFetch } from '@mes/shared'
+import type { ApiClients } from '@mes/shared'
 import { inject, type InjectionKey } from 'vue'
 
-/** 生成的 API 客户端（每个后端标签一个），全部经会话的 `http` 发请求（ADR 0019 #1） */
-export interface ApiClients {
-  auth: IAuthClient
-  kernel: IKernelClient
-  basedata: IBasedataClient
-}
+// 客户端集合与工厂在 @mes/shared（后台端与微信端共用，FE-009），这里保留原导入路径
+export { createApiClients, type ApiClients } from '@mes/shared'
 
 export const API_CLIENTS: InjectionKey<ApiClients> = Symbol('api-clients')
-
-export function createApiClients(http: HttpFetch, baseUrl = ''): ApiClients {
-  return {
-    auth: new AuthClient(baseUrl, http),
-    kernel: new KernelClient(baseUrl, http),
-    basedata: new BasedataClient(baseUrl, http),
-  }
-}
 
 export function useApi(): ApiClients {
   const clients = inject(API_CLIENTS)

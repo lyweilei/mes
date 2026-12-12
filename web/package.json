@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "pnpm --filter @mes/admin dev",
+    "dev:wechat": "pnpm --filter @mes/wechat dev",
     "build": "pnpm -r --filter \"./apps/*\" build",
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint . --max-warnings 0",
