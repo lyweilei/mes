@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 字段管理 MVP（FE-008，F-K01）：选业务对象 → 列出预置 + 自定义字段 → 新增 / 修改 / 删除自定义字段。
 // 字段变更即时生效：列表与表单的 Schema 每次打开页面都向后端重新获取（ADR 0009 #11）。
-// 目前作为开发页登记；按菜单挂到「系统设置 → 业务对象 → 字段管理」随 FE-101 / FE-108 完成。
+// 正式页面 key `kernel.field.list`（菜单路由 /kernel/field，权限 kernel.field.manage，后端 KernelMenus 声明）；FE-108 补全引用 / 附件类型。
 import type { BusinessObjectDto, FieldDefinitionDto } from '@mes/api-client'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ref, shallowRef } from 'vue'
@@ -13,7 +13,7 @@ import { notifyError } from '@/platform/api/errors'
 import FieldEditDialog from '../components/FieldEditDialog.vue'
 import { fieldName, fieldSourceLabelKey, fieldTypeLabelKey } from '../components/field-labels'
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const api = useApi()
 
 const objects = shallowRef<BusinessObjectDto[]>([])
@@ -67,6 +67,9 @@ async function load(): Promise<void> {
   await loadFields()
 }
 
+/** 对象显示名：资源键 `object.<对象代码>`，没有则显示代码 */
+const objectLabel = (code: string): string => (te(`object.${code}`) ? t(`object.${code}`) : code)
+
 /** el-table 的插槽行不带类型，取回本表的行类型 */
 const asField = (row: unknown): FieldDefinitionDto => row as FieldDefinitionDto
 
@@ -119,7 +122,12 @@ void load()
     <div class="field-manage__toolbar">
       <span>{{ t('ui.kernel.field_manage.object') }}</span>
       <el-select v-model="objectCode" class="field-manage__object" @change="loadFields">
-        <el-option v-for="item in objects" :key="item.code" :value="item.code" :label="item.code" />
+        <el-option
+          v-for="item in objects"
+          :key="item.code"
+          :value="item.code"
+          :label="objectLabel(item.code)"
+        />
       </el-select>
       <el-button type="primary" :disabled="objectCode === null" @click="openCreate">
         {{ t('ui.kernel.field_manage.action.create') }}
