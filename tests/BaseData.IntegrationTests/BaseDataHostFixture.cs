@@ -42,6 +42,9 @@ public sealed class BaseDataHostFixture : IAsyncLifetime
     public HttpClient CreateClient(Guid? tenantId = null, Guid? userId = null, bool withUser = true, bool enforcePermissions = false) =>
         Factory.CreateTenantClient(tenantId ?? Guid.CreateVersion7(), withUser ? userId ?? Guid.CreateVersion7() : null, enforcePermissions);
 
+    /// <summary>宿主的根服务提供者，用于读取端点清单等装配结果。</summary>
+    public IServiceProvider Services => Factory.Services;
+
     /// <summary>替代对象存储的内存实现；测试用 <see cref="InMemoryObjectStorage.Put"/> 模拟浏览器直传完成。</summary>
     public InMemoryObjectStorage Storage => Factory.Storage;
 
