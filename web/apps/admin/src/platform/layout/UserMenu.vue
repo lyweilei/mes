@@ -7,7 +7,7 @@ import { useI18n } from 'vue-i18n'
 import { maskPhone } from './user-display'
 
 const props = defineProps<{ user: CurrentUser | null }>()
-const emit = defineEmits<{ logout: [] }>()
+const emit = defineEmits<{ logout: []; profile: [] }>()
 
 const { t } = useI18n()
 
@@ -17,6 +17,8 @@ const displayName = computed(() => (props.user ? maskPhone(props.user.phone) : '
 function onCommand(command: string): void {
   if (command === 'logout') {
     emit('logout')
+  } else if (command === 'profile') {
+    emit('profile')
   }
 }
 </script>
@@ -30,6 +32,9 @@ function onCommand(command: string): void {
     </span>
     <template #dropdown>
       <el-dropdown-menu>
+        <el-dropdown-item class="user-menu__profile" command="profile">
+          {{ t('common.nav.profile') }}
+        </el-dropdown-item>
         <el-dropdown-item class="user-menu__logout" command="logout">
           {{ t('common.action.logout') }}
         </el-dropdown-item>

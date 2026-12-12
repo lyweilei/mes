@@ -21,6 +21,20 @@ describe('UserMenu', () => {
     wrapper.unmount()
   })
 
+  it('点击「个人中心」发出 profile', async () => {
+    const wrapper = mount(UserMenu, {
+      props: { user: { userId: 'u', tenantId: 't', phone: '13800138000' } },
+      global: { plugins: [ElementPlus, createAppI18n()] },
+      attachTo: document.body,
+    })
+    await wrapper.find('.user-menu__trigger').trigger('click')
+    await flushPromises()
+    document.querySelector<HTMLElement>('.user-menu__profile')?.click()
+
+    expect(wrapper.emitted('profile')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
   it('未加载用户时不显示名称', () => {
     const wrapper = mount(UserMenu, {
       props: { user: null },

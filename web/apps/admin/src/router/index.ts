@@ -63,6 +63,12 @@ export function createAppRouter(
       component: () => import('@/platform/layout/AdminLayout.vue'),
       children: [
         { path: '', name: 'home', component: resolvePage(registry, HOME_PAGE_KEY) },
+        // 个人中心：不属于业务菜单，所有登录用户可进（FE-111）
+        {
+          path: 'profile',
+          name: 'profile',
+          component: () => import('@/platform/profile/ProfilePage.vue'),
+        },
         ...devRoutes(registry),
         {
           path: ':pathMatch(.*)*',
