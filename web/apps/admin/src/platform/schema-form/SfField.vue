@@ -4,6 +4,8 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { fieldHelp, fieldLabel, formatFieldValue, isEditableType } from './field-text'
+import AttachmentUploader from '@/platform/attachments/AttachmentUploader.vue'
+
 import SfFieldControl from './SfFieldControl.vue'
 
 /** 表单中的一个字段：标签、必填标记、控件或只读文本、帮助提示、错误 */
@@ -12,6 +14,8 @@ const props = defineProps<{
   modelValue: JsonValue | undefined
   /** 整张表单只读（mode = view） */
   readonly?: boolean
+  /** 所属业务对象代码；附件字段上传时用 */
+  objectCode?: string
   display?: Record<string, string | string[]> | null
   /** 已翻译的错误文案 */
   error?: string
@@ -22,13 +26,25 @@ const { t, locale } = useI18n()
 
 const label = computed(() => fieldLabel(t, props.field))
 const help = computed(() => fieldHelp(t, props.field))
-/** 必填标记：可编辑或待后续任务提供控件（引用、附件）的必填字段；只读字段不标 */
+/** 必填标记：可编辑或有专用控件（附件）的必填字段；只读字段不标 */
 const markRequired = computed(
   () => !props.readonly && !props.field.readonly && props.field.required === true,
 )
 const editable = computed(
   () => !props.readonly && !props.field.readonly && isEditableType(props.field.type),
 )
+const isAttachment = computed(() => props.field.type === 'attachment' && props.objectCode)
+const attachmentIds = computed({
+  get: () =>
+    Array.isArray(props.modelValue)
+      ? props.modelValue.filter((item): item is string => typeof item === 'string')
+      : [],
+  set: (value: string[]) => emit('update:modelValue', value),
+})
+const attachmentNames = computed(() => {
+  const names = props.display?.[props.field.key]
+  return Array.isArray(names) ? names : null
+})
 const shown = computed(() =>
   formatFieldValue(props.field, props.modelValue, {
     t,
@@ -46,8 +62,19 @@ const shown = computed(() =>
     :data-field="field.key"
     class="sf-field"
   >
+    <AttachmentUploader
+      v-if="isAttachment"
+      v-model="attachmentIds"
+      :object-code="objectCode!"
+      :max-count="field.attachment?.maxCount"
+      :accept="field.attachment?.accept"
+      :max-size-mb="field.attachment?.maxSizeMb"
+      :names="attachmentNames"
+      :readonly="readonly || field.readonly === true"
+      @change="emit('change')"
+    />
     <SfFieldControl
-      v-if="editable"
+      v-else-if="editable"
       :field="field"
       :model-value="modelValue"
       @update:model-value="(value) => emit('update:modelValue', value)"
