@@ -35,8 +35,8 @@ public class MaterialCodeConcurrencyTests(BaseDataHostFixture fixture)
         using var alice = fixture.CreateClient(tenantId);
         using var bob = fixture.CreateClient(tenantId);
 
-        const int perUser = 20;
-        var requests = Enumerable.Range(0, perUser).SelectMany(index => new[]
+        const int PerUser = 20;
+        var requests = Enumerable.Range(0, PerUser).SelectMany(index => new[]
         {
             CreateAsync(alice, unit, index % 2 == 0 ? categoryA : categoryB),
             CreateAsync(bob, unit, index % 2 == 0 ? categoryA : categoryB),
@@ -46,8 +46,8 @@ public class MaterialCodeConcurrencyTests(BaseDataHostFixture fixture)
         results.ShouldAllBe(result => result.Status == HttpStatusCode.Created, string.Join(Environment.NewLine, results.Where(r => r.Status != HttpStatusCode.Created).Select(r => r.Body)));
         var codes = results.Select(result => result.Code!).ToList();
         codes.Distinct().Count().ShouldBe(codes.Count, "出现了重号：" + string.Join(", ", codes.GroupBy(code => code).Where(group => group.Count() > 1).Select(group => group.Key)));
-        codes.Where(code => code.StartsWith('A')).Order().ShouldBe(Enumerable.Range(1, perUser).Select(number => $"A{number:0000}"));
-        codes.Where(code => code.StartsWith('B')).Order().ShouldBe(Enumerable.Range(1, perUser).Select(number => $"B{number:0000}"));
+        codes.Where(code => code.StartsWith('A')).Order().ShouldBe(Enumerable.Range(1, PerUser).Select(number => $"A{number:0000}"));
+        codes.Where(code => code.StartsWith('B')).Order().ShouldBe(Enumerable.Range(1, PerUser).Select(number => $"B{number:0000}"));
 
         // 落库的编码同样唯一，没有被唯一索引吞掉的情况
         (await StoredCountAsync(setup)).ShouldBe(codes.Count);
