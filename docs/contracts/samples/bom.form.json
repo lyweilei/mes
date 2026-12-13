@@ -1,16 +1,23 @@
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "1.1",
   "objectCode": "basedata.bom",
   "formCode": "basedata.bom.default",
-  "mode": "create",
-  "revision": "r-20261210-0007",
+  "mode": "edit",
+  "revision": "r-20261213-0001",
   "columns": 3,
   "fields": [
+    {
+      "key": "code",
+      "type": "text",
+      "source": "system",
+      "labelKey": "field.basedata.bom.code",
+      "readonly": true
+    },
     {
       "key": "parentMaterialId",
       "type": "reference",
       "source": "system",
-      "labelKey": "field.basedata.bom.parent_material",
+      "labelKey": "field.basedata.bom.parent_material_id",
       "required": true,
       "span": 2,
       "reference": { "objectCode": "basedata.material", "lookupUrl": "/api/basedata/materials/lookup" }
@@ -23,51 +30,108 @@
       "required": true,
       "defaultValue": "V1",
       "rules": { "maxLength": 20 }
+    },
+    {
+      "key": "effectiveDate",
+      "type": "date",
+      "source": "system",
+      "labelKey": "field.basedata.bom.effective_date"
+    },
+    {
+      "key": "remark",
+      "type": "textarea",
+      "source": "system",
+      "labelKey": "field.basedata.bom.remark",
+      "span": 3,
+      "rules": { "maxLength": 500 }
     }
   ],
   "groups": [
     {
       "code": "basic",
       "titleKey": "ui.basedata.bom.group.basic",
-      "fields": ["parentMaterialId", "versionNo"]
+      "fields": ["code", "parentMaterialId", "versionNo", "effectiveDate", "remark"]
     }
   ],
   "details": [
     {
       "key": "lines",
+      "objectCode": "basedata.bom_line",
       "titleKey": "ui.basedata.bom.tab.lines",
       "minRows": 1,
       "fields": [
         {
+          "key": "lineNo",
+          "type": "integer",
+          "source": "system",
+          "labelKey": "field.basedata.bom_line.line_no",
+          "readonly": true,
+          "width": 70
+        },
+        {
           "key": "childMaterialId",
           "type": "reference",
           "source": "system",
-          "labelKey": "field.basedata.bom.child_material",
+          "labelKey": "field.basedata.bom_line.child_material_id",
           "required": true,
+          "width": 220,
           "reference": { "objectCode": "basedata.material", "lookupUrl": "/api/basedata/materials/lookup" }
         },
         {
           "key": "qty",
           "type": "decimal",
           "source": "system",
-          "labelKey": "field.basedata.bom.qty",
+          "labelKey": "field.basedata.bom_line.qty",
           "required": true,
+          "scale": 6,
+          "quantity": { "unitFrom": "row.childMaterialId" },
+          "width": 120,
           "rules": { "min": "0.000001" }
         },
         {
           "key": "lossRate",
           "type": "decimal",
           "source": "system",
-          "labelKey": "field.basedata.bom.loss_rate",
+          "labelKey": "field.basedata.bom_line.loss_rate",
           "scale": 2,
           "defaultValue": "0",
+          "width": 100,
           "rules": { "min": "0", "max": "100" }
+        },
+        {
+          "key": "routingStepId",
+          "type": "reference",
+          "source": "system",
+          "labelKey": "field.basedata.bom_line.routing_step_id",
+          "width": 160,
+          "reference": {
+            "objectCode": "basedata.routing_step",
+            "lookupUrl": "/api/basedata/routing-steps/lookup",
+            "params": { "materialId": "parentMaterialId" }
+          }
+        },
+        {
+          "key": "isKeyPart",
+          "type": "switch",
+          "source": "system",
+          "labelKey": "field.basedata.bom_line.is_key_part",
+          "defaultValue": false,
+          "width": 90
+        },
+        {
+          "key": "remark",
+          "type": "text",
+          "source": "system",
+          "labelKey": "field.basedata.bom_line.remark",
+          "width": 200,
+          "rules": { "maxLength": 200 }
         },
         {
           "key": "ext.position_no",
           "type": "text",
           "source": "custom",
           "label": "位号",
+          "width": 120,
           "rules": { "maxLength": 30 }
         }
       ]

@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Platform.Kernel.Lists;
 
 /// <summary>引用字段的候选项（契约 §3.4 <c>lookupUrl</c> 的响应项）。</summary>
@@ -7,9 +9,12 @@ public sealed record LookupItem
 
     /// <summary>显示文本。</summary>
     public required string Label { get; init; }
+
+    /// <summary>被引用记录的附加属性（契约 §3.4，1.1），供 <c>fill</c> 带出与 <c>quantity.unitFrom</c> 舍入使用；用不到时省略。</summary>
+    public IReadOnlyDictionary<string, JsonElement>? Attrs { get; init; }
 }
 
-/// <summary>候选项查询结果：<c>{ items: [{ id, label }], total, page, pageSize }</c>（契约 §3.4）。只返回启用的记录。</summary>
+/// <summary>候选项查询结果：<c>{ items: [{ id, label, attrs? }], total, page, pageSize }</c>（契约 §3.4）。只返回启用的记录。</summary>
 public sealed record LookupResponse
 {
     public required IReadOnlyList<LookupItem> Items { get; init; }

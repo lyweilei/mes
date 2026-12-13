@@ -6,6 +6,7 @@ public class SchemaContractTests
 {
     [Theory]
     [InlineData("1.0")]
+    [InlineData("1.1")]
     [InlineData("1.7")]
     [InlineData("1.12")]
     public void IsSupported_WithSameMajor_ReturnsTrue(string version) =>

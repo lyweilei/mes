@@ -8943,19 +8943,21 @@ export interface FormDefinitionDto {
     version: number;
 }
 
-/** 明细子表（预留，契约 §4.4）。 */
+/** 明细子表（契约 §4.4，决策见 ADR 0057）。 */
 export interface FormDetail {
     /** 子表在记录数据中的路径，如 `lines`。 */
     key: string;
+    /** 明细行对应的业务对象代码，如 `basedata.bom_line`；行的自定义字段与字段权限按它配置。 */
+    objectCode: string;
     /** 标题资源键。 */
     titleKey?: string | null;
     /** 标题文本，非空时优先。 */
     title?: string | null;
-    /** 子表的列。 */
+    /** 子表的列，按显示顺序。 */
     fields: FormFieldSchema[];
     /** 最少行数。 */
     minRows?: number | null;
-    /** 最多行数。 */
+    /** 最多行数；省略即不限行数。 */
     maxRows?: number | null;
     /** 整个子表只读。省略为 false。 */
     readonly?: boolean | null;
@@ -8973,6 +8975,8 @@ export interface FormFieldSchema {
     span?: number | null;
     defaultValue?: JsonElement | null;
     rules?: FieldRules | null;
+    /** 列宽（像素），仅子表列有意义（契约 §4.1，1.1）。 */
+    width?: number | null;
     /** 字段键，同时是值路径：预置字段 camelCase，自定义字段 `ext.{编码}`。 */
     key: string;
     type: FieldType;
@@ -8992,6 +8996,7 @@ export interface FormFieldSchema {
     formula?: FormulaOptions | null;
     /** 小数位数 0–6，仅 `decimal` 与结果为 decimal 的 `formula`；省略按 6 位。 */
     scale?: number | null;
+    quantity?: QuantityOptions | null;
 }
 
 /** 表单分组（契约 §4.2）。 */
@@ -9053,7 +9058,7 @@ export interface FormSchema {
     fields: FormFieldSchema[];
     /** 分组，按顺序自上而下展示；每个字段恰好属于一个分组。 */
     groups: FormGroup[];
-    /** 明细子表（预留，契约 §4.4）。 */
+    /** 明细子表（契约 §4.4）。 */
     details?: FormDetail[] | null;
 }
 
@@ -9100,6 +9105,7 @@ export interface ListFieldSchema {
     formula?: FormulaOptions | null;
     /** 小数位数 0–6，仅 `decimal` 与结果为 decimal 的 `formula`；省略按 6 位。 */
     scale?: number | null;
+    quantity?: QuantityOptions | null;
 }
 
 /** 列表查询请求（契约 §7.4）：`POST /api/{模块}/{资源}/query`。 */
@@ -9168,9 +9174,11 @@ export interface LookupItem {
     id: string;
     /** 显示文本。 */
     label: string;
+    /** 被引用记录的附加属性（契约 §3.4，1.1），供 `fill` 带出与 `quantity.unitFrom` 舍入使用；用不到时省略。 */
+    attrs?: any | null;
 }
 
-/** 候选项查询结果：`{ items: [{ id, label }], total, page, pageSize }`（契约 §3.4）。只返回启用的记录。 */
+/** 候选项查询结果：`{ items: [{ id, label, attrs? }], total, page, pageSize }`（契约 §3.4）。只返回启用的记录。 */
 export interface LookupResponse {
     items: LookupItem[];
     total: number;
@@ -9311,6 +9319,16 @@ export interface ProblemFieldError {
     args?: { [key: string]: any; };
 }
 
+/** 数量舍入配置（契约 §3.5，1.1）：固定单位写 int? QuantityOptions.Scale + string? QuantityOptions.RoundingRule， 随所选记录的单位写 string? QuantityOptions.UnitFrom，二选一。前端即时舍入，服务端保存时以 `QuantityRounding` 为准。 */
+export interface QuantityOptions {
+    /** 固定单位的精度位数 0–6。 */
+    scale?: number | null;
+    /** 固定单位的取舍规则：`half_up` / `up` / `down`。 */
+    roundingRule?: string | null;
+    /** 提供单位的引用字段路径（如 `row.childMaterialId`），其 `attrs` 带 `scale` 与 `roundingRule`。 */
+    unitFrom?: string | null;
+}
+
 /** 记录数据：表单回显与列表行共用（契约 §6.1）。 */
 export interface RecordData {
     /** 记录 ID。 */
@@ -9321,6 +9339,12 @@ export interface RecordData {
     values: any;
     /** reference（字符串）与 attachment（文件名数组）字段的显示文本，键为字段完整键。 */
     display?: any | null;
+    /** 明细行的显示文本（契约 §6.1，1.1）：子表键 → 行 ID → 列键 → 文本。 */
+    detailDisplay?: { [key: string]: { [key: string]: any; }; } | null;
+    /** 表头引用字段所引用记录的附加属性（契约 §6.1，1.1）：字段键 → 属性名 → 值。 */
+    attrs?: { [key: string]: any; } | null;
+    /** 明细行引用列所引用记录的附加属性（契约 §6.1，1.1）：子表键 → 行 ID → 列键 → 属性名 → 值。 */
+    detailAttrs?: { [key: string]: { [key: string]: { [key: string]: any; }; }; } | null;
 }
 
 /** 引用配置（契约 §3.4）。 */
@@ -9329,6 +9353,10 @@ export interface ReferenceOptions {
     objectCode: string;
     /** 候选项查询接口（GET，参数 keyword / page / pageSize）。 */
     lookupUrl: string;
+    /** 选定后带出（契约 §3.5，1.1）：目标字段路径 → 候选项 `attrs` 中的属性名。 */
+    fill?: { [key: string]: string; } | null;
+    /** 请求候选项时附带的参数（契约 §3.5，1.1）：查询参数名 → 来源字段路径。 */
+    params?: { [key: string]: string; } | null;
 }
 
 export interface ReferenceTargetDto {

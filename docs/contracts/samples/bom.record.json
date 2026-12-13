@@ -1,0 +1,48 @@
+{
+  "id": "0193a1b2-0000-7000-8000-000000000001",
+  "version": 5,
+  "values": {
+    "code": "BOM-0001",
+    "parentMaterialId": "0193a1b2-0000-7000-8000-0000000000a1",
+    "versionNo": "V2",
+    "effectiveDate": "2026-12-20",
+    "remark": null,
+    "lines": [
+      {
+        "id": "0193a1b2-0000-7000-8000-000000000101",
+        "lineNo": 1,
+        "childMaterialId": "0193a1b2-0000-7000-8000-0000000000b1",
+        "qty": "2",
+        "lossRate": "1.5",
+        "routingStepId": null,
+        "isKeyPart": true,
+        "remark": null,
+        "ext": { "position_no": "R1-R4" }
+      },
+      {
+        "id": "0193a1b2-0000-7000-8000-000000000102",
+        "lineNo": 2,
+        "childMaterialId": "0193a1b2-0000-7000-8000-0000000000b2",
+        "qty": "0.25",
+        "lossRate": "0",
+        "routingStepId": "0193a1b2-0000-7000-8000-0000000000c1",
+        "isKeyPart": false,
+        "remark": "外购",
+        "ext": {}
+      }
+    ]
+  },
+  "display": { "parentMaterialId": "电机总成" },
+  "detailDisplay": {
+    "lines": {
+      "0193a1b2-0000-7000-8000-000000000101": { "childMaterialId": "定子" },
+      "0193a1b2-0000-7000-8000-000000000102": { "childMaterialId": "绝缘漆", "routingStepId": "20 绕线" }
+    }
+  },
+  "detailAttrs": {
+    "lines": {
+      "0193a1b2-0000-7000-8000-000000000101": { "childMaterialId": { "scale": 0, "roundingRule": "up" } },
+      "0193a1b2-0000-7000-8000-000000000102": { "childMaterialId": { "scale": 3, "roundingRule": "half_up" } }
+    }
+  }
+}

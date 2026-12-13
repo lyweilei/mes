@@ -38,6 +38,9 @@ describe('契约样例', () => {
   it('样例清单与契约文档第 9 节一致', () => {
     expect(listSampleFiles().sort()).toEqual([
       'bom.form.json',
+      'bom.record.json',
+      'bom.save-request.json',
+      'bom.validation-problem.json',
       'filter-operators.json',
       'material.export-request.json',
       'material.form.json',
@@ -46,15 +49,20 @@ describe('契约样例', () => {
       'material.query-response.json',
       'material.record.json',
       'material.validation-problem.json',
+      'rounding-cases.json',
+      'routing.form.json',
       'validation-cases.json',
     ])
   })
 
-  it.each(['material.form.json', 'bom.form.json'])('%s 通过表单检查', (file) => {
-    const schema = readSample<FormSchema>(file)
-    expect(schema.schemaVersion).toBe(SCHEMA_CONTRACT_VERSION)
-    expect(checkFormSchema(schema)).toEqual([])
-  })
+  it.each(['material.form.json', 'bom.form.json', 'routing.form.json'])(
+    '%s 通过表单检查',
+    (file) => {
+      const schema = readSample<FormSchema>(file)
+      expect(schema.schemaVersion).toBe(SCHEMA_CONTRACT_VERSION)
+      expect(checkFormSchema(schema)).toEqual([])
+    },
+  )
 
   it('material.list.json 通过列表检查', () => {
     expect(checkListSchema(materialList)).toEqual([])

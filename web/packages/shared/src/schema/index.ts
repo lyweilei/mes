@@ -21,6 +21,7 @@ export {
   isDateTime,
   isUuid,
 } from './checker'
+export { roundQuantity } from './rounding'
 export { cloneJson, createFormValues, getFieldValue, setFieldValue, toSaveRequest } from './values'
 export {
   codePointLength,

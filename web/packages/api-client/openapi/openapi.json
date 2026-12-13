@@ -10946,6 +10946,7 @@
       "FormDetail": {
         "required": [
           "key",
+          "objectCode",
           "fields"
         ],
         "type": "object",
@@ -10953,6 +10954,10 @@
           "key": {
             "type": "string",
             "description": "子表在记录数据中的路径，如 `lines`。"
+          },
+          "objectCode": {
+            "type": "string",
+            "description": "明细行对应的业务对象代码，如 `basedata.bom_line`；行的自定义字段与字段权限按它配置。"
           },
           "titleKey": {
             "type": "string",
@@ -10969,7 +10974,7 @@
             "items": {
               "$ref": "#/components/schemas/FormFieldSchema"
             },
-            "description": "子表的列。"
+            "description": "子表的列，按显示顺序。"
           },
           "minRows": {
             "type": "integer",
@@ -10979,7 +10984,7 @@
           },
           "maxRows": {
             "type": "integer",
-            "description": "最多行数。",
+            "description": "最多行数；省略即不限行数。",
             "format": "int32",
             "nullable": true
           },
@@ -10990,7 +10995,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "明细子表（预留，契约 §4.4）。"
+        "description": "明细子表（契约 §4.4，决策见 ADR 0057）。"
       },
       "FormFieldSchema": {
         "required": [
@@ -11046,6 +11051,12 @@
                 "$ref": "#/components/schemas/FieldRules"
               }
             ]
+          },
+          "width": {
+            "type": "integer",
+            "description": "列宽（像素），仅子表列有意义（契约 §4.1，1.1）。",
+            "format": "int32",
+            "nullable": true
           },
           "key": {
             "type": "string",
@@ -11129,6 +11140,19 @@
             "description": "小数位数 0–6，仅 `decimal` 与结果为 decimal 的 `formula`；省略按 6 位。",
             "format": "int32",
             "nullable": true
+          },
+          "quantity": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/QuantityOptions"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -11312,7 +11336,7 @@
             "items": {
               "$ref": "#/components/schemas/FormDetail"
             },
-            "description": "明细子表（预留，契约 §4.4）。",
+            "description": "明细子表（契约 §4.4）。",
             "nullable": true
           }
         },
@@ -11479,6 +11503,19 @@
             "description": "小数位数 0–6，仅 `decimal` 与结果为 decimal 的 `formula`；省略按 6 位。",
             "format": "int32",
             "nullable": true
+          },
+          "quantity": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/QuantityOptions"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -11698,6 +11735,11 @@
           "label": {
             "type": "string",
             "description": "显示文本。"
+          },
+          "attrs": {
+            "type": "object",
+            "description": "被引用记录的附加属性（契约 §3.4，1.1），供 `fill` 带出与 `quantity.unitFrom` 舍入使用；用不到时省略。",
+            "nullable": true
           }
         },
         "additionalProperties": false,
@@ -11732,7 +11774,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "候选项查询结果：`{ items: [{ id, label }], total, page, pageSize }`（契约 §3.4）。只返回启用的记录。"
+        "description": "候选项查询结果：`{ items: [{ id, label, attrs? }], total, page, pageSize }`（契约 §3.4）。只返回启用的记录。"
       },
       "MaterialCategoryDto": {
         "required": [
@@ -12193,6 +12235,29 @@
         "additionalProperties": false,
         "description": "字段级错误（docs/standards/04 §2）"
       },
+      "QuantityOptions": {
+        "type": "object",
+        "properties": {
+          "scale": {
+            "type": "integer",
+            "description": "固定单位的精度位数 0–6。",
+            "format": "int32",
+            "nullable": true
+          },
+          "roundingRule": {
+            "type": "string",
+            "description": "固定单位的取舍规则：`half_up` / `up` / `down`。",
+            "nullable": true
+          },
+          "unitFrom": {
+            "type": "string",
+            "description": "提供单位的引用字段路径（如 `row.childMaterialId`），其 `attrs` 带 `scale` 与 `roundingRule`。",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "数量舍入配置（契约 §3.5，1.1）：固定单位写 int? QuantityOptions.Scale + string? QuantityOptions.RoundingRule，\n随所选记录的单位写 string? QuantityOptions.UnitFrom，二选一。前端即时舍入，服务端保存时以 `QuantityRounding` 为准。"
+      },
       "RecordData": {
         "required": [
           "id",
@@ -12219,6 +12284,39 @@
             "type": "object",
             "description": "reference（字符串）与 attachment（文件名数组）字段的显示文本，键为字段完整键。",
             "nullable": true
+          },
+          "detailDisplay": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object"
+              }
+            },
+            "description": "明细行的显示文本（契约 §6.1，1.1）：子表键 → 行 ID → 列键 → 文本。",
+            "nullable": true
+          },
+          "attrs": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object"
+            },
+            "description": "表头引用字段所引用记录的附加属性（契约 §6.1，1.1）：字段键 → 属性名 → 值。",
+            "nullable": true
+          },
+          "detailAttrs": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "明细行引用列所引用记录的附加属性（契约 §6.1，1.1）：子表键 → 行 ID → 列键 → 属性名 → 值。",
+            "nullable": true
           }
         },
         "additionalProperties": false,
@@ -12238,6 +12336,22 @@
           "lookupUrl": {
             "type": "string",
             "description": "候选项查询接口（GET，参数 keyword / page / pageSize）。"
+          },
+          "fill": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "选定后带出（契约 §3.5，1.1）：目标字段路径 → 候选项 `attrs` 中的属性名。",
+            "nullable": true
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "请求候选项时附带的参数（契约 §3.5，1.1）：查询参数名 → 来源字段路径。",
+            "nullable": true
           }
         },
         "additionalProperties": false,

@@ -1,0 +1,14 @@
+{
+  "type": "about:blank",
+  "title": "填写内容有误，请检查标红的字段",
+  "status": 400,
+  "code": "common.validation.failed",
+  "messageKey": "error.common.validation.failed",
+  "traceId": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+  "errors": [
+    { "field": "lines[0].qty", "code": "validation.min", "messageKey": "validation.min", "args": { "min": "0.000001" } },
+    { "field": "lines[1].ext.position_no", "code": "validation.max_length", "messageKey": "validation.max_length", "args": { "max": 30 } },
+    { "field": "lines[2]", "code": "validation.row_unknown", "messageKey": "validation.row_unknown" },
+    { "field": "lines", "code": "validation.min_rows", "messageKey": "validation.min_rows", "args": { "min": 1 } }
+  ]
+}

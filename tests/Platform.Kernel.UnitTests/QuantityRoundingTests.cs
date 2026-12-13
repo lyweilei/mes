@@ -1,4 +1,5 @@
 using Platform.Kernel.Quantities;
+using Platform.Kernel.UnitTests.Schemas;
 
 namespace Platform.Kernel.UnitTests;
 
@@ -65,4 +66,31 @@ public class QuantityRoundingTests
 
     [Fact]
     public void FromWire_Unknown_ReturnsNull() => QuantityRounding.FromWire("round").ShouldBeNull();
+
+    /// <summary>
+    /// 契约 §3.5、ADR 0057 #9：前端 <c>roundQuantity</c> 即时舍入，服务端以本实现为准，两端逐条通过同一份
+    /// <c>docs/contracts/samples/rounding-cases.json</c>，保证页面上看到的结果就是落库的结果。
+    /// </summary>
+    [Fact]
+    public void SharedRoundingCases_AllPass()
+    {
+        var cases = ContractSamples.ReadNode("rounding-cases.json")["cases"]!.AsArray();
+        cases.Count.ShouldBeGreaterThan(0);
+
+        var failures = new List<string>();
+        foreach (var item in cases)
+        {
+            var value = (string)item!["value"]!;
+            var scale = (int)item["scale"]!;
+            var rule = (string)item["rule"]!;
+            var expected = (string)item["expected"]!;
+            var actual = QuantityRounding.Round(value, scale, QuantityRounding.FromWire(rule)!.Value);
+            if (actual != expected)
+            {
+                failures.Add($"{value} / {scale} / {rule}: expected {expected}, got {actual}");
+            }
+        }
+
+        failures.ShouldBeEmpty();
+    }
 }

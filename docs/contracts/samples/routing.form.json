@@ -1,0 +1,118 @@
+{
+  "schemaVersion": "1.1",
+  "objectCode": "basedata.routing",
+  "formCode": "basedata.routing.default",
+  "mode": "create",
+  "revision": "r-20261213-0002",
+  "columns": 2,
+  "fields": [
+    {
+      "key": "code",
+      "type": "text",
+      "source": "system",
+      "labelKey": "field.basedata.routing.code",
+      "required": true,
+      "rules": { "maxLength": 40 }
+    },
+    {
+      "key": "name",
+      "type": "text",
+      "source": "system",
+      "labelKey": "field.basedata.routing.name",
+      "required": true,
+      "rules": { "maxLength": 100 }
+    }
+  ],
+  "groups": [
+    {
+      "code": "basic",
+      "titleKey": "ui.basedata.routing.group.basic",
+      "fields": ["code", "name"]
+    }
+  ],
+  "details": [
+    {
+      "key": "steps",
+      "objectCode": "basedata.routing_step",
+      "titleKey": "ui.basedata.routing.tab.steps",
+      "minRows": 1,
+      "maxRows": 200,
+      "fields": [
+        {
+          "key": "seqNo",
+          "type": "integer",
+          "source": "system",
+          "labelKey": "field.basedata.routing_step.seq_no",
+          "readonly": true,
+          "width": 80
+        },
+        {
+          "key": "processId",
+          "type": "reference",
+          "source": "system",
+          "labelKey": "field.basedata.routing_step.process_id",
+          "required": true,
+          "width": 180,
+          "reference": {
+            "objectCode": "basedata.process",
+            "lookupUrl": "/api/basedata/processes/lookup",
+            "fill": { "row.processingType": "processingType" }
+          }
+        },
+        {
+          "key": "processingType",
+          "type": "select",
+          "source": "system",
+          "labelKey": "field.basedata.routing_step.processing_type",
+          "required": true,
+          "width": 100,
+          "options": [
+            { "value": "self_made", "labelKey": "enum.basedata.processing_type.self_made" },
+            { "value": "outsourced", "labelKey": "enum.basedata.processing_type.outsourced" }
+          ]
+        },
+        {
+          "key": "setupHours",
+          "type": "decimal",
+          "source": "system",
+          "labelKey": "field.basedata.routing_step.setup_hours",
+          "scale": 2,
+          "defaultValue": "0",
+          "width": 100,
+          "rules": { "min": "0" }
+        },
+        {
+          "key": "unitHours",
+          "type": "decimal",
+          "source": "system",
+          "labelKey": "field.basedata.routing_step.unit_hours",
+          "scale": 4,
+          "required": true,
+          "width": 100,
+          "rules": { "min": "0" }
+        },
+        {
+          "key": "standardBatch",
+          "type": "decimal",
+          "source": "system",
+          "labelKey": "field.basedata.routing_step.standard_batch",
+          "scale": 6,
+          "quantity": { "scale": 0, "roundingRule": "up" },
+          "defaultValue": "1",
+          "width": 100,
+          "rules": { "min": "1" }
+        },
+        {
+          "key": "standardHours",
+          "type": "formula",
+          "source": "system",
+          "labelKey": "field.basedata.routing_step.standard_hours",
+          "readonly": true,
+          "scale": 4,
+          "formula": { "resultType": "decimal" },
+          "width": 110
+        }
+      ]
+    }
+  ]
+}
