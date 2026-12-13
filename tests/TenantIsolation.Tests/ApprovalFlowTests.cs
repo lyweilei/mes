@@ -249,6 +249,27 @@ public class ApprovalFlowTests(IsolationHostFixture fixture)
         throw new InvalidOperationException("分页没有结束。");
     }
 
+    [Theory]
+    [InlineData("reuse")]
+    [InlineData("join")]
+    public async Task NestedFailure_CannotBeCommittedByTheOuterTransaction(string mode)
+    {
+        using var client = fixture.CreateClient(Guid.CreateVersion7());
+
+        try
+        {
+            using var response = await client.SendAsync(HttpMethod.Post, $"/api/probe/nested-failure/{mode}", null, TestContext.Current.CancellationToken);
+            response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        }
+        catch (InvalidOperationException)
+        {
+            // 测试宿主可能把未处理异常直接抛给调用方
+        }
+
+        var items = await client.GetAsync<JsonElement>("/api/probe/items", TestContext.Current.CancellationToken);
+        items.EnumerateArray().Select(item => item.GetProperty("name").GetString()).ShouldNotContain("nested-" + mode, "内层失败后外层不能提交内层已保存的数据");
+    }
+
     [Fact]
     public async Task Transfer_SameTaskTwice_SecondIsRejected()
     {

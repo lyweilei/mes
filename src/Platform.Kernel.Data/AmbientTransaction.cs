@@ -10,5 +10,13 @@ internal sealed class AmbientTransaction
 {
     public Shared? Current { get; set; }
 
-    internal sealed record Shared(DbConnection Connection, DbTransaction Transaction);
+    internal sealed class Shared(DbConnection connection, DbTransaction transaction)
+    {
+        public DbConnection Connection { get; } = connection;
+
+        public DbTransaction Transaction { get; } = transaction;
+
+        /// <summary>内层（复用或加入的调用）的提交条件不成立：整个事务只能回滚，外层不能再提交。</summary>
+        public bool RollbackOnly { get; set; }
+    }
 }

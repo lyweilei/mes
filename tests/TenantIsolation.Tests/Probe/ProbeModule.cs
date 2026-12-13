@@ -131,6 +131,32 @@ public sealed class ProbeModule : IAppModule
             return Results.Ok(new { sent });
         });
 
+        // 嵌套事务：内层返回失败结果（commitWhen 不成立），外层却返回成功——必须整体回滚并抛出，不能把内层已保存的数据提交掉
+        endpoints.MapPost("/nested-failure/{mode}", async (string mode, ProbeDbContext outer, DbContextOptions<ProbeDbContext> options, Platform.Kernel.MultiTenancy.ITenantContext tenant, CancellationToken cancellationToken) =>
+            {
+                await outer.ExecuteInTransactionAsync<BuildingBlocks.Errors.Result>(
+                    async token =>
+                    {
+                        // join：另一个上下文实例（视为另一个模块）加入外层的事务；reuse：同一个上下文再次进入
+                        await using var other = new ProbeDbContext(options, tenant);
+                        var inner = mode == "join" ? other : outer;
+                        await inner.ExecuteInTransactionAsync<BuildingBlocks.Errors.Result>(
+                            async innerToken =>
+                            {
+                                inner.Items.Add(new ProbeItem { Name = "nested-" + mode });
+                                await inner.SaveChangesAsync(innerToken);
+                                return new AppError(ProbeApprovalCallback.CallbackFailed);
+                            },
+                            result => result.IsSuccess,
+                            token);
+                        return BuildingBlocks.Errors.Result.Ok();
+                    },
+                    result => result.IsSuccess,
+                    cancellationToken);
+                return Results.NoContent();
+            })
+            .ExemptFromTenantIsolation("测试辅助：嵌套事务回滚；数据按租户隔离的行为由 ProbeItem 的其他用例覆盖");
+
         endpoints.MapPost("/trigger-notification", async (INotificationDispatcher dispatcher, Platform.Kernel.MultiTenancy.ITenantContext tenant, CancellationToken cancellationToken) =>
             Results.Ok(new
             {

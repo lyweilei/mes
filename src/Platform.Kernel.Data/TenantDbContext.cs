@@ -74,22 +74,39 @@ public abstract class TenantDbContext : DbContext
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(commitWhen);
 
-        if (Database.CurrentTransaction is not null)
+        var ambient = this.GetService<AmbientTransaction>();
+        if (Database.CurrentTransaction is { } current)
         {
-            return await action(cancellationToken).ConfigureAwait(false);
+            // 复用本上下文已有的事务（含外层 ExecuteInTransactionAsync 开的）：提交条件不成立时标记整个事务只能回滚，
+            // 否则外层只看自己的结果，会把内层已保存的数据提交掉
+            var result = await action(cancellationToken).ConfigureAwait(false);
+            if (!commitWhen(result) && ambient.Current is { } owner && ReferenceEquals(owner.Transaction, current.GetDbTransaction()))
+            {
+                owner.RollbackOnly = true;
+            }
+
+            return result;
         }
 
-        var ambient = this.GetService<AmbientTransaction>();
         if (ambient.Current is { } shared)
         {
-            return await JoinAsync(shared, action, cancellationToken).ConfigureAwait(false);
+            return await JoinAsync(shared, action, commitWhen, cancellationToken).ConfigureAwait(false);
         }
 
         await using var transaction = await Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        ambient.Current = new AmbientTransaction.Shared(Database.GetDbConnection(), transaction.GetDbTransaction());
+        var started = new AmbientTransaction.Shared(Database.GetDbConnection(), transaction.GetDbTransaction());
+        ambient.Current = started;
         try
         {
             var result = await action(cancellationToken).ConfigureAwait(false);
+            if (started.RollbackOnly)
+            {
+                await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                return commitWhen(result)
+                    ? throw new InvalidOperationException("事务内的嵌套调用已要求回滚（返回了失败结果），外层不能再当作成功提交；请把嵌套调用的失败结果向外传递。")
+                    : result;
+            }
+
             if (commitWhen(result))
             {
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -107,14 +124,20 @@ public abstract class TenantDbContext : DbContext
         }
     }
 
-    private async Task<T> JoinAsync<T>(AmbientTransaction.Shared shared, Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken)
+    private async Task<T> JoinAsync<T>(AmbientTransaction.Shared shared, Func<CancellationToken, Task<T>> action, Func<T, bool> commitWhen, CancellationToken cancellationToken)
     {
         // 借用主事务的连接；用完把连接还原成自己的，避免主事务结束后继续使用已归还的连接
         Database.SetDbConnection(shared.Connection);
         await Database.UseTransactionAsync(shared.Transaction, cancellationToken).ConfigureAwait(false);
         try
         {
-            return await action(cancellationToken).ConfigureAwait(false);
+            var result = await action(cancellationToken).ConfigureAwait(false);
+            if (!commitWhen(result))
+            {
+                shared.RollbackOnly = true;
+            }
+
+            return result;
         }
         finally
         {
