@@ -75,6 +75,11 @@ internal sealed class PermissionEvaluator(PermissionsDbContext db, ITenantContex
     async Task<IReadOnlySet<Guid>> IRoleDirectory.GetCurrentUserRoleIdsAsync(CancellationToken cancellationToken) =>
         (await LoadRolesAsync(cancellationToken).ConfigureAwait(false)).Select(role => role.Id).ToHashSet();
 
+    async Task<IReadOnlySet<Guid>> IRoleDirectory.GetRoleUserIdsAsync(Guid roleId, CancellationToken cancellationToken) =>
+        (await db.ExecuteInTransactionAsync(
+            token => db.RoleUsers.AsNoTracking().Where(item => item.RoleId == roleId).Select(item => item.UserId).ToListAsync(token),
+            cancellationToken).ConfigureAwait(false)).ToHashSet();
+
     async Task<IReadOnlySet<Guid>> IRoleDirectory.GetExistingRoleIdsAsync(IReadOnlyCollection<Guid> roleIds, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(roleIds);

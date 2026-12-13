@@ -8,10 +8,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.Kernel;
+using Platform.Kernel.Approval;
 using Platform.Kernel.Data;
 using Platform.Kernel.Modularity;
 using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Schemas;
+using Platform.Kernel.Web;
 
 namespace TenantIsolation.Tests.Probe;
 
@@ -40,8 +42,12 @@ public sealed class ProbeModule : IAppModule
         },
     ];
 
+    /// <summary>探针审批对象，供审批流（BE-206）的跨租户用例提交审批。</summary>
+    public IEnumerable<ApprovalObjectDefinition> ApprovalObjects => [new ApprovalObjectDefinition(ItemObjectCode)];
+
     public void RegisterServices(IServiceCollection services, IConfiguration configuration)
     {
+        services.AddScoped<IApprovalCallback, ProbeApprovalCallback>();
         services.AddTenantDbContext<ProbeDbContext>(ModuleCode);
         services.AddScoped<LeakyProbeReader>();
     }
@@ -101,12 +107,27 @@ public sealed class ProbeModule : IAppModule
                 },
                 cancellationToken));
 
+        endpoints.MapPost("/items/{id:guid}/submit-approval", async (Guid id, IApprovalService approval, CancellationToken cancellationToken) =>
+            (await approval.SubmitAsync(ItemObjectCode, id, null, null, cancellationToken)).ToHttpResult());
+
         endpoints.MapGet("/leaky-items/{id:guid}", async (Guid id, LeakyProbeReader reader, CancellationToken cancellationToken) =>
                 await reader.FindNameAsync(id, cancellationToken) is { } name ? Results.Ok(new ProbeItemDto(id, name)) : Results.NotFound())
             .ExemptFromTenantIsolation("QA-001 自检用的反例：故意用 SystemDbContext 绕过租户隔离，验证执行器能发现泄露");
     }
 
     public Task OnTenantProvisionedAsync(TenantProvisionContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+/// <summary>审批结果不做任何业务动作。</summary>
+public sealed class ProbeApprovalCallback : IApprovalCallback
+{
+    public string ObjectCode => ProbeModule.ItemObjectCode;
+
+    public Task<BuildingBlocks.Errors.Result> OnApprovedAsync(ApprovalCallbackContext context, CancellationToken cancellationToken) => Task.FromResult(BuildingBlocks.Errors.Result.Ok());
+
+    public Task<BuildingBlocks.Errors.Result> OnRejectedAsync(ApprovalCallbackContext context, CancellationToken cancellationToken) => Task.FromResult(BuildingBlocks.Errors.Result.Ok());
+
+    public Task<BuildingBlocks.Errors.Result> OnWithdrawnAsync(ApprovalCallbackContext context, CancellationToken cancellationToken) => Task.FromResult(BuildingBlocks.Errors.Result.Ok());
 }
 
 public sealed record ProbeItemRequest(string Name);

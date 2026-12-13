@@ -44,6 +44,9 @@ public interface IAppModule
     /// <summary>单据状态机（BE-201）：状态与流转固化在代码里，租户不可改。对象代码以 <c>{Code}.</c> 开头，每个动作的权限项必须是本模块声明过的。</summary>
     IEnumerable<Workflow.StateMachineDefinition> StateMachines => [];
 
+    /// <summary>可配置审批流的业务对象（BE-206）。代码以 <c>{Code}.</c> 开头；模块须同时注册同代码的 <c>IApprovalCallback</c>。</summary>
+    IEnumerable<Approval.ApprovalObjectDefinition> ApprovalObjects => [];
+
     /// <summary>注册本模块的服务。</summary>
     void RegisterServices(IServiceCollection services, IConfiguration configuration);
 

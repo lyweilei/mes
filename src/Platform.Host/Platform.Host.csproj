@@ -23,6 +23,7 @@
     <ProjectReference Include="..\Platform.Kernel.AuditLog\Platform.Kernel.AuditLog.csproj" />
     <ProjectReference Include="..\Platform.Kernel.Numbering\Platform.Kernel.Numbering.csproj" />
     <ProjectReference Include="..\Platform.Kernel.Workflow\Platform.Kernel.Workflow.csproj" />
+    <ProjectReference Include="..\Platform.Kernel.Approval\Platform.Kernel.Approval.csproj" />
     <ProjectReference Include="..\Platform.Kernel.Permissions\Platform.Kernel.Permissions.csproj" />
     <ProjectReference Include="..\Platform.Kernel.Web\Platform.Kernel.Web.csproj" />
     <ProjectReference Include="..\Platform.Observability\Platform.Observability.csproj" />

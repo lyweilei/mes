@@ -29,6 +29,9 @@ public interface IRoleDirectory
     /// <summary>当前用户所属的全部角色 ID；未登录或没有角色时为空。每个请求读一次库。</summary>
     Task<IReadOnlySet<Guid>> GetCurrentUserRoleIdsAsync(CancellationToken cancellationToken);
 
+    /// <summary>角色的全部成员用户（审批流「角色」节点，BE-206）。</summary>
+    Task<IReadOnlySet<Guid>> GetRoleUserIdsAsync(Guid roleId, CancellationToken cancellationToken);
+
     /// <summary>给定角色 ID 中真实存在的那些（当前租户内）。</summary>
     Task<IReadOnlySet<Guid>> GetExistingRoleIdsAsync(IReadOnlyCollection<Guid> roleIds, CancellationToken cancellationToken);
 }
@@ -45,9 +48,18 @@ public interface IOrganizationDirectory
     /// <summary>给定用户 ID 中真实存在的那些（设置角色成员时校验）。</summary>
     Task<IReadOnlySet<Guid>> GetExistingUserIdsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken);
 
+    /// <summary>部门的上级与负责人（审批流「上级」「部门负责人」节点，BE-206）；部门不存在时为空。</summary>
+    Task<DepartmentInfo?> GetDepartmentAsync(Guid departmentId, CancellationToken cancellationToken);
+
+    /// <summary>给定用户 ID 中已启用的那些。</summary>
+    Task<IReadOnlySet<Guid>> GetEnabledUserIdsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken);
+
     /// <summary>给定部门及其全部下级部门。</summary>
     Task<IReadOnlySet<Guid>> ExpandWithDescendantsAsync(IReadOnlyCollection<Guid> departmentIds, CancellationToken cancellationToken);
 }
+
+/// <summary>部门的上级与负责人。</summary>
+public sealed record DepartmentInfo(Guid Id, string Name, Guid? ParentId, Guid? LeaderUserId);
 
 /// <summary>开通租户时由业务模块调用的角色初始化入口（BE-402 开通流程中，基础资料创建管理员之后）。</summary>
 public interface IRoleProvisioning

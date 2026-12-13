@@ -49,9 +49,9 @@ public sealed class IsolationHostFixture : IAsyncLifetime
     }
 
     /// <summary>以给定租户（和用户）身份调用宿主的客户端。</summary>
-    public TenantClient CreateClient(Guid tenantId, Guid? userId = null)
+    public TenantClient CreateClient(Guid tenantId, Guid? userId = null, bool enforcePermissions = false)
     {
         var user = userId ?? Guid.CreateVersion7();
-        return new TenantClient(tenantId, user, Factory.CreateTenantClient(tenantId, user));
+        return new TenantClient(tenantId, user, Factory.CreateTenantClient(tenantId, user, enforcePermissions));
     }
 }

@@ -1,0 +1,254 @@
+using System.Net;
+using System.Text.Json;
+using TenantIsolation.Tests.Framework;
+using TenantIsolation.Tests.Hosting;
+using TenantIsolation.Tests.Probe;
+
+namespace TenantIsolation.Tests;
+
+/// <summary>审批流办理（BE-206）的端到端用例：节点推进、会签 / 或签、驳回、撤回、转交、找不到审批人时异常挂起。以探针对象 <c>probe.item</c> 提交。</summary>
+public class ApprovalFlowTests(IsolationHostFixture fixture)
+{
+    private const string Approval = "/api/kernel/approval";
+
+    [Fact]
+    public async Task TwoNodes_AreProcessedInOrder_ThenApproved()
+    {
+        var scene = await SceneAsync([UserNode(1, "all"), UserNode(1, "all")]);
+        var (first, second) = (scene.Users[0], scene.Users[1]);
+
+        var started = await scene.SubmitAsync();
+        started.Status.ShouldBe("pending");
+        (await TodoAsync(first)).ShouldContain(started.InstanceId);
+        (await TodoAsync(second)).ShouldNotContain(started.InstanceId);
+
+        await ActAsync(first, started.InstanceId, "approve", HttpStatusCode.NoContent);
+        (await TodoAsync(second)).ShouldContain(started.InstanceId);
+        (await StatusAsync(scene.Initiator, started.InstanceId)).ShouldBe("pending");
+
+        await ActAsync(second, started.InstanceId, "approve", HttpStatusCode.NoContent);
+        (await StatusAsync(scene.Initiator, started.InstanceId)).ShouldBe("approved");
+        (await DoneAsync(first)).ShouldContain(started.InstanceId);
+    }
+
+    [Fact]
+    public async Task CountersignNode_NeedsEveryone()
+    {
+        var scene = await SceneAsync([UserNode(2, "all")]);
+        var started = await scene.SubmitAsync();
+
+        await ActAsync(scene.Users[0], started.InstanceId, "approve", HttpStatusCode.NoContent);
+        (await StatusAsync(scene.Initiator, started.InstanceId)).ShouldBe("pending");
+
+        await ActAsync(scene.Users[1], started.InstanceId, "approve", HttpStatusCode.NoContent);
+        (await StatusAsync(scene.Initiator, started.InstanceId)).ShouldBe("approved");
+    }
+
+    [Fact]
+    public async Task AnySignNode_FirstApprovalCompletesAndCancelsTheOthers()
+    {
+        var scene = await SceneAsync([UserNode(2, "any")]);
+        var started = await scene.SubmitAsync();
+
+        await ActAsync(scene.Users[0], started.InstanceId, "approve", HttpStatusCode.NoContent);
+
+        (await StatusAsync(scene.Initiator, started.InstanceId)).ShouldBe("approved");
+        (await TodoAsync(scene.Users[1])).ShouldNotContain(started.InstanceId);
+        await ActAsync(scene.Users[1], started.InstanceId, "approve", HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Reject_EndsTheFlow_AndOthersCannotActAnymore()
+    {
+        var scene = await SceneAsync([UserNode(2, "all")]);
+        var started = await scene.SubmitAsync();
+
+        await ActAsync(scene.Users[0], started.InstanceId, "reject", HttpStatusCode.NoContent);
+
+        (await StatusAsync(scene.Initiator, started.InstanceId)).ShouldBe("rejected");
+        await ActAsync(scene.Users[1], started.InstanceId, "approve", HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Resubmit_WhileInProgress_IsConflict_ButAllowedAfterRejection()
+    {
+        var scene = await SceneAsync([UserNode(1, "all")]);
+        var started = await scene.SubmitAsync();
+
+        using var again = await scene.Initiator.SendAsync(HttpMethod.Post, $"/api/probe/items/{scene.RecordId}/submit-approval", new { }, TestContext.Current.CancellationToken);
+        again.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+
+        await ActAsync(scene.Users[0], started.InstanceId, "reject", HttpStatusCode.NoContent);
+        var second = await scene.SubmitAsync();
+        second.InstanceId.ShouldNotBe(started.InstanceId);
+        second.Status.ShouldBe("pending");
+    }
+
+    [Fact]
+    public async Task Withdraw_BeforeFirstNodeIsProcessed_Works_AfterwardsNot()
+    {
+        var scene = await SceneAsync([UserNode(1, "all"), UserNode(1, "all")]);
+        var first = await scene.SubmitAsync();
+        await WithdrawAsync(scene.Initiator, first.InstanceId, HttpStatusCode.NoContent);
+        (await StatusAsync(scene.Initiator, first.InstanceId)).ShouldBe("withdrawn");
+        (await TodoAsync(scene.Users[0])).ShouldNotContain(first.InstanceId);
+
+        var second = await scene.SubmitAsync();
+        await ActAsync(scene.Users[0], second.InstanceId, "approve", HttpStatusCode.NoContent);
+        await WithdrawAsync(scene.Initiator, second.InstanceId, HttpStatusCode.UnprocessableEntity);
+        (await StatusAsync(scene.Initiator, second.InstanceId)).ShouldBe("pending");
+    }
+
+    [Fact]
+    public async Task Transfer_GivesTheTaskToAnotherUser()
+    {
+        var scene = await SceneAsync([UserNode(1, "all")], extraUsers: 1);
+        var started = await scene.SubmitAsync();
+        var target = scene.Extra[0];
+
+        using var transfer = await scene.Users[0].SendAsync(
+            HttpMethod.Post, $"{Approval}/tasks/{await TaskIdAsync(scene.Users[0], started.InstanceId)}/transfer", new { toUserId = target.UserId }, TestContext.Current.CancellationToken);
+        transfer.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await TodoAsync(scene.Users[0])).ShouldNotContain(started.InstanceId);
+        (await TodoAsync(target)).ShouldContain(started.InstanceId);
+        await ActAsync(target, started.InstanceId, "approve", HttpStatusCode.NoContent);
+        (await StatusAsync(scene.Initiator, started.InstanceId)).ShouldBe("approved");
+    }
+
+    [Fact]
+    public async Task Transfer_ToUnknownUser_IsRejected()
+    {
+        var scene = await SceneAsync([UserNode(1, "all")]);
+        var started = await scene.SubmitAsync();
+
+        using var transfer = await scene.Users[0].SendAsync(
+            HttpMethod.Post, $"{Approval}/tasks/{await TaskIdAsync(scene.Users[0], started.InstanceId)}/transfer", new { toUserId = Guid.CreateVersion7() }, TestContext.Current.CancellationToken);
+        transfer.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+    }
+
+    [Fact]
+    public async Task SuperiorNode_WhenInitiatorHasNoDepartment_SuspendsWithReason()
+    {
+        var scene = await SceneAsync([new { kind = "superior", level = 1 }], users: 0);
+
+        var started = await scene.SubmitAsync();
+
+        started.Status.ShouldBe("suspended");
+        var instance = await scene.Initiator.GetAsync<JsonElement>($"{Approval}/instances/{started.InstanceId}", TestContext.Current.CancellationToken);
+        instance.GetProperty("suspendReason").GetProperty("key").GetString().ShouldBe("initiator_no_department");
+    }
+
+    [Fact]
+    public async Task UnrelatedUser_CannotSeeInstance()
+    {
+        var scene = await SceneAsync([UserNode(1, "all")], extraUsers: 1);
+        var started = await scene.SubmitAsync();
+
+        // 测试宿主默认放行一切功能权限；这里要真实计算：没有任何角色的用户没有 kernel.approval.view
+        using var unrelated = fixture.CreateClient(scene.Initiator.TenantId, scene.Extra[0].UserId, enforcePermissions: true);
+        using var response = await unrelated.SendAsync(HttpMethod.Get, $"{Approval}/instances/{started.InstanceId}", null, TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    private static object UserNode(int users, string signMode) => new { kind = "user", signMode, userIds = new int[users] };
+
+    private async Task<Scene> SceneAsync(object[] nodes, int users = -1, int extraUsers = 0)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var tenantId = Guid.CreateVersion7();
+        var admin = fixture.CreateClient(tenantId);
+
+        var needed = nodes.Select(node => node is { } n && n.GetType().GetProperty("userIds")?.GetValue(n) is int[] ids ? ids.Length : 0).Sum();
+        var userCount = users >= 0 ? users : needed;
+        var created = new List<TenantClient>();
+        for (var i = 0; i < userCount + extraUsers; i++)
+        {
+            created.Add(await CreateUserClientAsync(admin, tenantId, cancellationToken));
+        }
+
+        var approvers = created.Take(userCount).ToList();
+        var cursor = 0;
+        var wired = nodes.Select(node =>
+        {
+            if (node.GetType().GetProperty("userIds")?.GetValue(node) is not int[] ids)
+            {
+                return node;
+            }
+
+            var members = approvers.Skip(cursor).Take(ids.Length).Select(client => client.UserId).ToArray();
+            cursor += ids.Length;
+            return new { kind = "user", signMode = node.GetType().GetProperty("signMode")!.GetValue(node), userIds = members };
+        }).ToArray();
+
+        using var save = await admin.SendAsync(HttpMethod.Put, $"{Approval}/flows/{ProbeModule.ItemObjectCode}", new { isEnabled = true, nodes = wired }, cancellationToken);
+        save.StatusCode.ShouldBe(HttpStatusCode.OK, await save.Content.ReadAsStringAsync(cancellationToken));
+
+        var initiator = fixture.CreateClient(tenantId);
+        var item = await initiator.PostAsync<ProbeItemDto>("/api/probe/items", new ProbeItemRequest("A-" + Guid.CreateVersion7().ToString("N")[^10..]), cancellationToken);
+        return new Scene(initiator, item.Id, approvers, [.. created.Skip(userCount)]);
+    }
+
+    private async Task<TenantClient> CreateUserClientAsync(TenantClient admin, Guid tenantId, CancellationToken cancellationToken)
+    {
+        var account = "U-" + Guid.CreateVersion7().ToString("N")[^20..];
+        var phone = "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var user = await admin.PostAsync<JsonElement>("/api/basedata/users", new { account, name = "审批人", phone }, cancellationToken);
+        return fixture.CreateClient(tenantId, user.GetProperty("id").GetGuid());
+    }
+
+    private static async Task<List<Guid>> InstanceIdsAsync(TenantClient client, string path)
+    {
+        var list = await client.GetAsync<JsonElement>(path, TestContext.Current.CancellationToken);
+        return [.. list.EnumerateArray().Select(item => item.GetProperty("instanceId").GetGuid())];
+    }
+
+    private static Task<List<Guid>> TodoAsync(TenantClient client) => InstanceIdsAsync(client, $"{Approval}/tasks/todo");
+
+    private static Task<List<Guid>> DoneAsync(TenantClient client) => InstanceIdsAsync(client, $"{Approval}/tasks/done");
+
+    private static async Task<string> StatusAsync(TenantClient initiator, Guid instanceId) =>
+        (await initiator.GetAsync<JsonElement>($"{Approval}/instances/{instanceId}", TestContext.Current.CancellationToken)).GetProperty("status").GetString()!;
+
+    private static async Task<Guid> TaskIdAsync(TenantClient approver, Guid instanceId)
+    {
+        var list = await approver.GetAsync<JsonElement>($"{Approval}/tasks/todo", TestContext.Current.CancellationToken);
+        return list.EnumerateArray().First(item => item.GetProperty("instanceId").GetGuid() == instanceId).GetProperty("id").GetGuid();
+    }
+
+    private static async Task ActAsync(TenantClient approver, Guid instanceId, string action, HttpStatusCode expected)
+    {
+        // 待办不存在（已作废）时用随机 ID：服务端同样返回不是本人的待办
+        var todo = await approver.GetAsync<JsonElement>($"{Approval}/tasks/todo", TestContext.Current.CancellationToken);
+        var match = todo.EnumerateArray().FirstOrDefault(item => item.GetProperty("instanceId").GetGuid() == instanceId);
+        var taskId = match.ValueKind == JsonValueKind.Undefined ? Guid.CreateVersion7() : match.GetProperty("id").GetGuid();
+
+        using var response = await approver.SendAsync(HttpMethod.Post, $"{Approval}/tasks/{taskId}/{action}", new { comment = "ok" }, TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        if (match.ValueKind == JsonValueKind.Undefined && expected == HttpStatusCode.Forbidden)
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.NotFound, body);
+            return;
+        }
+
+        response.StatusCode.ShouldBe(expected, body);
+    }
+
+    private static async Task WithdrawAsync(TenantClient initiator, Guid instanceId, HttpStatusCode expected)
+    {
+        using var response = await initiator.SendAsync(HttpMethod.Post, $"{Approval}/instances/{instanceId}/withdraw", null, TestContext.Current.CancellationToken);
+        response.StatusCode.ShouldBe(expected, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    private sealed record Scene(TenantClient Initiator, Guid RecordId, IReadOnlyList<TenantClient> Users, IReadOnlyList<TenantClient> Extra)
+    {
+        public async Task<Submitted> SubmitAsync()
+        {
+            var result = await Initiator.PostAsync<JsonElement>($"/api/probe/items/{RecordId}/submit-approval", new { }, TestContext.Current.CancellationToken);
+            return new Submitted(result.GetProperty("instanceId").GetGuid(), result.GetProperty("status").GetString()!);
+        }
+    }
+
+    private sealed record Submitted(Guid InstanceId, string Status);
+}

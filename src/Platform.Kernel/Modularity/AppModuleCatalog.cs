@@ -87,6 +87,7 @@ public sealed partial class AppModuleCatalog
             errors.AddRange(module.BusinessObjects.SelectMany(businessObject => CheckBusinessObject(module, businessObject)));
 
             var permissionCodes = module.Permissions.Select(permission => permission.Code).ToHashSet(StringComparer.Ordinal);
+            errors.AddRange(CheckCodes(module, "审批对象", module.ApprovalObjects.Select(item => item.ObjectCode), prefix));
             errors.AddRange(CheckCodes(module, "状态机对象", module.StateMachines.Select(machine => machine.ObjectCode), prefix));
             errors.AddRange(module.StateMachines.SelectMany(machine => CheckStateMachine(module, machine, permissionCodes)));
             var menuCodes = module.Menus.Select(menu => menu.Code).ToHashSet(StringComparer.Ordinal);

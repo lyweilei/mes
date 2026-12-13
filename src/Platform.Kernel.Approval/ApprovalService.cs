@@ -1,0 +1,421 @@
+using System.Text.Json;
+using BuildingBlocks.Errors;
+using Microsoft.EntityFrameworkCore;
+using Platform.Kernel.Approval.Domain;
+using Platform.Kernel.Approval.Persistence;
+using Platform.Kernel.Errors;
+using Platform.Kernel.MultiTenancy;
+using Platform.Kernel.Permissions;
+
+namespace Platform.Kernel.Approval;
+
+/// <summary>
+/// 审批的提交与办理（F-K13）。每个操作一个事务：改实例与待办 → 执行业务模块的回调（通过 / 驳回 / 撤回后的状态动作）→ 一起保存；
+/// 回调失败则审批操作整体不生效、可重试。找不到审批人时实例异常挂起（单据保持「审核中」），由 BE-207 通知与处理。
+/// </summary>
+internal sealed class ApprovalService(
+    ApprovalDbContext db,
+    ApprovalCatalog catalog,
+    ApproverResolver resolver,
+    IOrganizationDirectory organization,
+    IPermissionService permissions,
+    IEnumerable<IApprovalCallback> callbacks,
+    ITenantContext tenantContext,
+    TimeProvider timeProvider) : IApprovalService
+{
+    private static readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web);
+
+    public async Task<bool> IsEnabledAsync(string objectCode, CancellationToken cancellationToken)
+    {
+        if (catalog.Find(objectCode) is null || !tenantContext.IsResolved)
+        {
+            return false;
+        }
+
+        var flow = await db.ExecuteInTransactionAsync(
+            token => db.Flows.AsNoTracking().SingleOrDefaultAsync(item => item.ObjectCode == objectCode, token), cancellationToken).ConfigureAwait(false);
+        return flow is { IsEnabled: true } && ApprovalWire.Deserialize(flow.Nodes).Count > 0;
+    }
+
+    public async Task<Result<ApprovalSubmitOutcome>> SubmitAsync(
+        string objectCode, Guid recordId, string? recordLabel, Guid? departmentId, CancellationToken cancellationToken)
+    {
+        if (tenantContext.UserId is not { } initiator)
+        {
+            return AuthErrors.SessionExpired;
+        }
+
+        if (catalog.Find(objectCode) is null)
+        {
+            return new AppError(ApprovalErrors.ObjectUnknown);
+        }
+
+        return await db.ExecuteInTransactionAsync<Result<ApprovalSubmitOutcome>>(
+            async token =>
+            {
+                var flow = await db.Flows.AsNoTracking().SingleOrDefaultAsync(item => item.ObjectCode == objectCode, token).ConfigureAwait(false);
+                var nodes = flow is { IsEnabled: true } ? ApprovalWire.Deserialize(flow.Nodes) : [];
+                if (nodes.Count == 0)
+                {
+                    return new AppError(ApprovalErrors.NotEnabled);
+                }
+
+                var active = await db.Instances
+                    .AnyAsync(item => item.ObjectCode == objectCode && item.RecordId == recordId && (item.Status == ApprovalStatus.Pending || item.Status == ApprovalStatus.Suspended), token)
+                    .ConfigureAwait(false);
+                if (active)
+                {
+                    return new AppError(ApprovalErrors.AlreadySubmitted);
+                }
+
+                var chosen = await ChooseDepartmentAsync(nodes, initiator, departmentId, token).ConfigureAwait(false);
+                if (chosen.IsFailure)
+                {
+                    return chosen.Error;
+                }
+
+                var now = timeProvider.GetUtcNow();
+                var instance = ApprovalInstance.Create(objectCode, recordId, recordLabel, initiator, chosen.Value.DepartmentId, flow!.Nodes, now);
+                db.Instances.Add(instance);
+
+                var activated = await ActivateAsync(instance, nodes, 0, token).ConfigureAwait(false);
+                if (activated.IsFailure)
+                {
+                    return activated.Error;
+                }
+
+                await db.SaveChangesAsync(token).ConfigureAwait(false);
+                return new ApprovalSubmitOutcome(instance.Id, instance.Status);
+            },
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task<Result> ApproveAsync(Guid taskId, string? comment, CancellationToken cancellationToken) =>
+        ActOnTaskAsync(taskId, async (task, instance, nodes, token) =>
+        {
+            var now = timeProvider.GetUtcNow();
+            task.Act(ApprovalTaskStatus.Approved, comment, now);
+
+            var siblings = await db.Tasks.Where(item => item.InstanceId == instance.Id && item.NodeIndex == task.NodeIndex && item.Id != task.Id)
+                .ToListAsync(token).ConfigureAwait(false);
+            var anySign = nodes[task.NodeIndex].SignMode == ApprovalSignMode.Any;
+            if (anySign)
+            {
+                CancelPending(siblings, now);
+            }
+            else if (siblings.Any(item => item.Status == ApprovalTaskStatus.Pending))
+            {
+                return Result.Ok(); // 会签：还有人没处理
+            }
+
+            return await ActivateAsync(instance, nodes, task.NodeIndex + 1, token).ConfigureAwait(false);
+        }, cancellationToken);
+
+    public Task<Result> RejectAsync(Guid taskId, string? comment, CancellationToken cancellationToken) =>
+        ActOnTaskAsync(taskId, async (task, instance, _, token) =>
+        {
+            var now = timeProvider.GetUtcNow();
+            task.Act(ApprovalTaskStatus.Rejected, comment, now);
+            CancelPending(await db.Tasks.Where(item => item.InstanceId == instance.Id && item.Id != task.Id).ToListAsync(token).ConfigureAwait(false), now);
+            instance.Reject(now);
+            return await CallbackAsync(instance, (callback, context, ct) => callback.OnRejectedAsync(context, ct), token).ConfigureAwait(false);
+        }, cancellationToken);
+
+    public Task<Result> TransferAsync(Guid taskId, Guid? toUserId, string? comment, CancellationToken cancellationToken) =>
+        ActOnTaskAsync(taskId, async (task, instance, _, token) =>
+        {
+            if (toUserId is not { } target || target == task.AssigneeId)
+            {
+                return new AppError(ApprovalErrors.TransferTargetInvalid);
+            }
+
+            var enabled = await organization.GetEnabledUserIdsAsync([target], token).ConfigureAwait(false);
+            var taken = await db.Tasks.AnyAsync(
+                item => item.InstanceId == instance.Id && item.NodeIndex == task.NodeIndex && item.AssigneeId == target && item.Status != ApprovalTaskStatus.Canceled && item.Status != ApprovalTaskStatus.Transferred,
+                token).ConfigureAwait(false);
+            if (!enabled.Contains(target) || taken)
+            {
+                return new AppError(ApprovalErrors.TransferTargetInvalid);
+            }
+
+            var now = timeProvider.GetUtcNow();
+            task.Act(ApprovalTaskStatus.Transferred, comment, now);
+            db.Tasks.Add(ApprovalTask.Create(instance.Id, task.NodeIndex, target, now, task.Id));
+            return Result.Ok();
+        }, cancellationToken);
+
+    /// <summary>撤回：只有发起人，且首节点还没有人处理之前。</summary>
+    public async Task<Result> WithdrawAsync(Guid instanceId, CancellationToken cancellationToken)
+    {
+        if (tenantContext.UserId is not { } user)
+        {
+            return AuthErrors.SessionExpired;
+        }
+
+        return await db.ExecuteInTransactionAsync<Result>(
+            async token =>
+            {
+                var instance = await db.Instances.SingleOrDefaultAsync(item => item.Id == instanceId && item.InitiatorId == user, token).ConfigureAwait(false);
+                if (instance is null)
+                {
+                    return AppError.NotFound();
+                }
+
+                var tasks = await db.Tasks.Where(item => item.InstanceId == instance.Id).ToListAsync(token).ConfigureAwait(false);
+                var processed = tasks.Any(item => item.Status is ApprovalTaskStatus.Approved or ApprovalTaskStatus.Rejected or ApprovalTaskStatus.Transferred);
+                if (!instance.IsActive || instance.CurrentNode != 0 || processed)
+                {
+                    return new AppError(ApprovalErrors.CannotWithdraw);
+                }
+
+                var now = timeProvider.GetUtcNow();
+                CancelPending(tasks, now);
+                instance.Withdraw(now);
+                var called = await CallbackAsync(instance, (callback, context, ct) => callback.OnWithdrawnAsync(context, ct), token).ConfigureAwait(false);
+                if (called.IsFailure)
+                {
+                    return called;
+                }
+
+                await db.SaveChangesAsync(token).ConfigureAwait(false);
+                return Result.Ok();
+            },
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<IReadOnlyList<ApprovalTaskDto>>> ListTasksAsync(bool pending, CancellationToken cancellationToken)
+    {
+        if (tenantContext.UserId is not { } user)
+        {
+            return AuthErrors.SessionExpired;
+        }
+
+        return await db.ExecuteInTransactionAsync<Result<IReadOnlyList<ApprovalTaskDto>>>(
+            async token =>
+            {
+                var query = db.Tasks.AsNoTracking().Where(item => item.AssigneeId == user);
+                query = pending
+                    ? query.Where(item => item.Status == ApprovalTaskStatus.Pending)
+                    : query.Where(item => item.Status != ApprovalTaskStatus.Pending && item.Status != ApprovalTaskStatus.Canceled);
+                var rows = await (
+                        from task in query
+                        join instance in db.Instances.AsNoTracking() on task.InstanceId equals instance.Id
+                        orderby task.CreatedAt descending
+                        select new { Task = task, Instance = instance })
+                    .Take(200).ToListAsync(token).ConfigureAwait(false);
+                return Result.Ok<IReadOnlyList<ApprovalTaskDto>>([.. rows.Select(row => new ApprovalTaskDto
+                {
+                    Id = row.Task.Id,
+                    InstanceId = row.Instance.Id,
+                    ObjectCode = row.Instance.ObjectCode,
+                    RecordId = row.Instance.RecordId,
+                    RecordLabel = row.Instance.RecordLabel,
+                    InitiatorId = row.Instance.InitiatorId,
+                    NodeIndex = row.Task.NodeIndex,
+                    Status = row.Task.Status,
+                    CreatedAt = row.Task.CreatedAt,
+                    ActedAt = row.Task.ActedAt,
+                })]);
+            },
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<IReadOnlyList<ApprovalInstanceSummaryDto>>> ListStartedAsync(CancellationToken cancellationToken)
+    {
+        if (tenantContext.UserId is not { } user)
+        {
+            return AuthErrors.SessionExpired;
+        }
+
+        var rows = await db.ExecuteInTransactionAsync(
+            token => db.Instances.AsNoTracking().Where(item => item.InitiatorId == user).OrderByDescending(item => item.SubmittedAt).Take(200).ToListAsync(token),
+            cancellationToken).ConfigureAwait(false);
+        return Result.Ok<IReadOnlyList<ApprovalInstanceSummaryDto>>([.. rows.Select(item => new ApprovalInstanceSummaryDto
+        {
+            Id = item.Id,
+            ObjectCode = item.ObjectCode,
+            RecordId = item.RecordId,
+            RecordLabel = item.RecordLabel,
+            Status = item.Status,
+            CurrentNode = item.CurrentNode,
+            SubmittedAt = item.SubmittedAt,
+            FinishedAt = item.FinishedAt,
+        })]);
+    }
+
+    /// <summary>审批进度：发起人、经手人，或有 <c>kernel.approval.view</c> 权限的人可看，其余按不存在处理。</summary>
+    public async Task<Result<ApprovalInstanceDto>> GetAsync(Guid instanceId, CancellationToken cancellationToken)
+    {
+        if (tenantContext.UserId is not { } user)
+        {
+            return AuthErrors.SessionExpired;
+        }
+
+        var canViewAll = (await permissions.GetAsync(cancellationToken).ConfigureAwait(false)).Has(KernelPermissions.ApprovalView);
+        return await db.ExecuteInTransactionAsync<Result<ApprovalInstanceDto>>(
+            async token =>
+            {
+                var instance = await db.Instances.AsNoTracking().SingleOrDefaultAsync(item => item.Id == instanceId, token).ConfigureAwait(false);
+                if (instance is null)
+                {
+                    return AppError.NotFound();
+                }
+
+                var tasks = await db.Tasks.AsNoTracking().Where(item => item.InstanceId == instance.Id).OrderBy(item => item.CreatedAt).ToListAsync(token).ConfigureAwait(false);
+                if (!canViewAll && instance.InitiatorId != user && tasks.All(item => item.AssigneeId != user))
+                {
+                    return AppError.NotFound();
+                }
+
+                var nodes = ApprovalWire.Deserialize(instance.Nodes);
+                return new ApprovalInstanceDto
+                {
+                    Id = instance.Id,
+                    ObjectCode = instance.ObjectCode,
+                    RecordId = instance.RecordId,
+                    RecordLabel = instance.RecordLabel,
+                    InitiatorId = instance.InitiatorId,
+                    DepartmentId = instance.DepartmentId,
+                    Status = instance.Status,
+                    CurrentNode = instance.CurrentNode,
+                    SuspendReason = instance.SuspendReason is { } key
+                        ? new ApprovalSuspendReasonDto(key, instance.SuspendArgs is null
+                            ? new Dictionary<string, string>(StringComparer.Ordinal)
+                            : JsonSerializer.Deserialize<Dictionary<string, string>>(instance.SuspendArgs, _json) ?? [])
+                        : null,
+                    SubmittedAt = instance.SubmittedAt,
+                    FinishedAt = instance.FinishedAt,
+                    Nodes = [.. nodes.Select((node, index) => new ApprovalNodeProgressDto
+                    {
+                        Index = index,
+                        Kind = ApprovalWire.KindToWire(node.Kind),
+                        SignMode = ApprovalWire.SignModeToWire(node.SignMode),
+                        Tasks = [.. tasks.Where(item => item.NodeIndex == index).Select(item => new ApprovalTaskProgressDto
+                        {
+                            Id = item.Id,
+                            AssigneeId = item.AssigneeId,
+                            Status = item.Status,
+                            Comment = item.Comment,
+                            ActedAt = item.ActedAt,
+                        })],
+                    })],
+                };
+            },
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private delegate Task<Result> TaskAction(ApprovalTask task, ApprovalInstance instance, IReadOnlyList<ApprovalNode> nodes, CancellationToken cancellationToken);
+
+    /// <summary>办理待办的公共前置：待办必须属于当前用户且待处理，流程必须在进行中（审批中）。</summary>
+    private async Task<Result> ActOnTaskAsync(Guid taskId, TaskAction action, CancellationToken cancellationToken)
+    {
+        if (tenantContext.UserId is not { } user)
+        {
+            return AuthErrors.SessionExpired;
+        }
+
+        return await db.ExecuteInTransactionAsync<Result>(
+            async token =>
+            {
+                var task = await db.Tasks.SingleOrDefaultAsync(item => item.Id == taskId, token).ConfigureAwait(false);
+                if (task is null)
+                {
+                    return AppError.NotFound();
+                }
+
+                if (task.AssigneeId != user || task.Status != ApprovalTaskStatus.Pending)
+                {
+                    return new AppError(ApprovalErrors.NotCurrentApprover);
+                }
+
+                var instance = await db.Instances.SingleAsync(item => item.Id == task.InstanceId, token).ConfigureAwait(false);
+                if (instance.Status != ApprovalStatus.Pending)
+                {
+                    return new AppError(ApprovalErrors.InstanceNotActive);
+                }
+
+                var result = await action(task, instance, ApprovalWire.Deserialize(instance.Nodes), token).ConfigureAwait(false);
+                if (result.IsFailure)
+                {
+                    return result;
+                }
+
+                await db.SaveChangesAsync(token).ConfigureAwait(false);
+                return Result.Ok();
+            },
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>从 <paramref name="index"/> 节点开始激活：解析审批人并生成待办；越过最后一个节点即审批通过。找不到审批人则挂起。</summary>
+    private async Task<Result> ActivateAsync(ApprovalInstance instance, IReadOnlyList<ApprovalNode> nodes, int index, CancellationToken cancellationToken)
+    {
+        if (index >= nodes.Count)
+        {
+            instance.Approve(timeProvider.GetUtcNow());
+            return await CallbackAsync(instance, (callback, context, ct) => callback.OnApprovedAsync(context, ct), cancellationToken).ConfigureAwait(false);
+        }
+
+        var resolved = await resolver.ResolveAsync(nodes[index], instance.InitiatorId, instance.DepartmentId, cancellationToken).ConfigureAwait(false);
+        if (resolved.Failure is { } failure)
+        {
+            instance.Suspend(index, failure.Key, failure.Args.Count == 0 ? null : JsonSerializer.Serialize(failure.Args, _json));
+            return Result.Ok();
+        }
+
+        instance.MoveTo(index);
+        var now = timeProvider.GetUtcNow();
+        foreach (var assignee in resolved.UserIds)
+        {
+            db.Tasks.Add(ApprovalTask.Create(instance.Id, index, assignee, now));
+        }
+
+        return Result.Ok();
+    }
+
+    private async Task<Result<DepartmentChoice>> ChooseDepartmentAsync(IReadOnlyList<ApprovalNode> nodes, Guid initiator, Guid? requested, CancellationToken cancellationToken)
+    {
+        var needsDepartment = nodes.Any(node => node.Kind == ApprovalNodeKind.Superior || (node.Kind == ApprovalNodeKind.DepartmentLeader && node.DepartmentId is null));
+        var own = await organization.GetUserDepartmentIdsAsync(initiator, cancellationToken).ConfigureAwait(false);
+
+        if (requested is { } id)
+        {
+            if (!own.Contains(id))
+            {
+                return new AppError(ApprovalErrors.DepartmentInvalid);
+            }
+
+            return new DepartmentChoice(id);
+        }
+
+        if (!needsDepartment || own.Count == 0)
+        {
+            return new DepartmentChoice(null); // 没有部门时按流程挂起处理（找不到审批人）
+        }
+
+        if (own.Count == 1)
+        {
+            return new DepartmentChoice(own.Single());
+        }
+
+        return new AppError(ApprovalErrors.DepartmentRequired);
+    }
+
+    private readonly record struct DepartmentChoice(Guid? DepartmentId);
+
+    private static void CancelPending(IEnumerable<ApprovalTask> tasks, DateTimeOffset now)
+    {
+        foreach (var task in tasks.Where(item => item.Status == ApprovalTaskStatus.Pending))
+        {
+            task.Act(ApprovalTaskStatus.Canceled, null, now);
+        }
+    }
+
+    private Task<Result> CallbackAsync(
+        ApprovalInstance instance, Func<IApprovalCallback, ApprovalCallbackContext, CancellationToken, Task<Result>> invoke, CancellationToken cancellationToken)
+    {
+        var callback = callbacks.FirstOrDefault(item => item.ObjectCode == instance.ObjectCode);
+        return callback is null
+            ? throw new InvalidOperationException($"审批对象 {instance.ObjectCode} 没有注册 IApprovalCallback。")
+            : invoke(callback, new ApprovalCallbackContext(instance.ObjectCode, instance.RecordId, instance.InitiatorId, instance.Id), cancellationToken);
+    }
+}
