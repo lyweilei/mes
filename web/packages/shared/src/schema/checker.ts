@@ -25,6 +25,7 @@ import type {
   ListFieldSchema,
   ListQueryRequest,
   ListSchema,
+  QuantityOptions,
   SortSpec,
 } from './types'
 
@@ -101,6 +102,10 @@ export function checkFormSchema(schema: FormSchema): string[] {
     }
   }
 
+  for (const field of schema.fields) {
+    checkFieldPaths(problems, `fields[${field.key}]`, field, fields, null)
+  }
+
   const detailKeys = new Set<string>()
   for (const detail of schema.details ?? []) {
     const path = `details[${detail.key}]`
@@ -110,8 +115,9 @@ export function checkFormSchema(schema: FormSchema): string[] {
     }
     detailKeys.add(detail.key)
 
+    checkCode(problems, `${path}.objectCode`, detail.objectCode, OBJECT_CODE)
     checkText(problems, path, detail.titleKey, detail.title, 'title')
-    checkFormFields(problems, `${path}.fields`, detail.fields)
+    const columns = checkFormFields(problems, `${path}.fields`, detail.fields)
     const { minRows, maxRows } = detail
     if (
       (minRows != null && minRows < 0) ||
@@ -119,6 +125,10 @@ export function checkFormSchema(schema: FormSchema): string[] {
       (minRows != null && maxRows != null && minRows > maxRows)
     ) {
       problems.push(`${path}: invalid minRows / maxRows`)
+    }
+
+    for (const column of detail.fields) {
+      checkFieldPaths(problems, `${path}.fields[${column.key}]`, column, fields, columns)
     }
   }
 
@@ -328,6 +338,10 @@ function checkFormFields(
       problems.push(`${path}.span: must be >= 1`)
     }
 
+    if (field.width != null && field.width < 1) {
+      problems.push(`${path}.width: must be >= 1`)
+    }
+
     if (field.type === 'formula' && field.required === true) {
       problems.push(`${path}: formula field cannot be required`)
     }
@@ -415,6 +429,120 @@ function checkFieldBase(problems: string[], path: string, field: FieldBase): voi
       problems.push(`${path}.scale: must be within 0..6`)
     }
   }
+
+  if (field.quantity) {
+    checkQuantity(problems, path, field.type, field.quantity)
+  }
+}
+
+const ROUNDING_RULES: readonly string[] = ['half_up', 'up', 'down']
+
+function checkQuantity(
+  problems: string[],
+  path: string,
+  type: FieldType,
+  quantity: QuantityOptions,
+): void {
+  if (type !== 'decimal') {
+    problems.push(`${path}.quantity: only allowed for decimal`)
+  }
+
+  const hasUnitFrom = quantity.unitFrom != null
+  const hasFixed = quantity.scale != null || quantity.roundingRule != null
+  if (
+    hasUnitFrom === hasFixed ||
+    (hasFixed && (quantity.scale == null || quantity.roundingRule == null))
+  ) {
+    problems.push(`${path}.quantity: give either unitFrom, or both scale and roundingRule`)
+  }
+
+  if (quantity.scale != null && (quantity.scale < 0 || quantity.scale > 6)) {
+    problems.push(`${path}.quantity.scale: must be within 0..6`)
+  }
+
+  if (quantity.roundingRule != null && !ROUNDING_RULES.includes(quantity.roundingRule)) {
+    problems.push(`${path}.quantity.roundingRule: '${quantity.roundingRule}' is not supported`)
+  }
+}
+
+/**
+ * 字段路径（契约 §3.5）：fill 的目标、params 与 quantity.unitFrom 的来源必须指向本表单中存在的字段；
+ * `row.` 前缀指同一行的列，只能用于子表列（rowFields 非空）。
+ */
+function checkFieldPaths(
+  problems: string[],
+  path: string,
+  field: FormFieldSchema,
+  headerFields: Map<string, FormFieldSchema>,
+  rowFields: Map<string, FormFieldSchema> | null,
+): void {
+  for (const [target, attribute] of Object.entries(field.reference?.fill ?? {})) {
+    if (!SYSTEM_KEY.test(attribute)) {
+      problems.push(`${path}.reference.fill: invalid attribute name '${attribute}'`)
+    }
+
+    const resolved = resolvePath(
+      problems,
+      `${path}.reference.fill`,
+      target,
+      headerFields,
+      rowFields,
+    )
+    if (resolved && (resolved === field || resolved.type === 'formula')) {
+      problems.push(
+        `${path}.reference.fill: target '${target}' cannot be the field itself or a formula field`,
+      )
+    }
+  }
+
+  for (const [name, source] of Object.entries(field.reference?.params ?? {})) {
+    if (!SYSTEM_KEY.test(name)) {
+      problems.push(`${path}.reference.params: invalid parameter name '${name}'`)
+    }
+
+    resolvePath(problems, `${path}.reference.params`, source, headerFields, rowFields)
+  }
+
+  const unitFrom = field.quantity?.unitFrom
+  if (unitFrom != null) {
+    const resolved = resolvePath(
+      problems,
+      `${path}.quantity.unitFrom`,
+      unitFrom,
+      headerFields,
+      rowFields,
+    )
+    if (resolved && resolved.type !== 'reference') {
+      problems.push(`${path}.quantity.unitFrom: '${unitFrom}' is not a reference field`)
+    }
+  }
+}
+
+function resolvePath(
+  problems: string[],
+  path: string,
+  fieldPath: string,
+  headerFields: Map<string, FormFieldSchema>,
+  rowFields: Map<string, FormFieldSchema> | null,
+): FormFieldSchema | undefined {
+  const rowPrefix = 'row.'
+  let resolved: FormFieldSchema | undefined
+  if (fieldPath.startsWith(rowPrefix)) {
+    if (!rowFields) {
+      problems.push(`${path}: 'row.' path '${fieldPath}' is only allowed in detail fields`)
+      return undefined
+    }
+
+    resolved = rowFields.get(fieldPath.slice(rowPrefix.length))
+  } else {
+    resolved = headerFields.get(fieldPath)
+  }
+
+  if (!resolved) {
+    problems.push(`${path}: unknown field '${fieldPath}'`)
+  }
+
+  return resolved
 }
 
 function checkRules(problems: string[], path: string, type: FieldType, rules: FieldRules): void {

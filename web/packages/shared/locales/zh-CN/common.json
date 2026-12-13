@@ -48,10 +48,13 @@
   "validation.integer": "请输入整数",
   "validation.max": "不能大于 {max}",
   "validation.max_length": "不能超过 {max} 个字",
+  "validation.max_rows": "最多 {max} 行",
   "validation.min": "不能小于 {min}",
   "validation.min_length": "不能少于 {min} 个字",
+  "validation.min_rows": "至少 {min} 行",
   "validation.option_invalid": "选项无效",
   "validation.pattern": "格式不正确",
   "validation.reference_invalid": "引用的数据不存在",
-  "validation.required": "必填"
+  "validation.required": "必填",
+  "validation.row_unknown": "该行数据已不存在，请刷新后重试"
 }

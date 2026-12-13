@@ -1,0 +1,34 @@
+{
+  "version": 5,
+  "values": {
+    "code": "BOM-0001",
+    "parentMaterialId": "0193a1b2-0000-7000-8000-0000000000a1",
+    "versionNo": "V2",
+    "effectiveDate": "2026-12-20",
+    "remark": null,
+    "lines": [
+      {
+        "id": null,
+        "lineNo": null,
+        "childMaterialId": "0193a1b2-0000-7000-8000-0000000000b3",
+        "qty": "4",
+        "lossRate": "0",
+        "routingStepId": null,
+        "isKeyPart": false,
+        "remark": null,
+        "ext": {}
+      },
+      {
+        "id": "0193a1b2-0000-7000-8000-000000000101",
+        "lineNo": 1,
+        "childMaterialId": "0193a1b2-0000-7000-8000-0000000000b1",
+        "qty": "3",
+        "lossRate": "1.5",
+        "routingStepId": null,
+        "isKeyPart": true,
+        "remark": null,
+        "ext": { "position_no": "R1-R6" }
+      }
+    ]
+  }
+}

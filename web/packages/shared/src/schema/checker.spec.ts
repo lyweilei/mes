@@ -12,6 +12,7 @@ import type {
   JsonValue,
   ListFieldSchema,
   ListSchema,
+  QuantityOptions,
 } from './types'
 
 // 检查器的反例：与后端 SchemaCheckerTests 一一对应，问题文本两端相同
@@ -36,6 +37,17 @@ const listField = (key: string): ListFieldSchema => {
   if (!field) throw new Error(`no field ${key}`)
   return field
 }
+const replaceBomColumn = (
+  bom: FormSchema,
+  key: string,
+  change: (column: FormFieldSchema) => FormFieldSchema,
+): FormSchema => ({
+  ...bom,
+  details: bom.details!.map((detail) => ({
+    ...detail,
+    fields: detail.fields.map((column) => (column.key === key ? change(column) : column)),
+  })),
+})
 const replaceListField = (field: ListFieldSchema): ListSchema => ({
   ...list,
   fields: list.fields.map((f) => (f.key === field.key ? field : f)),
@@ -256,6 +268,91 @@ describe('checkFormSchema', () => {
     expect(
       checkFormSchema({ ...bom, details: [detail, { ...detail, titleKey: null, title: null }] }),
     ).toEqual(['details[lines]: duplicate key', 'details[lines]: titleKey or title is required'])
+  })
+
+  it('明细子表：行对象代码与列宽', () => {
+    const bom = readSample<FormSchema>('bom.form.json')
+    const detail = bom.details![0]!
+    expect(checkFormSchema({ ...bom, details: [{ ...detail, objectCode: 'BomLine' }] })).toContain(
+      "details[lines].objectCode: 'BomLine' is invalid",
+    )
+    expect(checkFormSchema(replaceBomColumn(bom, 'remark', (c) => ({ ...c, width: 0 })))).toContain(
+      'details[lines].fields[remark].width: must be >= 1',
+    )
+  })
+
+  it('数量舍入：仅 decimal、二选一、位数与规则', () => {
+    expect(
+      checkFormSchema(
+        withExtraField(text('ext.q', { quantity: { scale: 0, roundingRule: 'up' } })),
+      ),
+    ).toContain('fields[ext.q].quantity: only allowed for decimal')
+
+    const bom = readSample<FormSchema>('bom.form.json')
+    const withQuantity = (quantity: QuantityOptions) =>
+      checkFormSchema(replaceBomColumn(bom, 'qty', (c) => ({ ...c, quantity })))
+    for (const quantity of [
+      {},
+      { scale: 2 },
+      { scale: 2, roundingRule: 'up', unitFrom: 'row.childMaterialId' },
+    ] as QuantityOptions[]) {
+      expect(withQuantity(quantity)).toContain(
+        'details[lines].fields[qty].quantity: give either unitFrom, or both scale and roundingRule',
+      )
+    }
+
+    expect(
+      withQuantity({ scale: 7, roundingRule: 'round' as QuantityOptions['roundingRule'] }),
+    ).toEqual([
+      'details[lines].fields[qty].quantity.scale: must be within 0..6',
+      "details[lines].fields[qty].quantity.roundingRule: 'round' is not supported",
+    ])
+    expect(withQuantity({ unitFrom: 'row.remark' })).toEqual([
+      "details[lines].fields[qty].quantity.unitFrom: 'row.remark' is not a reference field",
+    ])
+  })
+
+  it('字段路径：row. 只能用于子表列', () => {
+    const field: FormFieldSchema = {
+      key: 'ext.qty',
+      type: 'decimal',
+      source: 'custom',
+      label: 'x',
+      quantity: { unitFrom: 'row.childMaterialId' },
+    }
+    expect(checkFormSchema(withExtraField(field))).toEqual([
+      "fields[ext.qty].quantity.unitFrom: 'row.' path 'row.childMaterialId' is only allowed in detail fields",
+    ])
+  })
+
+  it('参照查询参数：参数名与来源字段', () => {
+    const bom = readSample<FormSchema>('bom.form.json')
+    const params = { material_id: 'parentMaterialId', routingId: 'routingId' }
+    expect(
+      checkFormSchema(
+        replaceBomColumn(bom, 'routingStepId', (c) => ({
+          ...c,
+          reference: { ...c.reference!, params },
+        })),
+      ),
+    ).toEqual([
+      "details[lines].fields[routingStepId].reference.params: invalid parameter name 'material_id'",
+      "details[lines].fields[routingStepId].reference.params: unknown field 'routingId'",
+    ])
+  })
+
+  it('参照带出：目标不能是自身或公式字段，且必须存在', () => {
+    const routing = readSample<FormSchema>('routing.form.json')
+    const fill = { 'row.processId': 'id', 'row.standardHours': 'hours', 'row.missing': 'x' }
+    const detail = routing.details![0]!
+    const fields = detail.fields.map((c) =>
+      c.key === 'processId' ? { ...c, reference: { ...c.reference!, fill } } : c,
+    )
+    expect(checkFormSchema({ ...routing, details: [{ ...detail, fields }] })).toEqual([
+      "details[steps].fields[processId].reference.fill: target 'row.processId' cannot be the field itself or a formula field",
+      "details[steps].fields[processId].reference.fill: target 'row.standardHours' cannot be the field itself or a formula field",
+      "details[steps].fields[processId].reference.fill: unknown field 'row.missing'",
+    ])
   })
 
   it('表头：对象代码、表单代码、修订号', () => {

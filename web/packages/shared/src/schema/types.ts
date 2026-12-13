@@ -66,7 +66,22 @@ export interface ReferenceOptions {
   objectCode: string
   /** 候选项查询接口：GET，参数 keyword / page / pageSize */
   lookupUrl: string
+  /** 选中后带出：目标字段路径 → 候选项 attrs 中的属性名（契约 §3.5） */
+  fill?: Record<string, string> | null
+  /** 查询附加参数：参数名 → 来源字段路径（契约 §3.5） */
+  params?: Record<string, string> | null
 }
+
+/** 数量舍入（契约 §3.5）：要么 unitFrom，要么同时给 scale 与 roundingRule */
+export interface QuantityOptions {
+  scale?: number | null
+  roundingRule?: RoundingRule | null
+  /** 指向 reference 字段，取其候选项 attrs 的 scale / roundingRule */
+  unitFrom?: string | null
+}
+
+/** 舍入规则：half_up 四舍五入（远离零）、up 进位（远离零）、down 舍去（趋零） */
+export type RoundingRule = 'half_up' | 'up' | 'down'
 
 /** 附件配置（契约 §3.4） */
 export interface AttachmentOptions {
@@ -97,6 +112,8 @@ export interface FieldBase {
   formula?: FormulaOptions | null
   /** 小数位数 0–6，省略按 6 */
   scale?: number | null
+  /** 数量舍入，仅 decimal（契约 §3.5） */
+  quantity?: QuantityOptions | null
 }
 
 /** 校验规则（契约 §4.3） */
@@ -118,6 +135,8 @@ export interface FormFieldSchema extends FieldBase {
   /** 布局隐藏：不渲染，但照常回显、提交 */
   hidden?: boolean | null
   span?: number | null
+  /** 明细列宽（像素），仅子表列使用 */
+  width?: number | null
   defaultValue?: JsonValue
   rules?: FieldRules | null
 }
@@ -131,9 +150,11 @@ export interface FormGroup {
   fields: string[]
 }
 
-/** 明细子表（预留，契约 §4.4） */
+/** 明细子表（契约 §4.4） */
 export interface FormDetail {
   key: string
+  /** 行对象代码（如 basedata.bom_line），自定义字段挂在行对象上 */
+  objectCode: string
   titleKey?: string | null
   title?: string | null
   fields: FormFieldSchema[]
@@ -224,6 +245,12 @@ export interface RecordData {
   values: Record<string, JsonValue>
   /** reference（字符串）与 attachment（文件名数组）的显示文本，键为字段完整键 */
   display?: Record<string, string | string[]> | null
+  /** 明细显示文本：子表键 → 行 id → 列键 → 文本 */
+  detailDisplay?: Record<string, Record<string, Record<string, string | string[]>>> | null
+  /** 表头 reference 字段的候选项属性：字段键 → 属性 */
+  attrs?: Record<string, Record<string, JsonValue>> | null
+  /** 明细 reference 列的候选项属性：子表键 → 行 id → 列键 → 属性 */
+  detailAttrs?: Record<string, Record<string, Record<string, Record<string, JsonValue>>>> | null
 }
 
 /** 保存请求（契约 §6.2） */

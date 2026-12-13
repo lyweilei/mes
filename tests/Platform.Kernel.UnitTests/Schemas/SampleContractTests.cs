@@ -10,6 +10,9 @@ public class SampleContractTests
     [Theory]
     [InlineData("material.form.json", typeof(FormSchema))]
     [InlineData("bom.form.json", typeof(FormSchema))]
+    [InlineData("routing.form.json", typeof(FormSchema))]
+    [InlineData("bom.record.json", typeof(RecordData))]
+    [InlineData("bom.save-request.json", typeof(SaveRecordRequest))]
     [InlineData("material.list.json", typeof(ListSchema))]
     [InlineData("material.record.json", typeof(RecordData))]
     [InlineData("material.query-request.json", typeof(ListQueryRequest))]
@@ -39,9 +42,21 @@ public class SampleContractTests
             .ShouldAllBe(error => error.MessageKey == "error." + error.Code);
     }
 
+    [Fact]
+    public void BomValidationProblemSample_CoversThreeDetailErrorGranularities()
+    {
+        var errors = ContractSamples.ReadNode("bom.validation-problem.json")["errors"]
+            .Deserialize<IReadOnlyList<FieldError>>(ContractSamples.StrictOptions);
+
+        errors.ShouldNotBeNull();
+        errors.Select(error => error.Field).ShouldBe(["lines[0].qty", "lines[1].ext.position_no", "lines[2]", "lines"]);
+        errors.ShouldAllBe(error => error.MessageKey == error.Code);
+    }
+
     [Theory]
     [InlineData("material.form.json")]
     [InlineData("bom.form.json")]
+    [InlineData("routing.form.json")]
     public void FormSample_PassesChecker(string fileName) =>
         SchemaChecker.CheckFormSchema(ContractSamples.Read<FormSchema>(fileName)).ShouldBeEmpty();
 

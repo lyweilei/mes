@@ -152,6 +152,115 @@ public class SchemaCheckerTests
     }
 
     [Fact]
+    public void CheckFormSchema_DetailWithInvalidObjectCode_ReportsObjectCode()
+    {
+        var bom = ContractSamples.Read<FormSchema>("bom.form.json");
+        var detail = bom.Details![0] with { ObjectCode = "BomLine" };
+
+        SchemaChecker.CheckFormSchema(bom with { Details = [detail] }).ShouldContain("details[lines].objectCode: 'BomLine' is invalid");
+    }
+
+    [Fact]
+    public void CheckFormSchema_NonPositiveWidth_ReportsWidth()
+    {
+        var bom = ContractSamples.Read<FormSchema>("bom.form.json");
+
+        SchemaChecker.CheckFormSchema(ReplaceBomColumn(bom, "remark", column => column with { Width = 0 }))
+            .ShouldContain("details[lines].fields[remark].width: must be >= 1");
+    }
+
+    [Fact]
+    public void CheckFormSchema_QuantityOnNonDecimal_ReportsQuantity() =>
+        SchemaChecker.CheckFormSchema(WithExtraField(Text("ext.q") with { Quantity = new QuantityOptions { Scale = 0, RoundingRule = "up" } }))
+            .ShouldContain("fields[ext.q].quantity: only allowed for decimal");
+
+    [Theory]
+    [InlineData(null, null, null)]
+    [InlineData(2, null, null)]
+    [InlineData(2, "up", "row.childMaterialId")]
+    public void CheckFormSchema_QuantityWithoutExactlyOneForm_ReportsQuantity(int? scale, string? rule, string? unitFrom)
+    {
+        var bom = ContractSamples.Read<FormSchema>("bom.form.json");
+        var quantity = new QuantityOptions { Scale = scale, RoundingRule = rule, UnitFrom = unitFrom };
+
+        SchemaChecker.CheckFormSchema(ReplaceBomColumn(bom, "qty", column => column with { Quantity = quantity }))
+            .ShouldContain("details[lines].fields[qty].quantity: give either unitFrom, or both scale and roundingRule");
+    }
+
+    [Fact]
+    public void CheckFormSchema_QuantityWithUnknownRule_ReportsRule()
+    {
+        var bom = ContractSamples.Read<FormSchema>("bom.form.json");
+        var quantity = new QuantityOptions { Scale = 7, RoundingRule = "round" };
+
+        SchemaChecker.CheckFormSchema(ReplaceBomColumn(bom, "qty", column => column with { Quantity = quantity })).ShouldBe(
+        [
+            "details[lines].fields[qty].quantity.scale: must be within 0..6",
+            "details[lines].fields[qty].quantity.roundingRule: 'round' is not supported",
+        ]);
+    }
+
+    [Fact]
+    public void CheckFormSchema_UnitFromNotReference_ReportsUnitFrom()
+    {
+        var bom = ContractSamples.Read<FormSchema>("bom.form.json");
+        var quantity = new QuantityOptions { UnitFrom = "row.remark" };
+
+        SchemaChecker.CheckFormSchema(ReplaceBomColumn(bom, "qty", column => column with { Quantity = quantity }))
+            .ShouldBe(["details[lines].fields[qty].quantity.unitFrom: 'row.remark' is not a reference field"]);
+    }
+
+    [Fact]
+    public void CheckFormSchema_RowPathOutsideDetail_ReportsRowPath()
+    {
+        var field = new FormFieldSchema
+        {
+            Key = "ext.qty",
+            Type = FieldType.Decimal,
+            Source = FieldSource.Custom,
+            Label = "x",
+            Quantity = new QuantityOptions { UnitFrom = "row.childMaterialId" },
+        };
+
+        SchemaChecker.CheckFormSchema(WithExtraField(field))
+            .ShouldBe(["fields[ext.qty].quantity.unitFrom: 'row.' path 'row.childMaterialId' is only allowed in detail fields"]);
+    }
+
+    [Fact]
+    public void CheckFormSchema_ParamsWithUnknownSourceOrBadName_ReportsParams()
+    {
+        var bom = ContractSamples.Read<FormSchema>("bom.form.json");
+        Dictionary<string, string> parameters = new() { ["material_id"] = "parentMaterialId", ["routingId"] = "routingId" };
+
+        SchemaChecker.CheckFormSchema(ReplaceBomColumn(bom, "routingStepId", column => column with
+        {
+            Reference = column.Reference! with { Params = parameters },
+        })).ShouldBe(
+        [
+            "details[lines].fields[routingStepId].reference.params: invalid parameter name 'material_id'",
+            "details[lines].fields[routingStepId].reference.params: unknown field 'routingId'",
+        ]);
+    }
+
+    [Fact]
+    public void CheckFormSchema_FillTargetingItselfOrFormula_ReportsFill()
+    {
+        var routing = ContractSamples.Read<FormSchema>("routing.form.json");
+        Dictionary<string, string> fill = new() { ["row.processId"] = "id", ["row.standardHours"] = "hours", ["row.missing"] = "x" };
+        var detail = routing.Details![0];
+        var columns = detail.Fields.Select(column => column.Key == "processId"
+            ? column with { Reference = column.Reference! with { Fill = fill } }
+            : column).ToList();
+
+        SchemaChecker.CheckFormSchema(routing with { Details = [detail with { Fields = columns }] }).ShouldBe(
+        [
+            "details[steps].fields[processId].reference.fill: target 'row.processId' cannot be the field itself or a formula field",
+            "details[steps].fields[processId].reference.fill: target 'row.standardHours' cannot be the field itself or a formula field",
+            "details[steps].fields[processId].reference.fill: unknown field 'row.missing'",
+        ]);
+    }
+
+    [Fact]
     public void CheckListSchema_OperatorOutsideMatrix_ReportsOperator()
     {
         var field = ListField("ext.customer_part_no") with { Operators = [FilterOperator.Between] };
@@ -265,6 +374,12 @@ public class SchemaCheckerTests
         Fields = [.. _form.Fields, field],
         Groups = [.. _form.Groups, Group("extra", field.Key)],
     };
+
+    private static FormSchema ReplaceBomColumn(FormSchema bom, string key, Func<FormFieldSchema, FormFieldSchema> change)
+    {
+        var detail = bom.Details![0];
+        return bom with { Details = [detail with { Fields = [.. detail.Fields.Select(column => column.Key == key ? change(column) : column)] }] };
+    }
 
     private static ListFieldSchema ListField(string key) => _list.Fields.Single(field => field.Key == key);
 

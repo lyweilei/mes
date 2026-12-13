@@ -16,6 +16,15 @@ public sealed record RecordData
 
     /// <summary>reference（字符串）与 attachment（文件名数组）字段的显示文本，键为字段完整键。</summary>
     public IReadOnlyDictionary<string, JsonElement>? Display { get; init; }
+
+    /// <summary>明细行的显示文本（契约 §6.1，1.1）：子表键 → 行 ID → 列键 → 文本。</summary>
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, JsonElement>>>? DetailDisplay { get; init; }
+
+    /// <summary>表头引用字段所引用记录的附加属性（契约 §6.1，1.1）：字段键 → 属性名 → 值。</summary>
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, JsonElement>>? Attrs { get; init; }
+
+    /// <summary>明细行引用列所引用记录的附加属性（契约 §6.1，1.1）：子表键 → 行 ID → 列键 → 属性名 → 值。</summary>
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, JsonElement>>>>? DetailAttrs { get; init; }
 }
 
 /// <summary>保存请求（契约 §6.2）。</summary>
@@ -102,7 +111,7 @@ public sealed record ExportRequest
 /// </summary>
 public sealed record FieldError
 {
-    /// <summary>字段完整键；明细行写作 <c>lines[3].qty</c>。</summary>
+    /// <summary>字段完整键；明细子表写作 <c>lines[3].qty</c>（单元格）、<c>lines[3]</c>（整行）、<c>lines</c>（整个子表）。</summary>
     public required string Field { get; init; }
 
     /// <summary>错误码。</summary>

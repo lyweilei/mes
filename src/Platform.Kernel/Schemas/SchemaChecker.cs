@@ -72,6 +72,11 @@ public static partial class SchemaChecker
             problems.Add($"fields[{key}]: not placed in any group");
         }
 
+        foreach (var field in schema.Fields)
+        {
+            CheckFieldPaths(problems, $"fields[{field.Key}]", field, fields, rowFields: null);
+        }
+
         var detailKeys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var detail in schema.Details ?? [])
         {
@@ -82,11 +87,17 @@ public static partial class SchemaChecker
                 problems.Add($"{path}: duplicate key");
             }
 
+            CheckCode(problems, path + ".objectCode", detail.ObjectCode, ObjectCodePattern());
             CheckText(problems, path, detail.TitleKey, detail.Title, "title");
-            CheckFormFields(problems, path + ".fields", detail.Fields);
+            var columns = CheckFormFields(problems, path + ".fields", detail.Fields);
             if (detail.MinRows < 0 || detail.MaxRows < 1 || detail.MinRows > detail.MaxRows)
             {
                 problems.Add($"{path}: invalid minRows / maxRows");
+            }
+
+            foreach (var column in detail.Fields)
+            {
+                CheckFieldPaths(problems, $"{path}.fields[{column.Key}]", column, fields, columns);
             }
         }
 
@@ -281,6 +292,11 @@ public static partial class SchemaChecker
                 problems.Add($"{path}.span: must be >= 1");
             }
 
+            if (field.Width is < 1)
+            {
+                problems.Add($"{path}.width: must be >= 1");
+            }
+
             if (field.Type == FieldType.Formula && field.Required == true)
             {
                 problems.Add($"{path}: formula field cannot be required");
@@ -368,6 +384,119 @@ public static partial class SchemaChecker
                 problems.Add($"{path}.scale: must be within 0..6");
             }
         }
+
+        if (field.Quantity is { } quantity)
+        {
+            CheckQuantity(problems, path, field.Type, quantity);
+        }
+    }
+
+    private static void CheckQuantity(List<string> problems, string path, FieldType type, QuantityOptions quantity)
+    {
+        if (type != FieldType.Decimal)
+        {
+            problems.Add($"{path}.quantity: only allowed for decimal");
+        }
+
+        var hasUnitFrom = quantity.UnitFrom is not null;
+        var hasFixed = quantity.Scale is not null || quantity.RoundingRule is not null;
+        if (hasUnitFrom == hasFixed || (hasFixed && (quantity.Scale is null || quantity.RoundingRule is null)))
+        {
+            problems.Add($"{path}.quantity: give either unitFrom, or both scale and roundingRule");
+        }
+
+        if (quantity.Scale is < 0 or > 6)
+        {
+            problems.Add($"{path}.quantity.scale: must be within 0..6");
+        }
+
+        if (quantity.RoundingRule is { } rule && rule is not ("half_up" or "up" or "down"))
+        {
+            problems.Add($"{path}.quantity.roundingRule: '{rule}' is not supported");
+        }
+    }
+
+    /// <summary>
+    /// 字段路径（契约 §3.5）：<c>fill</c> 的目标、<c>params</c> 与 <c>quantity.unitFrom</c> 的来源必须指向本表单中存在的字段；
+    /// <c>row.</c> 前缀指同一行的列，只能用于子表列（<paramref name="rowFields"/> 非空）。
+    /// </summary>
+    private static void CheckFieldPaths(
+        List<string> problems,
+        string path,
+        FormFieldSchema field,
+        Dictionary<string, FormFieldSchema> headerFields,
+        Dictionary<string, FormFieldSchema>? rowFields)
+    {
+        if (field.Reference?.Fill is { } fill)
+        {
+            foreach (var (target, attribute) in fill)
+            {
+                if (!SystemKeyPattern().IsMatch(attribute))
+                {
+                    problems.Add($"{path}.reference.fill: invalid attribute name '{attribute}'");
+                }
+
+                var resolved = ResolvePath(problems, path + ".reference.fill", target, headerFields, rowFields);
+                if (resolved is not null && (ReferenceEquals(resolved, field) || resolved.Type == FieldType.Formula))
+                {
+                    problems.Add($"{path}.reference.fill: target '{target}' cannot be the field itself or a formula field");
+                }
+            }
+        }
+
+        if (field.Reference?.Params is { } parameters)
+        {
+            foreach (var (name, source) in parameters)
+            {
+                if (!SystemKeyPattern().IsMatch(name))
+                {
+                    problems.Add($"{path}.reference.params: invalid parameter name '{name}'");
+                }
+
+                ResolvePath(problems, path + ".reference.params", source, headerFields, rowFields);
+            }
+        }
+
+        if (field.Quantity?.UnitFrom is { } unitFrom)
+        {
+            var resolved = ResolvePath(problems, path + ".quantity.unitFrom", unitFrom, headerFields, rowFields);
+            if (resolved is not null && resolved.Type != FieldType.Reference)
+            {
+                problems.Add($"{path}.quantity.unitFrom: '{unitFrom}' is not a reference field");
+            }
+        }
+    }
+
+    private static FormFieldSchema? ResolvePath(
+        List<string> problems,
+        string path,
+        string fieldPath,
+        Dictionary<string, FormFieldSchema> headerFields,
+        Dictionary<string, FormFieldSchema>? rowFields)
+    {
+        const string RowPrefix = "row.";
+        FormFieldSchema? resolved;
+        if (fieldPath.StartsWith(RowPrefix, StringComparison.Ordinal))
+        {
+            if (rowFields is null)
+            {
+                problems.Add($"{path}: 'row.' path '{fieldPath}' is only allowed in detail fields");
+                return null;
+            }
+
+            rowFields.TryGetValue(fieldPath[RowPrefix.Length..], out resolved);
+        }
+        else
+        {
+            headerFields.TryGetValue(fieldPath, out resolved);
+        }
+
+        if (resolved is null)
+        {
+            problems.Add($"{path}: unknown field '{fieldPath}'");
+        }
+
+        return resolved;
     }
 
     private static void CheckRules(List<string> problems, string path, FieldType type, FieldRules rules)

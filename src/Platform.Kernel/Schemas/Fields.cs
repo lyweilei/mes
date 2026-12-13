@@ -44,6 +44,9 @@ public abstract record FieldBase
     /// <summary>小数位数 0–6，仅 <c>decimal</c> 与结果为 decimal 的 <c>formula</c>；省略按 6 位。</summary>
     public int? Scale { get; init; }
 
+    /// <summary>数量字段按计量单位即时舍入（契约 §3.5，1.1），仅 <c>decimal</c>。</summary>
+    public QuantityOptions? Quantity { get; init; }
+
     /// <summary>参与运算符矩阵与值校验的有效类型：计算字段取其结果类型。</summary>
     [JsonIgnore]
     public FieldType EffectiveType => Type == FieldType.Formula && Formula is not null ? Formula.ResultType : Type;
@@ -73,6 +76,28 @@ public sealed record ReferenceOptions
 
     /// <summary>候选项查询接口（GET，参数 keyword / page / pageSize）。</summary>
     public required string LookupUrl { get; init; }
+
+    /// <summary>选定后带出（契约 §3.5，1.1）：目标字段路径 → 候选项 <c>attrs</c> 中的属性名。</summary>
+    public IReadOnlyDictionary<string, string>? Fill { get; init; }
+
+    /// <summary>请求候选项时附带的参数（契约 §3.5，1.1）：查询参数名 → 来源字段路径。</summary>
+    public IReadOnlyDictionary<string, string>? Params { get; init; }
+}
+
+/// <summary>
+/// 数量舍入配置（契约 §3.5，1.1）：固定单位写 <see cref="Scale"/> + <see cref="RoundingRule"/>，
+/// 随所选记录的单位写 <see cref="UnitFrom"/>，二选一。前端即时舍入，服务端保存时以 <c>QuantityRounding</c> 为准。
+/// </summary>
+public sealed record QuantityOptions
+{
+    /// <summary>固定单位的精度位数 0–6。</summary>
+    public int? Scale { get; init; }
+
+    /// <summary>固定单位的取舍规则：<c>half_up</c> / <c>up</c> / <c>down</c>。</summary>
+    public string? RoundingRule { get; init; }
+
+    /// <summary>提供单位的引用字段路径（如 <c>row.childMaterialId</c>），其 <c>attrs</c> 带 <c>scale</c> 与 <c>roundingRule</c>。</summary>
+    public string? UnitFrom { get; init; }
 }
 
 /// <summary>附件配置（契约 §3.4）；省略的项用内核默认值。</summary>

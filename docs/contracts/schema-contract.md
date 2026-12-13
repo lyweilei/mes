@@ -1,10 +1,10 @@
 # Schema 契约（表单 / 列表）
 
-- 契约版本：**1.0**
-- 对应任务：task.md CO-001；需求 PRD F-K01（自定义字段）、F-K02（动态表单）、F-K03（列表、筛选与视图）、F-K09（导出）
+- 契约版本：**1.1**（1.1 新增明细子表、行内带出与数量即时舍入，见 CO-002 / ADR 0057）
+- 对应任务：task.md CO-001、CO-002；需求 PRD F-K01（自定义字段）、F-K02（动态表单）、F-K03（列表、筛选与视图）、F-K09（导出）
 - 实现：后端 `src/Platform.Kernel/Schemas/`，前端 `web/packages/shared/src/schema/`
 - 样例：`docs/contracts/samples/`（前端模拟数据与前后端契约测试共用，见第 9 节）
-- 决策记录：`docs/adr/0004-schema-契约的技术决策.md`
+- 决策记录：`docs/adr/0004-schema-契约的技术决策.md`、`docs/adr/0057-明细子表契约的技术决策.md`
 
 **变更纪律**：本契约是前后端共同的接口。任何修改（含样例）都须**前端与后端负责人共同评审**；修改时同步改两端类型、两端检查器与样例，并按第 2 节规则调整版本号。
 
@@ -35,7 +35,7 @@
 
 | 字段 | 含义 | 何时变化 |
 | --- | --- | --- |
-| `schemaVersion` | 契约格式版本，`主.次`，当前 `"1.0"` | 契约本身修改时 |
+| `schemaVersion` | 契约格式版本，`主.次`，当前 `"1.1"` | 契约本身修改时 |
 | `revision` | 元数据修订号，不透明字符串 | 租户改了字段、表单、列表配置，或用户角色变化时 |
 
 **`schemaVersion` 规则**
@@ -109,7 +109,8 @@
 | `reference` | ReferenceOptions | `reference` 必有 | 见下 |
 | `attachment` | AttachmentOptions | 否 | 仅 `attachment` |
 | `formula` | FormulaOptions | `formula` 必有 | 见下 |
-| `scale` | integer 0–6 | 否 | 仅 `decimal`（及 `formula` 结果为 `decimal`）：小数位数，用于输入校验与显示。省略时按 6 位。数量字段的精度由计量单位决定，后端解析单位后填入；舍入一律由服务端内核完成（方案 §5.1） |
+| `scale` | integer 0–6 | 否 | 仅 `decimal`（及 `formula` 结果为 `decimal`）：小数位数，用于输入校验与显示。省略时按 6 位。带 `quantity` 的数量字段取 6（输入上限），按单位的舍入见 3.5 |
+| `quantity` | QuantityOptions | 否 | 仅 `decimal`：数量字段按计量单位即时舍入，见 3.5 |
 
 `FieldOption`：
 
@@ -124,13 +125,43 @@
 | 属性 | 类型 | 说明 |
 | --- | --- | --- |
 | `objectCode` | string | 被引用的业务对象，如 `basedata.uom` |
-| `lookupUrl` | string | 候选项查询接口（`GET`，参数 `keyword`、`page`、`pageSize`，返回 `{ items: [{ id, label }], total, page, pageSize }`）。由后端给出，前端不拼路径 |
+| `lookupUrl` | string | 候选项查询接口（`GET`，参数 `keyword`、`page`、`pageSize`，返回 `{ items: [{ id, label, attrs? }], total, page, pageSize }`）。由后端给出，前端不拼路径 |
+| `fill` | `{ [目标字段路径]: 属性名 }` | 选定候选项后带出的值（1.1）：把候选项 `attrs` 中的属性写入目标字段，见 3.5 |
+| `params` | `{ [查询参数名]: 字段路径 }` | 请求候选项时附带的参数（1.1）：取字段当前值作为查询参数，见 3.5 |
 
-候选接口只返回启用的记录（PRD 基础资料通用规则「停用后不能在新单据中被选择」）。
+候选接口只返回启用的记录（PRD 基础资料通用规则「停用后不能在新单据中被选择」）。候选项的 `attrs` 是被引用记录的附加属性（对象，键为 camelCase 属性名），只在本字段或其他字段用到时（`fill`、`quantity.unitFrom`）才需要返回。
 
 `AttachmentOptions`：`maxCount`（最多文件数）、`accept`（允许的扩展名，如 `[".pdf", ".dwg"]`）、`maxSizeMb`（单个文件上限）。都可省略，省略时用内核默认值（文件数 20，类型与大小随附件对象的配置）。字段上的 `accept` / `maxSizeMb` 只能在附件对象的配置之内收窄（上传时按对象校验，保存单据时按字段校验，字段错误 `validation.attachment_type` / `validation.attachment_size`、超过 `maxCount` 为 `validation.max`）。
 
 `FormulaOptions`：`resultType`，取值 `text` / `integer` / `decimal` / `date` / `datetime` / `switch`。表达式本身不下发给前端。
+
+### 3.5 字段路径、行内带出与数量舍入（1.1）
+
+**字段路径**：`fill` 的目标、`params` 与 `quantity.unitFrom` 的来源都用字段路径指向表单中的另一个字段。
+
+| 写法 | 指向 | 可用位置 |
+| --- | --- | --- |
+| `parentMaterialId` | 表头字段 | 表头字段、子表列 |
+| `row.processingType` | 同一行的列 | 只能用于子表列 |
+
+路径必须指向本表单中存在的字段；属性名与查询参数名为 camelCase（`^[a-z][a-zA-Z0-9]*$`）。
+
+**`fill` 带出**：用户选定候选项后，前端对 `fill` 中的每个目标字段，若其值为空或**尚未被用户手动修改**，就写入候选项 `attrs[属性名]`；候选项没有该属性时不改动。目标字段不能是计算字段，也不能是自身。服务端保存时，对仍为空的目标字段按同一规则补齐，保证不经前端也一致。
+
+**`params` 依赖**：前端请求候选项时，把每个来源字段的当前值作为查询参数附上（值为数组时重复同名参数）。任一来源为空时不发请求、候选项为空。来源变化后，已选的值不自动清空，保存时由服务端校验约束（不能只靠前端过滤）。
+
+**数量舍入 `QuantityOptions`**（仅 `decimal`；两种写法二选一）：
+
+| 写法 | 含义 |
+| --- | --- |
+| `{ "scale": 2, "roundingRule": "half_up" }` | 固定单位：按给定的精度位数（0–6）与取舍规则舍入 |
+| `{ "unitFrom": "row.childMaterialId" }` | 随所选记录的单位：来源必须是 `reference` 字段，其候选项与记录数据的 `attrs` 中提供 `scale`（0–6）与 `roundingRule` |
+
+取舍规则 `roundingRule` 为 `half_up`（四舍五入，恰在中间时远离零）/ `up`（向上保留，远离零）/ `down`（向下保留，趋向零），与计量单位（PRD F-B01）一致。
+
+- **前端即时舍入**：值提交编辑（失焦、回车、粘贴后）与单位来源变化时，前端按单位舍入并写回字段，用户立即看到结果；单位来源为空或缺少属性时不舍入，只按 `scale` 校验。舍入用 `packages/shared` 的 `roundQuantity`
+- **服务端为准**：保存时服务端用内核 `QuantityRounding` 再舍入一次后落库，并回显舍入后的值（方案 §5.1：只有内核舍入会落库）
+- **两端一致**：`samples/rounding-cases.json` 给出「值、位数、规则 → 结果」，前端 `roundQuantity` 与后端 `QuantityRounding.Round(string, …)` 的测试都必须逐条通过。结果为去掉多余尾零的十进制字符串，负零写作 `"0"`
 
 ---
 
@@ -138,7 +169,7 @@
 
 ```jsonc
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "1.1",
   "objectCode": "basedata.material",
   "formCode": "basedata.material.default",   // 按角色选定的那一套表单
   "mode": "edit",                             // create | edit | view
@@ -149,7 +180,7 @@
     { "code": "basic", "titleKey": "ui.basedata.material.group.basic", "columns": 2,
       "fields": ["code", "name", "spec", "categoryId"] }
   ],
-  "details": [ /* 明细子表，预留，见 4.4 */ ]
+  "details": [ /* 明细子表，见 4.4 */ ]
 }
 ```
 
@@ -163,8 +194,9 @@
 | `readonly` | boolean | false | 只读：显示但不可编辑。`mode = view` 时后端把所有字段都置为只读 |
 | `hidden` | boolean | false | 布局隐藏：不渲染，但值照常回显、提交（如表单设计时隐藏的字段仍需带默认值） |
 | `span` | integer | 1 | 在分组栅格中占几列，1 ≤ `span` ≤ 分组列数 |
-| `defaultValue` | 值 | null | 仅 `mode = create` 时由前端填入初始值；类型同 3.1 |
+| `defaultValue` | 值 | null | 表头字段：仅 `mode = create` 时由前端填入初始值；子表列：新增行时填入（新建、编辑都适用）。类型同 3.1 |
 | `rules` | FieldRules | — | 校验规则，见 4.3 |
+| `width` | integer ≥ 1 | — | 列宽（像素），仅子表列有意义，表头字段忽略（1.1） |
 
 **字段权限**（F-K07）由后端在下发前应用：
 
@@ -204,12 +236,28 @@ PRD F-K02 要求「页面上的必填、长度、范围校验与保存时的服�
 
 **服务端额外校验**（前端不重复，结果同样以字段错误返回）：引用记录有效性、编码唯一、只读字段被修改（`perm.field.readonly`）、提交了不可见或不存在的字段（`perm.field.readonly`）、业务规则。
 
-### 4.4 明细子表 `details`（预留）
+### 4.4 明细子表 `details`
 
-为 BOM 行这类主从结构预留（F-K02「明细子表的列」），1.0 的渲染器（FE-005）**可以不实现**；后端在对应业务对象落地前不下发。结构先定下来，避免将来改主版本：
+主从结构（BOM 行、工艺路线工序行，F-K02「明细子表的列」）。决策见 ADR 0057。
 
 | 属性 | 类型 | 说明 |
 | --- | --- | --- |
+| `key` | string | 子表在记录数据中的路径，camelCase，如 `lines`（`values.lines` 为对象数组）；不能与表头字段重名 |
+| `objectCode` | string | 明细行对应的业务对象，如 `basedata.bom_line`。行的自定义字段、字段权限都按它配置 |
+| `titleKey` / `title` | string | 子表标题，至少其一 |
+| `fields` | FormFieldSchema[] | 子表的列，按显示顺序。`hidden` 即列隐藏（值照常回显、提交），`span` 无意义，`width` 为列宽；列的 `key` 规则同表头（预置 camelCase、自定义 `ext.{编码}`） |
+| `minRows` / `maxRows` | integer | 行数限制，可省略；省略 `maxRows` 即不限行数 |
+| `readonly` | boolean | 整个子表只读：不能增删行、不能调序、不能编辑 |
+
+**行数据**：每行 `{ "id": UUID | null, …列值, "ext": { …自定义列值 } }`，行内的值路径规则与表头相同；新行 `id` 为 `null`。行的先后即数组顺序。行号类的预置列（如 BOM「行号」）为只读列，由服务端保存时按数组顺序重排，新行保存前为空。
+
+**保存语义**：整单提交全部行，服务端按 `id` 对比——`id` 为 `null` 的新增；有 `id` 的修改（`id` 不属于本单据时该行报 `validation.row_unknown`）；库里有而请求里没有的删除。**并发控制只用表头 `version`**：任何行的变化都会使表头版本变化，行不单独携带版本。
+
+**列权限**：角色不可见的列从 `fields` 与行数据中整体移除；只读的列 `readonly: true`（同 4.1）。
+
+**其他**：子表列中不再嵌套子表；列表与导出只针对表头（按明细查询由业务模块提供专用接口）。
+
+--- | --- | --- |
 | `key` | string | 子表在记录数据中的路径，如 `lines`（`values.lines` 为对象数组） |
 | `titleKey` / `title` | string | 子表标题 |
 | `fields` | FormFieldSchema[] | 子表的列；`hidden` 即列隐藏，`span` 无意义 |
@@ -224,7 +272,7 @@ PRD F-K02 要求「页面上的必填、长度、范围校验与保存时的服�
 
 ```jsonc
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "1.1",
   "objectCode": "basedata.material",
   "listCode": "basedata.material.default",
   "revision": "r-20261210-0001",
@@ -306,6 +354,11 @@ F-K03 的个人视图 / 公共视图保存的是「列 + 筛选 + 排序」：
 | `version` | 乐观并发版本号（01 规范 §6：修改接口必须携带并校验）；列表行可省略 |
 | `values` | 按 `key` 路径组织的值；自定义字段在 `values.ext` 下。对当前用户不可见的字段不出现 |
 | `display` | `reference`、`attachment` 字段的显示文本，键为字段完整 `key`：`reference` 为被引用记录的显示名（字符串，已停用的也照常返回）；`attachment` 为文件名数组。其他类型不出现在这里 |
+| `detailDisplay` | 明细行中 `reference`、`attachment` 列的显示文本（1.1）：`{ 子表key: { 行id: { 列key: 文本 } } }`，按行 id 索引，规则同 `display` |
+| `attrs` | 表头 `reference` 字段所引用记录的附加属性（1.1）：`{ 字段key: { 属性名: 值 } }`，与候选项的 `attrs` 同构；只在 `fill`、`quantity.unitFrom` 用到时返回 |
+| `detailAttrs` | 明细行中 `reference` 列所引用记录的附加属性（1.1）：`{ 子表key: { 行id: { 列key: { 属性名: 值 } } } }` |
+
+`display`、`detailDisplay`、`attrs`、`detailAttrs` 只在读方向出现，保存时不提交。
 
 ### 6.2 `SaveRecordRequest`（写）
 
@@ -427,7 +480,14 @@ F-K03 的个人视图 / 公共视图保存的是「列 + 筛选 + 排序」：
 }
 ```
 
-- `field` 是字段完整 `key`，明细行用 `key[下标].列key`
+- `field` 是字段完整 `key`；明细子表的错误有三种粒度（1.1），下标为本次提交的数组中的下标（从 0 开始）：
+
+  | 粒度 | 写法 | 例子 | 前端挂到 |
+  | --- | --- | --- | --- |
+  | 单元格 | `子表key[下标].列key` | `lines[3].qty`、`lines[3].ext.position_no` | 单元格 |
+  | 整行 | `子表key[下标]` | `lines[3]`（子项与父项相同、行 id 不属于本单据） | 行首 |
+  | 整个子表 | `子表key` | `lines`（行数不足 / 超出、子项重复） | 子表标题旁 |
+
 - 通用规则错误的 `code` 与 `messageKey` 相同，都是 05 规范的 `validation.*` 键；业务错误（如编码重复）用该错误自己的码，`messageKey` 为 `error.` + 码（04 规范 §2）
 - 前端把 `errors[]` 按 `field` 挂到对应控件上；`field` 对应不到可见控件时作为表单级提示显示
 
@@ -449,6 +509,9 @@ F-K03 的个人视图 / 公共视图保存的是「列 + 筛选 + 排序」：
 | `validation.reference_invalid` | — | 引用的数据不存在 |
 | `validation.attachment_type` | — | 不支持该类型的文件 |
 | `validation.attachment_size` | `max` | 单个文件不能超过 {max} MB |
+| `validation.min_rows` | `min` | 至少 {min} 行 |
+| `validation.max_rows` | `max` | 最多 {max} 行 |
+| `validation.row_unknown` | — | 该行数据已不存在，请刷新后重试 |
 
 ---
 
@@ -466,25 +529,31 @@ F-K03 的个人视图 / 公共视图保存的是「列 + 筛选 + 排序」：
 | `material.query-response.json` | 上面查询的一页结果 |
 | `material.export-request.json` | 导出当前筛选结果 |
 | `material.validation-problem.json` | 保存失败的 ProblemDetails |
-| `bom.form.json` | 带明细子表的 BOM 表单（演示预留的 `details`） |
+| `bom.form.json` | 带明细子表的 BOM 表单：行号、引用、数量（`quantity.unitFrom`）、`params`、行级自定义字段、列宽 |
+| `bom.record.json` | 一条 BOM 记录数据：行数据、`detailDisplay`、`detailAttrs` |
+| `bom.save-request.json` | BOM 保存请求：新增一行并调到最前、修改一行、删除一行 |
+| `bom.validation-problem.json` | BOM 保存失败：单元格、整行、整个子表三种错误路径 |
+| `routing.form.json` | 带明细子表的工艺路线表单：`fill` 带出加工类型、行内计算字段、固定单位的数量 |
+| `rounding-cases.json` | 数量舍入用例（第 3.5 节）：值、位数、规则 → 结果 |
 | `validation-cases.json` | 表单值校验用例（第 4.3 节）：字段、值、修改前的值 → 期望的字段错误 |
 
 **两端测试做的事**
 
 | 端 | 测试 | 检查 |
 | --- | --- | --- |
-| 后端 | `tests/Platform.Kernel.UnitTests/Schemas/` | 样例能按 C# 类型严格反序列化（不允许未知属性）且往返序列化不丢信息；`SchemaChecker` 对样例无报错；运算符矩阵与 `filter-operators.json` 一致 |
-| 前端 | `web/packages/shared/src/schema/*.spec.ts` | `checkFormSchema` / `checkListSchema` 对样例无报错；运算符矩阵与 `filter-operators.json` 一致；`validateField` 通过 `validation-cases.json` 全部用例 |
+| 后端 | `tests/Platform.Kernel.UnitTests/Schemas/`、`QuantityRoundingTests` | 样例能按 C# 类型严格反序列化（不允许未知属性）且往返序列化不丢信息；`SchemaChecker` 对样例无报错；运算符矩阵与 `filter-operators.json` 一致；`QuantityRounding` 通过 `rounding-cases.json` 全部用例 |
+| 前端 | `web/packages/shared/src/schema/*.spec.ts` | `checkFormSchema` / `checkListSchema` 对样例无报错；运算符矩阵与 `filter-operators.json` 一致；`validateField` 通过 `validation-cases.json` 全部用例；`roundQuantity` 通过 `rounding-cases.json` 全部用例 |
 
-两端的检查器（C# `SchemaChecker`、TS `checkFormSchema` / `checkListSchema`）实现同一组结构性约束：版本受支持、`key` 唯一且格式正确、名称至少有资源键或文本之一、类型所需的配置齐全、规则只出现在适用类型上、分组恰好覆盖全部字段、`span` 不超过列数、列 / 排序 / 筛选引用的字段存在且具备相应能力、运算符在矩阵之内。BE-009 / BE-010 产出的 Schema 应在测试中通过 `SchemaChecker`；FE-005 / FE-006 开发时用这些样例做模拟数据。
+两端的检查器（C# `SchemaChecker`、TS `checkFormSchema` / `checkListSchema`）实现同一组结构性约束：版本受支持、`key` 唯一且格式正确、名称至少有资源键或文本之一、类型所需的配置齐全、规则只出现在适用类型上、分组恰好覆盖全部字段、`span` 不超过列数、列 / 排序 / 筛选引用的字段存在且具备相应能力、运算符在矩阵之内；1.1 起还检查子表（`key` 与 `objectCode` 格式、行数限制、列宽）与字段路径（`fill` / `params` / `quantity.unitFrom` 指向存在的字段、`row.` 只用于子表列、`unitFrom` 指向引用字段、`quantity` 只用于小数且两种写法二选一）。BE-009 / BE-010 产出的 Schema 应在测试中通过 `SchemaChecker`；FE-005 / FE-006 开发时用这些样例做模拟数据。
 
 ---
 
-## 10. 1.0 暂不支持（将来以次版本新增）
+## 10. 暂不支持（将来以次版本新增）
 
 - 筛选条件的「或」与嵌套分组
 - 动态默认值（如「今天」「当前用户」「当前用户部门」）
-- 字段间联动（显示条件、级联选项）
+- 字段间联动（显示条件、通用级联选项）。1.1 只支持引用字段的 `fill` 带出与 `params` 依赖（3.5）
+- 公式的即时试算（公式列保存后回显）
 - 租户自定义正则的出错文案
 - 多选引用（一个字段引用多条记录）
 - 列表行级操作按钮（随单据状态机 F-K05 定义）
