@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Platform.Kernel;
 using Platform.Kernel.Approval;
 using Platform.Kernel.Data;
+using Platform.Kernel.Messaging;
 using Platform.Kernel.Modularity;
 using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Schemas;
@@ -109,6 +110,14 @@ public sealed class ProbeModule : IAppModule
 
         endpoints.MapPost("/items/{id:guid}/submit-approval", async (Guid id, IApprovalService approval, CancellationToken cancellationToken) =>
             (await approval.SubmitAsync(ItemObjectCode, id, null, null, cancellationToken)).ToHttpResult());
+
+        endpoints.MapPost("/notify", async (INotificationService notifications, Platform.Kernel.MultiTenancy.ITenantContext tenant, CancellationToken cancellationToken) =>
+        {
+            var sent = await notifications.SendAsync(
+                new NotificationRequest { Recipients = [tenant.UserId!.Value], TitleKey = "ui.probe.title", Args = new Dictionary<string, string> { ["n"] = "1" } },
+                cancellationToken);
+            return Results.Ok(new { sent });
+        });
 
         endpoints.MapGet("/leaky-items/{id:guid}", async (Guid id, LeakyProbeReader reader, CancellationToken cancellationToken) =>
                 await reader.FindNameAsync(id, cancellationToken) is { } name ? Results.Ok(new ProbeItemDto(id, name)) : Results.NotFound())

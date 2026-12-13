@@ -51,6 +51,7 @@ internal sealed class ApprovalService(
             return new AppError(ApprovalErrors.ObjectUnknown);
         }
 
+        IReadOnlyCollection<Guid> newAssignees = [];
         var outcome = await db.ExecuteInTransactionAsync<(Result<ApprovalSubmitOutcome> Result, ApprovalInstance? Instance)>(
             async token =>
             {
@@ -85,12 +86,18 @@ internal sealed class ApprovalService(
                     return (activated.Error, null);
                 }
 
+                newAssignees = NewAssignees();
                 await db.SaveChangesAsync(token).ConfigureAwait(false);
                 return (new ApprovalSubmitOutcome(instance.Id, instance.Status), instance);
             },
             cancellationToken).ConfigureAwait(false);
 
         await NotifyIfSuspendedAsync(outcome.Instance, cancellationToken).ConfigureAwait(false);
+        if (outcome.Instance is { } submitted)
+        {
+            await notifier.NotifyTodoAsync(submitted.ObjectCode, submitted.RecordId, submitted.RecordLabel, newAssignees, cancellationToken).ConfigureAwait(false);
+        }
+
         return outcome.Result;
     }
 
@@ -394,6 +401,8 @@ internal sealed class ApprovalService(
         }
 
         ApprovalInstance? suspended = null;
+        ApprovalInstance? todoFor = null;
+        IReadOnlyCollection<Guid> newAssignees = [];
         var acted = await db.ExecuteInTransactionAsync<Result>(
             async token =>
             {
@@ -420,12 +429,19 @@ internal sealed class ApprovalService(
                     return result;
                 }
 
+                todoFor = instance;
+                newAssignees = NewAssignees();
                 await db.SaveChangesAsync(token).ConfigureAwait(false);
                 suspended = instance.Status == ApprovalStatus.Suspended ? instance : null;
                 return Result.Ok();
             },
             cancellationToken).ConfigureAwait(false);
         await NotifyIfSuspendedAsync(suspended, cancellationToken).ConfigureAwait(false);
+        if (acted.IsSuccess && todoFor is not null)
+        {
+            await notifier.NotifyTodoAsync(todoFor.ObjectCode, todoFor.RecordId, todoFor.RecordLabel, newAssignees, cancellationToken).ConfigureAwait(false);
+        }
+
         return acted;
     }
 
@@ -482,6 +498,10 @@ internal sealed class ApprovalService(
 
         return new AppError(ApprovalErrors.DepartmentRequired);
     }
+
+    /// <summary>本次操作新产生的待办的审批人（保存前读取变更跟踪器）。</summary>
+    private IReadOnlyCollection<Guid> NewAssignees() =>
+        [.. db.ChangeTracker.Entries<ApprovalTask>().Where(entry => entry.State == EntityState.Added).Select(entry => entry.Entity.AssigneeId).Distinct()];
 
     private readonly record struct DepartmentChoice(Guid? DepartmentId);
 

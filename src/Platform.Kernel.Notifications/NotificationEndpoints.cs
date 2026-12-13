@@ -1,0 +1,42 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Platform.Kernel.MultiTenancy;
+using Platform.Kernel.Web;
+
+namespace Platform.Kernel.Notifications;
+
+/// <summary>消息中心接口（F-K12），挂在 <c>/api/kernel/messages</c> 下。只要求登录：每个用户只能读写自己的消息，别人的消息 ID 按不存在处理。</summary>
+internal static class NotificationEndpoints
+{
+    public static void MapNotifications(this IEndpointRouteBuilder kernel)
+    {
+        var messages = kernel.MapGroup("/messages").RequireAuthorization();
+
+        messages.MapGet("/", async (bool? unreadOnly, int? limit, Guid? beforeId, NotificationService service, CancellationToken cancellationToken) =>
+                (await service.ListAsync(unreadOnly ?? false, limit, beforeId, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .WithName("ListMessages")
+            .WithSummary("我的站内消息（新的在前；beforeId 为上一页最后一条的 ID）")
+            .Produces<List<NotificationDto>>();
+
+        messages.MapGet("/unread-count", async (NotificationService service, CancellationToken cancellationToken) =>
+                (await service.UnreadCountAsync(cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .WithName("GetUnreadMessageCount")
+            .WithSummary("未读消息数")
+            .Produces<UnreadCountDto>();
+
+        messages.MapPost("/{id:guid}/read", async (Guid id, NotificationService service, CancellationToken cancellationToken) =>
+                (await service.MarkReadAsync(id, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .WithName("MarkMessageRead")
+            .WithSummary("标记一条消息已读");
+
+        messages.MapPost("/read-all", async (NotificationService service, CancellationToken cancellationToken) =>
+                (await service.MarkAllReadAsync(cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .WithName("MarkAllMessagesRead")
+            .WithSummary("全部标记已读");
+
+        // 连接本身不访问租户数据；加组按令牌里的租户进行，隔离由 RealtimeGroupsTests 与 NotificationHubTests 保证
+        messages.MapHub<NotificationHub>("/hub")
+            .ExemptFromTenantIsolation("SignalR 连接：分组由服务端按令牌租户生成（T9），隔离见 NotificationHubTests");
+    }
+}

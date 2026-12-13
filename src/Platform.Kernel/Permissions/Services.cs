@@ -32,6 +32,9 @@ public interface IRoleDirectory
     /// <summary>角色的全部成员用户（审批流「角色」节点，BE-206）。</summary>
     Task<IReadOnlySet<Guid>> GetRoleUserIdsAsync(Guid roleId, CancellationToken cancellationToken);
 
+    /// <summary>预置角色（<see cref="PresetRoles"/> 的键，如租户管理员）的全部成员；角色不存在时为空（通知租户管理员，BE-203）。</summary>
+    Task<IReadOnlySet<Guid>> GetPresetRoleUserIdsAsync(string presetKey, CancellationToken cancellationToken);
+
     /// <summary>给定角色 ID 中真实存在的那些（当前租户内）。</summary>
     Task<IReadOnlySet<Guid>> GetExistingRoleIdsAsync(IReadOnlyCollection<Guid> roleIds, CancellationToken cancellationToken);
 }

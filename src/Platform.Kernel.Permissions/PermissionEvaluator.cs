@@ -80,6 +80,14 @@ internal sealed class PermissionEvaluator(PermissionsDbContext db, ITenantContex
             token => db.RoleUsers.AsNoTracking().Where(item => item.RoleId == roleId).Select(item => item.UserId).ToListAsync(token),
             cancellationToken).ConfigureAwait(false)).ToHashSet();
 
+    async Task<IReadOnlySet<Guid>> IRoleDirectory.GetPresetRoleUserIdsAsync(string presetKey, CancellationToken cancellationToken) =>
+        (await db.ExecuteInTransactionAsync(
+            token => (from role in db.Roles.AsNoTracking()
+                      join member in db.RoleUsers.AsNoTracking() on role.Id equals member.RoleId
+                      where role.PresetKey == presetKey
+                      select member.UserId).ToListAsync(token),
+            cancellationToken).ConfigureAwait(false)).ToHashSet();
+
     async Task<IReadOnlySet<Guid>> IRoleDirectory.GetExistingRoleIdsAsync(IReadOnlyCollection<Guid> roleIds, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(roleIds);

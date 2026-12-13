@@ -92,8 +92,8 @@ public interface IApprovalService
 }
 
 /// <summary>
-/// 审批流程异常挂起时通知租户管理员（F-K13，站内消息）。消息中心（BE-203）就绪后由它提供实现；
-/// 在此之前内核注册只写日志的默认实现。通知在审批状态保存之后发出，失败不影响挂起本身。
+/// 审批相关的站内消息（F-K13）：流程异常挂起时通知租户管理员，新待办产生时通知审批人。
+/// 通知在审批状态保存之后发出，失败不影响审批本身。
 /// </summary>
 public interface IApprovalNotifier
 {
@@ -106,6 +106,14 @@ public interface IApprovalNotifier
     /// <param name="cancellationToken">取消令牌。</param>
     Task NotifySuspendedAsync(
         string objectCode, Guid recordId, string? recordLabel, Guid instanceId, string reasonKey, IReadOnlyDictionary<string, string> reasonArgs, CancellationToken cancellationToken);
+
+    /// <summary>新待办产生后通知审批人（审批待办进入消息中心，F-K13）。</summary>
+    /// <param name="objectCode">业务对象代码。</param>
+    /// <param name="recordId">单据 ID。</param>
+    /// <param name="recordLabel">单据标识。</param>
+    /// <param name="assignees">本次新产生待办的审批人。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    Task NotifyTodoAsync(string objectCode, Guid recordId, string? recordLabel, IReadOnlyCollection<Guid> assignees, CancellationToken cancellationToken);
 }
 
 /// <summary>审批错误码（docs/standards/04 §5 kernel）。</summary>
