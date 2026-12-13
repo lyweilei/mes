@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using BuildingBlocks.Errors;
 using BuildingBlocks.Metadata;
 using BuildingBlocks.MultiTenancy;
 using Microsoft.AspNetCore.Builder;
@@ -8,10 +9,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.Kernel;
+using Platform.Kernel.Approval;
 using Platform.Kernel.Data;
+using Platform.Kernel.Messaging;
 using Platform.Kernel.Modularity;
 using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Schemas;
+using Platform.Kernel.Web;
 
 namespace TenantIsolation.Tests.Probe;
 
@@ -40,8 +44,23 @@ public sealed class ProbeModule : IAppModule
         },
     ];
 
+    /// <summary>探针审批对象，供审批流（BE-206）的跨租户用例提交审批。</summary>
+    public IEnumerable<ApprovalObjectDefinition> ApprovalObjects => [new ApprovalObjectDefinition(ItemObjectCode)];
+
+    /// <summary>探针通知事件，供通知规则（BE-204）的用例触发。</summary>
+    public IEnumerable<NotificationEventDefinition> NotificationEvents =>
+    [
+        new NotificationEventDefinition("probe.item_created")
+        {
+            ObjectCode = ItemObjectCode,
+            HasOwner = true,
+            DefaultRecipients = [new NotificationRecipient { Kind = NotificationRecipientKind.Owner }],
+        },
+    ];
+
     public void RegisterServices(IServiceCollection services, IConfiguration configuration)
     {
+        services.AddScoped<IApprovalCallback, ProbeApprovalCallback>();
         services.AddTenantDbContext<ProbeDbContext>(ModuleCode);
         services.AddScoped<LeakyProbeReader>();
     }
@@ -101,12 +120,125 @@ public sealed class ProbeModule : IAppModule
                 },
                 cancellationToken));
 
+        endpoints.MapPost("/items/{id:guid}/submit-approval", async (Guid id, IApprovalService approval, CancellationToken cancellationToken) =>
+            (await approval.SubmitAsync(ItemObjectCode, id, null, null, cancellationToken)).ToHttpResult());
+
+        endpoints.MapPost("/notify", async (INotificationService notifications, Platform.Kernel.MultiTenancy.ITenantContext tenant, CancellationToken cancellationToken) =>
+        {
+            var sent = await notifications.SendAsync(
+                new NotificationRequest { Recipients = [tenant.UserId!.Value], TitleKey = "ui.probe.title", Args = new Dictionary<string, string> { ["n"] = "1" } },
+                cancellationToken);
+            return Results.Ok(new { sent });
+        });
+
+        // 嵌套事务：内层返回失败结果（commitWhen 不成立），外层却返回成功——必须整体回滚并抛出，不能把内层已保存的数据提交掉
+        endpoints.MapPost("/nested-failure/{mode}", async (string mode, ProbeDbContext outer, DbContextOptions<ProbeDbContext> options, Platform.Kernel.MultiTenancy.ITenantContext tenant, CancellationToken cancellationToken) =>
+            {
+                await outer.ExecuteInTransactionAsync<BuildingBlocks.Errors.Result>(
+                    async token =>
+                    {
+                        // join：另一个上下文实例（视为另一个模块）加入外层的事务；reuse：同一个上下文再次进入
+                        await using var other = new ProbeDbContext(options, tenant);
+                        var inner = mode == "join" ? other : outer;
+                        await inner.ExecuteInTransactionAsync<BuildingBlocks.Errors.Result>(
+                            async innerToken =>
+                            {
+                                inner.Items.Add(new ProbeItem { Name = "nested-" + mode });
+                                await inner.SaveChangesAsync(innerToken);
+                                return new AppError(ProbeApprovalCallback.CallbackFailed);
+                            },
+                            result => result.IsSuccess,
+                            token);
+                        return BuildingBlocks.Errors.Result.Ok();
+                    },
+                    result => result.IsSuccess,
+                    cancellationToken);
+                return Results.NoContent();
+            })
+            .ExemptFromTenantIsolation("测试辅助：嵌套事务回滚；数据按租户隔离的行为由 ProbeItem 的其他用例覆盖");
+
+        // 嵌套事务：内层写入后抛出异常，外层捕获并继续返回成功——事务必须只能回滚（抛出而不是静默提交）
+        endpoints.MapPost("/nested-exception/{mode}", async (string mode, ProbeDbContext outer, DbContextOptions<ProbeDbContext> options, Platform.Kernel.MultiTenancy.ITenantContext tenant, CancellationToken cancellationToken) =>
+            {
+                await outer.ExecuteInTransactionAsync<BuildingBlocks.Errors.Result>(
+                    async token =>
+                    {
+                        await using var other = new ProbeDbContext(options, tenant);
+                        var inner = mode == "join" ? other : outer;
+                        try
+                        {
+                            await inner.ExecuteInTransactionAsync<BuildingBlocks.Errors.Result>(
+                                async innerToken =>
+                                {
+                                    inner.Items.Add(new ProbeItem { Name = "nested-exception-" + mode });
+                                    await inner.SaveChangesAsync(innerToken);
+                                    throw new InvalidOperationException("内层写入后抛出异常。");
+                                },
+                                token);
+                        }
+                        catch (InvalidOperationException)
+                        {
+                            // 外层吞掉异常，继续当作成功
+                        }
+
+                        return BuildingBlocks.Errors.Result.Ok();
+                    },
+                    result => result.IsSuccess,
+                    cancellationToken);
+                return Results.NoContent();
+            })
+            .ExemptFromTenantIsolation("测试辅助：嵌套事务回滚；数据按租户隔离的行为由 ProbeItem 的其他用例覆盖");
+
+        endpoints.MapPost("/trigger-notification", async (INotificationDispatcher dispatcher, Platform.Kernel.MultiTenancy.ITenantContext tenant, CancellationToken cancellationToken) =>
+            Results.Ok(new
+            {
+                sent = await dispatcher.TriggerAsync("probe.item_created", new NotificationTrigger { RecordLabel = "P-1", OwnerUserId = tenant.UserId }, cancellationToken),
+            }))
+            .ExemptFromTenantIsolation("测试辅助：触发通知事件；规则的租户隔离由 NotificationRuleIsolationSpec 覆盖");
+
         endpoints.MapGet("/leaky-items/{id:guid}", async (Guid id, LeakyProbeReader reader, CancellationToken cancellationToken) =>
                 await reader.FindNameAsync(id, cancellationToken) is { } name ? Results.Ok(new ProbeItemDto(id, name)) : Results.NotFound())
             .ExemptFromTenantIsolation("QA-001 自检用的反例：故意用 SystemDbContext 绕过租户隔离，验证执行器能发现泄露");
     }
 
     public Task OnTenantProvisionedAsync(TenantProvisionContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+/// <summary>审批结果不做任何业务动作。</summary>
+public sealed class ProbeApprovalCallback(ProbeDbContext db) : IApprovalCallback
+{
+    public static readonly ErrorCode CallbackFailed = new("probe.item.callback_failed", ErrorKind.BusinessRule);
+
+    public string ObjectCode => ProbeModule.ItemObjectCode;
+
+    /// <summary>
+    /// 真实的跨模块写入：用探针自己的上下文把单据名加上「|approved」。名字以 <c>fail:</c> 开头时写入后返回失败，
+    /// 以 <c>throw:</c> 开头时写入后抛出异常——用来验证审批与单据同成同败。
+    /// </summary>
+    public async Task<BuildingBlocks.Errors.Result> OnApprovedAsync(ApprovalCallbackContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return await db.ExecuteInTransactionAsync<BuildingBlocks.Errors.Result>(
+            async token =>
+            {
+                var item = await db.Items.SingleAsync(candidate => candidate.Id == context.RecordId, token);
+                item.Name += "|approved";
+                await db.SaveChangesAsync(token);
+                if (item.Name.StartsWith("fail:", StringComparison.Ordinal))
+                {
+                    return new AppError(CallbackFailed);
+                }
+
+                return item.Name.StartsWith("throw:", StringComparison.Ordinal)
+                    ? throw new InvalidOperationException("回调写入后抛出异常。")
+                    : BuildingBlocks.Errors.Result.Ok();
+            },
+            cancellationToken);
+    }
+
+    public Task<BuildingBlocks.Errors.Result> OnRejectedAsync(ApprovalCallbackContext context, CancellationToken cancellationToken) => Task.FromResult(BuildingBlocks.Errors.Result.Ok());
+
+    public Task<BuildingBlocks.Errors.Result> OnWithdrawnAsync(ApprovalCallbackContext context, CancellationToken cancellationToken) => Task.FromResult(BuildingBlocks.Errors.Result.Ok());
 }
 
 public sealed record ProbeItemRequest(string Name);

@@ -22,6 +22,22 @@ internal sealed class OrganizationDirectory(BaseDataDbContext db) : IOrganizatio
                 .ToListAsync(token).ConfigureAwait(false)).ToHashSet(),
             cancellationToken);
 
+    public Task<DepartmentInfo?> GetDepartmentAsync(Guid departmentId, CancellationToken cancellationToken) =>
+        db.ExecuteInTransactionAsync(
+            async token => await db.Departments.AsNoTracking()
+                .Where(department => department.Id == departmentId)
+                .Select(department => new DepartmentInfo(department.Id, department.Name, department.ParentDepartmentId, department.LeaderUserId))
+                .SingleOrDefaultAsync(token).ConfigureAwait(false),
+            cancellationToken);
+
+    public Task<IReadOnlySet<Guid>> GetEnabledUserIdsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken) =>
+        db.ExecuteInTransactionAsync<IReadOnlySet<Guid>>(
+            async token => (await db.Users.AsNoTracking()
+                .Where(user => userIds.Contains(user.Id) && user.IsEnabled)
+                .Select(user => user.Id)
+                .ToListAsync(token).ConfigureAwait(false)).ToHashSet(),
+            cancellationToken);
+
     public Task<IReadOnlySet<Guid>> ExpandWithDescendantsAsync(IReadOnlyCollection<Guid> departmentIds, CancellationToken cancellationToken) =>
         db.ExecuteInTransactionAsync<IReadOnlySet<Guid>>(
             async token =>

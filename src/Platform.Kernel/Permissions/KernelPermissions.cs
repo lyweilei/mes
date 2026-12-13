@@ -24,6 +24,18 @@ public static class KernelPermissions
     /// <summary>设计业务对象的表单（分组、列数、隐藏、只读、按角色分配，F-K02）。</summary>
     public const string FormManage = "kernel.form.manage";
 
+    /// <summary>查看通知规则（事件 → 接收人）。</summary>
+    public const string NotificationRuleView = "kernel.notification_rule.view";
+
+    /// <summary>配置通知规则。</summary>
+    public const string NotificationRuleManage = "kernel.notification_rule.manage";
+
+    /// <summary>查看全部审批流程与进度（办理人与发起人不需要此权限就能看自己的）。</summary>
+    public const string ApprovalView = "kernel.approval.view";
+
+    /// <summary>配置审批流与租户开关；处理异常挂起的流程（BE-207）。</summary>
+    public const string ApprovalManage = "kernel.approval.manage";
+
     /// <summary>权限变更即时生效，本项只给租户管理员（预置角色 admin 隐含全部权限）。</summary>
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
@@ -35,5 +47,9 @@ public static class KernelPermissions
         new(NumberingManage),
         new(AuditView),
         new(ListViewPublish),
+        new(NotificationRuleView),
+        new(NotificationRuleManage),
+        new(ApprovalView),
+        new(ApprovalManage),
     ];
 }
