@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 单据状态机（BE-201）：基于 Stateless 的流转校验、权限与钩子；状态由业务实体持久化，本项目不建表 -->
+  <ItemGroup>
+    <PackageReference Include="Stateless" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Platform.Kernel\Platform.Kernel.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Platform.Kernel.Workflow.UnitTests" />
+  </ItemGroup>
+</Project>

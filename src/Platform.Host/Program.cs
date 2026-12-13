@@ -11,6 +11,7 @@ using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Numbering;
 using Platform.Kernel.Permissions;
 using Platform.Kernel.Web;
+using Platform.Kernel.Workflow;
 using Platform.Observability;
 
 // 构建时生成 OpenAPI 文档（FE-003）：dotnet-getdocument 只构建主机、不启动、不处理请求。
@@ -34,6 +35,7 @@ builder.Services.AddAppModules(builder.Configuration, modules);
 builder.Services.AddKernelMetadata();
 builder.Services.AddKernelPermissions();
 builder.Services.AddKernelNumbering();
+builder.Services.AddKernelWorkflow();
 builder.Services.AddKernelAttachments(builder.Configuration);
 builder.Services.AddKernelAuditLog();
 builder.Services.AddKernelIdempotency();

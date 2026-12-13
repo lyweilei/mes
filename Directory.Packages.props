@@ -32,6 +32,8 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
     <PackageVersion Include="Serilog.AspNetCore" Version="10.0.0" />
+    <!-- 单据状态机（BE-201，ADR 0052）：Apache-2.0，无第三方依赖 -->
+    <PackageVersion Include="Stateless" Version="5.20.1" />
     <PackageVersion Include="Yarp.ReverseProxy" Version="2.3.0" />
   </ItemGroup>
 

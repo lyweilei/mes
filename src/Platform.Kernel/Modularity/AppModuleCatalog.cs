@@ -87,6 +87,8 @@ public sealed partial class AppModuleCatalog
             errors.AddRange(module.BusinessObjects.SelectMany(businessObject => CheckBusinessObject(module, businessObject)));
 
             var permissionCodes = module.Permissions.Select(permission => permission.Code).ToHashSet(StringComparer.Ordinal);
+            errors.AddRange(CheckCodes(module, "状态机对象", module.StateMachines.Select(machine => machine.ObjectCode), prefix));
+            errors.AddRange(module.StateMachines.SelectMany(machine => CheckStateMachine(module, machine, permissionCodes)));
             var menuCodes = module.Menus.Select(menu => menu.Code).ToHashSet(StringComparer.Ordinal);
             foreach (var menu in module.Menus)
             {
@@ -180,6 +182,67 @@ public sealed partial class AppModuleCatalog
             }
         }
     }
+
+    /// <summary>状态机声明：状态与动作命名合法，流转引用的状态存在，同一来源状态下动作唯一，动作权限项已声明（F-K05）。</summary>
+    private static IEnumerable<string> CheckStateMachine(IAppModule module, Workflow.StateMachineDefinition machine, HashSet<string> permissionCodes)
+    {
+        var name = $"模块 '{module.Code}' 的状态机 '{machine.ObjectCode}'";
+        var states = (machine.States ?? []).ToList();
+
+        foreach (var state in states.Where(state => !WorkflowNamePattern().IsMatch(state ?? string.Empty)))
+        {
+            yield return $"{name} 的状态 '{state}' 不合法：必须是小写蛇形。";
+        }
+
+        foreach (var duplicate in states.GroupBy(state => state, StringComparer.Ordinal).Where(group => group.Count() > 1))
+        {
+            yield return $"{name} 的状态 '{duplicate.Key}' 重复声明。";
+        }
+
+        if (!states.Contains(machine.InitialState, StringComparer.Ordinal))
+        {
+            yield return $"{name} 的初始状态 '{machine.InitialState}' 不在状态列表中。";
+        }
+
+        var seen = new HashSet<(string From, string Action)>();
+        foreach (var transition in machine.Transitions ?? [])
+        {
+            if (!WorkflowNamePattern().IsMatch(transition.Action))
+            {
+                yield return $"{name} 的动作 '{transition.Action}' 不合法：必须是小写蛇形。";
+            }
+
+            if (!states.Contains(transition.To, StringComparer.Ordinal))
+            {
+                yield return $"{name} 的动作 '{transition.Action}' 的目标状态 '{transition.To}' 不存在。";
+            }
+
+            if (transition.From is null || transition.From.Count == 0)
+            {
+                yield return $"{name} 的动作 '{transition.Action}' 没有来源状态。";
+            }
+
+            foreach (var from in transition.From ?? [])
+            {
+                if (!states.Contains(from, StringComparer.Ordinal))
+                {
+                    yield return $"{name} 的动作 '{transition.Action}' 的来源状态 '{from}' 不存在。";
+                }
+                else if (!seen.Add((from, transition.Action)))
+                {
+                    yield return $"{name} 在状态 '{from}' 下动作 '{transition.Action}' 重复声明。";
+                }
+            }
+
+            if (transition.PermissionCode is null || !permissionCodes.Contains(transition.PermissionCode))
+            {
+                yield return $"{name} 的动作 '{transition.Action}' 引用了未声明的权限项 '{transition.PermissionCode}'。";
+            }
+        }
+    }
+
+    [GeneratedRegex("^[a-z][a-z0-9]*(_[a-z0-9]+)*$")]
+    private static partial Regex WorkflowNamePattern();
 
     [GeneratedRegex("^[a-z][a-z0-9]*$")]
     private static partial Regex ModuleCodePattern();
