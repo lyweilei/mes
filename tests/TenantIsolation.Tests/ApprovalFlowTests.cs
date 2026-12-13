@@ -139,6 +139,62 @@ public class ApprovalFlowTests(IsolationHostFixture fixture)
     }
 
     [Fact]
+    public async Task Transfer_SameTaskTwice_SecondIsRejected()
+    {
+        var scene = await SceneAsync([UserNode(1, "all")], extraUsers: 2);
+        var started = await scene.SubmitAsync();
+        var taskId = await TaskIdAsync(scene.Users[0], started.InstanceId);
+
+        using var first = await scene.Users[0].SendAsync(HttpMethod.Post, $"{Approval}/tasks/{taskId}/transfer", new { toUserId = scene.Extra[0].UserId }, TestContext.Current.CancellationToken);
+        using var second = await scene.Users[0].SendAsync(HttpMethod.Post, $"{Approval}/tasks/{taskId}/transfer", new { toUserId = scene.Extra[1].UserId }, TestContext.Current.CancellationToken);
+
+        first.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        second.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await TodoAsync(scene.Extra[1])).ShouldNotContain(started.InstanceId);
+    }
+
+    [Fact]
+    public async Task Transfer_Concurrently_ProducesOnlyOneValidTask()
+    {
+        for (var round = 0; round < 5; round++)
+        {
+            var scene = await SceneAsync([UserNode(1, "all")], extraUsers: 2);
+            var started = await scene.SubmitAsync();
+            var taskId = await TaskIdAsync(scene.Users[0], started.InstanceId);
+            var cancellationToken = TestContext.Current.CancellationToken;
+
+            var results = await Task.WhenAll(
+                scene.Users[0].SendAsync(HttpMethod.Post, $"{Approval}/tasks/{taskId}/transfer", new { toUserId = scene.Extra[0].UserId }, cancellationToken),
+                scene.Users[0].SendAsync(HttpMethod.Post, $"{Approval}/tasks/{taskId}/transfer", new { toUserId = scene.Extra[1].UserId }, cancellationToken));
+
+            results.Count(response => response.StatusCode == HttpStatusCode.NoContent).ShouldBe(1, $"第 {round} 轮：恰有一次转交成功");
+            var holders = (await TodoAsync(scene.Extra[0])).Count(id => id == started.InstanceId) + (await TodoAsync(scene.Extra[1])).Count(id => id == started.InstanceId);
+            holders.ShouldBe(1, $"第 {round} 轮：同一待办只能转给一个人");
+        }
+    }
+
+    [Fact]
+    public async Task ApproveAndTransfer_Concurrently_ProducesOneOutcome()
+    {
+        for (var round = 0; round < 5; round++)
+        {
+            var scene = await SceneAsync([UserNode(1, "all")], extraUsers: 1);
+            var started = await scene.SubmitAsync();
+            var taskId = await TaskIdAsync(scene.Users[0], started.InstanceId);
+            var cancellationToken = TestContext.Current.CancellationToken;
+
+            var approve = scene.Users[0].SendAsync(HttpMethod.Post, $"{Approval}/tasks/{taskId}/approve", new { }, cancellationToken);
+            var transfer = scene.Users[0].SendAsync(HttpMethod.Post, $"{Approval}/tasks/{taskId}/transfer", new { toUserId = scene.Extra[0].UserId }, cancellationToken);
+            var results = await Task.WhenAll(approve, transfer);
+
+            results.Count(response => response.StatusCode == HttpStatusCode.NoContent).ShouldBe(1, $"第 {round} 轮：同意与转交只能成功一个");
+            var status = await StatusAsync(scene.Initiator, started.InstanceId);
+            var transferredHolds = (await TodoAsync(scene.Extra[0])).Contains(started.InstanceId);
+            (status == "approved" ? !transferredHolds : transferredHolds && status == "pending").ShouldBeTrue($"第 {round} 轮：状态 {status} 与转交待办不一致");
+        }
+    }
+
+    [Fact]
     public async Task Transfer_ToUnknownUser_IsRejected()
     {
         var scene = await SceneAsync([UserNode(1, "all")]);

@@ -1,3 +1,4 @@
+using BuildingBlocks.Concurrency;
 using BuildingBlocks.MultiTenancy;
 
 namespace Platform.Kernel.Approval.Domain;
@@ -17,7 +18,7 @@ internal static class ApprovalTaskStatus
 }
 
 /// <summary>一个审批人在一个节点上的待办，表 <c>kernel.approval_task</c>。</summary>
-internal sealed class ApprovalTask : ITenantOwned
+internal sealed class ApprovalTask : ITenantOwned, IVersioned
 {
     private ApprovalTask()
     {
@@ -26,6 +27,8 @@ internal sealed class ApprovalTask : ITenantOwned
     public Guid Id { get; private set; }
 
     public Guid TenantId { get; private set; }
+
+    public uint Version { get; private set; }
 
     public Guid InstanceId { get; private set; }
 

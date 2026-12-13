@@ -56,6 +56,12 @@ internal sealed class ApprovalDbContext(DbContextOptions<ApprovalDbContext> opti
             entity.Property(task => task.Status).IsRequired();
             entity.HasIndex(task => new { task.TenantId, task.AssigneeId, task.Status }).HasDatabaseName("ix_approval_task_assignee");
             entity.HasIndex(task => task.InstanceId).HasDatabaseName("ix_approval_task_instance_id");
+
+            // 一个待办只能被转交一次：同一原始待办最多产生一条转交而来的待办（并发转交的数据库兜底）
+            entity.HasIndex(task => new { task.TenantId, task.TransferredFromTaskId })
+                .IsUnique()
+                .HasFilter("transferred_from_task_id is not null")
+                .HasDatabaseName("ux_approval_task_transferred_from");
         });
     }
 }
