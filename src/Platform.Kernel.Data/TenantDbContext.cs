@@ -3,7 +3,9 @@ using BuildingBlocks.Concurrency;
 using BuildingBlocks.Metadata;
 using BuildingBlocks.MultiTenancy;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Storage;
 using Platform.Kernel.MultiTenancy;
 
 namespace Platform.Kernel.Data;
@@ -22,7 +24,7 @@ namespace Platform.Kernel.Data;
 /// <item>实现 <see cref="IExtensible"/> 的实体自动映射 <c>ext jsonb</c> 列与 GIN 索引（<see cref="ExtensionColumn"/>）</item>
 /// <item>实现 <see cref="IVersioned"/> 的实体自动以 <c>xmin</c> 为并发令牌（<see cref="RowVersion"/>）；保存时的并发冲突一律抛出
 /// <see cref="ConcurrencyConflictException"/>（不依赖 EF 的用例层也能捕获）</item>
-/// <item>查询也必须在事务内（<see cref="ExecuteInTransactionAsync{T}"/>），否则 <see cref="TenantCommandInterceptor"/> 抛出异常</item>
+/// <item>查询也必须在事务内（<see cref="ExecuteInTransactionAsync{T}(Func{CancellationToken, Task{T}}, CancellationToken)"/>），否则 <see cref="TenantCommandInterceptor"/> 抛出异常</item>
 /// </list>
 /// </remarks>
 public abstract class TenantDbContext : DbContext
@@ -55,22 +57,73 @@ public abstract class TenantDbContext : DbContext
     /// 在事务内执行 <paramref name="action"/>：已有事务时直接复用，否则开启一个并在成功后提交（失败时随释放回滚）。
     /// 读写用例都应经由它（或后续的用例管道）访问数据库。
     /// </summary>
-    public async Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken)
+    /// <remarks>
+    /// <b>跨模块事务</b>：同一请求（DI 作用域）内，先开启事务的上下文是「主事务」，其他模块的 <see cref="TenantDbContext"/>
+    /// 在其执行期间调用本方法时<b>加入同一个连接与事务</b>，随主事务一起提交或回滚（例如审批回调里业务模块改单据状态）。
+    /// 加入方不会自行提交；加入方的上下文必须尚未使用过自己的连接。
+    /// </remarks>
+    public Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken) =>
+        ExecuteInTransactionAsync(action, static _ => true, cancellationToken);
+
+    /// <summary>
+    /// 同 <see cref="ExecuteInTransactionAsync{T}(Func{CancellationToken, Task{T}}, CancellationToken)"/>，但 <paramref name="commitWhen"/> 对结果返回
+    /// <see langword="false"/>（如失败的 <c>Result</c>）时回滚事务，包括加入该事务的其他模块已写入的数据。
+    /// </summary>
+    public async Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, Func<T, bool> commitWhen, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(action);
+        ArgumentNullException.ThrowIfNull(commitWhen);
 
         if (Database.CurrentTransaction is not null)
         {
             return await action(cancellationToken).ConfigureAwait(false);
         }
 
+        var ambient = this.GetService<AmbientTransaction>();
+        if (ambient.Current is { } shared)
+        {
+            return await JoinAsync(shared, action, cancellationToken).ConfigureAwait(false);
+        }
+
         await using var transaction = await Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var result = await action(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return result;
+        ambient.Current = new AmbientTransaction.Shared(Database.GetDbConnection(), transaction.GetDbTransaction());
+        try
+        {
+            var result = await action(cancellationToken).ConfigureAwait(false);
+            if (commitWhen(result))
+            {
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return result;
+        }
+        finally
+        {
+            ambient.Current = null;
+        }
     }
 
-    /// <inheritdoc cref="ExecuteInTransactionAsync{T}"/>
+    private async Task<T> JoinAsync<T>(AmbientTransaction.Shared shared, Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken)
+    {
+        // 借用主事务的连接；用完把连接还原成自己的，避免主事务结束后继续使用已归还的连接
+        Database.SetDbConnection(shared.Connection);
+        await Database.UseTransactionAsync(shared.Transaction, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await action(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await Database.UseTransactionAsync(null, CancellationToken.None).ConfigureAwait(false);
+            Database.SetDbConnection(null);
+        }
+    }
+
+    /// <inheritdoc cref="ExecuteInTransactionAsync{T}(Func{CancellationToken, Task{T}}, CancellationToken)"/>
     public Task ExecuteInTransactionAsync(Func<CancellationToken, Task> action, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(action);

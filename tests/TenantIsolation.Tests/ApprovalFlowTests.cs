@@ -139,6 +139,55 @@ public class ApprovalFlowTests(IsolationHostFixture fixture)
     }
 
     [Fact]
+    public async Task Callback_WritesBusinessRecordInTheSameTransaction_WhenApproved()
+    {
+        var scene = await SceneAsync([UserNode(1, "all")], itemName: "ok-item");
+        var started = await scene.SubmitAsync();
+
+        await ActAsync(scene.Users[0], started.InstanceId, "approve", HttpStatusCode.NoContent);
+
+        (await StatusAsync(scene.Initiator, started.InstanceId)).ShouldBe("approved");
+        (await ItemNameAsync(scene)).ShouldBe("ok-item|approved");
+    }
+
+    [Fact]
+    public async Task Callback_Failure_RollsBackTheBusinessWriteAndTheApproval()
+    {
+        var scene = await SceneAsync([UserNode(1, "all")], itemName: "fail:item");
+        var started = await scene.SubmitAsync();
+        var taskId = await TaskIdAsync(scene.Users[0], started.InstanceId);
+
+        using var response = await scene.Users[0].SendAsync(HttpMethod.Post, $"{Approval}/tasks/{taskId}/approve", new { }, TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await ItemNameAsync(scene)).ShouldBe("fail:item", "回调已写入的单据必须随审批一起回滚");
+        (await StatusAsync(scene.Initiator, started.InstanceId)).ShouldBe("pending");
+        (await TodoAsync(scene.Users[0])).ShouldContain(started.InstanceId, "待办仍在，可重试");
+    }
+
+    [Fact]
+    public async Task Callback_Exception_RollsBackTheBusinessWriteAndTheApproval()
+    {
+        var scene = await SceneAsync([UserNode(1, "all")], itemName: "throw:item");
+        var started = await scene.SubmitAsync();
+        var taskId = await TaskIdAsync(scene.Users[0], started.InstanceId);
+
+        try
+        {
+            using var response = await scene.Users[0].SendAsync(HttpMethod.Post, $"{Approval}/tasks/{taskId}/approve", new { }, TestContext.Current.CancellationToken);
+            response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        }
+        catch (InvalidOperationException)
+        {
+            // 测试宿主可能把未处理异常直接抛给调用方
+        }
+
+        (await ItemNameAsync(scene)).ShouldBe("throw:item", "回调已写入的单据必须随审批一起回滚");
+        (await StatusAsync(scene.Initiator, started.InstanceId)).ShouldBe("pending");
+        (await TodoAsync(scene.Users[0])).ShouldContain(started.InstanceId);
+    }
+
+    [Fact]
     public async Task Transfer_SameTaskTwice_SecondIsRejected()
     {
         var scene = await SceneAsync([UserNode(1, "all")], extraUsers: 2);
@@ -277,9 +326,12 @@ public class ApprovalFlowTests(IsolationHostFixture fixture)
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
+    private static async Task<string> ItemNameAsync(Scene scene) =>
+        (await scene.Initiator.GetAsync<ProbeItemDto>($"/api/probe/items/{scene.RecordId}", TestContext.Current.CancellationToken)).Name;
+
     private static object UserNode(int users, string signMode) => new { kind = "user", signMode, userIds = new int[users] };
 
-    private async Task<Scene> SceneAsync(object[] nodes, int users = -1, int extraUsers = 0)
+    private async Task<Scene> SceneAsync(object[] nodes, int users = -1, int extraUsers = 0, string? itemName = null)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var tenantId = Guid.CreateVersion7();
@@ -311,7 +363,7 @@ public class ApprovalFlowTests(IsolationHostFixture fixture)
         save.StatusCode.ShouldBe(HttpStatusCode.OK, await save.Content.ReadAsStringAsync(cancellationToken));
 
         var initiator = fixture.CreateClient(tenantId);
-        var item = await initiator.PostAsync<ProbeItemDto>("/api/probe/items", new ProbeItemRequest("A-" + Guid.CreateVersion7().ToString("N")[^10..]), cancellationToken);
+        var item = await initiator.PostAsync<ProbeItemDto>("/api/probe/items", new ProbeItemRequest(itemName ?? "A-" + Guid.CreateVersion7().ToString("N")[^10..]), cancellationToken);
         return new Scene(initiator, item.Id, approvers, [.. created.Skip(userCount)]);
     }
 

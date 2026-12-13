@@ -192,6 +192,7 @@ internal sealed class ApprovalService(
                 await db.SaveChangesAsync(token).ConfigureAwait(false);
                 return Result.Ok();
             },
+            result => result.IsSuccess, // 失败（含业务回调失败）整体回滚，包括回调里其他模块已写入的数据
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -315,6 +316,7 @@ internal sealed class ApprovalService(
                 await db.SaveChangesAsync(token).ConfigureAwait(false);
                 return Result.Ok();
             },
+            result => result.IsSuccess, // 失败（含业务回调失败）整体回滚，包括回调里其他模块已写入的数据
             cancellationToken);
 
     private static ApprovalSuspendReasonDto? ReasonOf(ApprovalInstance instance) =>
@@ -450,6 +452,7 @@ internal sealed class ApprovalService(
                 suspended = instance.Status == ApprovalStatus.Suspended ? instance : null;
                 return Result.Ok();
             },
+            result => result.IsSuccess, // 失败（含业务回调失败）整体回滚，包括回调里其他模块已写入的数据
             cancellationToken).ConfigureAwait(false);
         await NotifyIfSuspendedAsync(suspended, cancellationToken).ConfigureAwait(false);
         if (acted.IsSuccess && todoFor is not null)

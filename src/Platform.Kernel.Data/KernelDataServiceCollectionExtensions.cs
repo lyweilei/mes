@@ -29,6 +29,7 @@ public static class KernelDataServiceCollectionExtensions
         services.TryAddSingleton(_ => new AppDataSource(BuildDataSource(configuration, AppConnectionStringName)));
         services.TryAddSingleton(_ => new PlatformDataSource(BuildDataSource(configuration, PlatformConnectionStringName)));
         services.TryAddSingleton(TimeProvider.System);
+        services.TryAddScoped<AmbientTransaction>();
         services.TryAddSingleton<TenantSaveChangesInterceptor>();
         services.TryAddSingleton<AuditSaveChangesInterceptor>();
         services.TryAddSingleton<TenantTransactionInterceptor>();

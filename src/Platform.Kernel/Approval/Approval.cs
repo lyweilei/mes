@@ -60,7 +60,7 @@ public sealed record ApprovalCallbackContext(string ObjectCode, Guid RecordId, G
 
 /// <summary>
 /// 业务模块对审批结果的响应：通过后触发单据的状态动作（如 BOM「审核中 → 已生效」），驳回 / 撤回后回到草稿。
-/// 每个审批对象注册一个实现（Scoped）；回调在审批状态保存的同一次调用内执行，失败则审批操作整体失败、可重试。
+/// 每个审批对象注册一个实现（Scoped）；回调在审批状态保存的同一个数据库事务内执行：回调里用自己的 <c>TenantDbContext.ExecuteInTransactionAsync</c> 写业务单据，会自动加入审批的事务（同一请求内共享连接与事务）；回调返回失败或抛出异常、或审批状态保存失败（如并发冲突），整个事务回滚，单据与审批一起不生效，可重试。回调内不得另开连接或在事务外写库。
 /// </summary>
 public interface IApprovalCallback
 {

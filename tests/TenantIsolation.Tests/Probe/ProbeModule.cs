@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using BuildingBlocks.Errors;
 using BuildingBlocks.Metadata;
 using BuildingBlocks.MultiTenancy;
 using Microsoft.AspNetCore.Builder;
@@ -146,11 +147,36 @@ public sealed class ProbeModule : IAppModule
 }
 
 /// <summary>审批结果不做任何业务动作。</summary>
-public sealed class ProbeApprovalCallback : IApprovalCallback
+public sealed class ProbeApprovalCallback(ProbeDbContext db) : IApprovalCallback
 {
+    public static readonly ErrorCode CallbackFailed = new("probe.item.callback_failed", ErrorKind.BusinessRule);
+
     public string ObjectCode => ProbeModule.ItemObjectCode;
 
-    public Task<BuildingBlocks.Errors.Result> OnApprovedAsync(ApprovalCallbackContext context, CancellationToken cancellationToken) => Task.FromResult(BuildingBlocks.Errors.Result.Ok());
+    /// <summary>
+    /// 真实的跨模块写入：用探针自己的上下文把单据名加上「|approved」。名字以 <c>fail:</c> 开头时写入后返回失败，
+    /// 以 <c>throw:</c> 开头时写入后抛出异常——用来验证审批与单据同成同败。
+    /// </summary>
+    public async Task<BuildingBlocks.Errors.Result> OnApprovedAsync(ApprovalCallbackContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return await db.ExecuteInTransactionAsync<BuildingBlocks.Errors.Result>(
+            async token =>
+            {
+                var item = await db.Items.SingleAsync(candidate => candidate.Id == context.RecordId, token);
+                item.Name += "|approved";
+                await db.SaveChangesAsync(token);
+                if (item.Name.StartsWith("fail:", StringComparison.Ordinal))
+                {
+                    return new AppError(CallbackFailed);
+                }
+
+                return item.Name.StartsWith("throw:", StringComparison.Ordinal)
+                    ? throw new InvalidOperationException("回调写入后抛出异常。")
+                    : BuildingBlocks.Errors.Result.Ok();
+            },
+            cancellationToken);
+    }
 
     public Task<BuildingBlocks.Errors.Result> OnRejectedAsync(ApprovalCallbackContext context, CancellationToken cancellationToken) => Task.FromResult(BuildingBlocks.Errors.Result.Ok());
 
