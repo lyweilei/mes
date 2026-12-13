@@ -270,6 +270,27 @@ public class ApprovalFlowTests(IsolationHostFixture fixture)
         items.EnumerateArray().Select(item => item.GetProperty("name").GetString()).ShouldNotContain("nested-" + mode, "内层失败后外层不能提交内层已保存的数据");
     }
 
+    [Theory]
+    [InlineData("reuse")]
+    [InlineData("join")]
+    public async Task NestedException_CaughtByTheOuter_CannotBeCommitted(string mode)
+    {
+        using var client = fixture.CreateClient(Guid.CreateVersion7());
+
+        try
+        {
+            using var response = await client.SendAsync(HttpMethod.Post, $"/api/probe/nested-exception/{mode}", null, TestContext.Current.CancellationToken);
+            response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        }
+        catch (InvalidOperationException)
+        {
+            // 测试宿主可能把未处理异常直接抛给调用方
+        }
+
+        var items = await client.GetAsync<JsonElement>("/api/probe/items", TestContext.Current.CancellationToken);
+        items.EnumerateArray().Select(item => item.GetProperty("name").GetString()).ShouldNotContain("nested-exception-" + mode, "内层抛出异常后，外层捕获也不能提交内层已保存的数据");
+    }
+
     [Fact]
     public async Task Transfer_SameTaskTwice_SecondIsRejected()
     {

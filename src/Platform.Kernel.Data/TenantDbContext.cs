@@ -77,15 +77,28 @@ public abstract class TenantDbContext : DbContext
         var ambient = this.GetService<AmbientTransaction>();
         if (Database.CurrentTransaction is { } current)
         {
-            // 复用本上下文已有的事务（含外层 ExecuteInTransactionAsync 开的）：提交条件不成立时标记整个事务只能回滚，
-            // 否则外层只看自己的结果，会把内层已保存的数据提交掉
-            var result = await action(cancellationToken).ConfigureAwait(false);
-            if (!commitWhen(result) && ambient.Current is { } owner && ReferenceEquals(owner.Transaction, current.GetDbTransaction()))
+            // 复用本上下文已有的事务（含外层 ExecuteInTransactionAsync 开的）：提交条件不成立或抛出异常时标记整个事务只能回滚，
+            // 否则外层只看自己的结果（或捕获异常后继续），会把内层已保存的数据提交掉
+            var owner = ambient.Current is { } open && ReferenceEquals(open.Transaction, current.GetDbTransaction()) ? open : null;
+            try
             {
-                owner.RollbackOnly = true;
-            }
+                var result = await action(cancellationToken).ConfigureAwait(false);
+                if (!commitWhen(result) && owner is not null)
+                {
+                    owner.RollbackOnly = true;
+                }
 
-            return result;
+                return result;
+            }
+            catch
+            {
+                if (owner is not null)
+                {
+                    owner.RollbackOnly = true;
+                }
+
+                throw;
+            }
         }
 
         if (ambient.Current is { } shared)
@@ -103,7 +116,7 @@ public abstract class TenantDbContext : DbContext
             {
                 await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
                 return commitWhen(result)
-                    ? throw new InvalidOperationException("事务内的嵌套调用已要求回滚（返回了失败结果），外层不能再当作成功提交；请把嵌套调用的失败结果向外传递。")
+                    ? throw new InvalidOperationException("事务内的嵌套调用已要求回滚（返回了失败结果或抛出了异常），外层不能再当作成功提交；请把嵌套调用的失败向外传递，不要吞掉。")
                     : result;
             }
 
@@ -138,6 +151,12 @@ public abstract class TenantDbContext : DbContext
             }
 
             return result;
+        }
+        catch
+        {
+            // 外层可能捕获这个异常后继续返回成功：事务里已有这段调用写入的数据，必须只能回滚
+            shared.RollbackOnly = true;
+            throw;
         }
         finally
         {

@@ -157,6 +157,38 @@ public sealed class ProbeModule : IAppModule
             })
             .ExemptFromTenantIsolation("测试辅助：嵌套事务回滚；数据按租户隔离的行为由 ProbeItem 的其他用例覆盖");
 
+        // 嵌套事务：内层写入后抛出异常，外层捕获并继续返回成功——事务必须只能回滚（抛出而不是静默提交）
+        endpoints.MapPost("/nested-exception/{mode}", async (string mode, ProbeDbContext outer, DbContextOptions<ProbeDbContext> options, Platform.Kernel.MultiTenancy.ITenantContext tenant, CancellationToken cancellationToken) =>
+            {
+                await outer.ExecuteInTransactionAsync<BuildingBlocks.Errors.Result>(
+                    async token =>
+                    {
+                        await using var other = new ProbeDbContext(options, tenant);
+                        var inner = mode == "join" ? other : outer;
+                        try
+                        {
+                            await inner.ExecuteInTransactionAsync<BuildingBlocks.Errors.Result>(
+                                async innerToken =>
+                                {
+                                    inner.Items.Add(new ProbeItem { Name = "nested-exception-" + mode });
+                                    await inner.SaveChangesAsync(innerToken);
+                                    throw new InvalidOperationException("内层写入后抛出异常。");
+                                },
+                                token);
+                        }
+                        catch (InvalidOperationException)
+                        {
+                            // 外层吞掉异常，继续当作成功
+                        }
+
+                        return BuildingBlocks.Errors.Result.Ok();
+                    },
+                    result => result.IsSuccess,
+                    cancellationToken);
+                return Results.NoContent();
+            })
+            .ExemptFromTenantIsolation("测试辅助：嵌套事务回滚；数据按租户隔离的行为由 ProbeItem 的其他用例覆盖");
+
         endpoints.MapPost("/trigger-notification", async (INotificationDispatcher dispatcher, Platform.Kernel.MultiTenancy.ITenantContext tenant, CancellationToken cancellationToken) =>
             Results.Ok(new
             {
