@@ -163,3 +163,69 @@ public sealed record ApprovalInstanceDto
 
     public required IReadOnlyList<ApprovalNodeProgressDto> Nodes { get; init; }
 }
+
+/// <summary>游标分页的一页。<see cref="NextCursor"/> 为空表示没有更多；取下一页时原样带回 <c>cursor</c> 参数。</summary>
+public sealed record ApprovalPage<T>
+{
+    public required IReadOnlyList<T> Items { get; init; }
+
+    public string? NextCursor { get; init; }
+}
+
+/// <summary>游标：「时间 + ID」组合，对调用方不透明。</summary>
+internal static class ApprovalCursor
+{
+    public const int DefaultPageSize = 50;
+
+    public const int MaxPageSize = 200;
+
+    public static int PageSize(int? limit) => Math.Clamp(limit ?? DefaultPageSize, 1, MaxPageSize);
+
+    public static string Encode(DateTimeOffset at, Guid id) =>
+        Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{at.UtcTicks}|{id:N}")))
+            .Replace('+', '-').Replace('/', '_').TrimEnd('=');
+
+    /// <summary>空游标视为第一页（<paramref name="position"/> 为空）；格式不对返回 <see langword="false"/>。</summary>
+    public static bool TryParse(string? cursor, out (DateTimeOffset At, Guid Id)? position)
+    {
+        position = null;
+        if (string.IsNullOrEmpty(cursor))
+        {
+            return true;
+        }
+
+        try
+        {
+            var padded = cursor.Replace('-', '+').Replace('_', '/');
+            padded = padded.PadRight(padded.Length + ((4 - (padded.Length % 4)) % 4), '=');
+            var parts = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(padded)).Split('|');
+            if (parts.Length == 2
+                && long.TryParse(parts[0], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var ticks)
+                && ticks >= 0 && ticks <= DateTime.MaxValue.Ticks
+                && Guid.TryParseExact(parts[1], "N", out var id))
+            {
+                position = (new DateTimeOffset(ticks, TimeSpan.Zero), id);
+                return true;
+            }
+        }
+        catch (FormatException)
+        {
+        }
+
+        return false;
+    }
+
+    /// <summary>多取了一条（<paramref name="take"/> + 1）时说明还有下一页：截掉多余的一条，以最后一条的位置生成游标。</summary>
+    public static ApprovalPage<TDto> ToPage<TRow, TDto>(
+        List<TRow> rows, int take, Func<TRow, (DateTimeOffset At, Guid Id)> position, Func<IEnumerable<TRow>, IEnumerable<TDto>> map)
+    {
+        var hasMore = rows.Count > take;
+        var page = hasMore ? rows.GetRange(0, take) : rows;
+        var last = page.Count > 0 ? position(page[^1]) : default;
+        return new ApprovalPage<TDto>
+        {
+            Items = [.. map(page)],
+            NextCursor = hasMore ? Encode(last.At, last.Id) : null,
+        };
+    }
+}

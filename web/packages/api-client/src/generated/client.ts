@@ -728,28 +728,36 @@ export interface IKernelClient {
     saveApprovalFlow(objectCode: string, body: SaveApprovalFlowRequest, signal?: AbortSignal): Promise<ApprovalFlowDto>;
 
     /**
-     * 我的待办
+     * 我的待办（新的在前；limit 默认 50、最大 200；cursor 取上一页的 nextCursor）
+     * @param limit (optional) 
+     * @param cursor (optional) 
      * @return OK
      */
-    listApprovalTodo(signal?: AbortSignal): Promise<ApprovalTaskDto[]>;
+    listApprovalTodo(limit?: number | undefined, cursor?: string | undefined, signal?: AbortSignal): Promise<ApprovalPageOfApprovalTaskDto>;
 
     /**
-     * 我的已办
+     * 我的已办（新的在前；游标分页，同待办）
+     * @param limit (optional) 
+     * @param cursor (optional) 
      * @return OK
      */
-    listApprovalDone(signal?: AbortSignal): Promise<ApprovalTaskDto[]>;
+    listApprovalDone(limit?: number | undefined, cursor?: string | undefined, signal?: AbortSignal): Promise<ApprovalPageOfApprovalTaskDto>;
 
     /**
-     * 我发起的审批
+     * 我发起的审批（新的在前；游标分页，同待办）
+     * @param limit (optional) 
+     * @param cursor (optional) 
      * @return OK
      */
-    listApprovalStarted(signal?: AbortSignal): Promise<ApprovalInstanceSummaryDto[]>;
+    listApprovalStarted(limit?: number | undefined, cursor?: string | undefined, signal?: AbortSignal): Promise<ApprovalPageOfApprovalInstanceSummaryDto>;
 
     /**
-     * 异常挂起的流程（管理员处理）
+     * 异常挂起的流程（管理员处理；最早的在前；游标分页，同待办）
+     * @param limit (optional) 
+     * @param cursor (optional) 
      * @return OK
      */
-    listApprovalSuspended(signal?: AbortSignal): Promise<ApprovalInstanceSummaryDto[]>;
+    listApprovalSuspended(limit?: number | undefined, cursor?: string | undefined, signal?: AbortSignal): Promise<ApprovalPageOfApprovalInstanceSummaryDto>;
 
     /**
      * 管理员把异常挂起的流程打回发起人，发起人修正后重新提交
@@ -4382,11 +4390,21 @@ export class KernelClient implements IKernelClient {
     }
 
     /**
-     * 我的待办
+     * 我的待办（新的在前；limit 默认 50、最大 200；cursor 取上一页的 nextCursor）
+     * @param limit (optional) 
+     * @param cursor (optional) 
      * @return OK
      */
-    listApprovalTodo(signal?: AbortSignal): Promise<ApprovalTaskDto[]> {
-        let url_ = this.baseUrl + "/api/kernel/approval/tasks/todo";
+    listApprovalTodo(limit?: number | undefined, cursor?: string | undefined, signal?: AbortSignal): Promise<ApprovalPageOfApprovalTaskDto> {
+        let url_ = this.baseUrl + "/api/kernel/approval/tasks/todo?";
+        if (limit === null)
+            throw new globalThis.Error("The parameter 'limit' cannot be null.");
+        else if (limit !== undefined)
+            url_ += "limit=" + encodeURIComponent("" + limit) + "&";
+        if (cursor === null)
+            throw new globalThis.Error("The parameter 'cursor' cannot be null.");
+        else if (cursor !== undefined)
+            url_ += "cursor=" + encodeURIComponent("" + cursor) + "&";
         url_ = url_.replace(/[?&]$/, "");
 
         let options_: RequestInit = {
@@ -4402,13 +4420,13 @@ export class KernelClient implements IKernelClient {
         });
     }
 
-    protected processListApprovalTodo(response: Response): Promise<ApprovalTaskDto[]> {
+    protected processListApprovalTodo(response: Response): Promise<ApprovalPageOfApprovalTaskDto> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 200) {
             return response.text().then((_responseText) => {
             let result200: any = null;
-            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ApprovalTaskDto[];
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ApprovalPageOfApprovalTaskDto;
             return result200;
             });
         } else if (status === 400) {
@@ -4458,15 +4476,25 @@ export class KernelClient implements IKernelClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<ApprovalTaskDto[]>(null as any);
+        return Promise.resolve<ApprovalPageOfApprovalTaskDto>(null as any);
     }
 
     /**
-     * 我的已办
+     * 我的已办（新的在前；游标分页，同待办）
+     * @param limit (optional) 
+     * @param cursor (optional) 
      * @return OK
      */
-    listApprovalDone(signal?: AbortSignal): Promise<ApprovalTaskDto[]> {
-        let url_ = this.baseUrl + "/api/kernel/approval/tasks/done";
+    listApprovalDone(limit?: number | undefined, cursor?: string | undefined, signal?: AbortSignal): Promise<ApprovalPageOfApprovalTaskDto> {
+        let url_ = this.baseUrl + "/api/kernel/approval/tasks/done?";
+        if (limit === null)
+            throw new globalThis.Error("The parameter 'limit' cannot be null.");
+        else if (limit !== undefined)
+            url_ += "limit=" + encodeURIComponent("" + limit) + "&";
+        if (cursor === null)
+            throw new globalThis.Error("The parameter 'cursor' cannot be null.");
+        else if (cursor !== undefined)
+            url_ += "cursor=" + encodeURIComponent("" + cursor) + "&";
         url_ = url_.replace(/[?&]$/, "");
 
         let options_: RequestInit = {
@@ -4482,13 +4510,13 @@ export class KernelClient implements IKernelClient {
         });
     }
 
-    protected processListApprovalDone(response: Response): Promise<ApprovalTaskDto[]> {
+    protected processListApprovalDone(response: Response): Promise<ApprovalPageOfApprovalTaskDto> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 200) {
             return response.text().then((_responseText) => {
             let result200: any = null;
-            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ApprovalTaskDto[];
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ApprovalPageOfApprovalTaskDto;
             return result200;
             });
         } else if (status === 400) {
@@ -4538,15 +4566,25 @@ export class KernelClient implements IKernelClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<ApprovalTaskDto[]>(null as any);
+        return Promise.resolve<ApprovalPageOfApprovalTaskDto>(null as any);
     }
 
     /**
-     * 我发起的审批
+     * 我发起的审批（新的在前；游标分页，同待办）
+     * @param limit (optional) 
+     * @param cursor (optional) 
      * @return OK
      */
-    listApprovalStarted(signal?: AbortSignal): Promise<ApprovalInstanceSummaryDto[]> {
-        let url_ = this.baseUrl + "/api/kernel/approval/instances/started";
+    listApprovalStarted(limit?: number | undefined, cursor?: string | undefined, signal?: AbortSignal): Promise<ApprovalPageOfApprovalInstanceSummaryDto> {
+        let url_ = this.baseUrl + "/api/kernel/approval/instances/started?";
+        if (limit === null)
+            throw new globalThis.Error("The parameter 'limit' cannot be null.");
+        else if (limit !== undefined)
+            url_ += "limit=" + encodeURIComponent("" + limit) + "&";
+        if (cursor === null)
+            throw new globalThis.Error("The parameter 'cursor' cannot be null.");
+        else if (cursor !== undefined)
+            url_ += "cursor=" + encodeURIComponent("" + cursor) + "&";
         url_ = url_.replace(/[?&]$/, "");
 
         let options_: RequestInit = {
@@ -4562,13 +4600,13 @@ export class KernelClient implements IKernelClient {
         });
     }
 
-    protected processListApprovalStarted(response: Response): Promise<ApprovalInstanceSummaryDto[]> {
+    protected processListApprovalStarted(response: Response): Promise<ApprovalPageOfApprovalInstanceSummaryDto> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 200) {
             return response.text().then((_responseText) => {
             let result200: any = null;
-            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ApprovalInstanceSummaryDto[];
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ApprovalPageOfApprovalInstanceSummaryDto;
             return result200;
             });
         } else if (status === 400) {
@@ -4618,15 +4656,25 @@ export class KernelClient implements IKernelClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<ApprovalInstanceSummaryDto[]>(null as any);
+        return Promise.resolve<ApprovalPageOfApprovalInstanceSummaryDto>(null as any);
     }
 
     /**
-     * 异常挂起的流程（管理员处理）
+     * 异常挂起的流程（管理员处理；最早的在前；游标分页，同待办）
+     * @param limit (optional) 
+     * @param cursor (optional) 
      * @return OK
      */
-    listApprovalSuspended(signal?: AbortSignal): Promise<ApprovalInstanceSummaryDto[]> {
-        let url_ = this.baseUrl + "/api/kernel/approval/instances/suspended";
+    listApprovalSuspended(limit?: number | undefined, cursor?: string | undefined, signal?: AbortSignal): Promise<ApprovalPageOfApprovalInstanceSummaryDto> {
+        let url_ = this.baseUrl + "/api/kernel/approval/instances/suspended?";
+        if (limit === null)
+            throw new globalThis.Error("The parameter 'limit' cannot be null.");
+        else if (limit !== undefined)
+            url_ += "limit=" + encodeURIComponent("" + limit) + "&";
+        if (cursor === null)
+            throw new globalThis.Error("The parameter 'cursor' cannot be null.");
+        else if (cursor !== undefined)
+            url_ += "cursor=" + encodeURIComponent("" + cursor) + "&";
         url_ = url_.replace(/[?&]$/, "");
 
         let options_: RequestInit = {
@@ -4642,13 +4690,13 @@ export class KernelClient implements IKernelClient {
         });
     }
 
-    protected processListApprovalSuspended(response: Response): Promise<ApprovalInstanceSummaryDto[]> {
+    protected processListApprovalSuspended(response: Response): Promise<ApprovalPageOfApprovalInstanceSummaryDto> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 200) {
             return response.text().then((_responseText) => {
             let result200: any = null;
-            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ApprovalInstanceSummaryDto[];
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ApprovalPageOfApprovalInstanceSummaryDto;
             return result200;
             });
         } else if (status === 400) {
@@ -4698,7 +4746,7 @@ export class KernelClient implements IKernelClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<ApprovalInstanceSummaryDto[]>(null as any);
+        return Promise.resolve<ApprovalPageOfApprovalInstanceSummaryDto>(null as any);
     }
 
     /**
@@ -8648,6 +8696,16 @@ export interface ApprovalNodeProgressDto {
     kind: string;
     signMode: string;
     tasks: ApprovalTaskProgressDto[];
+}
+
+export interface ApprovalPageOfApprovalInstanceSummaryDto {
+    items: ApprovalInstanceSummaryDto[];
+    nextCursor?: string | null;
+}
+
+export interface ApprovalPageOfApprovalTaskDto {
+    items: ApprovalTaskDto[];
+    nextCursor?: string | null;
 }
 
 export interface ApprovalSuspendReasonDto {

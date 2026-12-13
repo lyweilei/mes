@@ -37,30 +37,30 @@ internal static class ApprovalEndpoints
             .WithSummary("保存审批流与开关（只影响之后提交的审批；已保存过的流程必须带回 version）")
             .Produces<ApprovalFlowDto>();
 
-        approval.MapGet("/tasks/todo", async (ApprovalService service, CancellationToken cancellationToken) =>
-                (await service.ListTasksAsync(true, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+        approval.MapGet("/tasks/todo", async (int? limit, string? cursor, ApprovalService service, CancellationToken cancellationToken) =>
+                (await service.ListTasksAsync(true, limit, cursor, cancellationToken).ConfigureAwait(false)).ToHttpResult())
             .WithName("ListApprovalTodo")
-            .WithSummary("我的待办")
-            .Produces<List<ApprovalTaskDto>>();
+            .WithSummary("我的待办（新的在前；limit 默认 50、最大 200；cursor 取上一页的 nextCursor）")
+            .Produces<ApprovalPage<ApprovalTaskDto>>();
 
-        approval.MapGet("/tasks/done", async (ApprovalService service, CancellationToken cancellationToken) =>
-                (await service.ListTasksAsync(false, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+        approval.MapGet("/tasks/done", async (int? limit, string? cursor, ApprovalService service, CancellationToken cancellationToken) =>
+                (await service.ListTasksAsync(false, limit, cursor, cancellationToken).ConfigureAwait(false)).ToHttpResult())
             .WithName("ListApprovalDone")
-            .WithSummary("我的已办")
-            .Produces<List<ApprovalTaskDto>>();
+            .WithSummary("我的已办（新的在前；游标分页，同待办）")
+            .Produces<ApprovalPage<ApprovalTaskDto>>();
 
-        approval.MapGet("/instances/started", async (ApprovalService service, CancellationToken cancellationToken) =>
-                (await service.ListStartedAsync(cancellationToken).ConfigureAwait(false)).ToHttpResult())
+        approval.MapGet("/instances/started", async (int? limit, string? cursor, ApprovalService service, CancellationToken cancellationToken) =>
+                (await service.ListStartedAsync(limit, cursor, cancellationToken).ConfigureAwait(false)).ToHttpResult())
             .WithName("ListApprovalStarted")
-            .WithSummary("我发起的审批")
-            .Produces<List<ApprovalInstanceSummaryDto>>();
+            .WithSummary("我发起的审批（新的在前；游标分页，同待办）")
+            .Produces<ApprovalPage<ApprovalInstanceSummaryDto>>();
 
-        approval.MapGet("/instances/suspended", async (ApprovalService service, CancellationToken cancellationToken) =>
-                (await service.ListSuspendedAsync(cancellationToken).ConfigureAwait(false)).ToHttpResult())
+        approval.MapGet("/instances/suspended", async (int? limit, string? cursor, ApprovalService service, CancellationToken cancellationToken) =>
+                (await service.ListSuspendedAsync(limit, cursor, cancellationToken).ConfigureAwait(false)).ToHttpResult())
             .RequirePermission(KernelPermissions.ApprovalManage)
             .WithName("ListApprovalSuspended")
-            .WithSummary("异常挂起的流程（管理员处理）")
-            .Produces<List<ApprovalInstanceSummaryDto>>();
+            .WithSummary("异常挂起的流程（管理员处理；最早的在前；游标分页，同待办）")
+            .Produces<ApprovalPage<ApprovalInstanceSummaryDto>>();
 
         approval.MapPost("/instances/{id:guid}/return", async (Guid id, ApprovalService service, CancellationToken cancellationToken) =>
                 (await service.ReturnToInitiatorAsync(id, cancellationToken).ConfigureAwait(false)).ToHttpResult())

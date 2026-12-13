@@ -4835,18 +4835,32 @@
         "tags": [
           "kernel"
         ],
-        "summary": "我的待办",
+        "summary": "我的待办（新的在前；limit 默认 50、最大 200；cursor 取上一页的 nextCursor）",
         "operationId": "ListApprovalTodo",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ApprovalTaskDto"
-                  }
+                  "$ref": "#/components/schemas/ApprovalPageOfApprovalTaskDto"
                 }
               }
             }
@@ -4929,18 +4943,32 @@
         "tags": [
           "kernel"
         ],
-        "summary": "我的已办",
+        "summary": "我的已办（新的在前；游标分页，同待办）",
         "operationId": "ListApprovalDone",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ApprovalTaskDto"
-                  }
+                  "$ref": "#/components/schemas/ApprovalPageOfApprovalTaskDto"
                 }
               }
             }
@@ -5023,18 +5051,32 @@
         "tags": [
           "kernel"
         ],
-        "summary": "我发起的审批",
+        "summary": "我发起的审批（新的在前；游标分页，同待办）",
         "operationId": "ListApprovalStarted",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ApprovalInstanceSummaryDto"
-                  }
+                  "$ref": "#/components/schemas/ApprovalPageOfApprovalInstanceSummaryDto"
                 }
               }
             }
@@ -5117,18 +5159,32 @@
         "tags": [
           "kernel"
         ],
-        "summary": "异常挂起的流程（管理员处理）",
+        "summary": "异常挂起的流程（管理员处理；最早的在前；游标分页，同待办）",
         "operationId": "ListApprovalSuspended",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ApprovalInstanceSummaryDto"
-                  }
+                  "$ref": "#/components/schemas/ApprovalPageOfApprovalInstanceSummaryDto"
                 }
               }
             }
@@ -9938,6 +9994,44 @@
             "items": {
               "$ref": "#/components/schemas/ApprovalTaskProgressDto"
             }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ApprovalPageOfApprovalInstanceSummaryDto": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalInstanceSummaryDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ApprovalPageOfApprovalTaskDto": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalTaskDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false

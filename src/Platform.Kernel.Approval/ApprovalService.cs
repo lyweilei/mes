@@ -196,27 +196,39 @@ internal sealed class ApprovalService(
             cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<Result<IReadOnlyList<ApprovalTaskDto>>> ListTasksAsync(bool pending, CancellationToken cancellationToken)
+    public async Task<Result<ApprovalPage<ApprovalTaskDto>>> ListTasksAsync(bool pending, int? limit, string? cursor, CancellationToken cancellationToken)
     {
         if (tenantContext.UserId is not { } user)
         {
             return AuthErrors.SessionExpired;
         }
 
-        return await db.ExecuteInTransactionAsync<Result<IReadOnlyList<ApprovalTaskDto>>>(
+        if (!ApprovalCursor.TryParse(cursor, out var after))
+        {
+            return AppError.Validation(FieldError.Validation("cursor", "validation.option_invalid"));
+        }
+
+        var take = ApprovalCursor.PageSize(limit);
+        return await db.ExecuteInTransactionAsync<Result<ApprovalPage<ApprovalTaskDto>>>(
             async token =>
             {
                 var query = db.Tasks.AsNoTracking().Where(item => item.AssigneeId == user);
+                if (after is { } position)
+                {
+                    // 时间 + ID 组合的游标：时间相同时按 ID 继续，不丢不重
+                    query = query.Where(item => item.CreatedAt < position.At || (item.CreatedAt == position.At && item.Id.CompareTo(position.Id) < 0));
+                }
+
                 query = pending
                     ? query.Where(item => item.Status == ApprovalTaskStatus.Pending)
                     : query.Where(item => item.Status != ApprovalTaskStatus.Pending && item.Status != ApprovalTaskStatus.Canceled);
                 var rows = await (
                         from task in query
                         join instance in db.Instances.AsNoTracking() on task.InstanceId equals instance.Id
-                        orderby task.CreatedAt descending
+                        orderby task.CreatedAt descending, task.Id descending
                         select new { Task = task, Instance = instance })
-                    .Take(200).ToListAsync(token).ConfigureAwait(false);
-                return Result.Ok<IReadOnlyList<ApprovalTaskDto>>([.. rows.Select(row => new ApprovalTaskDto
+                    .Take(take + 1).ToListAsync(token).ConfigureAwait(false);
+                return Result.Ok(ApprovalCursor.ToPage(rows, take, row => (row.Task.CreatedAt, row.Task.Id), rows => rows.Select(row => new ApprovalTaskDto
                 {
                     Id = row.Task.Id,
                     InstanceId = row.Instance.Id,
@@ -228,22 +240,37 @@ internal sealed class ApprovalService(
                     Status = row.Task.Status,
                     CreatedAt = row.Task.CreatedAt,
                     ActedAt = row.Task.ActedAt,
-                })]);
+                })));
             },
             cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<Result<IReadOnlyList<ApprovalInstanceSummaryDto>>> ListStartedAsync(CancellationToken cancellationToken)
+    public async Task<Result<ApprovalPage<ApprovalInstanceSummaryDto>>> ListStartedAsync(int? limit, string? cursor, CancellationToken cancellationToken)
     {
         if (tenantContext.UserId is not { } user)
         {
             return AuthErrors.SessionExpired;
         }
 
+        if (!ApprovalCursor.TryParse(cursor, out var after))
+        {
+            return AppError.Validation(FieldError.Validation("cursor", "validation.option_invalid"));
+        }
+
+        var take = ApprovalCursor.PageSize(limit);
         var rows = await db.ExecuteInTransactionAsync(
-            token => db.Instances.AsNoTracking().Where(item => item.InitiatorId == user).OrderByDescending(item => item.SubmittedAt).Take(200).ToListAsync(token),
+            token =>
+            {
+                var query = db.Instances.AsNoTracking().Where(item => item.InitiatorId == user);
+                if (after is { } position)
+                {
+                    query = query.Where(item => item.SubmittedAt < position.At || (item.SubmittedAt == position.At && item.Id.CompareTo(position.Id) < 0));
+                }
+
+                return query.OrderByDescending(item => item.SubmittedAt).ThenByDescending(item => item.Id).Take(take + 1).ToListAsync(token);
+            },
             cancellationToken).ConfigureAwait(false);
-        return Result.Ok<IReadOnlyList<ApprovalInstanceSummaryDto>>([.. rows.Select(item => new ApprovalInstanceSummaryDto
+        return Result.Ok(ApprovalCursor.ToPage(rows, take, item => (item.SubmittedAt, item.Id), items => items.Select(item => new ApprovalInstanceSummaryDto
         {
             Id = item.Id,
             ObjectCode = item.ObjectCode,
@@ -255,21 +282,37 @@ internal sealed class ApprovalService(
             SuspendReason = ReasonOf(item),
             SubmittedAt = item.SubmittedAt,
             FinishedAt = item.FinishedAt,
-        })]);
+        })));
     }
 
     /// <summary>异常挂起的流程（管理员处理列表，BE-207）。</summary>
-    public async Task<Result<IReadOnlyList<ApprovalInstanceSummaryDto>>> ListSuspendedAsync(CancellationToken cancellationToken)
+    public async Task<Result<ApprovalPage<ApprovalInstanceSummaryDto>>> ListSuspendedAsync(int? limit, string? cursor, CancellationToken cancellationToken)
     {
         if (!tenantContext.IsResolved)
         {
             return AuthErrors.SessionExpired;
         }
 
+        if (!ApprovalCursor.TryParse(cursor, out var after))
+        {
+            return AppError.Validation(FieldError.Validation("cursor", "validation.option_invalid"));
+        }
+
+        var take = ApprovalCursor.PageSize(limit);
         var rows = await db.ExecuteInTransactionAsync(
-            token => db.Instances.AsNoTracking().Where(item => item.Status == ApprovalStatus.Suspended).OrderBy(item => item.SubmittedAt).Take(200).ToListAsync(token),
+            token =>
+            {
+                var query = db.Instances.AsNoTracking().Where(item => item.Status == ApprovalStatus.Suspended);
+                if (after is { } position)
+                {
+                    // 最早挂起的在前（升序）
+                    query = query.Where(item => item.SubmittedAt > position.At || (item.SubmittedAt == position.At && item.Id.CompareTo(position.Id) > 0));
+                }
+
+                return query.OrderBy(item => item.SubmittedAt).ThenBy(item => item.Id).Take(take + 1).ToListAsync(token);
+            },
             cancellationToken).ConfigureAwait(false);
-        return Result.Ok<IReadOnlyList<ApprovalInstanceSummaryDto>>([.. rows.Select(item => new ApprovalInstanceSummaryDto
+        return Result.Ok(ApprovalCursor.ToPage(rows, take, item => (item.SubmittedAt, item.Id), items => items.Select(item => new ApprovalInstanceSummaryDto
         {
             Id = item.Id,
             ObjectCode = item.ObjectCode,
@@ -281,7 +324,7 @@ internal sealed class ApprovalService(
             SuspendReason = ReasonOf(item),
             SubmittedAt = item.SubmittedAt,
             FinishedAt = item.FinishedAt,
-        })]);
+        })));
     }
 
     /// <summary>

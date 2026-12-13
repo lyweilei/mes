@@ -188,6 +188,68 @@ public class ApprovalFlowTests(IsolationHostFixture fixture)
     }
 
     [Fact]
+    public async Task Lists_PageThroughEverythingWithCursor_WithoutGapsOrDuplicates()
+    {
+        // 同一审批人积累 5 条待办，每页 2 条：翻完恰好 5 条且不重复；待办、我发起的、挂起列表同理
+        var scene = await SceneAsync([UserNode(1, "all")]);
+        var instanceIds = new List<Guid> { (await scene.SubmitAsync()).InstanceId };
+        for (var i = 1; i < 5; i++)
+        {
+            var item = await scene.Initiator.PostAsync<ProbeItemDto>("/api/probe/items", new ProbeItemRequest("P-" + i), TestContext.Current.CancellationToken);
+            var result = await scene.Initiator.PostAsync<JsonElement>($"/api/probe/items/{item.Id}/submit-approval", new { }, TestContext.Current.CancellationToken);
+            instanceIds.Add(result.GetProperty("instanceId").GetGuid());
+        }
+
+        var todo = await PageAllAsync(scene.Users[0], $"{Approval}/tasks/todo", "instanceId");
+        todo.Count.ShouldBe(5);
+        todo.Distinct().Count().ShouldBe(5);
+        todo.ShouldBe(instanceIds.AsEnumerable().Reverse(), "待办按创建时间新的在前");
+
+        var started = await PageAllAsync(scene.Initiator, $"{Approval}/instances/started", "id");
+        started.Order().ShouldBe(instanceIds.Order());
+
+        using var bad = await scene.Users[0].SendAsync(HttpMethod.Get, $"{Approval}/tasks/todo?cursor=not-a-cursor", null, TestContext.Current.CancellationToken);
+        bad.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task SuspendedList_PagesOldestFirst()
+    {
+        var scene = await SceneAsync([new { kind = "superior", level = 1 }], users: 0);
+        var ids = new List<Guid>();
+        for (var i = 0; i < 3; i++)
+        {
+            var item = await scene.Initiator.PostAsync<ProbeItemDto>("/api/probe/items", new ProbeItemRequest("S-" + i), TestContext.Current.CancellationToken);
+            var result = await scene.Initiator.PostAsync<JsonElement>($"/api/probe/items/{item.Id}/submit-approval", new { }, TestContext.Current.CancellationToken);
+            result.GetProperty("status").GetString().ShouldBe("suspended");
+            ids.Add(result.GetProperty("instanceId").GetGuid());
+        }
+
+        (await PageAllAsync(scene.Initiator, $"{Approval}/instances/suspended", "id")).ShouldBe(ids, "挂起列表最早的在前");
+    }
+
+    private static async Task<List<Guid>> PageAllAsync(TenantClient client, string path, string idProperty)
+    {
+        var all = new List<Guid>();
+        string? cursor = null;
+        for (var pages = 0; pages < 20; pages++)
+        {
+            var url = $"{path}?limit=2" + (cursor is null ? string.Empty : $"&cursor={Uri.EscapeDataString(cursor)}");
+            var page = await client.GetAsync<JsonElement>(url, TestContext.Current.CancellationToken);
+            var items = page.GetProperty("items").EnumerateArray().ToList();
+            items.Count.ShouldBeLessThanOrEqualTo(2);
+            all.AddRange(items.Select(item => item.GetProperty(idProperty).GetGuid()));
+            cursor = page.TryGetProperty("nextCursor", out var next) && next.ValueKind == JsonValueKind.String ? next.GetString() : null;
+            if (cursor is null)
+            {
+                return all;
+            }
+        }
+
+        throw new InvalidOperationException("分页没有结束。");
+    }
+
+    [Fact]
     public async Task Transfer_SameTaskTwice_SecondIsRejected()
     {
         var scene = await SceneAsync([UserNode(1, "all")], extraUsers: 2);
@@ -274,14 +336,14 @@ public class ApprovalFlowTests(IsolationHostFixture fixture)
         started.Status.ShouldBe("suspended");
 
         var suspended = await scene.Initiator.GetAsync<JsonElement>($"{Approval}/instances/suspended", TestContext.Current.CancellationToken);
-        suspended.EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).ShouldContain(started.InstanceId);
+        suspended.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).ShouldContain(started.InstanceId);
 
         using var returned = await scene.Initiator.SendAsync(HttpMethod.Post, $"{Approval}/instances/{started.InstanceId}/return", null, TestContext.Current.CancellationToken);
         returned.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await StatusAsync(scene.Initiator, started.InstanceId)).ShouldBe("returned");
 
         var again = await scene.Initiator.GetAsync<JsonElement>($"{Approval}/instances/suspended", TestContext.Current.CancellationToken);
-        again.EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).ShouldNotContain(started.InstanceId);
+        again.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).ShouldNotContain(started.InstanceId);
 
         // 已结束的流程不能再次打回；发起人可以重新提交（再次挂起是新的实例）
         using var twice = await scene.Initiator.SendAsync(HttpMethod.Post, $"{Approval}/instances/{started.InstanceId}/return", null, TestContext.Current.CancellationToken);
@@ -378,7 +440,7 @@ public class ApprovalFlowTests(IsolationHostFixture fixture)
     private static async Task<List<Guid>> InstanceIdsAsync(TenantClient client, string path)
     {
         var list = await client.GetAsync<JsonElement>(path, TestContext.Current.CancellationToken);
-        return [.. list.EnumerateArray().Select(item => item.GetProperty("instanceId").GetGuid())];
+        return [.. list.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("instanceId").GetGuid())];
     }
 
     private static Task<List<Guid>> TodoAsync(TenantClient client) => InstanceIdsAsync(client, $"{Approval}/tasks/todo");
@@ -391,14 +453,14 @@ public class ApprovalFlowTests(IsolationHostFixture fixture)
     private static async Task<Guid> TaskIdAsync(TenantClient approver, Guid instanceId)
     {
         var list = await approver.GetAsync<JsonElement>($"{Approval}/tasks/todo", TestContext.Current.CancellationToken);
-        return list.EnumerateArray().First(item => item.GetProperty("instanceId").GetGuid() == instanceId).GetProperty("id").GetGuid();
+        return list.GetProperty("items").EnumerateArray().First(item => item.GetProperty("instanceId").GetGuid() == instanceId).GetProperty("id").GetGuid();
     }
 
     private static async Task ActAsync(TenantClient approver, Guid instanceId, string action, HttpStatusCode expected)
     {
         // 待办不存在（已作废）时用随机 ID：服务端同样返回不是本人的待办
         var todo = await approver.GetAsync<JsonElement>($"{Approval}/tasks/todo", TestContext.Current.CancellationToken);
-        var match = todo.EnumerateArray().FirstOrDefault(item => item.GetProperty("instanceId").GetGuid() == instanceId);
+        var match = todo.GetProperty("items").EnumerateArray().FirstOrDefault(item => item.GetProperty("instanceId").GetGuid() == instanceId);
         var taskId = match.ValueKind == JsonValueKind.Undefined ? Guid.CreateVersion7() : match.GetProperty("id").GetGuid();
 
         using var response = await approver.SendAsync(HttpMethod.Post, $"{Approval}/tasks/{taskId}/{action}", new { comment = "ok" }, TestContext.Current.CancellationToken);
