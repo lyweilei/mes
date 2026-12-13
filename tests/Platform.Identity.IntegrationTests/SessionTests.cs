@@ -99,6 +99,25 @@ public class SessionTests(IdentityHostFixture fixture)
         whoAmI.ShouldBe(new WhoAmI(null, null));
     }
 
+    [Fact]
+    public async Task AccessToken_AuthenticationExpiry_IsPassedToTheAuthenticationProperties()
+    {
+        // SignalR 的 CloseOnAuthenticationExpiration 读取的就是这里的 ExpiresUtc：必须等于令牌有效期，否则长连接不会随令牌过期断开
+        var phone = AuthApi.NewPhone();
+        await fixture.RegisterAccountAsync(phone);
+        using var anonymous = fixture.CreateClient();
+        var login = await AuthApi.SignInAsync(fixture, anonymous, phone);
+        var issuedAt = fixture.Time.GetUtcNow();
+
+        using var client = fixture.CreateClient(login.AccessToken);
+        var expiry = await System.Net.Http.Json.HttpClientJsonExtensions.GetFromJsonAsync<AuthExpiry>(
+            client, IdentityHostFixture.AuthExpiryPath, TestContext.Current.CancellationToken);
+
+        expiry.ShouldNotBeNull().Succeeded.ShouldBeTrue();
+        var expiresUtc = expiry.ExpiresUtc.ShouldNotBeNull();
+        expiresUtc.ShouldBe(issuedAt.AddSeconds(login.ExpiresIn), tolerance: TimeSpan.FromSeconds(5));
+    }
+
     private async Task<List<DateTimeOffset>> RefreshTokenExpirationsAsync(Guid userId)
     {
         await using var connection = new NpgsqlConnection(fixture.Database.PlatformConnectionString);

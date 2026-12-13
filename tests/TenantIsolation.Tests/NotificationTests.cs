@@ -39,6 +39,31 @@ public class NotificationTests(IsolationHostFixture fixture)
     }
 
     [Fact]
+    public async Task Connection_IsClosedWhenTheTokenExpires_AndStopsReceivingNotifications()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var tenant = Guid.CreateVersion7();
+        var user = Guid.CreateVersion7();
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var received = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var expiring = fixture.CreateHubConnection(tenant, user, tokenLifetime: TimeSpan.FromSeconds(2));
+        expiring.On<JsonElement>("notification", payload => received.TrySetResult(payload));
+        expiring.Closed += _ =>
+        {
+            closed.TrySetResult();
+            return Task.CompletedTask;
+        };
+        await expiring.StartAsync(cancellationToken);
+
+        await closed.Task.WaitAsync(TimeSpan.FromSeconds(15), cancellationToken);
+
+        using var client = fixture.CreateClient(tenant, user);
+        await client.PostAsync<JsonElement>("/api/probe/notify", new { }, cancellationToken);
+        await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+        received.Task.IsCompleted.ShouldBeFalse("令牌到期后的连接不应再收到通知");
+    }
+
+    [Fact]
     public async Task Hub_RejectsConnectionWithoutAuthentication()
     {
         await using var connection = new HubConnectionBuilder()

@@ -60,7 +60,9 @@ internal static class NotificationEndpoints
             .Produces<NotificationRuleDto>();
 
         // 连接本身不访问租户数据；加组按令牌里的租户进行，隔离由 RealtimeGroupsTests 与 NotificationHubTests 保证
-        messages.MapHub<NotificationHub>("/hub")
+        // 令牌到期时服务端关闭连接：认证到期时间由 OpenIddict 校验端写入认证属性（ExpiresUtc，见 Identity 集成测试），
+        // 客户端收到关闭后用刷新后的令牌重连；否则长连接会在令牌过期后继续收到业务通知
+        messages.MapHub<NotificationHub>("/hub", options => options.CloseOnAuthenticationExpiration = true)
             .ExemptFromTenantIsolation("SignalR 连接：分组由服务端按令牌租户生成（T9），隔离见 NotificationHubTests");
     }
 }

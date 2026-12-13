@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net.Http.Headers;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -32,6 +33,9 @@ public sealed class IdentityHostFixture : IAsyncLifetime
 {
     /// <summary>测试专用：回显当前请求的租户上下文，验证令牌经 TenantContextMiddleware 建立了租户。</summary>
     public const string WhoAmIPath = "/__test/whoami";
+
+    /// <summary>测试专用：回显 OpenIddict 校验端为当前令牌建立的认证到期时间（SignalR 据此在令牌到期时关闭连接）。</summary>
+    public const string AuthExpiryPath = "/__test/auth-expiry";
 
     /// <summary>设备维度日上限，调小以便测试。</summary>
     public const int DeviceDailyLimit = 3;
@@ -140,6 +144,13 @@ public sealed class IdentityHostFixture : IAsyncLifetime
             next(app);
             app.Use(async (context, nextMiddleware) =>
             {
+                if (context.Request.Path == AuthExpiryPath)
+                {
+                    var result = await context.AuthenticateAsync(OpenIddict.Validation.AspNetCore.OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme);
+                    await context.Response.WriteAsJsonAsync(new AuthExpiry(result.Succeeded, result.Properties?.ExpiresUtc));
+                    return;
+                }
+
                 if (context.Request.Path != WhoAmIPath)
                 {
                     await nextMiddleware(context);
@@ -152,6 +163,9 @@ public sealed class IdentityHostFixture : IAsyncLifetime
         };
     }
 }
+
+/// <summary>认证到期时间回显。</summary>
+public sealed record AuthExpiry(bool Succeeded, DateTimeOffset? ExpiresUtc);
 
 /// <summary>租户上下文回显。</summary>
 public sealed record WhoAmI(Guid? TenantId, Guid? UserId);

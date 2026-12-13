@@ -53,7 +53,7 @@ public sealed class IsolationHostFixture : IAsyncLifetime
     public HttpMessageHandler CreateHandler() => Factory.Server.CreateHandler();
 
     /// <summary>以给定租户与用户身份连接实时推送（长轮询传输，经测试服务器，不起真实端口）。</summary>
-    public HubConnection CreateHubConnection(Guid tenantId, Guid userId) =>
+    public HubConnection CreateHubConnection(Guid tenantId, Guid userId, TimeSpan? tokenLifetime = null) =>
         new HubConnectionBuilder()
             .WithUrl(new Uri(Factory.Server.BaseAddress, "/api/kernel/messages/hub"), options =>
             {
@@ -61,6 +61,10 @@ public sealed class IsolationHostFixture : IAsyncLifetime
                 options.HttpMessageHandlerFactory = _ => Factory.Server.CreateHandler();
                 options.Headers[Platform.Testing.TestAuthHandler.TenantHeader] = tenantId.ToString();
                 options.Headers[Platform.Testing.TestAuthHandler.UserHeader] = userId.ToString();
+                if (tokenLifetime is { } lifetime)
+                {
+                    options.Headers[Platform.Testing.TestAuthHandler.ExpiresInHeader] = lifetime.TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                }
             })
             .Build();
 
