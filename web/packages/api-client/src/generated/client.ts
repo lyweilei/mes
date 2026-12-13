@@ -665,6 +665,137 @@ export interface IKernelClient {
     previewNumbering(objectCode: string, body: PreviewNumberingRequest, signal?: AbortSignal): Promise<NumberingPreviewDto>;
 
     /**
+     * 我的站内消息（新的在前；beforeId 为上一页最后一条的 ID）
+     * @param unreadOnly (optional) 
+     * @param limit (optional) 
+     * @param beforeId (optional) 
+     * @return OK
+     */
+    listMessages(unreadOnly?: boolean | undefined, limit?: number | undefined, beforeId?: string | undefined, signal?: AbortSignal): Promise<NotificationDto[]>;
+
+    /**
+     * 未读消息数
+     * @return OK
+     */
+    getUnreadMessageCount(signal?: AbortSignal): Promise<UnreadCountDto>;
+
+    /**
+     * 标记一条消息已读
+     * @return OK
+     */
+    markMessageRead(id: string, signal?: AbortSignal): Promise<void>;
+
+    /**
+     * 全部标记已读
+     * @return OK
+     */
+    markAllMessagesRead(signal?: AbortSignal): Promise<void>;
+
+    /**
+     * 可配置通知规则的事件及其接收人（未配置的显示事件默认规则）
+     * @return OK
+     */
+    listNotificationRules(signal?: AbortSignal): Promise<NotificationRuleDto[]>;
+
+    /**
+     * 单个事件的通知规则
+     * @return OK
+     */
+    getNotificationRule(eventCode: string, signal?: AbortSignal): Promise<NotificationRuleDto>;
+
+    /**
+     * 保存通知规则（只影响之后触发的事件；已保存过的规则必须带回 version）
+     * @return OK
+     */
+    saveNotificationRule(eventCode: string, body: SaveNotificationRuleRequest, signal?: AbortSignal): Promise<NotificationRuleDto>;
+
+    /**
+     * 可配置审批流的对象及其流程与开关
+     * @return OK
+     */
+    listApprovalFlows(signal?: AbortSignal): Promise<ApprovalFlowDto[]>;
+
+    /**
+     * 单个对象的审批流
+     * @return OK
+     */
+    getApprovalFlow(objectCode: string, signal?: AbortSignal): Promise<ApprovalFlowDto>;
+
+    /**
+     * 保存审批流与开关（只影响之后提交的审批；已保存过的流程必须带回 version）
+     * @return OK
+     */
+    saveApprovalFlow(objectCode: string, body: SaveApprovalFlowRequest, signal?: AbortSignal): Promise<ApprovalFlowDto>;
+
+    /**
+     * 我的待办（新的在前；limit 默认 50、最大 200；cursor 取上一页的 nextCursor）
+     * @param limit (optional) 
+     * @param cursor (optional) 
+     * @return OK
+     */
+    listApprovalTodo(limit?: number | undefined, cursor?: string | undefined, signal?: AbortSignal): Promise<ApprovalPageOfApprovalTaskDto>;
+
+    /**
+     * 我的已办（新的在前；游标分页，同待办）
+     * @param limit (optional) 
+     * @param cursor (optional) 
+     * @return OK
+     */
+    listApprovalDone(limit?: number | undefined, cursor?: string | undefined, signal?: AbortSignal): Promise<ApprovalPageOfApprovalTaskDto>;
+
+    /**
+     * 我发起的审批（新的在前；游标分页，同待办）
+     * @param limit (optional) 
+     * @param cursor (optional) 
+     * @return OK
+     */
+    listApprovalStarted(limit?: number | undefined, cursor?: string | undefined, signal?: AbortSignal): Promise<ApprovalPageOfApprovalInstanceSummaryDto>;
+
+    /**
+     * 异常挂起的流程（管理员处理；最早的在前；游标分页，同待办）
+     * @param limit (optional) 
+     * @param cursor (optional) 
+     * @return OK
+     */
+    listApprovalSuspended(limit?: number | undefined, cursor?: string | undefined, signal?: AbortSignal): Promise<ApprovalPageOfApprovalInstanceSummaryDto>;
+
+    /**
+     * 管理员把异常挂起的流程打回发起人，发起人修正后重新提交
+     * @return OK
+     */
+    returnApprovalToInitiator(id: string, signal?: AbortSignal): Promise<void>;
+
+    /**
+     * 审批进度（发起人、经手人或有查看权限者可见）
+     * @return OK
+     */
+    getApprovalInstance(id: string, signal?: AbortSignal): Promise<ApprovalInstanceDto>;
+
+    /**
+     * 同意
+     * @return OK
+     */
+    approveApprovalTask(id: string, body: ApprovalActionRequest, signal?: AbortSignal): Promise<void>;
+
+    /**
+     * 驳回（回到发起人）
+     * @return OK
+     */
+    rejectApprovalTask(id: string, body: ApprovalActionRequest, signal?: AbortSignal): Promise<void>;
+
+    /**
+     * 转交给其他用户
+     * @return OK
+     */
+    transferApprovalTask(id: string, body: TransferApprovalRequest, signal?: AbortSignal): Promise<void>;
+
+    /**
+     * 撤回（发起人，首节点处理前）
+     * @return OK
+     */
+    withdrawApproval(id: string, signal?: AbortSignal): Promise<void>;
+
+    /**
      * 申请上传：校验类型与大小，返回预签名直传地址与附件 ID
      * @return OK
      */
@@ -3424,6 +3555,1693 @@ export class KernelClient implements IKernelClient {
             });
         }
         return Promise.resolve<NumberingPreviewDto>(null as any);
+    }
+
+    /**
+     * 我的站内消息（新的在前；beforeId 为上一页最后一条的 ID）
+     * @param unreadOnly (optional) 
+     * @param limit (optional) 
+     * @param beforeId (optional) 
+     * @return OK
+     */
+    listMessages(unreadOnly?: boolean | undefined, limit?: number | undefined, beforeId?: string | undefined, signal?: AbortSignal): Promise<NotificationDto[]> {
+        let url_ = this.baseUrl + "/api/kernel/messages?";
+        if (unreadOnly === null)
+            throw new globalThis.Error("The parameter 'unreadOnly' cannot be null.");
+        else if (unreadOnly !== undefined)
+            url_ += "unreadOnly=" + encodeURIComponent("" + unreadOnly) + "&";
+        if (limit === null)
+            throw new globalThis.Error("The parameter 'limit' cannot be null.");
+        else if (limit !== undefined)
+            url_ += "limit=" + encodeURIComponent("" + limit) + "&";
+        if (beforeId === null)
+            throw new globalThis.Error("The parameter 'beforeId' cannot be null.");
+        else if (beforeId !== undefined)
+            url_ += "beforeId=" + encodeURIComponent("" + beforeId) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            signal,
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processListMessages(_response);
+        });
+    }
+
+    protected processListMessages(response: Response): Promise<NotificationDto[]> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as NotificationDto[];
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<NotificationDto[]>(null as any);
+    }
+
+    /**
+     * 未读消息数
+     * @return OK
+     */
+    getUnreadMessageCount(signal?: AbortSignal): Promise<UnreadCountDto> {
+        let url_ = this.baseUrl + "/api/kernel/messages/unread-count";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            signal,
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processGetUnreadMessageCount(_response);
+        });
+    }
+
+    protected processGetUnreadMessageCount(response: Response): Promise<UnreadCountDto> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as UnreadCountDto;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<UnreadCountDto>(null as any);
+    }
+
+    /**
+     * 标记一条消息已读
+     * @return OK
+     */
+    markMessageRead(id: string, signal?: AbortSignal): Promise<void> {
+        let url_ = this.baseUrl + "/api/kernel/messages/{id}/read";
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "POST",
+            signal,
+            headers: {
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processMarkMessageRead(_response);
+        });
+    }
+
+    protected processMarkMessageRead(response: Response): Promise<void> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            return;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<void>(null as any);
+    }
+
+    /**
+     * 全部标记已读
+     * @return OK
+     */
+    markAllMessagesRead(signal?: AbortSignal): Promise<void> {
+        let url_ = this.baseUrl + "/api/kernel/messages/read-all";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "POST",
+            signal,
+            headers: {
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processMarkAllMessagesRead(_response);
+        });
+    }
+
+    protected processMarkAllMessagesRead(response: Response): Promise<void> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            return;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<void>(null as any);
+    }
+
+    /**
+     * 可配置通知规则的事件及其接收人（未配置的显示事件默认规则）
+     * @return OK
+     */
+    listNotificationRules(signal?: AbortSignal): Promise<NotificationRuleDto[]> {
+        let url_ = this.baseUrl + "/api/kernel/notification-rules";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            signal,
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processListNotificationRules(_response);
+        });
+    }
+
+    protected processListNotificationRules(response: Response): Promise<NotificationRuleDto[]> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as NotificationRuleDto[];
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<NotificationRuleDto[]>(null as any);
+    }
+
+    /**
+     * 单个事件的通知规则
+     * @return OK
+     */
+    getNotificationRule(eventCode: string, signal?: AbortSignal): Promise<NotificationRuleDto> {
+        let url_ = this.baseUrl + "/api/kernel/notification-rules/{eventCode}";
+        if (eventCode === undefined || eventCode === null)
+            throw new globalThis.Error("The parameter 'eventCode' must be defined.");
+        url_ = url_.replace("{eventCode}", encodeURIComponent("" + eventCode));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            signal,
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processGetNotificationRule(_response);
+        });
+    }
+
+    protected processGetNotificationRule(response: Response): Promise<NotificationRuleDto> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as NotificationRuleDto;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<NotificationRuleDto>(null as any);
+    }
+
+    /**
+     * 保存通知规则（只影响之后触发的事件；已保存过的规则必须带回 version）
+     * @return OK
+     */
+    saveNotificationRule(eventCode: string, body: SaveNotificationRuleRequest, signal?: AbortSignal): Promise<NotificationRuleDto> {
+        let url_ = this.baseUrl + "/api/kernel/notification-rules/{eventCode}";
+        if (eventCode === undefined || eventCode === null)
+            throw new globalThis.Error("The parameter 'eventCode' must be defined.");
+        url_ = url_.replace("{eventCode}", encodeURIComponent("" + eventCode));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "PUT",
+            signal,
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSaveNotificationRule(_response);
+        });
+    }
+
+    protected processSaveNotificationRule(response: Response): Promise<NotificationRuleDto> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as NotificationRuleDto;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<NotificationRuleDto>(null as any);
+    }
+
+    /**
+     * 可配置审批流的对象及其流程与开关
+     * @return OK
+     */
+    listApprovalFlows(signal?: AbortSignal): Promise<ApprovalFlowDto[]> {
+        let url_ = this.baseUrl + "/api/kernel/approval/flows";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            signal,
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processListApprovalFlows(_response);
+        });
+    }
+
+    protected processListApprovalFlows(response: Response): Promise<ApprovalFlowDto[]> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ApprovalFlowDto[];
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<ApprovalFlowDto[]>(null as any);
+    }
+
+    /**
+     * 单个对象的审批流
+     * @return OK
+     */
+    getApprovalFlow(objectCode: string, signal?: AbortSignal): Promise<ApprovalFlowDto> {
+        let url_ = this.baseUrl + "/api/kernel/approval/flows/{objectCode}";
+        if (objectCode === undefined || objectCode === null)
+            throw new globalThis.Error("The parameter 'objectCode' must be defined.");
+        url_ = url_.replace("{objectCode}", encodeURIComponent("" + objectCode));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            signal,
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processGetApprovalFlow(_response);
+        });
+    }
+
+    protected processGetApprovalFlow(response: Response): Promise<ApprovalFlowDto> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ApprovalFlowDto;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<ApprovalFlowDto>(null as any);
+    }
+
+    /**
+     * 保存审批流与开关（只影响之后提交的审批；已保存过的流程必须带回 version）
+     * @return OK
+     */
+    saveApprovalFlow(objectCode: string, body: SaveApprovalFlowRequest, signal?: AbortSignal): Promise<ApprovalFlowDto> {
+        let url_ = this.baseUrl + "/api/kernel/approval/flows/{objectCode}";
+        if (objectCode === undefined || objectCode === null)
+            throw new globalThis.Error("The parameter 'objectCode' must be defined.");
+        url_ = url_.replace("{objectCode}", encodeURIComponent("" + objectCode));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "PUT",
+            signal,
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSaveApprovalFlow(_response);
+        });
+    }
+
+    protected processSaveApprovalFlow(response: Response): Promise<ApprovalFlowDto> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ApprovalFlowDto;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<ApprovalFlowDto>(null as any);
+    }
+
+    /**
+     * 我的待办（新的在前；limit 默认 50、最大 200；cursor 取上一页的 nextCursor）
+     * @param limit (optional) 
+     * @param cursor (optional) 
+     * @return OK
+     */
+    listApprovalTodo(limit?: number | undefined, cursor?: string | undefined, signal?: AbortSignal): Promise<ApprovalPageOfApprovalTaskDto> {
+        let url_ = this.baseUrl + "/api/kernel/approval/tasks/todo?";
+        if (limit === null)
+            throw new globalThis.Error("The parameter 'limit' cannot be null.");
+        else if (limit !== undefined)
+            url_ += "limit=" + encodeURIComponent("" + limit) + "&";
+        if (cursor === null)
+            throw new globalThis.Error("The parameter 'cursor' cannot be null.");
+        else if (cursor !== undefined)
+            url_ += "cursor=" + encodeURIComponent("" + cursor) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            signal,
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processListApprovalTodo(_response);
+        });
+    }
+
+    protected processListApprovalTodo(response: Response): Promise<ApprovalPageOfApprovalTaskDto> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ApprovalPageOfApprovalTaskDto;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<ApprovalPageOfApprovalTaskDto>(null as any);
+    }
+
+    /**
+     * 我的已办（新的在前；游标分页，同待办）
+     * @param limit (optional) 
+     * @param cursor (optional) 
+     * @return OK
+     */
+    listApprovalDone(limit?: number | undefined, cursor?: string | undefined, signal?: AbortSignal): Promise<ApprovalPageOfApprovalTaskDto> {
+        let url_ = this.baseUrl + "/api/kernel/approval/tasks/done?";
+        if (limit === null)
+            throw new globalThis.Error("The parameter 'limit' cannot be null.");
+        else if (limit !== undefined)
+            url_ += "limit=" + encodeURIComponent("" + limit) + "&";
+        if (cursor === null)
+            throw new globalThis.Error("The parameter 'cursor' cannot be null.");
+        else if (cursor !== undefined)
+            url_ += "cursor=" + encodeURIComponent("" + cursor) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            signal,
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processListApprovalDone(_response);
+        });
+    }
+
+    protected processListApprovalDone(response: Response): Promise<ApprovalPageOfApprovalTaskDto> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ApprovalPageOfApprovalTaskDto;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<ApprovalPageOfApprovalTaskDto>(null as any);
+    }
+
+    /**
+     * 我发起的审批（新的在前；游标分页，同待办）
+     * @param limit (optional) 
+     * @param cursor (optional) 
+     * @return OK
+     */
+    listApprovalStarted(limit?: number | undefined, cursor?: string | undefined, signal?: AbortSignal): Promise<ApprovalPageOfApprovalInstanceSummaryDto> {
+        let url_ = this.baseUrl + "/api/kernel/approval/instances/started?";
+        if (limit === null)
+            throw new globalThis.Error("The parameter 'limit' cannot be null.");
+        else if (limit !== undefined)
+            url_ += "limit=" + encodeURIComponent("" + limit) + "&";
+        if (cursor === null)
+            throw new globalThis.Error("The parameter 'cursor' cannot be null.");
+        else if (cursor !== undefined)
+            url_ += "cursor=" + encodeURIComponent("" + cursor) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            signal,
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processListApprovalStarted(_response);
+        });
+    }
+
+    protected processListApprovalStarted(response: Response): Promise<ApprovalPageOfApprovalInstanceSummaryDto> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ApprovalPageOfApprovalInstanceSummaryDto;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<ApprovalPageOfApprovalInstanceSummaryDto>(null as any);
+    }
+
+    /**
+     * 异常挂起的流程（管理员处理；最早的在前；游标分页，同待办）
+     * @param limit (optional) 
+     * @param cursor (optional) 
+     * @return OK
+     */
+    listApprovalSuspended(limit?: number | undefined, cursor?: string | undefined, signal?: AbortSignal): Promise<ApprovalPageOfApprovalInstanceSummaryDto> {
+        let url_ = this.baseUrl + "/api/kernel/approval/instances/suspended?";
+        if (limit === null)
+            throw new globalThis.Error("The parameter 'limit' cannot be null.");
+        else if (limit !== undefined)
+            url_ += "limit=" + encodeURIComponent("" + limit) + "&";
+        if (cursor === null)
+            throw new globalThis.Error("The parameter 'cursor' cannot be null.");
+        else if (cursor !== undefined)
+            url_ += "cursor=" + encodeURIComponent("" + cursor) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            signal,
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processListApprovalSuspended(_response);
+        });
+    }
+
+    protected processListApprovalSuspended(response: Response): Promise<ApprovalPageOfApprovalInstanceSummaryDto> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ApprovalPageOfApprovalInstanceSummaryDto;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<ApprovalPageOfApprovalInstanceSummaryDto>(null as any);
+    }
+
+    /**
+     * 管理员把异常挂起的流程打回发起人，发起人修正后重新提交
+     * @return OK
+     */
+    returnApprovalToInitiator(id: string, signal?: AbortSignal): Promise<void> {
+        let url_ = this.baseUrl + "/api/kernel/approval/instances/{id}/return";
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "POST",
+            signal,
+            headers: {
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processReturnApprovalToInitiator(_response);
+        });
+    }
+
+    protected processReturnApprovalToInitiator(response: Response): Promise<void> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            return;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<void>(null as any);
+    }
+
+    /**
+     * 审批进度（发起人、经手人或有查看权限者可见）
+     * @return OK
+     */
+    getApprovalInstance(id: string, signal?: AbortSignal): Promise<ApprovalInstanceDto> {
+        let url_ = this.baseUrl + "/api/kernel/approval/instances/{id}";
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            signal,
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processGetApprovalInstance(_response);
+        });
+    }
+
+    protected processGetApprovalInstance(response: Response): Promise<ApprovalInstanceDto> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ApprovalInstanceDto;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<ApprovalInstanceDto>(null as any);
+    }
+
+    /**
+     * 同意
+     * @return OK
+     */
+    approveApprovalTask(id: string, body: ApprovalActionRequest, signal?: AbortSignal): Promise<void> {
+        let url_ = this.baseUrl + "/api/kernel/approval/tasks/{id}/approve";
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            signal,
+            headers: {
+                "Content-Type": "application/json",
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processApproveApprovalTask(_response);
+        });
+    }
+
+    protected processApproveApprovalTask(response: Response): Promise<void> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            return;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<void>(null as any);
+    }
+
+    /**
+     * 驳回（回到发起人）
+     * @return OK
+     */
+    rejectApprovalTask(id: string, body: ApprovalActionRequest, signal?: AbortSignal): Promise<void> {
+        let url_ = this.baseUrl + "/api/kernel/approval/tasks/{id}/reject";
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            signal,
+            headers: {
+                "Content-Type": "application/json",
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processRejectApprovalTask(_response);
+        });
+    }
+
+    protected processRejectApprovalTask(response: Response): Promise<void> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            return;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<void>(null as any);
+    }
+
+    /**
+     * 转交给其他用户
+     * @return OK
+     */
+    transferApprovalTask(id: string, body: TransferApprovalRequest, signal?: AbortSignal): Promise<void> {
+        let url_ = this.baseUrl + "/api/kernel/approval/tasks/{id}/transfer";
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            signal,
+            headers: {
+                "Content-Type": "application/json",
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processTransferApprovalTask(_response);
+        });
+    }
+
+    protected processTransferApprovalTask(response: Response): Promise<void> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            return;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<void>(null as any);
+    }
+
+    /**
+     * 撤回（发起人，首节点处理前）
+     * @return OK
+     */
+    withdrawApproval(id: string, signal?: AbortSignal): Promise<void> {
+        let url_ = this.baseUrl + "/api/kernel/approval/instances/{id}/withdraw";
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "POST",
+            signal,
+            headers: {
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processWithdrawApproval(_response);
+        });
+    }
+
+    protected processWithdrawApproval(response: Response): Promise<void> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            return;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<void>(null as any);
     }
 
     /**
@@ -6823,6 +8641,99 @@ export class BasedataClient implements IBasedataClient {
     }
 }
 
+export interface ApprovalActionRequest {
+    comment?: string | null;
+}
+
+export interface ApprovalFlowDto {
+    objectCode: string;
+    nameKey: string;
+    isEnabled: boolean;
+    nodes: ApprovalNodeDto[];
+    isConfigured: boolean;
+    version?: number | null;
+}
+
+export interface ApprovalInstanceDto {
+    id: string;
+    objectCode: string;
+    recordId: string;
+    recordLabel?: string | null;
+    initiatorId: string;
+    departmentId?: string | null;
+    status: string;
+    currentNode: number;
+    suspendReason?: ApprovalSuspendReasonDto | null;
+    submittedAt: string;
+    finishedAt?: string | null;
+    nodes: ApprovalNodeProgressDto[];
+}
+
+export interface ApprovalInstanceSummaryDto {
+    id: string;
+    objectCode: string;
+    recordId: string;
+    recordLabel?: string | null;
+    status: string;
+    initiatorId: string;
+    currentNode: number;
+    suspendReason?: ApprovalSuspendReasonDto | null;
+    submittedAt: string;
+    finishedAt?: string | null;
+}
+
+export interface ApprovalNodeDto {
+    kind?: string | null;
+    signMode?: string | null;
+    userIds?: string[] | null;
+    roleId?: string | null;
+    level?: number | null;
+    departmentId?: string | null;
+}
+
+export interface ApprovalNodeProgressDto {
+    index: number;
+    kind: string;
+    signMode: string;
+    tasks: ApprovalTaskProgressDto[];
+}
+
+export interface ApprovalPageOfApprovalInstanceSummaryDto {
+    items: ApprovalInstanceSummaryDto[];
+    nextCursor?: string | null;
+}
+
+export interface ApprovalPageOfApprovalTaskDto {
+    items: ApprovalTaskDto[];
+    nextCursor?: string | null;
+}
+
+export interface ApprovalSuspendReasonDto {
+    key: string;
+    args: { [key: string]: string; };
+}
+
+export interface ApprovalTaskDto {
+    id: string;
+    instanceId: string;
+    objectCode: string;
+    recordId: string;
+    recordLabel?: string | null;
+    initiatorId: string;
+    nodeIndex: number;
+    status: string;
+    createdAt: string;
+    actedAt?: string | null;
+}
+
+export interface ApprovalTaskProgressDto {
+    id: string;
+    assigneeId: string;
+    status: string;
+    comment?: string | null;
+    actedAt?: string | null;
+}
+
 export interface AttachmentDto {
     id: string;
     objectCode: string;
@@ -7299,6 +9210,35 @@ export interface MyPermissionsDto {
     codes: string[];
 }
 
+export interface NotificationDto {
+    id: string;
+    titleKey: string;
+    bodyKey?: string | null;
+    args: { [key: string]: string; };
+    category: string;
+    objectCode?: string | null;
+    recordId?: string | null;
+    createdAt: string;
+    isRead: boolean;
+}
+
+export interface NotificationRecipientDto {
+    kind?: string | null;
+    roleId?: string | null;
+    userId?: string | null;
+}
+
+export interface NotificationRuleDto {
+    eventCode: string;
+    nameKey: string;
+    objectCode?: string | null;
+    hasOwner: boolean;
+    isEnabled: boolean;
+    recipients: NotificationRecipientDto[];
+    isConfigured: boolean;
+    version?: number | null;
+}
+
 export interface NumberingObjectDto {
     objectCode: string;
     nameKey: string;
@@ -7433,6 +9373,12 @@ export interface RoleSummaryDto {
     version: number;
 }
 
+export interface SaveApprovalFlowRequest {
+    isEnabled?: boolean;
+    nodes?: ApprovalNodeDto[] | null;
+    version?: number | null;
+}
+
 export interface SaveDepartmentRequest {
     code?: string | null;
     name?: string | null;
@@ -7465,6 +9411,12 @@ export interface SaveMaterialCategoryRequest {
     name?: string | null;
     parentId?: string | null;
     codeSegment?: string | null;
+    version?: number | null;
+}
+
+export interface SaveNotificationRuleRequest {
+    isEnabled?: boolean;
+    recipients?: NotificationRecipientDto[] | null;
     version?: number | null;
 }
 
@@ -7559,6 +9511,11 @@ export interface SortSpec {
     direction: SortDirection;
 }
 
+export interface TransferApprovalRequest {
+    toUserId?: string | null;
+    comment?: string | null;
+}
+
 export interface UnitDto {
     id: string;
     code: string;
@@ -7573,6 +9530,10 @@ export interface UnitDto {
 
 export interface UnitListResponse {
     items: UnitDto[];
+}
+
+export interface UnreadCountDto {
+    count: number;
 }
 
 export interface UpdateCustomFieldRequest {

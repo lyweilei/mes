@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.Kernel.Modularity;
 using Platform.Testing;
@@ -48,10 +49,29 @@ public sealed class IsolationHostFixture : IAsyncLifetime
         await Database.DisposeAsync();
     }
 
+    /// <summary>宿主的内存测试服务器的消息处理器（不带任何身份头）。</summary>
+    public HttpMessageHandler CreateHandler() => Factory.Server.CreateHandler();
+
+    /// <summary>以给定租户与用户身份连接实时推送（长轮询传输，经测试服务器，不起真实端口）。</summary>
+    public HubConnection CreateHubConnection(Guid tenantId, Guid userId, TimeSpan? tokenLifetime = null) =>
+        new HubConnectionBuilder()
+            .WithUrl(new Uri(Factory.Server.BaseAddress, "/api/kernel/messages/hub"), options =>
+            {
+                options.Transports = Microsoft.AspNetCore.Http.Connections.HttpTransportType.LongPolling;
+                options.HttpMessageHandlerFactory = _ => Factory.Server.CreateHandler();
+                options.Headers[Platform.Testing.TestAuthHandler.TenantHeader] = tenantId.ToString();
+                options.Headers[Platform.Testing.TestAuthHandler.UserHeader] = userId.ToString();
+                if (tokenLifetime is { } lifetime)
+                {
+                    options.Headers[Platform.Testing.TestAuthHandler.ExpiresInHeader] = lifetime.TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                }
+            })
+            .Build();
+
     /// <summary>以给定租户（和用户）身份调用宿主的客户端。</summary>
-    public TenantClient CreateClient(Guid tenantId, Guid? userId = null)
+    public TenantClient CreateClient(Guid tenantId, Guid? userId = null, bool enforcePermissions = false)
     {
         var user = userId ?? Guid.CreateVersion7();
-        return new TenantClient(tenantId, user, Factory.CreateTenantClient(tenantId, user));
+        return new TenantClient(tenantId, user, Factory.CreateTenantClient(tenantId, user, enforcePermissions));
     }
 }

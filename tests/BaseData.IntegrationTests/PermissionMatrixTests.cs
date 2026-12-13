@@ -208,6 +208,9 @@ public partial class PermissionMatrixTests(BaseDataHostFixture fixture)
         "/api/kernel/list-views",
         "/api/kernel/reference-targets",
         "/api/kernel/attachments",
+        "/api/kernel/messages", // 消息中心：只读写自己的消息；含实时连接（BE-203）
+        "/api/kernel/approval/tasks", // 审批办理：待办必须属于当前用户，办理不看功能权限（BE-206）
+        "/api/kernel/approval/instances", // 发起人 / 经手人 / 有 kernel.approval.view 者可看进度，撤回只限发起人
         "/api/basedata/material-categories/lookup",
         "/api/basedata/units/lookup",
         "/api/basedata/users/quota",

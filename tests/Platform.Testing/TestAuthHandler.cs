@@ -19,6 +19,9 @@ public sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions>
     public const string TenantHeader = "X-Test-Tenant-Id";
     public const string UserHeader = "X-Test-User-Id";
 
+    /// <summary>可选：令牌多少秒后到期（写入认证属性的 <c>ExpiresUtc</c>，与 OpenIddict 校验端的行为一致）。</summary>
+    public const string ExpiresInHeader = "X-Test-Auth-Expires-In";
+
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         if (!Request.Headers.TryGetValue(TenantHeader, out var tenant))
@@ -33,6 +36,12 @@ public sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions>
         }
 
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, SchemeName));
-        return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, SchemeName)));
+        var properties = new AuthenticationProperties();
+        if (Request.Headers.TryGetValue(ExpiresInHeader, out var expiresIn) && double.TryParse(expiresIn.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var seconds))
+        {
+            properties.ExpiresUtc = TimeProvider.System.GetUtcNow().AddSeconds(seconds);
+        }
+
+        return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, properties, SchemeName)));
     }
 }
