@@ -45,6 +45,28 @@ public class ApprovalFlowTests(IsolationHostFixture fixture)
     }
 
     [Fact]
+    public async Task CountersignNode_ConcurrentLastApprovals_StillAdvanceTheFlow()
+    {
+        // 会签节点 + 后续节点：两人同时同意时必须恰有一方推进流程，不能两边都以为对方没处理
+        for (var round = 0; round < 5; round++)
+        {
+            var scene = await SceneAsync([UserNode(2, "all"), UserNode(1, "all")]);
+            var started = await scene.SubmitAsync();
+            var (first, second, next) = (scene.Users[0], scene.Users[1], scene.Users[2]);
+            var firstTask = await TaskIdAsync(first, started.InstanceId);
+            var secondTask = await TaskIdAsync(second, started.InstanceId);
+
+            var results = await Task.WhenAll(
+                first.SendAsync(HttpMethod.Post, $"{Approval}/tasks/{firstTask}/approve", new { }, TestContext.Current.CancellationToken),
+                second.SendAsync(HttpMethod.Post, $"{Approval}/tasks/{secondTask}/approve", new { }, TestContext.Current.CancellationToken));
+            results.ShouldAllBe(response => response.StatusCode == HttpStatusCode.NoContent);
+
+            (await TodoAsync(next)).ShouldContain(started.InstanceId, $"第 {round} 轮：并发会签后下一节点没有待办");
+            (await StatusAsync(scene.Initiator, started.InstanceId)).ShouldBe("pending");
+        }
+    }
+
+    [Fact]
     public async Task AnySignNode_FirstApprovalCompletesAndCancelsTheOthers()
     {
         var scene = await SceneAsync([UserNode(2, "any")]);

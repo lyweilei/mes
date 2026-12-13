@@ -166,6 +166,7 @@ internal sealed class ApprovalService(
         return await db.ExecuteInTransactionAsync<Result>(
             async token =>
             {
+                await LockInstanceAsync(instanceId, token).ConfigureAwait(false);
                 var instance = await db.Instances.SingleOrDefaultAsync(item => item.Id == instanceId && item.InitiatorId == user, token).ConfigureAwait(false);
                 if (instance is null)
                 {
@@ -290,6 +291,7 @@ internal sealed class ApprovalService(
         db.ExecuteInTransactionAsync<Result>(
             async token =>
             {
+                await LockInstanceAsync(instanceId, token).ConfigureAwait(false);
                 var instance = await db.Instances.SingleOrDefaultAsync(item => item.Id == instanceId, token).ConfigureAwait(false);
                 if (instance is null)
                 {
@@ -392,6 +394,10 @@ internal sealed class ApprovalService(
 
     private delegate Task<Result> TaskAction(ApprovalTask task, ApprovalInstance instance, IReadOnlyList<ApprovalNode> nodes, CancellationToken cancellationToken);
 
+    /// <summary>对实例行加排他行锁（事务内，提交或回滚时释放）；行级安全保证只能锁到本租户的实例。必须在读取实例与其待办<b>之前</b>调用。</summary>
+    private Task<int> LockInstanceAsync(Guid instanceId, CancellationToken cancellationToken) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"select 1 from kernel.approval_instance where id = {instanceId} for update", cancellationToken);
+
     /// <summary>办理待办的公共前置：待办必须属于当前用户且待处理，流程必须在进行中（审批中）。</summary>
     private async Task<Result> ActOnTaskAsync(Guid taskId, TaskAction action, CancellationToken cancellationToken)
     {
@@ -406,6 +412,15 @@ internal sealed class ApprovalService(
         var acted = await db.ExecuteInTransactionAsync<Result>(
             async token =>
             {
+                // 先不跟踪地取出所属实例，对实例行加锁后再读取待办与同级待办：同一实例的办理串行，
+                // 避免会签的最后两人同时同意时各自都看到对方未处理而没有人推进流程。
+                var instanceId = await db.Tasks.AsNoTracking().Where(item => item.Id == taskId).Select(item => (Guid?)item.InstanceId).SingleOrDefaultAsync(token).ConfigureAwait(false);
+                if (instanceId is not { } lockedInstanceId)
+                {
+                    return AppError.NotFound();
+                }
+
+                await LockInstanceAsync(lockedInstanceId, token).ConfigureAwait(false);
                 var task = await db.Tasks.SingleOrDefaultAsync(item => item.Id == taskId, token).ConfigureAwait(false);
                 if (task is null)
                 {
