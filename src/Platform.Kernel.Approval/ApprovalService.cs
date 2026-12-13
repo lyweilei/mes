@@ -20,6 +20,7 @@ internal sealed class ApprovalService(
     IOrganizationDirectory organization,
     IPermissionService permissions,
     IEnumerable<IApprovalCallback> callbacks,
+    IApprovalNotifier notifier,
     ITenantContext tenantContext,
     TimeProvider timeProvider) : IApprovalService
 {
@@ -50,14 +51,14 @@ internal sealed class ApprovalService(
             return new AppError(ApprovalErrors.ObjectUnknown);
         }
 
-        return await db.ExecuteInTransactionAsync<Result<ApprovalSubmitOutcome>>(
+        var outcome = await db.ExecuteInTransactionAsync<(Result<ApprovalSubmitOutcome> Result, ApprovalInstance? Instance)>(
             async token =>
             {
                 var flow = await db.Flows.AsNoTracking().SingleOrDefaultAsync(item => item.ObjectCode == objectCode, token).ConfigureAwait(false);
                 var nodes = flow is { IsEnabled: true } ? ApprovalWire.Deserialize(flow.Nodes) : [];
                 if (nodes.Count == 0)
                 {
-                    return new AppError(ApprovalErrors.NotEnabled);
+                    return (new AppError(ApprovalErrors.NotEnabled), null);
                 }
 
                 var active = await db.Instances
@@ -65,13 +66,13 @@ internal sealed class ApprovalService(
                     .ConfigureAwait(false);
                 if (active)
                 {
-                    return new AppError(ApprovalErrors.AlreadySubmitted);
+                    return (new AppError(ApprovalErrors.AlreadySubmitted), null);
                 }
 
                 var chosen = await ChooseDepartmentAsync(nodes, initiator, departmentId, token).ConfigureAwait(false);
                 if (chosen.IsFailure)
                 {
-                    return chosen.Error;
+                    return (chosen.Error, null);
                 }
 
                 var now = timeProvider.GetUtcNow();
@@ -81,13 +82,16 @@ internal sealed class ApprovalService(
                 var activated = await ActivateAsync(instance, nodes, 0, token).ConfigureAwait(false);
                 if (activated.IsFailure)
                 {
-                    return activated.Error;
+                    return (activated.Error, null);
                 }
 
                 await db.SaveChangesAsync(token).ConfigureAwait(false);
-                return new ApprovalSubmitOutcome(instance.Id, instance.Status);
+                return (new ApprovalSubmitOutcome(instance.Id, instance.Status), instance);
             },
             cancellationToken).ConfigureAwait(false);
+
+        await NotifyIfSuspendedAsync(outcome.Instance, cancellationToken).ConfigureAwait(false);
+        return outcome.Result;
     }
 
     public Task<Result> ApproveAsync(Guid taskId, string? comment, CancellationToken cancellationToken) =>
@@ -237,10 +241,89 @@ internal sealed class ApprovalService(
             RecordId = item.RecordId,
             RecordLabel = item.RecordLabel,
             Status = item.Status,
+            InitiatorId = item.InitiatorId,
             CurrentNode = item.CurrentNode,
+            SuspendReason = ReasonOf(item),
             SubmittedAt = item.SubmittedAt,
             FinishedAt = item.FinishedAt,
         })]);
+    }
+
+    /// <summary>异常挂起的流程（管理员处理列表，BE-207）。</summary>
+    public async Task<Result<IReadOnlyList<ApprovalInstanceSummaryDto>>> ListSuspendedAsync(CancellationToken cancellationToken)
+    {
+        if (!tenantContext.IsResolved)
+        {
+            return AuthErrors.SessionExpired;
+        }
+
+        var rows = await db.ExecuteInTransactionAsync(
+            token => db.Instances.AsNoTracking().Where(item => item.Status == ApprovalStatus.Suspended).OrderBy(item => item.SubmittedAt).Take(200).ToListAsync(token),
+            cancellationToken).ConfigureAwait(false);
+        return Result.Ok<IReadOnlyList<ApprovalInstanceSummaryDto>>([.. rows.Select(item => new ApprovalInstanceSummaryDto
+        {
+            Id = item.Id,
+            ObjectCode = item.ObjectCode,
+            RecordId = item.RecordId,
+            RecordLabel = item.RecordLabel,
+            Status = item.Status,
+            InitiatorId = item.InitiatorId,
+            CurrentNode = item.CurrentNode,
+            SuspendReason = ReasonOf(item),
+            SubmittedAt = item.SubmittedAt,
+            FinishedAt = item.FinishedAt,
+        })]);
+    }
+
+    /// <summary>
+    /// 管理员把异常挂起的流程打回发起人（F-K13）：流程结束（<c>returned</c>），单据经回调回到发起人，发起人修正后重新提交，从头审核。
+    /// 操作人与状态变更由实例上的 <c>[Audited]</c> 记入操作日志。
+    /// </summary>
+    public Task<Result> ReturnToInitiatorAsync(Guid instanceId, CancellationToken cancellationToken) =>
+        db.ExecuteInTransactionAsync<Result>(
+            async token =>
+            {
+                var instance = await db.Instances.SingleOrDefaultAsync(item => item.Id == instanceId, token).ConfigureAwait(false);
+                if (instance is null)
+                {
+                    return AppError.NotFound();
+                }
+
+                if (instance.Status != ApprovalStatus.Suspended)
+                {
+                    return new AppError(ApprovalErrors.InstanceNotActive);
+                }
+
+                var now = timeProvider.GetUtcNow();
+                CancelPending(await db.Tasks.Where(item => item.InstanceId == instance.Id).ToListAsync(token).ConfigureAwait(false), now);
+                instance.Return(now);
+                var called = await CallbackAsync(instance, (callback, context, ct) => callback.OnRejectedAsync(context, ct), token).ConfigureAwait(false);
+                if (called.IsFailure)
+                {
+                    return called;
+                }
+
+                await db.SaveChangesAsync(token).ConfigureAwait(false);
+                return Result.Ok();
+            },
+            cancellationToken);
+
+    private static ApprovalSuspendReasonDto? ReasonOf(ApprovalInstance instance) =>
+        instance.SuspendReason is { } key
+            ? new ApprovalSuspendReasonDto(key, instance.SuspendArgs is null
+                ? new Dictionary<string, string>(StringComparer.Ordinal)
+                : JsonSerializer.Deserialize<Dictionary<string, string>>(instance.SuspendArgs, _json) ?? [])
+            : null;
+
+    private async Task NotifyIfSuspendedAsync(ApprovalInstance? instance, CancellationToken cancellationToken)
+    {
+        if (instance is not { Status: ApprovalStatus.Suspended, SuspendReason: { } key })
+        {
+            return;
+        }
+
+        var args = ReasonOf(instance)!.Args;
+        await notifier.NotifySuspendedAsync(instance.ObjectCode, instance.RecordId, instance.RecordLabel, instance.Id, key, args, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>审批进度：发起人、经手人，或有 <c>kernel.approval.view</c> 权限的人可看，其余按不存在处理。</summary>
@@ -278,11 +361,7 @@ internal sealed class ApprovalService(
                     DepartmentId = instance.DepartmentId,
                     Status = instance.Status,
                     CurrentNode = instance.CurrentNode,
-                    SuspendReason = instance.SuspendReason is { } key
-                        ? new ApprovalSuspendReasonDto(key, instance.SuspendArgs is null
-                            ? new Dictionary<string, string>(StringComparer.Ordinal)
-                            : JsonSerializer.Deserialize<Dictionary<string, string>>(instance.SuspendArgs, _json) ?? [])
-                        : null,
+                    SuspendReason = ReasonOf(instance),
                     SubmittedAt = instance.SubmittedAt,
                     FinishedAt = instance.FinishedAt,
                     Nodes = [.. nodes.Select((node, index) => new ApprovalNodeProgressDto
@@ -314,7 +393,8 @@ internal sealed class ApprovalService(
             return AuthErrors.SessionExpired;
         }
 
-        return await db.ExecuteInTransactionAsync<Result>(
+        ApprovalInstance? suspended = null;
+        var acted = await db.ExecuteInTransactionAsync<Result>(
             async token =>
             {
                 var task = await db.Tasks.SingleOrDefaultAsync(item => item.Id == taskId, token).ConfigureAwait(false);
@@ -341,9 +421,12 @@ internal sealed class ApprovalService(
                 }
 
                 await db.SaveChangesAsync(token).ConfigureAwait(false);
+                suspended = instance.Status == ApprovalStatus.Suspended ? instance : null;
                 return Result.Ok();
             },
             cancellationToken).ConfigureAwait(false);
+        await NotifyIfSuspendedAsync(suspended, cancellationToken).ConfigureAwait(false);
+        return acted;
     }
 
     /// <summary>从 <paramref name="index"/> 节点开始激活：解析审批人并生成待办；越过最后一个节点即审批通过。找不到审批人则挂起。</summary>

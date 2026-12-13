@@ -94,10 +94,15 @@ public sealed record ApprovalInstanceSummaryDto
 
     public string? RecordLabel { get; init; }
 
-    /// <summary><c>pending</c> / <c>approved</c> / <c>rejected</c> / <c>withdrawn</c> / <c>suspended</c>。</summary>
+    /// <summary><c>pending</c> / <c>approved</c> / <c>rejected</c> / <c>withdrawn</c> / <c>suspended</c> / <c>returned</c>。</summary>
     public required string Status { get; init; }
 
+    public required Guid InitiatorId { get; init; }
+
     public required int CurrentNode { get; init; }
+
+    /// <summary>异常挂起的原因；未挂起为空。</summary>
+    public ApprovalSuspendReasonDto? SuspendReason { get; init; }
 
     public required DateTimeOffset SubmittedAt { get; init; }
 

@@ -140,6 +140,53 @@ public class ApprovalFlowTests(IsolationHostFixture fixture)
     }
 
     [Fact]
+    public async Task SuspendedFlow_IsListedForAdmin_AndReturningItAllowsResubmission()
+    {
+        var scene = await SceneAsync([new { kind = "superior", level = 1 }], users: 0);
+        var started = await scene.SubmitAsync();
+        started.Status.ShouldBe("suspended");
+
+        var suspended = await scene.Initiator.GetAsync<JsonElement>($"{Approval}/instances/suspended", TestContext.Current.CancellationToken);
+        suspended.EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).ShouldContain(started.InstanceId);
+
+        using var returned = await scene.Initiator.SendAsync(HttpMethod.Post, $"{Approval}/instances/{started.InstanceId}/return", null, TestContext.Current.CancellationToken);
+        returned.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await StatusAsync(scene.Initiator, started.InstanceId)).ShouldBe("returned");
+
+        var again = await scene.Initiator.GetAsync<JsonElement>($"{Approval}/instances/suspended", TestContext.Current.CancellationToken);
+        again.EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).ShouldNotContain(started.InstanceId);
+
+        // 已结束的流程不能再次打回；发起人可以重新提交（再次挂起是新的实例）
+        using var twice = await scene.Initiator.SendAsync(HttpMethod.Post, $"{Approval}/instances/{started.InstanceId}/return", null, TestContext.Current.CancellationToken);
+        twice.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await scene.SubmitAsync()).InstanceId.ShouldNotBe(started.InstanceId);
+    }
+
+    [Fact]
+    public async Task Return_OnFlowThatIsNotSuspended_IsRejected()
+    {
+        var scene = await SceneAsync([UserNode(1, "all")]);
+        var started = await scene.SubmitAsync();
+
+        using var response = await scene.Initiator.SendAsync(HttpMethod.Post, $"{Approval}/instances/{started.InstanceId}/return", null, TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+    }
+
+    [Fact]
+    public async Task SuspensionAtALaterNode_KeepsEarlierApprovals_AndIsNotWithdrawable()
+    {
+        var scene = await SceneAsync([UserNode(1, "all"), new { kind = "superior", level = 1 }]);
+        var started = await scene.SubmitAsync();
+        started.Status.ShouldBe("pending");
+
+        await ActAsync(scene.Users[0], started.InstanceId, "approve", HttpStatusCode.NoContent);
+
+        (await StatusAsync(scene.Initiator, started.InstanceId)).ShouldBe("suspended");
+        await WithdrawAsync(scene.Initiator, started.InstanceId, HttpStatusCode.UnprocessableEntity);
+    }
+
+    [Fact]
     public async Task UnrelatedUser_CannotSeeInstance()
     {
         var scene = await SceneAsync([UserNode(1, "all")], extraUsers: 1);

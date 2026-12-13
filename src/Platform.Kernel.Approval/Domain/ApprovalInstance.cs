@@ -12,6 +12,9 @@ internal static class ApprovalStatus
     public const string Rejected = "rejected";
     public const string Withdrawn = "withdrawn";
 
+    /// <summary>异常挂起后由管理员打回发起人，等待重新提交。</summary>
+    public const string Returned = "returned";
+
     /// <summary>找不到审批人，异常挂起（BE-207 处理）。</summary>
     public const string Suspended = "suspended";
 }
@@ -93,6 +96,8 @@ internal sealed class ApprovalInstance : ITenantOwned, IVersioned
     public void Approve(DateTimeOffset now) => Finish(ApprovalStatus.Approved, now);
 
     public void Reject(DateTimeOffset now) => Finish(ApprovalStatus.Rejected, now);
+
+    public void Return(DateTimeOffset now) => Finish(ApprovalStatus.Returned, now);
 
     public void Withdraw(DateTimeOffset now) => Finish(ApprovalStatus.Withdrawn, now);
 

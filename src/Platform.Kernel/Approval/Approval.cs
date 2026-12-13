@@ -91,6 +91,23 @@ public interface IApprovalService
     Task<Result<ApprovalSubmitOutcome>> SubmitAsync(string objectCode, Guid recordId, string? recordLabel, Guid? departmentId, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// 审批流程异常挂起时通知租户管理员（F-K13，站内消息）。消息中心（BE-203）就绪后由它提供实现；
+/// 在此之前内核注册只写日志的默认实现。通知在审批状态保存之后发出，失败不影响挂起本身。
+/// </summary>
+public interface IApprovalNotifier
+{
+    /// <param name="objectCode">业务对象代码。</param>
+    /// <param name="recordId">单据 ID。</param>
+    /// <param name="recordLabel">单据标识（如编码）。</param>
+    /// <param name="instanceId">审批实例。</param>
+    /// <param name="reasonKey">挂起原因键，资源键 <c>ui.kernel.approval.reason.{key}</c>。</param>
+    /// <param name="reasonArgs">原因文案参数。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    Task NotifySuspendedAsync(
+        string objectCode, Guid recordId, string? recordLabel, Guid instanceId, string reasonKey, IReadOnlyDictionary<string, string> reasonArgs, CancellationToken cancellationToken);
+}
+
 /// <summary>审批错误码（docs/standards/04 §5 kernel）。</summary>
 public static class ApprovalErrors
 {

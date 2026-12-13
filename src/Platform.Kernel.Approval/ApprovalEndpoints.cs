@@ -55,6 +55,19 @@ internal static class ApprovalEndpoints
             .WithSummary("我发起的审批")
             .Produces<List<ApprovalInstanceSummaryDto>>();
 
+        approval.MapGet("/instances/suspended", async (ApprovalService service, CancellationToken cancellationToken) =>
+                (await service.ListSuspendedAsync(cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(KernelPermissions.ApprovalManage)
+            .WithName("ListApprovalSuspended")
+            .WithSummary("异常挂起的流程（管理员处理）")
+            .Produces<List<ApprovalInstanceSummaryDto>>();
+
+        approval.MapPost("/instances/{id:guid}/return", async (Guid id, ApprovalService service, CancellationToken cancellationToken) =>
+                (await service.ReturnToInitiatorAsync(id, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(KernelPermissions.ApprovalManage)
+            .WithName("ReturnApprovalToInitiator")
+            .WithSummary("管理员把异常挂起的流程打回发起人，发起人修正后重新提交");
+
         approval.MapGet("/instances/{id:guid}", async (Guid id, ApprovalService service, CancellationToken cancellationToken) =>
                 (await service.GetAsync(id, cancellationToken).ConfigureAwait(false)).ToHttpResult())
             .WithName("GetApprovalInstance")

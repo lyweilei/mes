@@ -94,6 +94,18 @@ public sealed class ApprovalIsolationSpec : TenantIsolationSpec
             list.ShouldNotContain(started.InstanceId.ToString());
         }),
 
+        CrossTenantCase.NotListed("GET", Instances + "/suspended", async (owner, cancellationToken) =>
+        {
+            var suspended = await StartSuspendedAsync(owner, cancellationToken);
+            return new CrossTenantRequest(Instances + "/suspended", Marker: suspended.ToString());
+        }),
+
+        CrossTenantCase.NotFound("POST", Instances + "/{id:guid}/return", async (owner, cancellationToken) =>
+        {
+            var suspended = await StartSuspendedAsync(owner, cancellationToken);
+            return new CrossTenantRequest($"{Instances}/{suspended}/return");
+        }),
+
         TaskCase("approve"),
         TaskCase("reject"),
         TaskCase("transfer"),
@@ -125,6 +137,19 @@ public sealed class ApprovalIsolationSpec : TenantIsolationSpec
         var instance = await owner.GetAsync<JsonElement>($"{Instances}/{instanceId}", cancellationToken);
         var taskId = instance.GetProperty("nodes")[0].GetProperty("tasks")[0].GetProperty("id").GetGuid();
         return new Started(item.Id, instanceId, taskId);
+    }
+
+    /// <summary>流程只有「上级」节点，而发起人没有所属部门 → 找不到审批人，实例异常挂起。</summary>
+    private static async Task<Guid> StartSuspendedAsync(TenantClient owner, CancellationToken cancellationToken)
+    {
+        using var save = await owner.SendAsync(
+            HttpMethod.Put, $"{Flows}/{Object}", new { isEnabled = true, nodes = new[] { new { kind = "superior", level = 1 } } }, cancellationToken);
+        save.IsSuccessStatusCode.ShouldBeTrue(await save.Content.ReadAsStringAsync(cancellationToken));
+
+        var item = await owner.PostAsync<ProbeItemDto>("/api/probe/items", new ProbeItemRequest("S-" + Guid.CreateVersion7().ToString("N")[^10..]), cancellationToken);
+        var submitted = await owner.PostAsync<JsonElement>($"/api/probe/items/{item.Id}/submit-approval", new { }, cancellationToken);
+        submitted.GetProperty("status").GetString().ShouldBe("suspended");
+        return submitted.GetProperty("instanceId").GetGuid();
     }
 
     private static async Task<JsonElement> SaveFlowAsync(TenantClient client, Guid approver, long? version, CancellationToken cancellationToken)

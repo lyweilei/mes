@@ -23,6 +23,7 @@ public static class ApprovalExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddTenantDbContext<ApprovalDbContext>(ApprovalDbContext.SchemaName);
         services.TryAddSingleton(provider => new ApprovalCatalog(provider.GetRequiredService<AppModuleCatalog>()));
+        services.TryAddScoped<IApprovalNotifier, LoggingApprovalNotifier>();
         services.TryAddScoped<ApproverResolver>();
         services.TryAddScoped<ApprovalFlowService>();
         services.TryAddScoped<ApprovalService>();
