@@ -47,6 +47,9 @@ public interface IAppModule
     /// <summary>可配置审批流的业务对象（BE-206）。代码以 <c>{Code}.</c> 开头；模块须同时注册同代码的 <c>IApprovalCallback</c>。</summary>
     IEnumerable<Approval.ApprovalObjectDefinition> ApprovalObjects => [];
 
+    /// <summary>可配置通知规则的事件（BE-204）。代码以 <c>{Code}.</c> 开头。</summary>
+    IEnumerable<Messaging.NotificationEventDefinition> NotificationEvents => [];
+
     /// <summary>注册本模块的服务。</summary>
     void RegisterServices(IServiceCollection services, IConfiguration configuration);
 

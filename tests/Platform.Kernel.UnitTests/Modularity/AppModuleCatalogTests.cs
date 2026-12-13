@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
+using Platform.Kernel.Messaging;
 using Platform.Kernel.Modularity;
 using Platform.Kernel.Workflow;
 
@@ -170,6 +171,35 @@ public class AppModuleCatalogTests
         Should.Throw<InvalidOperationException>(() => AppModuleCatalog.FromModules([module])).Message.ShouldContain("重复声明");
     }
 
+    [Fact]
+    public void FromModules_WithOwnerRecipientOnEventWithoutOwner_Throws()
+    {
+        var module = new FakeModule("basedata")
+        {
+            NotificationEvents = [new NotificationEventDefinition("basedata.created") { DefaultRecipients = [new NotificationRecipient { Kind = NotificationRecipientKind.Owner }] }],
+        };
+
+        Should.Throw<InvalidOperationException>(() => AppModuleCatalog.FromModules([module])).Message.ShouldContain("没有单据负责人");
+    }
+
+    [Fact]
+    public void FromModules_WithEventCodeOfAnotherModule_Throws()
+    {
+        var module = new FakeModule("basedata") { NotificationEvents = [new NotificationEventDefinition("other.created")] };
+
+        Should.Throw<InvalidOperationException>(() => AppModuleCatalog.FromModules([module]));
+    }
+
+    [Fact]
+    public void NotificationEventDefinition_DerivesResourceKeysFromCode()
+    {
+        var definition = new NotificationEventDefinition("basedata.created");
+
+        definition.NameKey.ShouldBe("notification.basedata.created");
+        definition.TitleKey.ShouldBe("notification.basedata.created.title");
+        definition.BodyKey.ShouldBe("notification.basedata.created.body");
+    }
+
     private static StateMachineDefinition Machine(string objectCode, string permission) =>
         new(objectCode, "draft", ["draft", "reviewing"], [new TransitionDefinition("submit", ["draft"], "reviewing", permission)]);
 
@@ -217,6 +247,8 @@ public class AppModuleCatalogTests
         public IEnumerable<BusinessObjectDefinition> BusinessObjects { get; init; } = [];
 
         public IEnumerable<StateMachineDefinition> StateMachines { get; init; } = [];
+
+        public IEnumerable<NotificationEventDefinition> NotificationEvents { get; init; } = [];
 
         public void RegisterServices(IServiceCollection services, IConfiguration configuration)
         {

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Platform.Kernel.MultiTenancy;
+using Platform.Kernel.Permissions;
 using Platform.Kernel.Web;
 
 namespace Platform.Kernel.Notifications;
@@ -34,6 +35,29 @@ internal static class NotificationEndpoints
                 (await service.MarkAllReadAsync(cancellationToken).ConfigureAwait(false)).ToHttpResult())
             .WithName("MarkAllMessagesRead")
             .WithSummary("全部标记已读");
+
+        var rules = kernel.MapGroup("/notification-rules").RequireAuthorization();
+
+        rules.MapGet("/", async (NotificationRuleService service, CancellationToken cancellationToken) =>
+                (await service.ListAsync(cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(KernelPermissions.NotificationRuleView)
+            .WithName("ListNotificationRules")
+            .WithSummary("可配置通知规则的事件及其接收人（未配置的显示事件默认规则）")
+            .Produces<List<NotificationRuleDto>>();
+
+        rules.MapGet("/{eventCode}", async (string eventCode, NotificationRuleService service, CancellationToken cancellationToken) =>
+                (await service.GetAsync(eventCode, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(KernelPermissions.NotificationRuleView)
+            .WithName("GetNotificationRule")
+            .WithSummary("单个事件的通知规则")
+            .Produces<NotificationRuleDto>();
+
+        rules.MapPut("/{eventCode}", async (string eventCode, SaveNotificationRuleRequest request, NotificationRuleService service, CancellationToken cancellationToken) =>
+                (await service.SaveAsync(eventCode, request, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(KernelPermissions.NotificationRuleManage)
+            .WithName("SaveNotificationRule")
+            .WithSummary("保存通知规则（只影响之后触发的事件；已保存过的规则必须带回 version）")
+            .Produces<NotificationRuleDto>();
 
         // 连接本身不访问租户数据；加组按令牌里的租户进行，隔离由 RealtimeGroupsTests 与 NotificationHubTests 保证
         messages.MapHub<NotificationHub>("/hub")

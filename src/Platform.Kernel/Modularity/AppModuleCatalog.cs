@@ -87,6 +87,10 @@ public sealed partial class AppModuleCatalog
             errors.AddRange(module.BusinessObjects.SelectMany(businessObject => CheckBusinessObject(module, businessObject)));
 
             var permissionCodes = module.Permissions.Select(permission => permission.Code).ToHashSet(StringComparer.Ordinal);
+            errors.AddRange(CheckCodes(module, "通知事件", module.NotificationEvents.Select(item => item.EventCode), prefix));
+            errors.AddRange(module.NotificationEvents
+                .Where(item => !item.HasOwner && item.DefaultRecipients.Any(recipient => recipient.Kind == Messaging.NotificationRecipientKind.Owner))
+                .Select(item => $"模块 '{module.Code}' 的通知事件 '{item.EventCode}' 没有单据负责人，默认接收人不能是「单据负责人」。"));
             errors.AddRange(CheckCodes(module, "审批对象", module.ApprovalObjects.Select(item => item.ObjectCode), prefix));
             errors.AddRange(CheckCodes(module, "状态机对象", module.StateMachines.Select(machine => machine.ObjectCode), prefix));
             errors.AddRange(module.StateMachines.SelectMany(machine => CheckStateMachine(module, machine, permissionCodes)));

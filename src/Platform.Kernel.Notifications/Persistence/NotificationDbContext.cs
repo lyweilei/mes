@@ -15,7 +15,19 @@ internal sealed class NotificationDbContext(DbContextOptions<NotificationDbConte
 
     public DbSet<Notification> Notifications => Set<Notification>();
 
-    protected override void ConfigureModel(ModelBuilder modelBuilder) =>
+    public DbSet<NotificationRule> Rules => Set<NotificationRule>();
+
+    protected override void ConfigureModel(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<NotificationRule>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.EventCode).IsRequired();
+            entity.Property(item => item.Recipients).HasColumnType("jsonb").IsRequired();
+            entity.HasIndex(item => new { item.TenantId, item.EventCode }).IsUnique().HasDatabaseName("ux_notification_rule_tenant_id_event_code");
+        });
+
         modelBuilder.Entity<Notification>(entity =>
         {
             entity.HasKey(item => item.Id);
@@ -28,4 +40,5 @@ internal sealed class NotificationDbContext(DbContextOptions<NotificationDbConte
                 .HasFilter("read_at is null")
                 .HasDatabaseName("ix_notification_user_unread");
         });
+    }
 }

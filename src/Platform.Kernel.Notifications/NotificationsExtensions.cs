@@ -23,6 +23,9 @@ public static class NotificationsExtensions
         services.TryAddScoped<NotificationService>();
         services.TryAddScoped<INotificationService>(provider => provider.GetRequiredService<NotificationService>());
         services.TryAddScoped<IRealtimePushService, RealtimePushService>();
+        services.TryAddSingleton(provider => new NotificationEventCatalog(provider.GetRequiredService<Platform.Kernel.Modularity.AppModuleCatalog>()));
+        services.TryAddScoped<NotificationRuleService>();
+        services.TryAddScoped<INotificationDispatcher, NotificationDispatcher>();
         return services;
     }
 

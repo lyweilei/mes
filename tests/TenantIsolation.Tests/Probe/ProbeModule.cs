@@ -46,6 +46,17 @@ public sealed class ProbeModule : IAppModule
     /// <summary>探针审批对象，供审批流（BE-206）的跨租户用例提交审批。</summary>
     public IEnumerable<ApprovalObjectDefinition> ApprovalObjects => [new ApprovalObjectDefinition(ItemObjectCode)];
 
+    /// <summary>探针通知事件，供通知规则（BE-204）的用例触发。</summary>
+    public IEnumerable<NotificationEventDefinition> NotificationEvents =>
+    [
+        new NotificationEventDefinition("probe.item_created")
+        {
+            ObjectCode = ItemObjectCode,
+            HasOwner = true,
+            DefaultRecipients = [new NotificationRecipient { Kind = NotificationRecipientKind.Owner }],
+        },
+    ];
+
     public void RegisterServices(IServiceCollection services, IConfiguration configuration)
     {
         services.AddScoped<IApprovalCallback, ProbeApprovalCallback>();
@@ -118,6 +129,13 @@ public sealed class ProbeModule : IAppModule
                 cancellationToken);
             return Results.Ok(new { sent });
         });
+
+        endpoints.MapPost("/trigger-notification", async (INotificationDispatcher dispatcher, Platform.Kernel.MultiTenancy.ITenantContext tenant, CancellationToken cancellationToken) =>
+            Results.Ok(new
+            {
+                sent = await dispatcher.TriggerAsync("probe.item_created", new NotificationTrigger { RecordLabel = "P-1", OwnerUserId = tenant.UserId }, cancellationToken),
+            }))
+            .ExemptFromTenantIsolation("测试辅助：触发通知事件；规则的租户隔离由 NotificationRuleIsolationSpec 覆盖");
 
         endpoints.MapGet("/leaky-items/{id:guid}", async (Guid id, LeakyProbeReader reader, CancellationToken cancellationToken) =>
                 await reader.FindNameAsync(id, cancellationToken) is { } name ? Results.Ok(new ProbeItemDto(id, name)) : Results.NotFound())
