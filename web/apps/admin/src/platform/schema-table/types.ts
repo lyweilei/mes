@@ -8,6 +8,7 @@ import type {
   ListColumn,
   ListQueryRequest,
   ListQueryResponse,
+  JsonValue,
   ListView,
   SortSpec,
 } from '@mes/shared'
@@ -29,6 +30,8 @@ export type ExportFn = (request: ExportRequest) => Promise<ExportResult>
 export interface LookupItem {
   id: string
   label: string
+  /** 候选项属性（契约 §3.5）：fill 带出的来源、数量舍入的 scale / roundingRule */
+  attrs?: Record<string, JsonValue> | null
 }
 
 export interface LookupResult {
@@ -42,6 +45,8 @@ export interface LookupParams {
   keyword: string
   page: number
   pageSize: number
+  /** reference.params 解析出的附加查询参数；值为数组时重复同名参数（契约 §3.5） */
+  extra?: Record<string, string | string[]>
 }
 
 /** 引用候选查询：`GET {lookupUrl}?keyword=&page=&pageSize=`，路径由后端给出，前端不拼 */
