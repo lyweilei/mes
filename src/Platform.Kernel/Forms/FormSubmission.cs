@@ -25,14 +25,17 @@ public static class FormSubmission
     /// <param name="schema">按保存模式（<c>create</c> / <c>edit</c>）产出的表单 Schema。</param>
     /// <param name="submitted">提交的值（<see cref="SaveRecordRequest.Values"/>）。</param>
     /// <param name="previous">修改前的记录值（结构同 <see cref="RecordData.Values"/>）；新建时省略。</param>
+    /// <param name="previousDetails">修改前各子表的行（子表键 → 按行顺序排列的 行 ID 与行的值）；新建时省略。顺序即库中的行序，只读子表据此判定是否被调序。用于判定行是否属于本单据、只读列是否被修改。</param>
     public static Result Validate(
-        FormSchema schema, IReadOnlyDictionary<string, JsonElement> submitted, IReadOnlyDictionary<string, JsonElement>? previous = null)
+        FormSchema schema, IReadOnlyDictionary<string, JsonElement> submitted, IReadOnlyDictionary<string, JsonElement>? previous = null,
+        IReadOnlyDictionary<string, IReadOnlyList<KeyValuePair<Guid, IReadOnlyDictionary<string, JsonElement>>>>? previousDetails = null)
     {
         ArgumentNullException.ThrowIfNull(schema);
         ArgumentNullException.ThrowIfNull(submitted);
 
         var fields = schema.Fields.ToDictionary(field => field.Key, StringComparer.Ordinal);
-        if (CheckKeys(submitted, fields) is { } unknown)
+        var details = (schema.Details ?? []).ToDictionary(detail => detail.Key, StringComparer.Ordinal);
+        if (CheckKeys(submitted, fields, details) is { } unknown)
         {
             return unknown;
         }
@@ -55,11 +58,20 @@ public static class FormSubmission
             }
         }
 
+        foreach (var detail in schema.Details ?? [])
+        {
+            if (DetailSubmission.Validate(detail, submitted, previousDetails, previous is null, errors) is { } rejected)
+            {
+                return rejected;
+            }
+        }
+
         return errors.Count == 0 ? Result.Ok() : AppError.Validation(errors);
     }
 
     /// <summary>提交的键都必须是 Schema 中的字段；<c>ext</c> 必须是对象（契约 §6.2：不认识的字段不静默忽略）。</summary>
-    private static AppError? CheckKeys(IReadOnlyDictionary<string, JsonElement> submitted, Dictionary<string, FormFieldSchema> fields)
+    private static AppError? CheckKeys(
+        IReadOnlyDictionary<string, JsonElement> submitted, Dictionary<string, FormFieldSchema> fields, Dictionary<string, FormDetail> details)
     {
         foreach (var (key, value) in submitted)
         {
@@ -79,6 +91,10 @@ public static class FormSubmission
                     }
                 }
             }
+            else if (details.ContainsKey(key))
+            {
+                // 子表整体由 DetailSubmission 校验
+            }
             else if (!fields.TryGetValue(key, out var field) || field.Source != FieldSource.System)
             {
                 return ExtensionValues.FieldReadonly(key);
@@ -88,7 +104,7 @@ public static class FormSubmission
         return null;
     }
 
-    private static AppError? CheckSubmitted(FormFieldSchema field, JsonElement value, JsonElement? original)
+    internal static AppError? CheckSubmitted(FormFieldSchema field, JsonElement value, JsonElement? original)
     {
         var isNull = value.ValueKind == JsonValueKind.Null;
         if (field.Type == FieldType.Formula && !isNull)
@@ -107,7 +123,7 @@ public static class FormSubmission
     }
 
     /// <summary>只读字段是否未被修改：JSON 值相同；<c>null</c> 与缺省相同。</summary>
-    private static bool SameValue(JsonElement value, JsonElement? original)
+    internal static bool SameValue(JsonElement value, JsonElement? original)
     {
         var left = value.ValueKind == JsonValueKind.Null ? (JsonElement?)null : value;
         var right = original is { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined } ? null : original;

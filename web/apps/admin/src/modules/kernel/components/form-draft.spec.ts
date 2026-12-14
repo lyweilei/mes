@@ -40,6 +40,7 @@ describe('form-draft', () => {
       id: 'f1',
       name: '车间表单',
       isDefault: true,
+      details: [],
       roleIds: ['r1'],
       columns: 3,
       version: 4,

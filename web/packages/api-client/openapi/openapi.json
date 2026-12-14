@@ -10905,6 +10905,7 @@
           "roleIds",
           "columns",
           "groups",
+          "details",
           "version"
         ],
         "type": "object",
@@ -10934,6 +10935,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/FormLayoutGroup"
+            }
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FormLayoutDetail"
             }
           },
           "version": {
@@ -11195,6 +11202,71 @@
         },
         "additionalProperties": false,
         "description": "表单分组（契约 §4.2）。"
+      },
+      "FormLayoutDetail": {
+        "required": [
+          "key",
+          "columns"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "子表键（string FormDetail.Key）。"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FormLayoutDetailColumn"
+            },
+            "description": "列，按显示顺序；没有放置的列（之后新增的自定义列）追加到最后。"
+          }
+        },
+        "additionalProperties": false,
+        "description": "设计中的一个明细子表：列顺序、隐藏、只读、列宽、新行默认值。"
+      },
+      "FormLayoutDetailColumn": {
+        "required": [
+          "key"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "列键（明细对象的字段键）。"
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "列隐藏：不渲染，值照常回显与提交。",
+            "nullable": true
+          },
+          "readonly": {
+            "type": "boolean",
+            "description": "只读：整个子表为只读之外，本列单独只读（新增行时同样生效以外的行为同表头：仅编辑表单）。",
+            "nullable": true
+          },
+          "width": {
+            "type": "integer",
+            "description": "列宽（像素），≥ 1。",
+            "format": "int32",
+            "nullable": true
+          },
+          "defaultValue": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "description": "设计中的一个子表列。"
       },
       "FormLayoutField": {
         "required": [
@@ -12609,6 +12681,13 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/FormLayoutGroup"
+            },
+            "nullable": true
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FormLayoutDetail"
             },
             "nullable": true
           }

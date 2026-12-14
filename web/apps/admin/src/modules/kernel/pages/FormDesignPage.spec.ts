@@ -41,6 +41,7 @@ const shopForm: FormDefinitionDto = {
   id: 'f1',
   name: '车间表单',
   isDefault: false,
+  details: [],
   roleIds: ['r1'],
   columns: 2,
   version: 3,

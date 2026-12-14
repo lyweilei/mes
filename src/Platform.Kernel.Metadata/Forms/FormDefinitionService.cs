@@ -66,7 +66,7 @@ internal sealed class FormDefinitionService(
         var userId = tenantContext.UserId!.Value;
         var now = timeProvider.GetUtcNow();
         var form = FormDefinition.Create(
-            objectCode, request.Name!, request.IsDefault == true, Roles(request), request.Columns!.Value, request.Groups!, now, userId);
+            objectCode, request.Name!, request.IsDefault == true, Roles(request), request.Columns!.Value, request.Groups!, request.Details ?? [], now, userId);
         return await db.ExecuteInTransactionAsync<Result<FormDefinitionDto>>(
             async token =>
             {
@@ -115,7 +115,7 @@ internal sealed class FormDefinitionService(
                         return AppError.NotFound();
                     }
 
-                    form.Update(request.Name!, request.IsDefault == true, Roles(request), request.Columns!.Value, request.Groups!, now, userId);
+                    form.Update(request.Name!, request.IsDefault == true, Roles(request), request.Columns!.Value, request.Groups!, request.Details ?? form.Details, now, userId);
                     if (await ConflictAsync(form, token).ConfigureAwait(false) is { } conflict)
                     {
                         return conflict;
@@ -264,6 +264,7 @@ internal sealed class FormDefinitionService(
         RoleIds = form.RoleIds,
         Columns = form.Columns,
         Groups = form.Groups,
+        Details = form.Details,
         Version = form.Version,
     };
 

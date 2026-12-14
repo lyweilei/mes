@@ -8940,6 +8940,7 @@ export interface FormDefinitionDto {
     roleIds: string[];
     columns: number;
     groups: FormLayoutGroup[];
+    details: FormLayoutDetail[];
     version: number;
 }
 
@@ -9011,6 +9012,27 @@ export interface FormGroup {
     columns?: number | null;
     /** 组内字段键，按顺序排布。 */
     fields: string[];
+}
+
+/** 设计中的一个明细子表：列顺序、隐藏、只读、列宽、新行默认值。 */
+export interface FormLayoutDetail {
+    /** 子表键（string FormDetail.Key）。 */
+    key: string;
+    /** 列，按显示顺序；没有放置的列（之后新增的自定义列）追加到最后。 */
+    columns: FormLayoutDetailColumn[];
+}
+
+/** 设计中的一个子表列。 */
+export interface FormLayoutDetailColumn {
+    /** 列键（明细对象的字段键）。 */
+    key: string;
+    /** 列隐藏：不渲染，值照常回显与提交。 */
+    hidden?: boolean | null;
+    /** 只读：整个子表为只读之外，本列单独只读（新增行时同样生效以外的行为同表头：仅编辑表单）。 */
+    readonly?: boolean | null;
+    /** 列宽（像素），≥ 1。 */
+    width?: number | null;
+    defaultValue?: JsonElement | null;
 }
 
 /** 设计中的一个字段位置。 */
@@ -9423,6 +9445,7 @@ export interface SaveFormDefinitionRequest {
     roleIds?: string[] | null;
     columns?: number | null;
     groups?: FormLayoutGroup[] | null;
+    details?: FormLayoutDetail[] | null;
 }
 
 export interface SaveListViewRequest {

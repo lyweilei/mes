@@ -40,6 +40,23 @@ public class FormDefinitionValidatorTests
     public void Valid_Passes() => Errors(Valid()).ShouldBeEmpty();
 
     [Fact]
+    public void Details_Valid_Passes() =>
+        Errors(Valid() with { Details = [new FormLayoutDetail { Key = "lines", Columns = [new FormLayoutDetailColumn { Key = "qty", Width = 100 }, new FormLayoutDetailColumn { Key = "ext.position", Hidden = true }] }] })
+            .ShouldBeEmpty();
+
+    [Fact]
+    public void Details_StructureErrors_AreReportedWithPaths() =>
+        Errors(Valid() with
+        {
+            Details =
+            [
+                new FormLayoutDetail { Key = "Bad_Key", Columns = [] },
+                new FormLayoutDetail { Key = "lines", Columns = [new FormLayoutDetailColumn { Key = "qty", Width = 0 }, new FormLayoutDetailColumn { Key = "qty" }] },
+                new FormLayoutDetail { Key = "lines", Columns = [] },
+            ],
+        }).ShouldBe(["details[0].key:validation.pattern", "details[1].columns[0].width:validation.min", "details[1].columns[1].key:validation.option_invalid", "details[2].key:validation.option_invalid"]);
+
+    [Fact]
     public void NameAndColumns_AreChecked()
     {
         Errors(Valid() with { Name = " ", Columns = 5 }).ShouldBe(["name:validation.required", "columns:validation.max"]);
@@ -128,7 +145,7 @@ public class FormSelectorTests
     private static readonly Guid _roleB = Guid.CreateVersion7();
 
     private static FormDefinition Form(string name, bool isDefault = false, params Guid[] roles) =>
-        FormDefinition.Create("basedata.material", name, isDefault, roles, 2, [new FormLayoutGroup { Code = "a", Title = "甲", Fields = [new FormLayoutField { Key = "code" }] }], DateTimeOffset.UnixEpoch, Guid.Empty);
+        FormDefinition.Create("basedata.material", name, isDefault, roles, 2, [new FormLayoutGroup { Code = "a", Title = "甲", Fields = [new FormLayoutField { Key = "code" }] }], [], DateTimeOffset.UnixEpoch, Guid.Empty);
 
     [Fact]
     public void NoForms_ReturnsNull() => FormSelector.Select([], new HashSet<Guid> { _roleA }).ShouldBeNull();
