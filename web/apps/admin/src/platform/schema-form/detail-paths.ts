@@ -67,7 +67,8 @@ export function applyPick(
     }
   }
   for (const other of detail.fields) {
-    if (other.quantity?.unitFrom === `row.${column.key}`) {
+    // 只读列不改写：服务端会拒绝只读字段的修改，舍入以保存时的服务端为准
+    if (other.quantity?.unitFrom === `row.${column.key}` && other.readonly !== true) {
       const rounded = roundByRule(getFieldValue(row, other.key), quantityRule(other, attrs))
       if (rounded !== undefined) {
         setFieldValue(row, other.key, rounded)

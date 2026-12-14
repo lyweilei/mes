@@ -3,6 +3,7 @@ import {
   cloneJson,
   createDetailRow,
   getFieldValue,
+  isEmptyValue,
   setFieldValue,
   type FormDetail,
   type FormFieldSchema,
@@ -91,6 +92,10 @@ function attrsOf(path: string, index: number): Record<string, JsonValue> | null 
   if (path.startsWith('row.')) {
     const column = path.slice(4)
     const key = keys.value[index]!
+    // 引用已清空：不再沿用记录原有的单位属性
+    if (isEmptyValue(getFieldValue(current[index]!, column))) {
+      return null
+    }
     return picked.value.get(cellId(key, column))?.attrs ?? props.attrs?.[key]?.[column] ?? null
   }
   return props.headerAttrs?.[path] ?? null

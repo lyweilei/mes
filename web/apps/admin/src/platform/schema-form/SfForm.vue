@@ -141,8 +141,8 @@ function validateOne(field: FormFieldSchema) {
   setError(field.key, validateField(field, value, { original: original(field.key) }))
 }
 
-const detailRowsOf = (key: string) => {
-  const rows = latest.value[key]
+const detailRowsOf = (key: string, source: Record<string, JsonValue> = latest.value) => {
+  const rows = source[key]
   return (Array.isArray(rows) ? rows : []) as Record<string, JsonValue>[]
 }
 
@@ -168,7 +168,14 @@ function validateCell(detailKey: string, index: number, column: FormFieldSchema)
   const row = detailRowsOf(detailKey)[index]
   const next = new Map(errors.value)
   next.delete(path)
-  const error = row ? validateField(column, getFieldValue(row, column.key)) : null
+  const before = props.original
+    ? detailRowsOf(detailKey, props.original).find((item) => item.id === row?.id && row?.id != null)
+    : undefined
+  const error = row
+    ? validateField(column, getFieldValue(row, column.key), {
+        original: before ? getFieldValue(before, column.key) : undefined,
+      })
+    : null
   if (error) {
     next.set(path, { ...error, field: path })
   }
