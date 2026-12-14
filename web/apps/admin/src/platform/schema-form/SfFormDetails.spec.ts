@@ -167,6 +167,36 @@ describe('明细子表的事件顺序与错误', () => {
   })
 })
 
+describe('评审回归', () => {
+  it('只读数量列不被单位变化改写', () => {
+    const readonlyDetail = {
+      ...detail,
+      fields: detail.fields.map((c) => (c.key === 'qty' ? { ...c, readonly: true } : c)),
+    }
+    const row: Values = { id: 'r', qty: '1.25' }
+    applyPick(
+      readonlyDetail,
+      row,
+      detail.fields.find((c) => c.key === 'childMaterialId')!,
+      { scale: 0, roundingRule: 'up' },
+      {},
+      () => false,
+    )
+    expect(row.qty).toBe('1.25')
+  })
+
+  it('清空单位引用后不再按记录原有单位舍入', async () => {
+    const { wrapper, values } = mountForm()
+    await flushPromises()
+    wrapper.findAllComponents(SfReferenceSelect)[0]!.vm.$emit('pick', null)
+    await flushPromises()
+    const qty = wrapper.find('[data-cell="0.qty"] input')
+    await qty.setValue('1.25')
+    await qty.trigger('change')
+    expect(rowsOf(values)[0]!.qty).toBe('1.25')
+  })
+})
+
 describe('明细行内带出与舍入', () => {
   const routing = detail.fields.find((column) => column.key === 'routingStepId')!
   const qty = detail.fields.find((column) => column.key === 'qty')!
