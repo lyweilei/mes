@@ -19,6 +19,8 @@ internal static partial class FormDefinitionValidator
     public const int MaxGroups = 20;
     public const int MaxFieldsPerForm = 200;
     public const int MaxRoles = 50;
+    public const int MaxDetails = 10;
+    public const int MaxColumnsPerDetail = 100;
     public const int GroupTitleMaxLength = 50;
 
     /// <summary>校验，返回全部字段错误；通过时为空。</summary>
@@ -36,7 +38,66 @@ internal static partial class FormDefinitionValidator
         }
 
         CheckGroups(errors, request, fieldSet);
+        CheckDetails(errors, request.Details);
         return errors;
+    }
+
+    /// <summary>
+    /// 子表设计的结构校验：子表键、列键格式与不重复，列宽 ≥ 1。子表与列是否存在取决于业务对象的声明（渲染时忽略已不存在的），这里不判定；
+    /// 隐藏的必填列需要默认值、默认值按列规则校验，由子表声明可用时的校验补充（见 ADR 0058）。
+    /// </summary>
+    private static void CheckDetails(List<FieldError> errors, IReadOnlyList<FormLayoutDetail>? details)
+    {
+        if (details is null)
+        {
+            return;
+        }
+
+        if (details.Count > MaxDetails)
+        {
+            errors.Add(FieldError.Validation("details", "validation.max", Args("max", MaxDetails)));
+            return;
+        }
+
+        var detailKeys = new HashSet<string>(StringComparer.Ordinal);
+        for (var index = 0; index < details.Count; index++)
+        {
+            var detail = details[index];
+            var path = $"details[{index}]";
+            if (detail is null || string.IsNullOrEmpty(detail.Key) || !DetailKeyPattern().IsMatch(detail.Key))
+            {
+                errors.Add(FieldError.Validation(path + ".key", "validation.pattern"));
+                continue;
+            }
+
+            if (!detailKeys.Add(detail.Key))
+            {
+                errors.Add(FieldError.Validation(path + ".key", "validation.option_invalid"));
+            }
+
+            if (detail.Columns is null || detail.Columns.Count > MaxColumnsPerDetail)
+            {
+                errors.Add(FieldError.Validation(path + ".columns", detail.Columns is null ? "validation.required" : "validation.max", detail.Columns is null ? null : Args("max", MaxColumnsPerDetail)));
+                continue;
+            }
+
+            var columnKeys = new HashSet<string>(StringComparer.Ordinal);
+            for (var position = 0; position < detail.Columns.Count; position++)
+            {
+                var column = detail.Columns[position];
+                var columnPath = $"{path}.columns[{position}]";
+                if (column is null || string.IsNullOrEmpty(column.Key) || !columnKeys.Add(column.Key))
+                {
+                    errors.Add(FieldError.Validation(columnPath + ".key", "validation.option_invalid"));
+                    continue;
+                }
+
+                if (column.Width is < 1)
+                {
+                    errors.Add(FieldError.Validation(columnPath + ".width", "validation.min", Args("min", 1)));
+                }
+            }
+        }
     }
 
     private static void CheckName(List<FieldError> errors, string? name)
@@ -189,6 +250,9 @@ internal static partial class FormDefinitionValidator
     }
 
     private static Dictionary<string, object?> Args(string name, object? value) => new(StringComparer.Ordinal) { [name] = value };
+
+    [GeneratedRegex("^[a-z][A-Za-z0-9]{0,29}$", RegexOptions.None, matchTimeoutMilliseconds: 100)]
+    private static partial Regex DetailKeyPattern();
 
     [GeneratedRegex("^[a-z][a-z0-9_]{0,29}$", RegexOptions.None, matchTimeoutMilliseconds: 100)]
     private static partial Regex GroupCodePattern();

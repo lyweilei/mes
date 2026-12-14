@@ -36,6 +36,9 @@ internal sealed class FormDefinition : ITenantOwned, IVersioned
 
     public IReadOnlyList<FormLayoutGroup> Groups { get; private set; } = [];
 
+    /// <summary>明细子表的设计。</summary>
+    public IReadOnlyList<FormLayoutDetail> Details { get; private set; } = [];
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public Guid CreatedBy { get; private set; }
@@ -48,21 +51,22 @@ internal sealed class FormDefinition : ITenantOwned, IVersioned
 
     public static FormDefinition Create(
         string businessObjectCode, string name, bool isDefault, IReadOnlyList<Guid> roleIds, int columns,
-        IReadOnlyList<FormLayoutGroup> groups, DateTimeOffset now, Guid userId)
+        IReadOnlyList<FormLayoutGroup> groups, IReadOnlyList<FormLayoutDetail> details, DateTimeOffset now, Guid userId)
     {
         var form = new FormDefinition { Id = Guid.CreateVersion7(), BusinessObjectCode = businessObjectCode, CreatedAt = now, CreatedBy = userId };
-        form.Update(name, isDefault, roleIds, columns, groups, now, userId);
+        form.Update(name, isDefault, roleIds, columns, groups, details, now, userId);
         return form;
     }
 
     public void Update(
-        string name, bool isDefault, IReadOnlyList<Guid> roleIds, int columns, IReadOnlyList<FormLayoutGroup> groups, DateTimeOffset now, Guid userId)
+        string name, bool isDefault, IReadOnlyList<Guid> roleIds, int columns, IReadOnlyList<FormLayoutGroup> groups, IReadOnlyList<FormLayoutDetail> details, DateTimeOffset now, Guid userId)
     {
         Name = name.Trim();
         IsDefault = isDefault;
         RoleIds = roleIds;
         Columns = columns;
         Groups = groups;
+        Details = details;
         UpdatedAt = now;
         UpdatedBy = userId;
     }
@@ -82,5 +86,6 @@ internal sealed class FormDefinition : ITenantOwned, IVersioned
         RevisionSuffix = $".f{Id.ToString("N")[^8..]}{Version}",
         Columns = Columns,
         Groups = Groups,
+        Details = Details,
     };
 }

@@ -43,6 +43,9 @@ internal sealed class MetadataDbContext(DbContextOptions<MetadataDbContext> opti
         configurationBuilder.Properties<IReadOnlyList<FormLayoutGroup>>()
             .HaveColumnType("jsonb")
             .HaveConversion<JsonColumnConverter<IReadOnlyList<FormLayoutGroup>>, JsonColumnComparer<IReadOnlyList<FormLayoutGroup>>>();
+        configurationBuilder.Properties<IReadOnlyList<FormLayoutDetail>>()
+            .HaveColumnType("jsonb")
+            .HaveConversion<JsonColumnConverter<IReadOnlyList<FormLayoutDetail>>, JsonColumnComparer<IReadOnlyList<FormLayoutDetail>>>();
         configurationBuilder.Properties<IReadOnlyList<Guid>>()
             .HaveColumnType("jsonb")
             .HaveConversion<JsonColumnConverter<IReadOnlyList<Guid>>, JsonColumnComparer<IReadOnlyList<Guid>>>();
