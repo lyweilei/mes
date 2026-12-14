@@ -52,6 +52,6 @@ public sealed record SaveFormDefinitionRequest
     /// <summary>分组，至少一个、至多 20 个；每组至少一个字段，同一字段只能放在一处。</summary>
     public IReadOnlyList<FormLayoutGroup>? Groups { get; init; }
 
-    /// <summary>明细子表的设计，省略即没有；子表键不重复，列键在子表内不重复，列宽 ≥ 1。子表与列是否存在随业务对象声明，不在保存时拒绝（保存的设计里已不存在的列渲染时忽略）。</summary>
+    /// <summary>明细子表的设计；新增时省略即没有，修改时省略即保持原设计（传空数组才清除）；子表键不重复，列键在子表内不重复，列宽 ≥ 1。子表与列是否存在随业务对象声明，不在保存时拒绝（保存的设计里已不存在的列渲染时忽略）。</summary>
     public IReadOnlyList<FormLayoutDetail>? Details { get; init; }
 }

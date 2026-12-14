@@ -115,7 +115,7 @@ internal sealed class FormDefinitionService(
                         return AppError.NotFound();
                     }
 
-                    form.Update(request.Name!, request.IsDefault == true, Roles(request), request.Columns!.Value, request.Groups!, request.Details ?? [], now, userId);
+                    form.Update(request.Name!, request.IsDefault == true, Roles(request), request.Columns!.Value, request.Groups!, request.Details ?? form.Details, now, userId);
                     if (await ConflictAsync(form, token).ConfigureAwait(false) is { } conflict)
                     {
                         return conflict;

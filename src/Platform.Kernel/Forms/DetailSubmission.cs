@@ -91,13 +91,12 @@ internal static class DetailSubmission
     /// </summary>
     public static Result? Validate(
         FormDetail detail, IReadOnlyDictionary<string, JsonElement> submitted,
-        IReadOnlyDictionary<string, IReadOnlyDictionary<Guid, IReadOnlyDictionary<string, JsonElement>>>? previousDetails,
+        IReadOnlyDictionary<string, IReadOnlyList<KeyValuePair<Guid, IReadOnlyDictionary<string, JsonElement>>>>? previousDetails,
         bool isCreate, List<FieldError> errors)
     {
-        IReadOnlyDictionary<Guid, IReadOnlyDictionary<string, JsonElement>> previousRows =
-            previousDetails is not null && previousDetails.TryGetValue(detail.Key, out var found)
-                ? found
-                : new Dictionary<Guid, IReadOnlyDictionary<string, JsonElement>>();
+        IReadOnlyList<KeyValuePair<Guid, IReadOnlyDictionary<string, JsonElement>>> previousList =
+            previousDetails is not null && previousDetails.TryGetValue(detail.Key, out var found) ? found : [];
+        var previousRows = previousList.ToDictionary(row => row.Key, row => row.Value);
 
         if (!submitted.TryGetValue(detail.Key, out var value) || value.ValueKind == JsonValueKind.Null && !isCreate)
         {
@@ -119,7 +118,15 @@ internal static class DetailSubmission
         for (var index = 0; index < rows.Count; index++)
         {
             var (id, row) = rows[index];
-            var values = row.EnumerateObject().Where(property => property.Name != "id").ToDictionary(property => property.Name, property => property.Value, StringComparer.Ordinal);
+            var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            foreach (var property in row.EnumerateObject().Where(property => property.Name != "id"))
+            {
+                if (!values.TryAdd(property.Name, property.Value))
+                {
+                    return Reject(new AppError(CommonErrors.RequestInvalid, detail: $"{detail.Key} 的行里 {property.Name} 重复"));
+                }
+            }
+
             if (CheckColumnKeys(detail.Key, values, columns) is { } unknown)
             {
                 return unknown;
@@ -154,7 +161,7 @@ internal static class DetailSubmission
 
         // 只读子表：不能增删行、不能调序
         if (detail.Readonly == true
-            && (rows.Count != previousRows.Count || rows.Any(row => row.Id is null) || !rows.Select(row => row.Id!.Value).Order().SequenceEqual(previousRows.Keys.Order())))
+            && (rows.Count != previousList.Count || rows.Any(row => row.Id is null) || !rows.Select(row => row.Id!.Value).SequenceEqual(previousList.Select(row => row.Key))))
         {
             return Reject(ExtensionValues.FieldReadonly(detail.Key));
         }

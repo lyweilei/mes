@@ -25,10 +25,10 @@ public static class FormSubmission
     /// <param name="schema">按保存模式（<c>create</c> / <c>edit</c>）产出的表单 Schema。</param>
     /// <param name="submitted">提交的值（<see cref="SaveRecordRequest.Values"/>）。</param>
     /// <param name="previous">修改前的记录值（结构同 <see cref="RecordData.Values"/>）；新建时省略。</param>
-    /// <param name="previousDetails">修改前各子表的行（子表键 → 行 ID → 行的值）；新建时省略。用于判定行是否属于本单据、只读列是否被修改。</param>
+    /// <param name="previousDetails">修改前各子表的行（子表键 → 按行顺序排列的 行 ID 与行的值）；新建时省略。顺序即库中的行序，只读子表据此判定是否被调序。用于判定行是否属于本单据、只读列是否被修改。</param>
     public static Result Validate(
         FormSchema schema, IReadOnlyDictionary<string, JsonElement> submitted, IReadOnlyDictionary<string, JsonElement>? previous = null,
-        IReadOnlyDictionary<string, IReadOnlyDictionary<Guid, IReadOnlyDictionary<string, JsonElement>>>? previousDetails = null)
+        IReadOnlyDictionary<string, IReadOnlyList<KeyValuePair<Guid, IReadOnlyDictionary<string, JsonElement>>>>? previousDetails = null)
     {
         ArgumentNullException.ThrowIfNull(schema);
         ArgumentNullException.ThrowIfNull(submitted);

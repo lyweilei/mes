@@ -45,14 +45,14 @@ public class DetailFormTests
         ? []
         : [.. result.Error.FieldErrors!.Select(error => $"{error.Field}:{error.Code}")];
 
-    private static Dictionary<string, IReadOnlyDictionary<Guid, IReadOnlyDictionary<string, JsonElement>>> Previous() =>
-        new Dictionary<string, IReadOnlyDictionary<Guid, IReadOnlyDictionary<string, JsonElement>>>
+    private static Dictionary<string, IReadOnlyList<KeyValuePair<Guid, IReadOnlyDictionary<string, JsonElement>>>> Previous() =>
+        new()
         {
-            ["lines"] = new Dictionary<Guid, IReadOnlyDictionary<string, JsonElement>>
-            {
-                [_row1] = Values("""{"lineNo":1,"qty":"2","ext":{"position":"R1"}}"""),
-                [_row2] = Values("""{"lineNo":2,"qty":"3"}"""),
-            },
+            ["lines"] =
+            [
+                new(_row1, Values("""{"lineNo":1,"qty":"2","ext":{"position":"R1"}}""")),
+                new(_row2, Values("""{"lineNo":2,"qty":"3"}""")),
+            ],
         };
 
     [Theory]
@@ -187,6 +187,7 @@ public class DetailFormTests
         const string Row2 = """{"id":"01930000-0000-7000-8000-0000000000a2","lineNo":2,"qty":"3"}""";
 
         FormSubmission.Validate(schema, Values($$"""{"lines":[{{Row1}},{{Row2}}]}"""), Values("""{"code":"B1"}"""), Previous()).IsSuccess.ShouldBeTrue();
+        FormSubmission.Validate(schema, Values($$"""{"lines":[{{Row2}},{{Row1}}]}"""), Values("""{"code":"B1"}"""), Previous()).Error.Code.ShouldBe(PermErrors.FieldReadonly); // 调序
         FormSubmission.Validate(schema, Values($$"""{"lines":[{{Row1}}]}"""), Values("""{"code":"B1"}"""), Previous()).Error.Code.ShouldBe(PermErrors.FieldReadonly);
         FormSubmission.Validate(schema, Values($$"""{"lines":[{{Row1}},{{Row2}},{"id":null,"qty":"1"}]}"""), Values("""{"code":"B1"}"""), Previous()).Error.Code.ShouldBe(PermErrors.FieldReadonly);
     }
@@ -200,6 +201,7 @@ public class DetailFormTests
             """{"lines":[1]}""",
             """{"lines":[{"id":"not-a-guid","qty":"1"}]}""",
             """{"lines":[{"id":null,"qty":"1","ext":5}]}""",
+            """{"lines":[{"id":null,"qty":"1","qty":"2"}]}""",
         })
         {
             FormSubmission.Validate(Build(FormMode.Create), Values(json)).Error.Code.ShouldBe(CommonErrors.RequestInvalid, json);
