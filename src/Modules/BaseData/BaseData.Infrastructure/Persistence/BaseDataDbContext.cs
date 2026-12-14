@@ -1,3 +1,4 @@
+using BaseData.Domain.Boms;
 using BaseData.Domain.Departments;
 using BaseData.Domain.MaterialCategories;
 using BaseData.Domain.Materials;
@@ -47,7 +48,24 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
     /// <summary>用户所属部门外键：有用户的部门不能删除。</summary>
     internal const string UserDepartmentForeignKey = "fk_app_user_department_department_id";
 
+    /// <summary>BOM 编码唯一索引。</summary>
+    internal const string BomCodeIndex = "ux_bom_tenant_id_code";
+
+    /// <summary>同一父项下版本号唯一。</summary>
+    internal const string BomVersionIndex = "ux_bom_tenant_id_parent_material_id_version_no";
+
+    /// <summary>同一父项同一时间至多一个生效的 BOM（部分唯一索引，F-B06 规则 4）。</summary>
+    internal const string BomActiveIndex = "ux_bom_tenant_id_parent_material_id_active";
+
+    internal const string BomParentMaterialForeignKey = "fk_bom_parent_material_id";
+    internal const string BomLineChildMaterialForeignKey = "fk_bom_line_child_material_id";
+    internal const string BomLineBomForeignKey = "fk_bom_line_bom_id";
+
     public DbSet<Material> Materials => Set<Material>();
+
+    public DbSet<Bom> Boms => Set<Bom>();
+
+    public DbSet<BomLine> BomLines => Set<BomLine>();
 
     public DbSet<AppUser> Users => Set<AppUser>();
 
@@ -60,10 +78,67 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
         ConfigureMaterial(modelBuilder);
+        ConfigureBom(modelBuilder);
         ConfigureDepartment(modelBuilder);
         ConfigureUnit(modelBuilder);
         ConfigureMaterialCategory(modelBuilder);
         ConfigureUser(modelBuilder);
+    }
+
+    private static void ConfigureBom(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Bom>(entity =>
+        {
+            entity.HasKey(bom => bom.Id);
+            entity.Property(bom => bom.Id).ValueGeneratedNever();
+            entity.Property(bom => bom.Code).IsRequired();
+            entity.Property(bom => bom.VersionNo).IsRequired();
+            entity.Property(bom => bom.Status).IsRequired();
+
+            entity.HasIndex(bom => new { bom.TenantId, bom.Code }).IsUnique().HasDatabaseName(BomCodeIndex);
+            entity.HasIndex(bom => new { bom.TenantId, bom.ParentMaterialId, bom.VersionNo }).IsUnique().HasDatabaseName(BomVersionIndex);
+            entity.HasIndex(bom => new { bom.TenantId, bom.ParentMaterialId })
+                .IsUnique()
+                .HasFilter("status = 'active'")
+                .HasDatabaseName(BomActiveIndex);
+
+            // 同一 schema 内的外键：被 BOM 引用的物料不能被物理删除
+            entity.HasOne<Material>()
+                .WithMany()
+                .HasForeignKey(bom => bom.ParentMaterialId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName(BomParentMaterialForeignKey);
+
+            entity.HasMany(bom => bom.Lines)
+                .WithOne()
+                .HasForeignKey(line => line.BomId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName(BomLineBomForeignKey);
+            entity.Navigation(bom => bom.Lines).UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<BomLine>(entity =>
+        {
+            entity.HasKey(line => line.Id);
+            entity.Property(line => line.Id).ValueGeneratedNever();
+            entity.Property(line => line.Qty).HasPrecision(18, 6);
+            entity.Property(line => line.LossRate).HasPrecision(5, 2);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("ck_bom_line_qty", "qty > 0");
+                table.HasCheckConstraint("ck_bom_line_loss_rate", "loss_rate between 0 and 100");
+            });
+
+            entity.HasOne<Material>()
+                .WithMany()
+                .HasForeignKey(line => line.ChildMaterialId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName(BomLineChildMaterialForeignKey);
+
+            // 行号不加唯一约束：重排行号时 EF 逐行更新，中间状态会短暂重复
+            entity.HasIndex(line => new { line.BomId, line.LineNo }).HasDatabaseName("ix_bom_line_bom_id_line_no");
+            entity.HasIndex(line => line.ChildMaterialId).HasDatabaseName("ix_bom_line_child_material_id");
+        });
     }
 
     private static void ConfigureUser(ModelBuilder modelBuilder)

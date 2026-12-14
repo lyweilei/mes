@@ -45,11 +45,17 @@ public sealed record ObjectField
     /// <summary>小数位数，仅 <c>decimal</c>。</summary>
     public int? Scale { get; init; }
 
+    /// <summary>数量按计量单位舍入（契约 §3.5），仅预置的 <c>decimal</c> 字段。</summary>
+    public QuantityOptions? Quantity { get; init; }
+
     /// <summary>校验规则。</summary>
     public FieldRules? Rules { get; init; }
 
     /// <summary>必填。</summary>
     public bool Required { get; init; }
+
+    /// <summary>由系统维护的只读字段（仅预置字段）：任何模式下表单里都只读，值由服务端写入。</summary>
+    public bool SystemReadOnly { get; init; }
 
     /// <summary>创建后不可修改（仅预置字段）：编辑表单中只读（ADR 0014）。</summary>
     public bool Immutable { get; init; }

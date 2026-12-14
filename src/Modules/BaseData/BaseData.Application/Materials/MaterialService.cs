@@ -14,6 +14,7 @@ using Platform.Kernel.Metadata;
 using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Numbering;
 using Platform.Kernel.Permissions;
+using Platform.Kernel.Quantities;
 using Platform.Kernel.Schemas;
 
 using FieldError = BuildingBlocks.Errors.FieldError;
@@ -57,6 +58,64 @@ public sealed class MaterialService(
                 return material is null ? AppError.NotFound() : await ToRecordAsync(material, fields, token).ConfigureAwait(false);
             },
             cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 候选项（引用字段 <c>lookupUrl</c>，契约 §3.4）：只含启用的物料，标签为「编码 名称」；<c>attrs</c> 带出计量单位的精度与取舍规则
+    /// （<c>scale</c>、<c>roundingRule</c>，供数量字段 <c>quantity.unitFrom</c> 即时舍入）、单位名称、物料属性与规格。
+    /// </summary>
+    public async Task<Result<LookupResponse>> LookupAsync(string? keyword, string? materialType, int? page, int? pageSize, CancellationToken cancellationToken)
+    {
+        if (!tenantContext.IsResolved)
+        {
+            return AuthErrors.SessionExpired;
+        }
+
+        if (!string.IsNullOrWhiteSpace(materialType) && !MaterialTypes.All.Contains(materialType))
+        {
+            return AppError.Validation(FieldError.Validation("materialType", "validation.option_invalid"));
+        }
+
+        var (currentPage, size) = Paging.Normalize(page, pageSize);
+        return await repository.ExecuteInTransactionAsync<Result<LookupResponse>>(
+            async token =>
+            {
+                var (items, total) = await repository.LookupAsync(keyword, materialType, currentPage, size, token).ConfigureAwait(false);
+                var units = await repository.FindUnitsAsync([.. items.Select(material => material.UomId).Distinct()], token).ConfigureAwait(false);
+                return new LookupResponse
+                {
+                    Items =
+                    [
+                        .. items.Select(material => new LookupItem
+                        {
+                            Id = material.Id,
+                            Label = $"{material.Code} {material.Name}",
+                            Attrs = LookupAttrs(material, units.GetValueOrDefault(material.UomId)),
+                        }),
+                    ],
+                    Total = total,
+                    Page = currentPage,
+                    PageSize = size,
+                };
+            },
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private static Dictionary<string, JsonElement> LookupAttrs(Material material, Unit? unit)
+    {
+        var attrs = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+        {
+            ["materialType"] = JsonSerializer.SerializeToElement(material.MaterialType),
+            ["spec"] = JsonSerializer.SerializeToElement(material.Spec),
+        };
+        if (unit is not null)
+        {
+            attrs["uomName"] = JsonSerializer.SerializeToElement(unit.Name);
+            attrs["scale"] = JsonSerializer.SerializeToElement(unit.Scale);
+            attrs["roundingRule"] = JsonSerializer.SerializeToElement(QuantityRounding.ToWire(unit.Rounding));
+        }
+
+        return attrs;
     }
 
     /// <summary>列表查询：筛选、排序、分页全部交给内核动态列表（BE-010），按 <c>basedata.material</c> 的列表 Schema 校验。</summary>

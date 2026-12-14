@@ -21,6 +21,12 @@ public interface IMaterialRepository
 
     Task<bool> CodeExistsAsync(string code, CancellationToken cancellationToken);
 
+    /// <summary>候选项：只含启用的物料，<paramref name="keyword"/> 匹配编码、名称或规格，可按物料属性筛选；按编码排序分页。</summary>
+    Task<(IReadOnlyList<Material> Items, long Total)> LookupAsync(string? keyword, string? materialType, int page, int pageSize, CancellationToken cancellationToken);
+
+    /// <summary>按 ID 取计量单位（只读）。</summary>
+    Task<IReadOnlyDictionary<Guid, Unit>> FindUnitsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
     void Add(Material material);
 
     void Remove(Material material);
