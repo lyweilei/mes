@@ -53,6 +53,11 @@ export function setFieldValue(values: Values, key: string, value: JsonValue): vo
  */
 export function createFormValues(schema: FormSchema, record?: Pick<RecordData, 'values'>): Values {
   const values: Values = record ? cloneJson(record.values) : {}
+  for (const detail of schema.details ?? []) {
+    if (!Array.isArray(values[detail.key])) {
+      values[detail.key] = []
+    }
+  }
   if (schema.mode === 'create') {
     for (const field of schema.fields) {
       const initial = field.defaultValue
@@ -86,6 +91,22 @@ export function toSaveRequest(
     if (value !== undefined) {
       setFieldValue(payload, field.key, cloneJson(value))
     }
+  }
+  for (const detail of schema.details ?? []) {
+    const rows = Array.isArray(values[detail.key]) ? (values[detail.key] as JsonValue[]) : []
+    payload[detail.key] = rows.flatMap((row) => {
+      if (typeof row !== 'object' || row === null || Array.isArray(row)) {
+        return []
+      }
+      const out: Values = { id: typeof row.id === 'string' ? row.id : null }
+      for (const column of detail.fields) {
+        const value = column.type === 'formula' ? undefined : getFieldValue(row, column.key)
+        if (value !== undefined) {
+          setFieldValue(out, column.key, cloneJson(value))
+        }
+      }
+      return [out]
+    })
   }
   return version == null ? { values: payload } : { version, values: payload }
 }

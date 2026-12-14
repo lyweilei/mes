@@ -5,17 +5,22 @@ import {
   getFieldValue,
   isSupportedSchemaVersion,
   setFieldValue,
+  validateDetails,
   validateField,
   validateFormValues,
   type FieldError,
   type FormFieldSchema,
   type FormSchema,
   type JsonValue,
+  type RecordData,
 } from '@mes/shared'
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, provide, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { fieldLabel, groupTitle, isKnownType } from './field-text'
+import { REFERENCE_LOOKUP, type ReferenceLookup } from '@/platform/schema-table/types'
+
+import SfDetailTable from './SfDetailTable.vue'
 import SfField from './SfField.vue'
 
 /**
@@ -29,11 +34,21 @@ const props = defineProps<{
   display?: Record<string, string | string[]> | null
   /** 修改前的记录值，用于判定停用选项（编辑时传入记录的 values；新建时省略） */
   original?: Record<string, JsonValue> | null
+  /** 明细引用列的显示文本（记录数据的 detailDisplay） */
+  detailDisplay?: RecordData['detailDisplay']
+  /** 表头引用字段的候选项属性（记录数据的 attrs），数量列 unitFrom 指向表头字段时使用 */
+  attrs?: RecordData['attrs']
+  /** 明细引用列的候选项属性（记录数据的 detailAttrs） */
+  detailAttrs?: RecordData['detailAttrs']
+  /** 明细引用列的候选查询 */
+  lookup?: ReferenceLookup
 }>()
 const values = defineModel<Record<string, JsonValue>>({ required: true })
 
 type Messages = Record<string, JsonValue>
 const { t } = useI18n()
+
+provide(REFERENCE_LOOKUP, props.lookup)
 
 const supported = computed(() => isSupportedSchemaVersion(props.schema.schemaVersion))
 const readonly = computed(() => props.schema.mode === 'view')
@@ -57,9 +72,28 @@ const visibleKeys = computed(
 )
 const message = (error: FieldError) => t(error.messageKey, (error.args ?? {}) as Messages)
 
+/** 子表自己显示的错误：子表级、整行与可见列的单元格错误 */
+function shownInDetail(path: string): boolean {
+  return (props.schema.details ?? []).some((detail) => {
+    if (path === detail.key) {
+      return true
+    }
+    const match = new RegExp(`^${detail.key}\\[\\d+\\](?:\\.(.+))?$`).exec(path)
+    return (
+      match !== null &&
+      (match[1] === undefined ||
+        detail.fields.some((column) => column.key === match[1] && column.hidden !== true))
+    )
+  })
+}
+
+const detailErrors = computed(
+  () => new Map([...errors.value].map(([path, error]) => [path, message(error)] as const)),
+)
+
 const formErrors = computed(() =>
   [...errors.value.values()]
-    .filter((error) => !visibleKeys.value.has(error.field))
+    .filter((error) => !visibleKeys.value.has(error.field) && !shownInDetail(error.field))
     .map((error) => {
       const field = fieldMap.value.get(error.field)
       return {
@@ -107,9 +141,54 @@ function validateOne(field: FormFieldSchema) {
   setError(field.key, validateField(field, value, { original: original(field.key) }))
 }
 
+const detailRowsOf = (key: string) => {
+  const rows = latest.value[key]
+  return (Array.isArray(rows) ? rows : []) as Record<string, JsonValue>[]
+}
+
+/** 子表整体替换（增删、调序、编辑单元格）；子表级错误（行数）随之失效 */
+function updateRows(key: string, rows: Record<string, JsonValue>[]) {
+  const next = cloneJson(latest.value)
+  next[key] = rows
+  latest.value = next
+  values.value = next
+  const kept = new Map(errors.value)
+  kept.delete(key)
+  errors.value = kept
+}
+
+/** 增删、调序后行下标变了，该子表按下标记的错误全部失效（新行 id 都是 null，无法靠 id 判断） */
+function clearRowErrors(key: string) {
+  errors.value = new Map([...errors.value].filter(([path]) => !path.startsWith(`${key}[`)))
+}
+
+/** 单元格编辑完成时校验该格，行数限制也随之重新判断 */
+function validateCell(detailKey: string, index: number, column: FormFieldSchema) {
+  const path = `${detailKey}[${index}].${column.key}`
+  const row = detailRowsOf(detailKey)[index]
+  const next = new Map(errors.value)
+  next.delete(path)
+  const error = row ? validateField(column, getFieldValue(row, column.key)) : null
+  if (error) {
+    next.set(path, { ...error, field: path })
+  }
+  errors.value = next
+}
+
+/** fill 带出到表头字段（契约 §3.5） */
+function fillHeader(path: string, value: JsonValue) {
+  const field = fieldMap.value.get(path)
+  if (field) {
+    update(field, value)
+  }
+}
+
 /** 校验全部字段并显示错误，返回是否通过 */
 function validate(): boolean {
-  const found = validateFormValues(props.schema, latest.value, props.original ?? undefined)
+  const found = [
+    ...validateFormValues(props.schema, latest.value, props.original ?? undefined),
+    ...validateDetails(props.schema, latest.value, props.original ?? undefined),
+  ]
   errors.value = new Map(found.map((error) => [error.field, error]))
   return found.length === 0
 }
@@ -176,6 +255,23 @@ watch(
         </el-col>
       </el-row>
     </section>
+    <SfDetailTable
+      v-for="detail in schema.details ?? []"
+      :key="detail.key"
+      class="sf-form__group"
+      :detail="detail"
+      :model-value="detailRowsOf(detail.key)"
+      :readonly="readonly"
+      :header-values="values"
+      :display="detailDisplay?.[detail.key]"
+      :attrs="detailAttrs?.[detail.key]"
+      :header-attrs="attrs"
+      :errors="detailErrors"
+      @update:model-value="(rows) => updateRows(detail.key, rows)"
+      @cell-change="(index, column) => validateCell(detail.key, index, column)"
+      @reshape="clearRowErrors(detail.key)"
+      @fill-header="fillHeader"
+    />
   </el-form>
 </template>
 
