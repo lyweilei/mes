@@ -146,24 +146,20 @@ const detailRowsOf = (key: string) => {
   return (Array.isArray(rows) ? rows : []) as Record<string, JsonValue>[]
 }
 
-/** 子表整体替换（增删、调序、编辑单元格）；该子表的所有错误路径带行下标，行变化后下标失效，一并清除 */
-function updateRows(key: string, rows: Record<string, JsonValue>[], previous: JsonValue[]) {
+/** 子表整体替换（增删、调序、编辑单元格）；子表级错误（行数）随之失效 */
+function updateRows(key: string, rows: Record<string, JsonValue>[]) {
   const next = cloneJson(latest.value)
   next[key] = rows
   latest.value = next
   values.value = next
-  const changedShape =
-    previous.length !== rows.length ||
-    rows.some((row, i) => row.id !== (previous[i] as Record<string, JsonValue>)?.id)
   const kept = new Map(errors.value)
-  for (const path of [...kept.keys()]) {
-    if (path === key || path.startsWith(`${key}[`)) {
-      if (changedShape || path === key) {
-        kept.delete(path)
-      }
-    }
-  }
+  kept.delete(key)
   errors.value = kept
+}
+
+/** 增删、调序后行下标变了，该子表按下标记的错误全部失效（新行 id 都是 null，无法靠 id 判断） */
+function clearRowErrors(key: string) {
+  errors.value = new Map([...errors.value].filter(([path]) => !path.startsWith(`${key}[`)))
 }
 
 /** 单元格编辑完成时校验该格，行数限制也随之重新判断 */
@@ -271,8 +267,9 @@ watch(
       :attrs="detailAttrs?.[detail.key]"
       :header-attrs="attrs"
       :errors="detailErrors"
-      @update:model-value="(rows) => updateRows(detail.key, rows, detailRowsOf(detail.key))"
+      @update:model-value="(rows) => updateRows(detail.key, rows)"
       @cell-change="(index, column) => validateCell(detail.key, index, column)"
+      @reshape="clearRowErrors(detail.key)"
       @fill-header="fillHeader"
     />
   </el-form>

@@ -44,6 +44,8 @@ const emit = defineEmits<{
   cellChange: [index: number, column: FormFieldSchema]
   /** fill 的目标是表头字段 */
   fillHeader: [path: string, value: JsonValue]
+  /** 增删、调序：行下标变了，按下标记的错误失效 */
+  reshape: []
 }>()
 
 const { t, locale } = useI18n()
@@ -99,13 +101,21 @@ function ruleFor(column: FormFieldSchema, index: number) {
   return quantityRule(column, from ? attrsOf(from, index) : null)
 }
 
+/**
+ * 最新的行：同一事件里控件会连发 update 与 change / pick，父组件回传新值之前 v-model 仍是旧值，
+ * 所有修改都基于这份同步维护的快照，避免后一个事件用旧行覆盖前一个
+ */
+let current = rows.value
+watch(rows, (list) => (current = list))
+
 function commit(next: Record<string, JsonValue>[]) {
+  current = next
   rows.value = next
 }
 
 /** 手动输入：记入 touched，清除该格错误由 SfForm 处理 */
 function updateCell(index: number, column: FormFieldSchema, value: JsonValue) {
-  const next = cloneJson(rows.value) as Record<string, JsonValue>[]
+  const next = cloneJson(current) as Record<string, JsonValue>[]
   setFieldValue(next[index]!, column.key, value)
   touched.add(cellId(keys.value[index]!, column.key))
   commit(next)
@@ -115,10 +125,10 @@ function updateCell(index: number, column: FormFieldSchema, value: JsonValue) {
 function changeCell(index: number, column: FormFieldSchema) {
   const rule = ruleFor(column, index)
   if (rule) {
-    const current = getFieldValue(rows.value[index]!, column.key)
-    const rounded = roundByRule(current, rule)
-    if (rounded !== undefined && rounded !== current) {
-      const next = cloneJson(rows.value) as Record<string, JsonValue>[]
+    const before = getFieldValue(current[index]!, column.key)
+    const rounded = roundByRule(before, rule)
+    if (rounded !== undefined && rounded !== before) {
+      const next = cloneJson(current) as Record<string, JsonValue>[]
       setFieldValue(next[index]!, column.key, rounded)
       commit(next)
     }
@@ -129,8 +139,9 @@ function changeCell(index: number, column: FormFieldSchema) {
 /** 选定引用：写值、记显示文本与属性、fill 带出、依赖该单位的数量列重新舍入 */
 function pickCell(index: number, column: FormFieldSchema, item: LookupItem | null) {
   const key = keys.value[index]!
-  const next = cloneJson(rows.value) as Record<string, JsonValue>[]
+  const next = cloneJson(current) as Record<string, JsonValue>[]
   const row = next[index]!
+  setFieldValue(row, column.key, item?.id ?? null)
   touched.add(cellId(key, column.key))
   const map = new Map(picked.value)
   if (item) {
@@ -155,17 +166,19 @@ function pickCell(index: number, column: FormFieldSchema, item: LookupItem | nul
 
 function addRow() {
   keys.value = [...keys.value, newKey()]
-  commit([...cloneJson(rows.value), createDetailRow(props.detail)])
+  emit('reshape')
+  commit([...cloneJson(current), createDetailRow(props.detail)])
 }
 
 function removeRow(index: number) {
   keys.value = keys.value.filter((_, i) => i !== index)
-  commit(cloneJson(rows.value).filter((_, i) => i !== index))
+  emit('reshape')
+  commit(cloneJson(current).filter((_, i) => i !== index))
 }
 
 function moveRow(index: number, offset: -1 | 1) {
   const target = index + offset
-  const next = cloneJson(rows.value) as Record<string, JsonValue>[]
+  const next = cloneJson(current) as Record<string, JsonValue>[]
   const order = [...keys.value]
   if (target < 0 || target >= next.length) {
     return
@@ -173,6 +186,7 @@ function moveRow(index: number, offset: -1 | 1) {
   ;[next[index], next[target]] = [next[target]!, next[index]!]
   ;[order[index], order[target]] = [order[target]!, order[index]!]
   keys.value = order
+  emit('reshape')
   commit(next)
 }
 
@@ -184,10 +198,11 @@ const cellEditable = (column: FormFieldSchema) =>
 function shownText(column: FormFieldSchema, index: number) {
   const row = rows.value[index]!
   const label = column.type === 'reference' ? labelOf(index, column) : null
+  const names = props.display?.[keys.value[index]!]?.[column.key]
   const text = formatFieldValue(column, getFieldValue(row, column.key), {
     t,
     locale: locale.value,
-    display: label ? { [column.key]: label } : null,
+    display: label ? { [column.key]: label } : names ? { [column.key]: names } : null,
   })
   return Array.isArray(text) ? text.join('、') : text
 }
@@ -251,7 +266,6 @@ const tableErrors = computed(() => {
               :model-value="(getFieldValue(item, column.key) as string | null | undefined) ?? null"
               :label="labelOf(index, column)"
               :extra="resolveExtra(column, item, headerValues)"
-              @update:model-value="(value) => updateCell(index, column, value)"
               @pick="(picked) => pickCell(index, column, picked)"
             />
             <SfFieldControl

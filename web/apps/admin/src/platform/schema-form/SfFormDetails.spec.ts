@@ -18,6 +18,7 @@ import type { ReferenceLookup } from '@/platform/schema-table/types'
 import { applyPick, lookupExtra } from './detail-paths'
 import { quantityRule, roundByRule } from './detail-quantity'
 import SfForm from './SfForm.vue'
+import SfReferenceSelect from './SfReferenceSelect.vue'
 
 const schema = formSample as unknown as FormSchema
 const record = recordSample as unknown as RecordData
@@ -113,6 +114,56 @@ describe('SfForm 明细子表', () => {
     ).toBeNull()
     expect(lookup).not.toHaveBeenCalled()
     wrapper.unmount()
+  })
+})
+
+describe('明细子表的事件顺序与错误', () => {
+  it('选定引用：同一事件里先 update 再 pick，选中的 id 不被旧行覆盖', async () => {
+    const { wrapper, values } = mountForm()
+    await flushPromises()
+    const select = wrapper.findAllComponents(SfReferenceSelect)[0]!
+    select.vm.$emit('update:modelValue', 'new-child')
+    select.vm.$emit('pick', {
+      id: 'new-child',
+      label: '新物料',
+      attrs: { scale: 1, roundingRule: 'down' },
+    })
+    await flushPromises()
+    expect(rowsOf(values)[0]!.childMaterialId).toBe('new-child')
+    expect(rowsOf(values)[0]!.qty).toBe('2')
+  })
+
+  it('增删、调序后清除该子表按行下标记的错误', async () => {
+    const { wrapper } = mountForm()
+    const form = wrapper.vm as unknown as {
+      validate: () => boolean
+      setErrors: (list: unknown[]) => void
+    }
+    form.setErrors([
+      { field: 'lines[0].qty', code: 'validation.required', messageKey: 'validation.required' },
+    ])
+    await flushPromises()
+    expect(wrapper.find('[data-cell="0.qty"]').text()).toContain('必填')
+    await wrapper.find('[data-action="add-row"]').trigger('click')
+    expect(wrapper.find('[data-cell="0.qty"]').text()).not.toContain('必填')
+  })
+
+  it('只读附件列显示 detailDisplay 中的文件名', async () => {
+    const column = { key: 'files', type: 'attachment', source: 'system', label: '附件' } as const
+    const form: FormSchema = {
+      ...schema,
+      details: [{ ...detail, fields: [column] }],
+    }
+    const wrapper = mount(SfForm, {
+      props: {
+        schema: form,
+        modelValue: { lines: [{ id: 'r1', files: ['f1'] }] },
+        detailDisplay: { lines: { r1: { files: ['图纸.pdf'] } } },
+      },
+      global: { plugins: [ElementPlus, i18n] },
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('图纸.pdf')
   })
 })
 
