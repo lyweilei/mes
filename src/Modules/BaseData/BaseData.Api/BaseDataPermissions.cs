@@ -18,6 +18,12 @@ internal static class BaseDataPermissions
     public const string DefectItemDelete = "basedata.defect_item.delete";
     public const string DefectItemExport = "basedata.defect_item.export";
 
+    public const string ProcessView = "basedata.process.view";
+    public const string ProcessCreate = "basedata.process.create";
+    public const string ProcessUpdate = "basedata.process.update";
+    public const string ProcessDelete = "basedata.process.delete";
+    public const string ProcessExport = "basedata.process.export";
+
     public const string BomView = "basedata.bom.view";
     public const string BomCreate = "basedata.bom.create";
     public const string BomUpdate = "basedata.bom.update";
@@ -60,6 +66,11 @@ internal static class BaseDataPermissions
         new(DefectItemUpdate) { PresetRoles = [PresetRoles.ProcessEngineer] },
         new(DefectItemDelete) { PresetRoles = [PresetRoles.ProcessEngineer] },
         new(DefectItemExport) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor] },
+        new(ProcessView) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor, PresetRoles.ShopWorker] },
+        new(ProcessCreate) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(ProcessUpdate) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(ProcessDelete) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(ProcessExport) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor] },
         new(BomView) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor, PresetRoles.ShopWorker] },
         new(BomCreate) { PresetRoles = [PresetRoles.ProcessEngineer] },
         new(BomUpdate) { PresetRoles = [PresetRoles.ProcessEngineer] },

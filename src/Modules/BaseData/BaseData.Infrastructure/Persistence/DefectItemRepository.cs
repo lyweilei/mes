@@ -56,14 +56,6 @@ internal sealed class DefectItemRepository(BaseDataDbContext db) : IDefectItemRe
     }
 }
 
-/// <summary>
-/// 不良品项引用的默认实现：工序（BE-209）与报工上线前没有引用方，恒为未引用；相应模块接入时替换。
-/// </summary>
-internal sealed class NoDefectItemReferences : IDefectItemReferences
-{
-    public Task<bool> IsReferencedAsync(Guid defectItemId, CancellationToken cancellationToken) => Task.FromResult(false);
-}
-
 /// <summary>不良品项的显示名（引用字段的 <c>display</c>，如工序的不良品项多选）：「编号 名称」，已停用的也照常返回。</summary>
 internal sealed class DefectItemDisplayResolver(BaseDataDbContext db) : IReferenceDisplayResolver
 {
