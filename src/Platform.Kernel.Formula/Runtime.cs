@@ -354,9 +354,26 @@ internal static class FormulaRuntime
             DateUnit.Minute => span.Ticks / TimeSpan.TicksPerMinute,
             DateUnit.Hour => span.Ticks / TimeSpan.TicksPerHour,
             DateUnit.Day => span.Ticks / TimeSpan.TicksPerDay,
-            DateUnit.Month => WholeMonths(DateOnly.FromDateTime(start.Value.UtcDateTime), DateOnly.FromDateTime(end.Value.UtcDateTime)),
-            _ => WholeMonths(DateOnly.FromDateTime(start.Value.UtcDateTime), DateOnly.FromDateTime(end.Value.UtcDateTime)) / 12,
+            DateUnit.Month => WholeMonths(start.Value.UtcDateTime, end.Value.UtcDateTime),
+            _ => WholeMonths(start.Value.UtcDateTime, end.Value.UtcDateTime) / 12,
         };
+    }
+
+    private static int WholeMonths(DateTime start, DateTime end)
+    {
+        var months = ((end.Year - start.Year) * 12) + (end.Month - start.Month);
+        var endRest = (end.Day, end.TimeOfDay);
+        var startRest = (start.Day, start.TimeOfDay);
+        if (months > 0 && endRest.CompareTo(startRest) < 0)
+        {
+            months--;
+        }
+        else if (months < 0 && endRest.CompareTo(startRest) > 0)
+        {
+            months++;
+        }
+
+        return months;
     }
 
     private static int WholeMonths(DateOnly start, DateOnly end)

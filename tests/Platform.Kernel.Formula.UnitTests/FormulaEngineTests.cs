@@ -227,6 +227,14 @@ public sealed class FormulaEngineTests
         Run("DATEDIFF([start_at], [end_at], \"hour\")", FieldType.Decimal, ("start_at", _now), ("end_at", _now.AddMinutes(150))).ShouldBe(2m);
 
     [Fact]
+    public void DateTimeDiff_Months_ConsidersTimeOfDay()
+    {
+        var start = new DateTimeOffset(2026, 1, 15, 23, 0, 0, TimeSpan.Zero);
+        Run("DATEDIFF([start_at], [end_at], \"month\")", FieldType.Integer, ("start_at", start), ("end_at", start.AddMonths(1).AddHours(-23))).ShouldBe(0L);
+        Run("DATEDIFF([start_at], [end_at], \"month\")", FieldType.Integer, ("start_at", start), ("end_at", start.AddMonths(1))).ShouldBe(1L);
+    }
+
+    [Fact]
     public void FunctionNames_AreCaseInsensitive_FieldKeysAreNot()
     {
         Run("round(1.5, 0)", FieldType.Decimal).ShouldBe(2m);

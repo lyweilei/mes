@@ -75,7 +75,7 @@ public class DefectItemApiTests(BaseDataHostFixture fixture)
         using var response = await client.PutAsJsonAsync(
             $"{Items}/{created["id"]!.GetValue<Guid>()}", new { version = created["version"]!.GetValue<long>(), values = new { code = "D-OTHER", name = "A" } }, CancellationToken);
 
-        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
     }
 
     [Fact]

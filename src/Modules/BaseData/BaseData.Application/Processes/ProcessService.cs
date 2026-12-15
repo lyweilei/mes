@@ -5,6 +5,7 @@ using BaseData.Contracts.Users;
 using BaseData.Domain.Processes;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Errors;
+using Platform.Kernel.Attachments;
 using Platform.Kernel.Errors;
 using Platform.Kernel.Forms;
 using Platform.Kernel.Lists;
@@ -32,12 +33,13 @@ public sealed class ProcessService(
     IFieldAccessProvider fieldAccess,
     IFormLayoutProvider formLayouts,
     IEnumerable<IReferenceDisplayResolver> referenceResolvers,
+    IAttachmentService attachments,
     IDynamicListService listService,
     ITenantContext tenantContext,
     TimeProvider timeProvider)
 {
-    private static readonly RowKind _reportUsers = new(ProcessFields.ReportUsers, ProcessRowFields.UserId);
-    private static readonly RowKind _defectItems = new(ProcessFields.DefectItems, ProcessRowFields.DefectItemId);
+    private static readonly RowKind _reportUsers = new(ProcessFields.ReportUsers, ProcessRowFields.UserId, ProcessReportUserObject.Code);
+    private static readonly RowKind _defectItems = new(ProcessFields.DefectItems, ProcessRowFields.DefectItemId, ProcessDefectItemObject.Code);
 
     public async Task<Result<RecordData>> GetAsync(Guid id, CancellationToken cancellationToken)
     {
@@ -161,7 +163,7 @@ public sealed class ProcessService(
             return headerExt.Error;
         }
 
-        var extReferences = await ReferenceExistence.CheckAsync(referenceResolvers, fields.Header, headerExt.Value, null, cancellationToken).ConfigureAwait(false);
+        var extReferences = await CheckExtAsync(ProcessObject.Code, fields.Header, headerExt.Value, null, cancellationToken).ConfigureAwait(false);
         if (extReferences.IsFailure)
         {
             return extReferences.Error;
@@ -313,7 +315,7 @@ public sealed class ProcessService(
                         return headerExt.Error;
                     }
 
-                    var extReferences = await ReferenceExistence.CheckAsync(referenceResolvers, fields.Header, headerExt.Value, process.Ext, token).ConfigureAwait(false);
+                    var extReferences = await CheckExtAsync(ProcessObject.Code, fields.Header, headerExt.Value, process.Ext, token).ConfigureAwait(false);
                     if (extReferences.IsFailure)
                     {
                         return extReferences.Error;
@@ -440,6 +442,17 @@ public sealed class ProcessService(
         values.TryGetValue(key, out var value) && value.ValueKind != JsonValueKind.Null;
 
     /// <summary>读出提交的子表行：解析目标 ID，行的 <c>ext</c> 与既有行合并并检查引用。</summary>
+    private async Task<Result> CheckExtAsync(string objectCode, ObjectFieldSet fields, JsonObject ext, JsonObject? original, CancellationToken cancellationToken)
+    {
+        var references = await ReferenceExistence.CheckAsync(referenceResolvers, fields, ext, original, cancellationToken).ConfigureAwait(false);
+        if (references.IsFailure)
+        {
+            return references.Error;
+        }
+
+        return await AttachmentFieldValues.CheckAsync(attachments, objectCode, fields, ext, original, cancellationToken).ConfigureAwait(false);
+    }
+
     private async Task<Result<IReadOnlyList<RowDraft>>> ReadRowsAsync(
         IReadOnlyDictionary<string, JsonElement> values, RowKind kind, Dictionary<Guid, IProcessRow> existing, ObjectFieldSet rowFields, CancellationToken cancellationToken)
     {
@@ -464,7 +477,7 @@ public sealed class ProcessService(
                 return ext.Error;
             }
 
-            var extReferences = await ReferenceExistence.CheckAsync(referenceResolvers, rowFields, ext.Value, original?.Ext, cancellationToken).ConfigureAwait(false);
+            var extReferences = await CheckExtAsync(kind.ObjectCode, rowFields, ext.Value, original?.Ext, cancellationToken).ConfigureAwait(false);
             if (extReferences.IsFailure)
             {
                 return extReferences.Error;
@@ -722,7 +735,7 @@ public sealed class ProcessService(
 
     private sealed record ProcessFieldSets(ObjectFieldSet Header, ObjectFieldSet ReportUser, ObjectFieldSet DefectItem);
 
-    private sealed record RowKind(string Key, string TargetField);
+    private sealed record RowKind(string Key, string TargetField, string ObjectCode);
 
     private sealed record RowDraft(int Index, Guid? Id, Guid TargetId, JsonObject Ext, RowKind Kind);
 }

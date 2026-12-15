@@ -301,6 +301,11 @@ public sealed class DefectItemService(
             // 同时被他人删除
             return AppError.NotFound();
         }
+        catch (DefectItemReferencedException)
+        {
+            // 判定后、删除前被工序引用
+            return CommonErrors.RecordReferenced;
+        }
     }
 
     private async Task<Result> CheckExtAsync(ObjectFieldSet fields, JsonObject ext, JsonObject? original, CancellationToken cancellationToken)

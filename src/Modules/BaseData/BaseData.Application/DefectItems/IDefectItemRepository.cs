@@ -38,3 +38,7 @@ public interface IDefectItemReferences
 {
     Task<bool> IsReferencedAsync(Guid defectItemId, CancellationToken cancellationToken);
 }
+
+/// <summary>删除时并发出现了引用（如工序刚保存了该不良品项），被外键拦下。</summary>
+public sealed class DefectItemReferencedException(Exception innerException)
+    : Exception("不良品项已被引用。", innerException);

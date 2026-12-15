@@ -53,6 +53,10 @@ internal sealed class DefectItemRepository(BaseDataDbContext db) : IDefectItemRe
         {
             throw new DefectItemCodeDuplicatedException(exception);
         }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
+        {
+            throw new DefectItemReferencedException(exception);
+        }
     }
 }
 
