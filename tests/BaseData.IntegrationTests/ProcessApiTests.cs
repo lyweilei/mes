@@ -113,6 +113,26 @@ public class ProcessApiTests(BaseDataHostFixture fixture)
     }
 
     [Fact]
+    public async Task Update_RowReassignedToDisabledTargetOfAnotherRow_IsRejected()
+    {
+        using var client = fixture.CreateClient();
+        var a = await CreateUserAsync(client, "u-ra", "甲");
+        var b = await CreateUserAsync(client, "u-rb", "乙");
+        var created = await CreateAsync(client, "P-REASSIGN", "车削", reportUsers: [a, b]);
+        var rowA = created["values"]!["reportUsers"]!.AsArray().Single(row => row!["userId"]!.GetValue<Guid>() == a)!["id"]!.GetValue<Guid>();
+        await SetUserEnabledAsync(client, b, false);
+
+        // 乙所在行被删除，甲所在行改选为已停用的乙：属于改选，须拒绝
+        using var response = await client.PutAsJsonAsync(
+            $"{Processes}/{created["id"]!.GetValue<Guid>()}",
+            new { version = created["version"]!.GetValue<long>(), values = new { reportUsers = new object[] { new { id = rowA, userId = b } } } },
+            CancellationToken);
+
+        response.StatusCode.ShouldNotBe(HttpStatusCode.OK);
+        (await response.Content.ReadAsStringAsync(CancellationToken)).ShouldContain("common.record.disabled");
+    }
+
+    [Fact]
     public async Task Update_SubTablesOmitted_KeepsRows()
     {
         using var client = fixture.CreateClient();

@@ -347,8 +347,8 @@ public sealed class ProcessService(
                     var prepared = await PrepareAsync(
                         users.Value,
                         defects.Value,
-                        [.. process.ReportUsers.Select(row => row.UserId)],
-                        [.. process.DefectItems.Select(row => row.DefectItemId)],
+                        process.ReportUsers.ToDictionary(row => row.Id, row => row.UserId),
+                        process.DefectItems.ToDictionary(row => row.Id, row => row.DefectItemId),
                         token).ConfigureAwait(false);
                     if (prepared.IsFailure)
                     {
@@ -494,12 +494,12 @@ public sealed class ProcessService(
 
     /// <summary>业务校验：同一子表目标不重复；目标须存在；新选用 / 改选的目标须启用。读事务内调用。</summary>
     private async Task<Result> PrepareAsync(
-        IReadOnlyList<RowDraft> users, IReadOnlyList<RowDraft> defects, IReadOnlyCollection<Guid> currentUsers, IReadOnlyCollection<Guid> currentDefects, CancellationToken cancellationToken)
+        IReadOnlyList<RowDraft> users, IReadOnlyList<RowDraft> defects, Dictionary<Guid, Guid> currentUsers, Dictionary<Guid, Guid> currentDefects, CancellationToken cancellationToken)
     {
         var userRefs = await repository.FindUsersAsync([.. users.Select(draft => draft.TargetId).Distinct()], cancellationToken).ConfigureAwait(false);
         var defectRefs = await repository.FindDefectItemsAsync([.. defects.Select(draft => draft.TargetId).Distinct()], cancellationToken).ConfigureAwait(false);
 
-        foreach (var (drafts, current, exists, enabledName) in new (IReadOnlyList<RowDraft>, IReadOnlyCollection<Guid>, Func<Guid, bool>, Func<Guid, (bool Enabled, string Name)>)[]
+        foreach (var (drafts, current, exists, enabledName) in new (IReadOnlyList<RowDraft>, Dictionary<Guid, Guid>, Func<Guid, bool>, Func<Guid, (bool Enabled, string Name)>)[]
         {
             (users, currentUsers, userRefs.ContainsKey, id => (userRefs[id].IsEnabled, userRefs[id].Name)),
             (defects, currentDefects, defectRefs.ContainsKey, id => (defectRefs[id].IsEnabled, defectRefs[id].Name)),
@@ -520,7 +520,7 @@ public sealed class ProcessService(
                 }
 
                 var (enabled, name) = enabledName(draft.TargetId);
-                var unchanged = draft.Id is not null && current.Contains(draft.TargetId);
+                var unchanged = draft.Id is { } rowId && current.TryGetValue(rowId, out var original) && original == draft.TargetId;
                 if (!enabled && !unchanged)
                 {
                     return new AppError(CommonErrors.RecordDisabled, new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = name });

@@ -109,6 +109,12 @@ public sealed class BaseDataModule : IAppModule
     public IEnumerable<AttachmentObjectDefinition> AttachmentObjects =>
     [
         new(MaterialObject.Code, BaseDataPermissions.MaterialView, BaseDataPermissions.MaterialUpdate),
+        new(DefectItemObject.Code, BaseDataPermissions.DefectItemView, BaseDataPermissions.DefectItemUpdate),
+
+        // 工序及其子表（报工人员、不良品项）的附件字段随工序的查看 / 修改权限
+        new(ProcessObject.Code, BaseDataPermissions.ProcessView, BaseDataPermissions.ProcessUpdate),
+        new(ProcessReportUserObject.Code, BaseDataPermissions.ProcessView, BaseDataPermissions.ProcessUpdate),
+        new(ProcessDefectItemObject.Code, BaseDataPermissions.ProcessView, BaseDataPermissions.ProcessUpdate),
     ];
 
     public IEnumerable<BusinessObjectDefinition> BusinessObjects =>
