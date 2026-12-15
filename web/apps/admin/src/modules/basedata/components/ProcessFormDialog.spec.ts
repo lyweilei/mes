@@ -190,4 +190,33 @@ describe('ProcessFormDialog', () => {
     expect('reportUsers' in request.values).toBe(false)
     expect(request.values.defectItems).toEqual([{ id: 'di1', defectItemId: 'd1' }])
   })
+
+  it('目标列只读时：显示已选项但不可改，保存不提交该子表', async () => {
+    const readonlyColumn = {
+      ...schema,
+      details: [
+        schema.details![0]!,
+        {
+          ...schema.details![1]!,
+          fields: schema.details![1]!.fields.map((column) => ({ ...column, readonly: true })),
+        },
+      ],
+    } as FormSchema
+    const api = fakeApi(record(false))
+    api.kernel.getFormSchema.mockResolvedValue(readonlyColumn)
+    mountDialog('p1', api)
+    await settle()
+    // 不良品项多选被禁用，已选项仍显示
+    expect(document.body.querySelectorAll('.el-select__wrapper.is-disabled')).toHaveLength(1)
+    expect(document.body.textContent).toContain(
+      t('ui.basedata.process.pick_disabled', { label: 'D01 划伤' }),
+    )
+    await save()
+    const [, request] = (api.basedata.updateProcess.mock.calls[0] ?? []) as unknown as [
+      string,
+      { values: Record<string, unknown> },
+    ]
+    expect('defectItems' in request.values).toBe(false)
+    expect(request.values.reportUsers).toEqual([])
+  })
 })

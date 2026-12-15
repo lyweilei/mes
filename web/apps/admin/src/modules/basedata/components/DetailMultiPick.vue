@@ -17,6 +17,8 @@ const props = defineProps<{
   /** 已选但已停用的目标 ID */
   disabledIds?: ReadonlySet<string>
   placeholder?: string
+  /** 只读：显示已选项，不可修改 */
+  disabled?: boolean
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string[]] }>()
 
@@ -75,6 +77,7 @@ const options = computed(() => {
   <el-select
     :model-value="modelValue"
     multiple
+    :disabled="disabled"
     filterable
     remote
     collapse-tags-tooltip

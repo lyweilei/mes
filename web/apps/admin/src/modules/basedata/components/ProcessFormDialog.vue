@@ -27,6 +27,7 @@ import {
   selectedTargets,
   type DetailKind,
 } from '../pages/process-api'
+import { referenceLookup } from '../pages/reference-lookup'
 import DetailMultiPick from './DetailMultiPick.vue'
 
 /** 乐观并发冲突（BE-014）：别人已改过这条记录 */
@@ -46,6 +47,7 @@ const emit = defineEmits<{ saved: [record: RecordData] }>()
 const { t } = useI18n()
 const api = useApi()
 const form = useTemplateRef<InstanceType<typeof SfForm>>('form')
+const lookup = referenceLookup(api)
 const userLookup = reportUserLookup(api)
 const defectLookup = defectItemLookup(api)
 
@@ -90,18 +92,24 @@ function rowInfo(kind: DetailKind) {
   return { labels, disabled }
 }
 /**
- * 子表的目标列是否对当前用户可见：字段权限把它隐藏后，已有的行只剩 id，没法知道选了谁。
- * 这种子表不显示控件，保存时也不提交（服务端把未提交的子表视为未修改），否则会被当成「全部取消」而删光。
+ * 子表目标列的字段权限（契约 §4.4）：
+ * - 被隐藏：已有行只剩 id，没法知道选了谁——不显示控件，保存也不提交该子表（服务端视为未修改），否则会被当成全部取消而删光；
+ * - 只读（或整个子表只读）：显示已选项但不可改，保存同样不提交（服务端会拒绝只读列上的新增）。
  */
-const editable = (kind: DetailKind): boolean =>
-  schema.value?.details?.some(
-    (detail) =>
-      detail.key === kind.key &&
-      detail.readonly !== true &&
-      detail.fields.some((column) => column.key === kind.column),
-  ) === true
-const usersEditable = computed(() => editable(REPORT_USERS))
-const defectsEditable = computed(() => editable(DEFECT_ITEMS))
+function access(kind: DetailKind): { visible: boolean; locked: boolean } {
+  const detail = schema.value?.details?.find((item) => item.key === kind.key)
+  const column = detail?.fields.find((item) => item.key === kind.column)
+  return {
+    visible: column !== undefined && column.hidden !== true,
+    locked: detail?.readonly === true || column?.readonly === true,
+  }
+}
+const usersAccess = computed(() => access(REPORT_USERS))
+const defectsAccess = computed(() => access(DEFECT_ITEMS))
+const submittable = (kind: DetailKind): boolean => {
+  const { visible, locked } = access(kind)
+  return visible && !locked
+}
 const userInfo = computed(() => rowInfo(REPORT_USERS))
 const defectInfo = computed(() => rowInfo(DEFECT_ITEMS))
 
@@ -150,7 +158,7 @@ async function save(): Promise<void> {
     return
   }
   detailErrors.value = []
-  if (usersEditable.value && scope.value === 'specified' && userIds.value.length === 0) {
+  if (submittable(REPORT_USERS) && scope.value === 'specified' && userIds.value.length === 0) {
     detailErrors.value = [
       { field: REPORT_USERS.key, code: 'validation.required', messageKey: 'validation.required' },
     ]
@@ -167,10 +175,10 @@ async function save(): Promise<void> {
     [DEFECT_ITEMS.key]: rebuildRows(defectIds.value, original[DEFECT_ITEMS.key], DEFECT_ITEMS),
   }
   const request = toSaveRequest(schema.value, submit, record.value?.version)
-  if (!usersEditable.value) {
+  if (!submittable(REPORT_USERS)) {
     delete request.values[REPORT_USERS.key]
   }
-  if (!defectsEditable.value) {
+  if (!submittable(DEFECT_ITEMS)) {
     delete request.values[DEFECT_ITEMS.key]
   }
   saving.value = true
@@ -234,6 +242,7 @@ watch(
           :schema="headerSchema"
           :display="record?.display"
           :original="record?.values"
+          :lookup="lookup"
         />
         <el-form
           label-position="right"
@@ -242,11 +251,15 @@ watch(
           @submit.prevent
         >
           <el-form-item
-            v-if="usersEditable"
+            v-if="usersAccess.visible"
             :label="t('ui.basedata.process.tab.report_users')"
             :error="errorOf(REPORT_USERS)"
           >
-            <el-radio-group v-model="scope" class="process-form__scope">
+            <el-radio-group
+              v-model="scope"
+              class="process-form__scope"
+              :disabled="usersAccess.locked"
+            >
               <el-radio value="all">{{ t('ui.basedata.process.report_users_all') }}</el-radio>
               <el-radio value="specified">{{
                 t('ui.basedata.process.report_users_specified')
@@ -255,6 +268,7 @@ watch(
             <DetailMultiPick
               v-if="scope === 'specified'"
               v-model="userIds"
+              :disabled="usersAccess.locked"
               class="process-form__pick"
               :lookup="userLookup"
               :labels="userInfo.labels"
@@ -262,12 +276,13 @@ watch(
             />
           </el-form-item>
           <el-form-item
-            v-if="defectsEditable"
+            v-if="defectsAccess.visible"
             :label="t('ui.basedata.process.tab.defect_items')"
             :error="errorOf(DEFECT_ITEMS)"
           >
             <DetailMultiPick
               v-model="defectIds"
+              :disabled="defectsAccess.locked"
               :lookup="defectLookup"
               :labels="defectInfo.labels"
               :disabled-ids="defectInfo.disabled"
