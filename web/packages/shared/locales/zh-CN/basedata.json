@@ -125,8 +125,6 @@
   "ui.basedata.bom.confirm.delete": "确定删除 BOM「{code}」吗？",
   "ui.basedata.bom.confirm.new_version": "确定基于 BOM「{code}」新建版本吗？将复制为一个草稿。",
   "ui.basedata.bom.confirm.submit": "确定提交 BOM「{code}」审核吗？",
-  "ui.basedata.bom.department.placeholder": "请选择部门",
-  "ui.basedata.bom.department.title": "选择发起部门",
   "ui.basedata.bom.dialog.create": "新增 BOM",
   "ui.basedata.bom.dialog.edit": "编辑 BOM",
   "ui.basedata.bom.dialog.view": "查看 BOM",

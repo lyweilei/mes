@@ -1,7 +1,6 @@
 <script setup lang="ts">
 // BOM（FE-210，F-B06）：Schema 表格 + 表头/明细子表表单（Schema 渲染）；多级展开、反查是 Schema 表达不了的部分，用抽屉组件。
 // 页面 key basedata.bom.list，菜单路由 /basedata/bom；按钮级权限用 v-permission，状态相关的行操作按 BOM 状态显示（后端状态机兜底）。
-import { isProblemDetails } from '@mes/api-client'
 import type { FormMode, ListSchema, RecordData } from '@mes/shared'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ref, shallowRef, useTemplateRef } from 'vue'
@@ -15,13 +14,9 @@ import RecordChangeDrawer from '@/platform/audit/RecordChangeDrawer.vue'
 import SfTable from '@/platform/schema-table/SfTable.vue'
 
 import BomExpandDrawer from '../components/BomExpandDrawer.vue'
-import BomSubmitDepartmentDialog from '../components/BomSubmitDepartmentDialog.vue'
 import BomFormDialog from '../components/BomFormDialog.vue'
 import BomWhereUsedDrawer from '../components/BomWhereUsedDrawer.vue'
 import { BOM_OBJECT, BOM_STATUS, bomListSource, referenceLookup } from './bom-api'
-
-/** 发起人属于多个部门，需选择发起部门（kernel.approval.department_required） */
-const DEPARTMENT_REQUIRED = 'kernel.approval.department_required'
 
 const { t } = useI18n()
 const api = useApi()
@@ -44,8 +39,6 @@ const whereUsedMaterial = ref<string | null>(null)
 const whereUsedLabel = ref('')
 const historyOpen = ref(false)
 const historyId = ref<string | null>(null)
-const departmentOpen = ref(false)
-const submitting = shallowRef<RecordData | null>(null)
 
 async function loadSchema(): Promise<void> {
   schemaFailed.value = false
@@ -124,35 +117,14 @@ async function remove(row: RecordData): Promise<void> {
 
 async function submit(row: RecordData): Promise<void> {
   if (await confirmAction('ui.basedata.bom.confirm.submit', row)) {
-    await doSubmit(row)
-  }
-}
-
-/** 提交审核；后端要求选择发起部门时弹出选择，选定后带上部门重新提交 */
-async function doSubmit(row: RecordData, departmentId?: string): Promise<void> {
-  try {
-    const result = await api.basedata.submitBom(row.id, { departmentId })
-    ElMessage.success(
-      t(
+    await run(async () => {
+      const result = await api.basedata.submitBom(row.id)
+      return t(
         result.status === BOM_STATUS.active
           ? 'ui.basedata.bom.message.activated'
           : 'ui.basedata.bom.message.submitted',
-      ),
-    )
-    await table.value?.reload()
-  } catch (error) {
-    if (isProblemDetails(error) && error.code === DEPARTMENT_REQUIRED && !departmentId) {
-      submitting.value = row
-      departmentOpen.value = true
-      return
-    }
-    notifyError(error, t)
-  }
-}
-
-function submitWithDepartment(departmentId: string): void {
-  if (submitting.value) {
-    void doSubmit(submitting.value, departmentId)
+      )
+    })
   }
 }
 
@@ -267,7 +239,6 @@ void loadSchema()
       :mode="formMode"
       @saved="table?.reload()"
     />
-    <BomSubmitDepartmentDialog v-model:open="departmentOpen" @confirm="submitWithDepartment" />
     <BomExpandDrawer v-model:open="expandOpen" :bom-id="expandId" :bom-code="expandCode" />
     <BomWhereUsedDrawer
       v-model:open="whereUsedOpen"

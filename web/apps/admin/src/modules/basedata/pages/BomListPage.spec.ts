@@ -68,11 +68,6 @@ function fakeApi(rows: RecordData[]) {
         }),
       ),
       getBomWhereUsed: vi.fn(() => Promise.resolve({ items: [], total: 0, page: 1, pageSize: 20 })),
-      listDepartments: vi.fn(() =>
-        Promise.resolve({
-          items: [{ id: 'dep1', name: '工艺部', isEnabled: true }],
-        }),
-      ),
       lookupMaterials: vi.fn(() => Promise.resolve({ items: [], total: 0, page: 1, pageSize: 20 })),
     },
   }
@@ -177,36 +172,7 @@ describe('BomListPage', () => {
     await settle()
     click(t('common.action.confirm'), document.body.querySelector('.el-message-box')!)
     await settle()
-    expect(api.basedata.submitBom).toHaveBeenCalledWith('d1', { departmentId: undefined })
-  })
-
-  it('多部门发起人：后端要求部门时弹出选择，选定后带部门重新提交', async () => {
-    const api = fakeApi([row('d1', 'draft')])
-    api.basedata.submitBom.mockRejectedValueOnce({
-      status: 422,
-      code: 'kernel.approval.department_required',
-      messageKey: 'error.kernel.approval.department_required',
-      traceId: 't',
-    })
-    mountPage(api)
-    await settle()
-    click(t('action.basedata.bom.submit'))
-    await settle()
-    click(t('common.action.confirm'), document.body.querySelector('.el-message-box')!)
-    await settle()
-    expect(api.basedata.listDepartments).toHaveBeenCalled()
-    const dialog = document.body.querySelector('.bom-department__select')!
-    ;(dialog.querySelector('.el-select__wrapper') as HTMLElement).click()
-    await settle()
-    const option = [...document.body.querySelectorAll('.el-select-dropdown__item')].find((e) =>
-      e.textContent?.includes('工艺部'),
-    ) as HTMLElement
-    option.click()
-    await settle()
-    const footer = document.body.querySelector('.el-dialog__footer')!
-    click(t('action.basedata.bom.submit'), footer)
-    await settle()
-    expect(api.basedata.submitBom).toHaveBeenLastCalledWith('d1', { departmentId: 'dep1' })
+    expect(api.basedata.submitBom).toHaveBeenCalledWith('d1')
   })
 
   it('失效、新建版本分别调用对应接口', async () => {
