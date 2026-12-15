@@ -1194,33 +1194,9 @@ public sealed class BomService(
             ["uomName"] = JsonSerializer.SerializeToElement(unit.Name),
         };
 
-    /// <summary>
-    /// 手工编码方式下新版本的编码：「基础编码-版本号」。来源编码若已以「-来源版本号」结尾先去掉，避免逐版本越拼越长；
-    /// 超过编码长度上限时截短基础编码（版本号唯一，所以编码仍是唯一的）。
-    /// </summary>
-    public static string VersionCode(string sourceCode, string sourceVersionNo, string versionNo)
-    {
-        ArgumentNullException.ThrowIfNull(sourceCode);
-        ArgumentNullException.ThrowIfNull(sourceVersionNo);
-        ArgumentNullException.ThrowIfNull(versionNo);
-
-        var suffix = "-" + versionNo;
-        var previous = "-" + sourceVersionNo;
-        var baseCode = sourceCode.Length > previous.Length && sourceCode.EndsWith(previous, StringComparison.Ordinal)
-            ? sourceCode[..^previous.Length]
-            : sourceCode;
-        var room = Bom.CodeMaxLength - suffix.Length;
-        if (baseCode.Length > room)
-        {
-            baseCode = baseCode[..Math.Max(room, 0)];
-            if (baseCode.Length > 0 && char.IsHighSurrogate(baseCode[^1]))
-            {
-                baseCode = baseCode[..^1];
-            }
-        }
-
-        return baseCode + suffix;
-    }
+    /// <summary>手工编码方式下新版本的编码：「基础编码-版本号」（规则见 <see cref="VersionedCodes"/>）。</summary>
+    public static string VersionCode(string sourceCode, string sourceVersionNo, string versionNo) =>
+        VersionedCodes.Compose(sourceCode, sourceVersionNo, versionNo, Bom.CodeMaxLength);
 
     /// <summary>候选项与显示用的物料名：「编码 名称」。</summary>
     public static string MaterialLabel(Material material)

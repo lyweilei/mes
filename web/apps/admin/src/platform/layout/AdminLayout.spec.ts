@@ -22,7 +22,12 @@ const menus: MenuNode[] = [
     titleKey: 'menu.basedata.root',
     route: null,
     children: [
-      { code: 'basedata.routing', titleKey: 'menu.basedata.routing', route: '/m', children: [] },
+      {
+        code: 'basedata.pending_demo',
+        titleKey: 'menu.basedata.pending_demo',
+        route: '/m',
+        children: [],
+      },
     ],
   },
 ]
@@ -100,7 +105,7 @@ describe('AdminLayout', () => {
     expect(text).toContain(t('common.nav.home'))
     // 有文案的菜单显示文案；缺文案的退回显示代码
     expect(text).toContain(t('menu.basedata.root'))
-    expect(text).toContain('basedata.routing')
+    expect(text).toContain('basedata.pending_demo')
     expect(text).toContain(t('common.nav.dev_pages'))
   })
 

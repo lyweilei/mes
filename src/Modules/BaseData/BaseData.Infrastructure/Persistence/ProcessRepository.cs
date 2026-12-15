@@ -101,10 +101,11 @@ internal sealed class ProcessRepository(BaseDataDbContext db) : IProcessReposito
     }
 }
 
-/// <summary>工序引用的默认实现：工艺路线（BE-210）上线前没有引用方，恒为未引用；接入时替换。</summary>
-internal sealed class NoProcessReferences : IProcessReferences
+/// <summary>工序被工艺路线的工序行引用后不可删除，只能停用（F-B04）。报工引用（Phase 2）接入时再叠加。</summary>
+internal sealed class ProcessReferences(BaseDataDbContext db) : IProcessReferences
 {
-    public Task<bool> IsReferencedAsync(Guid processId, CancellationToken cancellationToken) => Task.FromResult(false);
+    public Task<bool> IsReferencedAsync(Guid processId, CancellationToken cancellationToken) =>
+        db.RoutingSteps.AnyAsync(step => step.ProcessId == processId, cancellationToken);
 }
 
 /// <summary>不良品项被工序选择后不可删除，只能停用（F-B11）。报工引用（Phase 2）接入时再叠加。</summary>
