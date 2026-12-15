@@ -11657,10 +11657,6 @@
           "materialName",
           "materialType",
           "uomName",
-          "qty",
-          "lossRate",
-          "isKeyPart",
-          "cumulativeQty",
           "hasChildren"
         ],
         "type": "object",
@@ -11705,16 +11701,20 @@
             "type": "string"
           },
           "qty": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "lossRate": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "isKeyPart": {
-            "type": "boolean"
+            "type": "boolean",
+            "nullable": true
           },
           "cumulativeQty": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "hasChildren": {
             "type": "boolean"
@@ -11777,10 +11777,7 @@
           "parentMaterialId",
           "parentMaterialCode",
           "parentMaterialName",
-          "lineNo",
-          "qty",
-          "lossRate",
-          "isKeyPart"
+          "lineNo"
         ],
         "type": "object",
         "properties": {
@@ -11816,13 +11813,16 @@
             "format": "int32"
           },
           "qty": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "lossRate": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "isKeyPart": {
-            "type": "boolean"
+            "type": "boolean",
+            "nullable": true
           }
         },
         "additionalProperties": false

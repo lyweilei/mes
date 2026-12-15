@@ -75,6 +75,93 @@ public class BomApiTests(BaseDataHostFixture fixture)
     }
 
     [Fact]
+    public async Task Submit_ConcurrentActivationsThatWouldFormACycle_LetExactlyOneWin()
+    {
+        // A→B 与 B→A 两个草稿并发生效：结构锁让后到的读到先到的结果，只有一个能生效，不会留下生效的环
+        for (var round = 0; round < 4; round++)
+        {
+            using var client = NewClient();
+            var scene = await SceneAsync(client);
+            var forward = await CreateBomAsync(client, scene.Parent, [Line(scene.SemiFinished, "1")]);
+            var backward = await CreateBomAsync(client, scene.SemiFinished, [Line(scene.Parent, "1")]);
+
+            var responses = await Task.WhenAll(
+                client.PostAsJsonAsync($"{Boms}/{forward["id"]!.GetValue<Guid>()}/submit", new { }, CancellationToken),
+                client.PostAsJsonAsync($"{Boms}/{backward["id"]!.GetValue<Guid>()}/submit", new { }, CancellationToken));
+
+            responses.Count(response => response.StatusCode == HttpStatusCode.OK).ShouldBe(1, string.Join(" | ", responses.Select(response => response.StatusCode.ToString())));
+            var failed = responses.Single(response => response.StatusCode != HttpStatusCode.OK);
+            FieldErrors(JsonNode.Parse(await failed.Content.ReadAsStringAsync(CancellationToken))!.AsObject())
+                .ShouldContain(error => error.EndsWith("basedata.bom.circular_reference", StringComparison.Ordinal));
+            foreach (var response in responses)
+            {
+                response.Dispose();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task CreateVersion_InManualMode_KeepsTheCodeWithinTheLimit_AndDoesNotAccumulateSuffixes()
+    {
+        using var client = NewClient();
+        var scene = await SceneAsync(client);
+        var longCode = new string('B', 50);
+        using var first = await client.PostAsJsonAsync(Boms, new { values = new JsonObject { ["code"] = longCode, ["parentMaterialId"] = scene.Parent, ["lines"] = new JsonArray(Line(scene.ChildA, "1")) } }, CancellationToken);
+        first.StatusCode.ShouldBe(HttpStatusCode.Created, await first.Content.ReadAsStringAsync(CancellationToken));
+        var firstId = (await first.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
+        await SubmitAsync(client, firstId);
+
+        using var second = await client.PostAsJsonAsync($"{Boms}/{firstId}/versions", new { }, CancellationToken);
+
+        second.StatusCode.ShouldBe(HttpStatusCode.Created, await second.Content.ReadAsStringAsync(CancellationToken));
+        var v2 = (await second.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!;
+        var code = v2["values"]!["code"]!.GetValue<string>();
+        code.Length.ShouldBeLessThanOrEqualTo(50);
+        code.ShouldEndWith("-V2");
+
+        // 从 V2 再建 V3：去掉「-V2」再接「-V3」，而不是「…-V2-V3」
+        await SubmitAsync(client, v2["id"]!.GetValue<Guid>());
+        using var third = await client.PostAsJsonAsync($"{Boms}/{v2["id"]!.GetValue<Guid>()}/versions", new { }, CancellationToken);
+        third.StatusCode.ShouldBe(HttpStatusCode.Created, await third.Content.ReadAsStringAsync(CancellationToken));
+        var v3Code = (await third.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["values"]!["code"]!.GetValue<string>();
+        v3Code.ShouldBe(code[..^3] + "-V3");
+    }
+
+    [Fact]
+    public async Task Expand_AppliesTheRootQuantityBeforeRounding()
+    {
+        // 0.000001 × (1 + 50%) = 0.0000015；基数 100 → 0.00015。先舍入再乘会得到 0.0002
+        using var client = NewClient();
+        var scene = await SceneAsync(client);
+        var micro = await MaterialTestData.UnitAsync(client, CancellationToken, "UG", "微克", scale: 6);
+        var tiny = await MaterialAsync(client, "T-1", "微量件", "purchased", micro);
+        var created = await CreateBomAsync(client, scene.Parent, [Line(tiny, "0.000001", lossRate: "50")]);
+
+        var expanded = await client.GetFromJsonAsync<JsonObject>($"{Boms}/{created["id"]!.GetValue<Guid>()}/expand?quantity=100", CancellationToken);
+
+        expanded!["nodes"]!.AsArray().Single()!["cumulativeQty"]!.GetValue<string>().ShouldBe("0.00015");
+    }
+
+    [Fact]
+    public async Task Lines_ShowTheLabelsOfCustomReferenceFields()
+    {
+        using var client = NewClient();
+        var scene = await SceneAsync(client);
+        using var field = await client.PostAsJsonAsync("/api/kernel/business-objects/basedata.bom_line/fields", new { code = "aux_unit", type = "reference", referenceObject = "basedata.unit", name = "辅助单位" }, CancellationToken);
+        field.StatusCode.ShouldBe(HttpStatusCode.Created, await field.Content.ReadAsStringAsync(CancellationToken));
+        var kg = (await client.GetFromJsonAsync<JsonObject>("/api/basedata/units", CancellationToken))!["items"]!.AsArray().Single(item => item!["code"]!.GetValue<string>() == "KG")!["id"]!.GetValue<Guid>();
+        var line = Line(scene.ChildA, "1");
+        line["ext"] = new JsonObject { ["aux_unit"] = kg };
+
+        var created = await CreateBomAsync(client, scene.Parent, [line]);
+
+        var rowId = created["values"]!["lines"]![0]!["id"]!.GetValue<Guid>().ToString("D");
+        var display = created["detailDisplay"]!["lines"]![rowId]!;
+        display["ext.aux_unit"]!.GetValue<string>().ShouldBe("千克");
+        display["childMaterialId"]!.GetValue<string>().ShouldBe("A-1 子件A");
+    }
+
+    [Fact]
     public async Task Create_WithoutLines_IsRejected_AndUnknownColumnsAreRejected()
     {
         using var client = NewClient();

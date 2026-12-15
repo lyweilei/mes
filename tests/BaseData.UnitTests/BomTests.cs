@@ -104,4 +104,20 @@ public class BomTests
 
         line.BomId.ShouldBe(bom.Id);
     }
+
+    [Theory]
+    [InlineData("BOM-1", "V1", "V2", "BOM-1-V2")]
+    [InlineData("BOM-1-V1", "V1", "V2", "BOM-1-V2")]
+    [InlineData("BOM-1-V2", "V2", "V3", "BOM-1-V3")]
+    public void VersionCode_AppendsTheVersion_AndReplacesThePreviousSuffix(string source, string sourceVersion, string version, string expected) =>
+        BaseData.Application.Boms.BomService.VersionCode(source, sourceVersion, version).ShouldBe(expected);
+
+    [Fact]
+    public void VersionCode_TruncatesTheBaseToFitTheLimit()
+    {
+        var code = BaseData.Application.Boms.BomService.VersionCode(new string('B', 50), "V1", "V12");
+
+        code.Length.ShouldBe(Bom.CodeMaxLength);
+        code.ShouldEndWith("-V12");
+    }
 }

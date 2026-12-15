@@ -9934,10 +9934,10 @@ export interface BomExpandNode {
     spec?: string | null;
     materialType: string;
     uomName: string;
-    qty: string;
-    lossRate: string;
-    isKeyPart: boolean;
-    cumulativeQty: string;
+    qty?: string | null;
+    lossRate?: string | null;
+    isKeyPart?: boolean | null;
+    cumulativeQty?: string | null;
     hasChildren: boolean;
     truncated?: boolean;
 }
@@ -9962,9 +9962,9 @@ export interface BomWhereUsedItem {
     parentMaterialCode: string;
     parentMaterialName: string;
     lineNo: number;
-    qty: string;
-    lossRate: string;
-    isKeyPart: boolean;
+    qty?: string | null;
+    lossRate?: string | null;
+    isKeyPart?: boolean | null;
 }
 
 export interface BomWhereUsedResponse {

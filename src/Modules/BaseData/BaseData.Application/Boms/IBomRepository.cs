@@ -40,8 +40,15 @@ public interface IBomRepository
     /// <summary>该父项物料当前生效的 BOM（已跟踪，用于新版本生效时让旧版失效），<paramref name="exceptBomId"/> 除外。</summary>
     Task<IReadOnlyList<Bom>> FindActiveByParentAsync(Guid parentMaterialId, Guid exceptBomId, CancellationToken cancellationToken);
 
-    /// <summary>多级展开（递归 CTE）：从 <paramref name="bomId"/> 起向下，每个子项沿它自己的生效 BOM 继续，最多 <paramref name="levels"/> 层；按树的先序排列。</summary>
-    Task<IReadOnlyList<BomExpandRow>> ExpandAsync(Guid bomId, int levels, CancellationToken cancellationToken);
+    /// <summary>多级展开（递归 CTE）：从 <paramref name="bomId"/> 起向下（<paramref name="quantity"/> 是根的数量基数，在第一次舍入之前就乘入累计用量），每个子项沿它自己的生效 BOM 继续，最多 <paramref name="levels"/> 层；按树的先序排列。</summary>
+    Task<IReadOnlyList<BomExpandRow>> ExpandAsync(Guid bomId, int levels, decimal quantity, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// 取「BOM 结构」事务级咨询锁（按租户），事务结束自动释放。让「生效前的循环引用校验」与「生效」对同一租户串行，
+    /// 否则 A→B、B→A 两个草稿并发生效时，各自读到的生效图里都没有对方，会同时通过校验、形成生效的环。
+    /// 必须在读取生效结构之前调用。
+    /// </summary>
+    Task LockStructureAsync(Guid tenantId, CancellationToken cancellationToken);
 
     /// <summary>反查：某物料被哪些 BOM 使用；<paramref name="levels"/> &gt; 1 时继续向上找使用了这些父项的 BOM（只沿生效 BOM 向上）。</summary>
     Task<(IReadOnlyList<BomWhereUsedRow> Rows, long Total)> WhereUsedAsync(Guid materialId, int levels, string? status, int page, int pageSize, CancellationToken cancellationToken);

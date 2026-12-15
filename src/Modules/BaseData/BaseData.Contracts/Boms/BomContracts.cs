@@ -73,15 +73,17 @@ public sealed record BomExpandNode
     /// <summary>计量单位名称。</summary>
     public required string UomName { get; init; }
 
-    /// <summary>用量（接口里的数量是字符串）：每个上级物料所需的数量。</summary>
-    public required string Qty { get; init; }
+    /// <summary>用量（接口里的数量是字符串）：每个上级物料所需的数量。当前用户对明细行「用量」没有查看权限时为空（字段权限，F-K07）。</summary>
+    public string? Qty { get; init; }
 
-    public required string LossRate { get; init; }
+    /// <summary>损耗率（%）；没有查看权限时为空。</summary>
+    public string? LossRate { get; init; }
 
-    public required bool IsKeyPart { get; init; }
+    /// <summary>是否关键件；没有查看权限时为空。</summary>
+    public bool? IsKeyPart { get; init; }
 
-    /// <summary>累计用量：折算到被展开的根（含各级损耗），按本物料的单位精度舍入，仅作展示。</summary>
-    public required string CumulativeQty { get; init; }
+    /// <summary>累计用量：折算到被展开的根（含各级损耗），按本物料的单位精度舍入，仅作展示。由用量与损耗率推出，任一不可见时为空。</summary>
+    public string? CumulativeQty { get; init; }
 
     /// <summary>该物料有生效的 BOM（能继续向下展开）。</summary>
     public required bool HasChildren { get; init; }
@@ -132,12 +134,14 @@ public sealed record BomWhereUsedItem
 
     public required int LineNo { get; init; }
 
-    /// <summary>被使用的物料在该行的用量。</summary>
-    public required string Qty { get; init; }
+    /// <summary>被使用的物料在该行的用量；没有查看权限时为空（字段权限，F-K07）。</summary>
+    public string? Qty { get; init; }
 
-    public required string LossRate { get; init; }
+    /// <summary>损耗率（%）；没有查看权限时为空。</summary>
+    public string? LossRate { get; init; }
 
-    public required bool IsKeyPart { get; init; }
+    /// <summary>是否关键件；没有查看权限时为空。</summary>
+    public bool? IsKeyPart { get; init; }
 }
 
 /// <summary>反查结果。</summary>

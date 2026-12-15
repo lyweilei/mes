@@ -534,7 +534,7 @@ public sealed class BomService(
         }
 
         // 手工编码方式没有可复制的编码：新版本沿用「原编码-版本号」避免与原件冲突（用户可在草稿期间之外不再改编码，故按规则自动生成时才由规则决定）
-        var requested = mode.Value == NumberingMode.Manual ? $"{source.Code}-{versionNo}" : null;
+        var requested = mode.Value == NumberingMode.Manual ? VersionCode(source.Code, source.VersionNo, versionNo) : null;
         var now = timeProvider.GetUtcNow();
         var userId = tenantContext.UserId!.Value;
         var resolved = await numbering.ResolveCodeAsync(BomObject.Code, requested, null, cancellationToken).ConfigureAwait(false);
@@ -679,6 +679,15 @@ public sealed class BomService(
             return AppError.Validation(FieldError.Validation("quantity", "validation.invalid"));
         }
 
+        var fields = await GetFieldsAsync(cancellationToken).ConfigureAwait(false);
+        if (!fields.Line.Fields.Any(field => field.Key == BomLineFields.ChildMaterialId))
+        {
+            return new AppError(PermErrors.FunctionDenied);
+        }
+
+        var showQty = fields.Line.Fields.Any(field => field.Key == BomLineFields.Qty);
+        var showLoss = fields.Line.Fields.Any(field => field.Key == BomLineFields.LossRate);
+        var showKey = fields.Line.Fields.Any(field => field.Key == BomLineFields.IsKeyPart);
         return await repository.ExecuteInTransactionAsync<Result<BomExpandResponse>>(
             async token =>
             {
@@ -687,7 +696,7 @@ public sealed class BomService(
                     return AppError.NotFound();
                 }
 
-                var rows = await repository.ExpandAsync(bom.Id, depth, token).ConfigureAwait(false);
+                var rows = await repository.ExpandAsync(bom.Id, depth, root, token).ConfigureAwait(false);
                 var materials = await repository.FindMaterialsAsync([.. rows.Select(row => row.MaterialId).Append(bom.ParentMaterialId).Distinct()], token).ConfigureAwait(false);
                 var units = await repository.FindUnitsAsync([.. materials.Values.Select(material => material.UomId).Distinct()], token).ConfigureAwait(false);
                 if (!materials.TryGetValue(bom.ParentMaterialId, out var parent))
@@ -713,10 +722,11 @@ public sealed class BomService(
                         Spec = material.Spec,
                         MaterialType = material.MaterialType,
                         UomName = unit.Name,
-                        Qty = Wire(row.Qty),
-                        LossRate = Wire(row.LossRate),
-                        IsKeyPart = row.IsKeyPart,
-                        CumulativeQty = Wire(QuantityRounding.Round(row.CumulativeQty * root, unit.Scale, unit.Rounding)),
+                        Qty = showQty ? Wire(row.Qty) : null,
+                        LossRate = showLoss ? Wire(row.LossRate) : null,
+                        IsKeyPart = showKey ? row.IsKeyPart : null,
+                        // 累计用量由用量与损耗率推出，任一不可见就不给，否则能反推出被隐藏的值
+                        CumulativeQty = showQty && showLoss ? Wire(QuantityRounding.Round(row.CumulativeQty, unit.Scale, unit.Rounding)) : null,
                         HasChildren = row.HasChildren,
                         Truncated = row.Truncated,
                     });
@@ -755,6 +765,15 @@ public sealed class BomService(
             return AppError.Validation(FieldError.Validation("status", "validation.option_invalid"));
         }
 
+        var fields = await GetFieldsAsync(cancellationToken).ConfigureAwait(false);
+        if (!fields.Header.Fields.Any(field => field.Key == BomFields.ParentMaterialId))
+        {
+            return new AppError(PermErrors.FunctionDenied);
+        }
+
+        var showQty = fields.Line.Fields.Any(field => field.Key == BomLineFields.Qty);
+        var showLoss = fields.Line.Fields.Any(field => field.Key == BomLineFields.LossRate);
+        var showKey = fields.Line.Fields.Any(field => field.Key == BomLineFields.IsKeyPart);
         var (currentPage, size) = Paging.Normalize(page, pageSize);
         return await repository.ExecuteInTransactionAsync<Result<BomWhereUsedResponse>>(
             async token =>
@@ -781,9 +800,9 @@ public sealed class BomService(
                             ParentMaterialCode = row.ParentMaterialCode,
                             ParentMaterialName = row.ParentMaterialName,
                             LineNo = row.LineNo,
-                            Qty = Wire(row.Qty),
-                            LossRate = Wire(row.LossRate),
-                            IsKeyPart = row.IsKeyPart,
+                            Qty = showQty ? Wire(row.Qty) : null,
+                            LossRate = showLoss ? Wire(row.LossRate) : null,
+                            IsKeyPart = showKey ? row.IsKeyPart : null,
                         }),
                     ],
                     Total = total,
@@ -817,6 +836,9 @@ public sealed class BomService(
     /// <summary>提交 / 生效前对已保存的 BOM 再做一遍完整校验（物料状态、父项类型、循环引用）。</summary>
     private async Task<Result> CheckForReleaseAsync(Bom bom, CancellationToken cancellationToken)
     {
+        // 先取结构锁再读生效图：与另一个并发的生效串行，后者读到前者已提交的结果，环才查得出来
+        await repository.LockStructureAsync(tenantContext.TenantId!.Value, cancellationToken).ConfigureAwait(false);
+
         if (bom.Lines.Count == 0)
         {
             return AppError.Validation(FieldError.Validation(BomFields.Lines, "validation.min_rows", new Dictionary<string, object?>(StringComparer.Ordinal) { ["min"] = 1 }));
@@ -1064,13 +1086,24 @@ public sealed class BomService(
             rows.Add(row);
 
             var key = line.Id.ToString("D");
+            var labels = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            foreach (var (extKey, name) in await ReferenceExistence.DisplayAsync(referenceResolvers, fields.Line, line.Ext, cancellationToken).ConfigureAwait(false))
+            {
+                labels[extKey] = name;
+            }
+
             if (materials.TryGetValue(line.ChildMaterialId, out var child) && fields.Line.Fields.Any(field => field.Key == BomLineFields.ChildMaterialId))
             {
-                rowDisplay[key] = new Dictionary<string, JsonElement>(StringComparer.Ordinal) { [BomLineFields.ChildMaterialId] = JsonSerializer.SerializeToElement(MaterialLabel(child)) };
+                labels[BomLineFields.ChildMaterialId] = JsonSerializer.SerializeToElement(MaterialLabel(child));
                 if (units.TryGetValue(child.UomId, out var unit))
                 {
                     rowAttrs[key] = new Dictionary<string, IReadOnlyDictionary<string, JsonElement>>(StringComparer.Ordinal) { [BomLineFields.ChildMaterialId] = UnitAttrs(unit) };
                 }
+            }
+
+            if (labels.Count > 0)
+            {
+                rowDisplay[key] = labels;
             }
         }
 
@@ -1150,6 +1183,34 @@ public sealed class BomService(
             ["uomName"] = JsonSerializer.SerializeToElement(unit.Name),
         };
 
+    /// <summary>
+    /// 手工编码方式下新版本的编码：「基础编码-版本号」。来源编码若已以「-来源版本号」结尾先去掉，避免逐版本越拼越长；
+    /// 超过编码长度上限时截短基础编码（版本号唯一，所以编码仍是唯一的）。
+    /// </summary>
+    public static string VersionCode(string sourceCode, string sourceVersionNo, string versionNo)
+    {
+        ArgumentNullException.ThrowIfNull(sourceCode);
+        ArgumentNullException.ThrowIfNull(sourceVersionNo);
+        ArgumentNullException.ThrowIfNull(versionNo);
+
+        var suffix = "-" + versionNo;
+        var previous = "-" + sourceVersionNo;
+        var baseCode = sourceCode.Length > previous.Length && sourceCode.EndsWith(previous, StringComparison.Ordinal)
+            ? sourceCode[..^previous.Length]
+            : sourceCode;
+        var room = Bom.CodeMaxLength - suffix.Length;
+        if (baseCode.Length > room)
+        {
+            baseCode = baseCode[..Math.Max(room, 0)];
+            if (baseCode.Length > 0 && char.IsHighSurrogate(baseCode[^1]))
+            {
+                baseCode = baseCode[..^1];
+            }
+        }
+
+        return baseCode + suffix;
+    }
+
     /// <summary>候选项与显示用的物料名：「编码 名称」。</summary>
     public static string MaterialLabel(Material material)
     {
@@ -1205,10 +1266,10 @@ public sealed class BomService(
     }
 
     /// <summary>新建版本时从来源 BOM 复制所需的内容（事务之外使用，不持有被跟踪的实体）。</summary>
-    private sealed record Snapshot(Guid Id, string Code, Guid ParentMaterialId, string Status, string? Remark, JsonObject Ext, IReadOnlyList<SnapshotLine> Lines)
+    private sealed record Snapshot(Guid Id, string Code, string VersionNo, Guid ParentMaterialId, string Status, string? Remark, JsonObject Ext, IReadOnlyList<SnapshotLine> Lines)
     {
         public static Snapshot From(Bom bom) =>
-            new(bom.Id, bom.Code, bom.ParentMaterialId, bom.Status, bom.Remark, (JsonObject)bom.Ext.DeepClone(),
+            new(bom.Id, bom.Code, bom.VersionNo, bom.ParentMaterialId, bom.Status, bom.Remark, (JsonObject)bom.Ext.DeepClone(),
                 [.. bom.Lines.OrderBy(line => line.LineNo).Select(line => new SnapshotLine(line.ChildMaterialId, line.Qty, line.LossRate, line.IsKeyPart, line.Remark, (JsonObject)line.Ext.DeepClone()))]);
     }
 
