@@ -154,7 +154,12 @@ async function validate(): Promise<boolean> {
   if (!view) {
     return true
   }
+  const checked = view.state.doc.toString()
   const { diagnostics, completed } = await check(view.state)
+  // 检查期间公式又被改了：结果属于旧文本，不能代表现在的公式，按未通过处理（调用方再校验一次）
+  if (!view || view.state.doc.toString() !== checked) {
+    return false
+  }
   view.dispatch(setDiagnostics(view.state, diagnostics))
   return completed && diagnostics.length === 0
 }

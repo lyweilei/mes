@@ -89,6 +89,19 @@ function rowInfo(kind: DetailKind) {
   }
   return { labels, disabled }
 }
+/**
+ * 子表的目标列是否对当前用户可见：字段权限把它隐藏后，已有的行只剩 id，没法知道选了谁。
+ * 这种子表不显示控件，保存时也不提交（服务端把未提交的子表视为未修改），否则会被当成「全部取消」而删光。
+ */
+const editable = (kind: DetailKind): boolean =>
+  schema.value?.details?.some(
+    (detail) =>
+      detail.key === kind.key &&
+      detail.readonly !== true &&
+      detail.fields.some((column) => column.key === kind.column),
+  ) === true
+const usersEditable = computed(() => editable(REPORT_USERS))
+const defectsEditable = computed(() => editable(DEFECT_ITEMS))
 const userInfo = computed(() => rowInfo(REPORT_USERS))
 const defectInfo = computed(() => rowInfo(DEFECT_ITEMS))
 
@@ -137,7 +150,7 @@ async function save(): Promise<void> {
     return
   }
   detailErrors.value = []
-  if (scope.value === 'specified' && userIds.value.length === 0) {
+  if (usersEditable.value && scope.value === 'specified' && userIds.value.length === 0) {
     detailErrors.value = [
       { field: REPORT_USERS.key, code: 'validation.required', messageKey: 'validation.required' },
     ]
@@ -154,6 +167,12 @@ async function save(): Promise<void> {
     [DEFECT_ITEMS.key]: rebuildRows(defectIds.value, original[DEFECT_ITEMS.key], DEFECT_ITEMS),
   }
   const request = toSaveRequest(schema.value, submit, record.value?.version)
+  if (!usersEditable.value) {
+    delete request.values[REPORT_USERS.key]
+  }
+  if (!defectsEditable.value) {
+    delete request.values[DEFECT_ITEMS.key]
+  }
   saving.value = true
   try {
     const saved = await (props.recordId === null
@@ -223,6 +242,7 @@ watch(
           @submit.prevent
         >
           <el-form-item
+            v-if="usersEditable"
             :label="t('ui.basedata.process.tab.report_users')"
             :error="errorOf(REPORT_USERS)"
           >
@@ -242,6 +262,7 @@ watch(
             />
           </el-form-item>
           <el-form-item
+            v-if="defectsEditable"
             :label="t('ui.basedata.process.tab.defect_items')"
             :error="errorOf(DEFECT_ITEMS)"
           >

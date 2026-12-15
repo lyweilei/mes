@@ -171,4 +171,23 @@ describe('ProcessFormDialog', () => {
     expect(api.basedata.updateProcess).not.toHaveBeenCalled()
     expect(document.body.textContent).toContain(t('validation.required'))
   })
+
+  it('报工用户列被字段权限隐藏时：不显示该控件，保存不提交该子表（避免被当成全部取消）', async () => {
+    const hidden = {
+      ...schema,
+      details: [{ ...schema.details![0]!, fields: [] }, schema.details![1]!],
+    } as FormSchema
+    const api = fakeApi(record(false))
+    api.kernel.getFormSchema.mockResolvedValue(hidden)
+    mountDialog('p1', api)
+    await settle()
+    expect(document.body.textContent).not.toContain(t('ui.basedata.process.report_users_all'))
+    await save()
+    const [, request] = (api.basedata.updateProcess.mock.calls[0] ?? []) as unknown as [
+      string,
+      { values: Record<string, unknown> },
+    ]
+    expect('reportUsers' in request.values).toBe(false)
+    expect(request.values.defectItems).toEqual([{ id: 'di1', defectItemId: 'd1' }])
+  })
 })

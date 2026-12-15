@@ -83,6 +83,18 @@ describe('FormulaEditor', () => {
     wrapper.unmount()
   })
 
+  it('检查期间公式又被改了：旧结果不代表现在的公式，validate 返回 false', async () => {
+    let finish: () => void = () => {}
+    const checker = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)))
+    const wrapper = mountEditor({ checker })
+    const editor = wrapper.vm as unknown as { validate: () => Promise<boolean> }
+    const pending = editor.validate()
+    await wrapper.setProps({ modelValue: 'ABS(' })
+    finish()
+    expect(await pending).toBe(false)
+    wrapper.unmount()
+  })
+
   it('空公式或没有 checker 时 validate 直接通过，不调用检查', async () => {
     const checker = vi.fn()
     const empty = mountEditor({ modelValue: '  ', checker })
