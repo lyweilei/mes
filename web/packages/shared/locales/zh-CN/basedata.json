@@ -22,6 +22,7 @@
   "error.basedata.bom.circular_reference": "BOM 存在循环引用：{path}",
   "error.basedata.bom.invalid_parent": "父项物料必须是自制件或委外件",
   "error.basedata.bom.not_deletable": "只有草稿状态的 BOM 可以删除；已生效的 BOM 可以失效",
+  "error.basedata.bom.quantity_overflow": "累计用量超出可计算范围，请减小数量基数或相关用量",
   "error.basedata.bom.quantity_too_small": "用量按该物料的计量单位精度（{scale} 位小数）舍入后为 0，请增大用量",
   "error.basedata.bom.version_duplicated": "该父项物料已有版本号「{versionNo}」",
   "error.basedata.bom.version_locked": "只有草稿状态的 BOM 可以修改；已生效的 BOM 请新建版本",

@@ -704,6 +704,12 @@ public sealed class BomService(
                     return AppError.NotFound();
                 }
 
+                // SQL 里把累计用量封顶在 CumulativeLimit：到顶说明真实值已超出可表示范围，返回受控错误而不是让物化失败
+                if (showQty && showLoss && rows.Any(row => row.CumulativeQty >= BomLine.CumulativeLimit))
+                {
+                    return new AppError(BomErrors.QuantityOverflow);
+                }
+
                 var nodes = new List<BomExpandNode>(rows.Count);
                 foreach (var row in rows)
                 {
@@ -996,7 +1002,7 @@ public sealed class BomService(
                 id,
                 Property(row, BomLineFields.ChildMaterialId, out var hasChild) is { } childText && Guid.TryParse(childText, out var childId) ? childId : hasChild ? Guid.Empty : original?.ChildMaterialId ?? Guid.Empty,
                 Decimal(row, BomLineFields.Qty) ?? original?.Qty ?? 0m,
-                Decimal(row, BomLineFields.LossRate) ?? original?.LossRate ?? 0m,
+                row.TryGetProperty(BomLineFields.LossRate, out _) ? Decimal(row, BomLineFields.LossRate) ?? 0m : original?.LossRate ?? 0m, // 显式清空（null / 空串）按 0，省略才沿用原值
                 row.TryGetProperty(BomLineFields.IsKeyPart, out var key) && key.ValueKind is JsonValueKind.True or JsonValueKind.False ? key.GetBoolean() : original?.IsKeyPart ?? false,
                 row.TryGetProperty(BomLineFields.Remark, out var remark) ? (remark.ValueKind == JsonValueKind.String ? remark.GetString() : null) : original?.Remark,
                 ext.Value));

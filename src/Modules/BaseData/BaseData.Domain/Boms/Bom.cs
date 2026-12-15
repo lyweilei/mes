@@ -219,6 +219,9 @@ public sealed class BomLine : ITenantOwned, IExtensible
     /// <summary>用量上限（<c>numeric(18,6)</c> 的整数部分上限）。</summary>
     public const decimal QuantityMax = 999_999_999_999m;
 
+    /// <summary>多级展开累计用量的封顶值（SQL 与应用层共用）：到达它就视为溢出。远小于 <see cref="decimal.MaxValue"/>，乘上限内的用量后仍可在 SQL 里算完。</summary>
+    public const decimal CumulativeLimit = 1_000_000_000_000_000_000m;
+
     private BomLine()
     {
     }

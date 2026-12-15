@@ -25,4 +25,7 @@ public static class BomErrors
 
     /// <summary>用量按子项单位精度舍入后为 0（用量小于单位能表示的最小值）。参数：<c>scale</c>。</summary>
     public static readonly ErrorCode QuantityTooSmall = new("basedata.bom.quantity_too_small", ErrorKind.BusinessRule);
+
+    /// <summary>多级展开的累计用量超出可计算范围（各级用量与数量基数相乘过大）。</summary>
+    public static readonly ErrorCode QuantityOverflow = new("basedata.bom.quantity_overflow", ErrorKind.BusinessRule);
 }

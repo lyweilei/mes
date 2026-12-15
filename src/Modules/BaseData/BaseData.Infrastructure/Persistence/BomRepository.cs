@@ -19,7 +19,7 @@ internal sealed class BomRepository(BaseDataDbContext db) : IBomRepository
             SELECT b.id AS bom_id, l.line_no, l.child_material_id AS material_id, l.qty, l.loss_rate, l.is_key_part,
                    1 AS level, ARRAY[l.line_no] AS sort_path, l.line_no::text AS key, NULL::text AS parent_key,
                    ARRAY[b.parent_material_id, l.child_material_id] AS visited,
-                   round(@quantity * l.qty * (1 + l.loss_rate / 100), 9) AS cumulative
+                   least(round(@quantity * l.qty * (1 + l.loss_rate / 100), 9), @limit::numeric) AS cumulative
             FROM basedata.bom b
             JOIN basedata.bom_line l ON l.bom_id = b.id
             WHERE b.id = @bomId
@@ -27,7 +27,7 @@ internal sealed class BomRepository(BaseDataDbContext db) : IBomRepository
             SELECT cb.id, cl.line_no, cl.child_material_id, cl.qty, cl.loss_rate, cl.is_key_part,
                    t.level + 1, t.sort_path || cl.line_no, t.key || '.' || cl.line_no::text, t.key,
                    t.visited || cl.child_material_id,
-                   round(t.cumulative * cl.qty * (1 + cl.loss_rate / 100), 9)
+                   least(round(t.cumulative * cl.qty * (1 + cl.loss_rate / 100), 9), @limit::numeric)
             FROM tree t
             JOIN basedata.bom cb ON cb.parent_material_id = t.material_id AND cb.status = 'active'
             JOIN basedata.bom_line cl ON cl.bom_id = cb.id
@@ -129,7 +129,7 @@ internal sealed class BomRepository(BaseDataDbContext db) : IBomRepository
         await db.Boms.Where(bom => bom.ParentMaterialId == parentMaterialId && bom.Status == BomStatuses.Active && bom.Id != exceptBomId).ToListAsync(cancellationToken).ConfigureAwait(false);
 
     public async Task<IReadOnlyList<BomExpandRow>> ExpandAsync(Guid bomId, int levels, decimal quantity, CancellationToken cancellationToken) =>
-        [.. await QueryAsync<BomExpandRow>(ExpandSql, new { bomId, levels, quantity }, cancellationToken).ConfigureAwait(false)];
+        [.. await QueryAsync<BomExpandRow>(ExpandSql, new { bomId, levels, quantity, limit = BomLine.CumulativeLimit }, cancellationToken).ConfigureAwait(false)];
 
     public async Task LockStructureAsync(Guid tenantId, CancellationToken cancellationToken) =>
         _ = await QueryAsync<int>("SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(@key, 0))) AS locked", new { key = "basedata.bom_structure:" + tenantId.ToString("N") }, cancellationToken).ConfigureAwait(false);

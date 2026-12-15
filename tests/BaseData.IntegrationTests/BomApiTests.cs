@@ -162,6 +162,44 @@ public class BomApiTests(BaseDataHostFixture fixture)
     }
 
     [Fact]
+    public async Task Update_ClearingTheLossRate_ResetsItToZero_WhileOmittingKeepsIt()
+    {
+        using var client = NewClient();
+        var scene = await SceneAsync(client);
+        var created = await CreateBomAsync(client, scene.Parent, [Line(scene.ChildA, "2", lossRate: "10")]);
+        var id = created["id"]!.GetValue<Guid>();
+        var rowId = created["values"]!["lines"]![0]!["id"]!.GetValue<Guid>();
+
+        // 行里没有 lossRate：沿用原值
+        using var omitted = await client.PutAsJsonAsync($"{Boms}/{id}", new { version = created["version"]!.GetValue<long>(), values = new JsonObject { ["lines"] = new JsonArray(Line(scene.ChildA, "3", id: rowId)) } }, CancellationToken);
+        omitted.StatusCode.ShouldBe(HttpStatusCode.OK, await omitted.Content.ReadAsStringAsync(CancellationToken));
+        var afterOmit = (await omitted.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!;
+        afterOmit["values"]!["lines"]![0]!["lossRate"]!.GetValue<string>().ShouldBe("10");
+
+        // 显式清空：按 0 保存
+        var cleared = Line(scene.ChildA, "3", id: rowId);
+        cleared["lossRate"] = null;
+        using var response = await client.PutAsJsonAsync($"{Boms}/{id}", new { version = afterOmit["version"]!.GetValue<long>(), values = new JsonObject { ["lines"] = new JsonArray(cleared) } }, CancellationToken);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(CancellationToken));
+        var updated = (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!;
+        updated["values"]!["lines"]![0]!["lossRate"]!.GetValue<string>().ShouldBe("0");
+    }
+
+    [Fact]
+    public async Task Expand_WhenCumulativeQuantityIsBeyondRange_ReturnsAControlledError()
+    {
+        using var client = NewClient();
+        var scene = await SceneAsync(client);
+        var created = await CreateBomAsync(client, scene.Parent, [Line(scene.ChildA, "999999999999")]);
+
+        using var response = await client.GetAsync($"{Boms}/{created["id"]!.GetValue<Guid>()}/expand?quantity=999999999999", CancellationToken);
+
+        await ReadProblemAsync(response, HttpStatusCode.UnprocessableEntity, "basedata.bom.quantity_overflow");
+        using var fine = await client.GetAsync($"{Boms}/{created["id"]!.GetValue<Guid>()}/expand?quantity=1000", CancellationToken);
+        fine.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task Create_WithoutLines_IsRejected_AndUnknownColumnsAreRejected()
     {
         using var client = NewClient();
