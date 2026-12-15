@@ -360,7 +360,7 @@ public sealed class FormulaEngineTests
     {
         _engine.Functions.Select(item => item.Name).ShouldBeUnique();
         _engine.Functions.ShouldAllBe(item => item.Signature.StartsWith(item.Name + "(", StringComparison.Ordinal));
-        _engine.Functions.First(item => item.Name == "ROUND").DescriptionKey.ShouldBe("formula.function.round");
+        _engine.Functions.First(item => item.Name == "ROUND").DescriptionKey.ShouldBe("formula.kernel.function.round");
     }
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider

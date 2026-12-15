@@ -63,12 +63,12 @@ public sealed record FormulaCheckResult(FormulaType Type, IReadOnlyList<string> 
 /// <summary>求值结果；公式结果为空时 <see cref="Value"/> 为 <see langword="null"/>（<c>Result&lt;T&gt;</c> 不能携带空值，故包一层）。</summary>
 public readonly record struct FormulaValue(object? Value);
 
-/// <summary>内置函数说明，供公式编辑器（FE-202）补全与提示。说明文案资源键 <c>formula.function.{name}</c>。</summary>
+/// <summary>内置函数说明，供公式编辑器（FE-202）补全与提示。说明文案资源键 <c>formula.kernel.function.{name}</c>。</summary>
 /// <param name="Name">函数名（大写）。</param>
 /// <param name="Signature">签名，如 <c>ROUND(数值, 位数)</c> 的英文形式 <c>ROUND(number, scale)</c>。</param>
 public sealed record FormulaFunctionInfo(string Name, string Signature)
 {
-    public string DescriptionKey => $"formula.function.{Name.ToLowerInvariant()}";
+    public string DescriptionKey => $"formula.kernel.function.{Name.ToLowerInvariant()}";
 }
 
 /// <summary>
