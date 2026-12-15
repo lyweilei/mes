@@ -75,6 +75,14 @@ describe('FormulaEditor', () => {
     wrapper.unmount()
   })
 
+  it('检查没能完成（网络等非业务错误）时 validate 返回 false，不当作通过', async () => {
+    const checker = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))
+    const wrapper = mountEditor({ checker })
+    const editor = wrapper.vm as unknown as { validate: () => Promise<boolean> }
+    expect(await editor.validate()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('空公式或没有 checker 时 validate 直接通过，不调用检查', async () => {
     const checker = vi.fn()
     const empty = mountEditor({ modelValue: '  ', checker })

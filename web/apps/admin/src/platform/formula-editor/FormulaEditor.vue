@@ -41,13 +41,19 @@ let view: EditorView | null = null
 /** 只采用最后一次检查的结果 */
 let sequence = 0
 
-async function check(state: EditorState): Promise<Diagnostic[]> {
+/** 检查结果：`completed` 为 false 表示检查没能完成（网络等非业务错误），不能当作通过 */
+interface CheckOutcome {
+  diagnostics: Diagnostic[]
+  completed: boolean
+}
+
+async function check(state: EditorState): Promise<CheckOutcome> {
   const expression = state.doc.toString()
   const current = ++sequence
   if (!props.checker || expression.trim() === '') {
     status.value = 'idle'
     message.value = ''
-    return []
+    return { diagnostics: [], completed: true }
   }
   status.value = 'checking'
   try {
@@ -56,19 +62,24 @@ async function check(state: EditorState): Promise<Diagnostic[]> {
       status.value = 'ok'
       message.value = ''
     }
-    return []
+    return { diagnostics: [], completed: true }
   } catch (error) {
     if (!isProblemDetails(error)) {
       notifyError(error, t)
-      status.value = 'idle'
-      return []
+      if (current === sequence) {
+        status.value = 'idle'
+      }
+      return { diagnostics: [], completed: false }
     }
     const text = errorText(error, t)
     if (current === sequence) {
       status.value = 'failed'
       message.value = text
     }
-    return [diagnosticFor(state, text, error.args as Record<string, unknown> | undefined)]
+    return {
+      diagnostics: [diagnosticFor(state, text, error.args as Record<string, unknown> | undefined)],
+      completed: true,
+    }
   }
 }
 
@@ -93,7 +104,7 @@ onMounted(() => {
           icons: false,
         }),
         formulaHover((key) => t(key)),
-        linter((editor) => check(editor.state), { delay: 800 }),
+        linter(async (editor) => (await check(editor.state)).diagnostics, { delay: 800 }),
         lintGutter(),
         keymap.of([...completionKeymap, ...historyKeymap, ...defaultKeymap]),
         placeholderExtension(props.placeholder ?? ''),
@@ -138,14 +149,14 @@ function insert(text: string, cursorBack = 0): void {
   view.focus()
 }
 
-/** 保存前校验：在编辑器里标出错误，返回公式是否通过（没有 `checker` 或公式为空时视为通过） */
+/** 保存前校验：在编辑器里标出错误，返回公式是否通过（检查没能完成算不通过；没有 `checker` 或公式为空时视为通过） */
 async function validate(): Promise<boolean> {
   if (!view) {
     return true
   }
-  const diagnostics = await check(view.state)
+  const { diagnostics, completed } = await check(view.state)
   view.dispatch(setDiagnostics(view.state, diagnostics))
-  return diagnostics.length === 0
+  return completed && diagnostics.length === 0
 }
 
 defineExpose({ validate, insert })
