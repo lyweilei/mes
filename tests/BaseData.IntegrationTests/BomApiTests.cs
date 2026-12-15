@@ -200,6 +200,27 @@ public class BomApiTests(BaseDataHostFixture fixture)
     }
 
     [Fact]
+    public async Task Create_And_Submit_RequireTheParentMaterialToBeEnabled()
+    {
+        using var client = NewClient();
+        var scene = await SceneAsync(client);
+        var pcs = await MaterialTestData.UnitAsync(client, CancellationToken);
+        var disabledParent = await MaterialAsync(client, "D-1", "停用成品", "self_made", pcs, "disabled");
+
+        using var response = await PostBomAsync(client, disabledParent, [Line(scene.ChildA, "1")]);
+
+        var problem = await ReadProblemAsync(response, HttpStatusCode.BadRequest, "common.validation.failed");
+        FieldErrors(problem).ShouldBe(["parentMaterialId:common.record.disabled"]);
+
+        // 已保存的草稿，父项之后被停用：提交（生效前再校验）同样被拒
+        var created = await CreateBomAsync(client, scene.Parent, [Line(scene.ChildA, "1")]);
+        await SetMaterialStatusAsync(client, scene.Parent, "disabled");
+        using var submit = await client.PostAsJsonAsync($"{Boms}/{created["id"]!.GetValue<Guid>()}/submit", new { }, CancellationToken);
+        var submitProblem = await ReadProblemAsync(submit, HttpStatusCode.BadRequest, "common.validation.failed");
+        FieldErrors(submitProblem).ShouldContain("parentMaterialId:common.record.disabled");
+    }
+
+    [Fact]
     public async Task Create_WithoutLines_IsRejected_AndUnknownColumnsAreRejected()
     {
         using var client = NewClient();

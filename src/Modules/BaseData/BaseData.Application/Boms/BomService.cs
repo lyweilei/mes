@@ -873,6 +873,11 @@ public sealed class BomService(
         {
             errors.Add(FieldError.FromCode(BomFields.ParentMaterialId, BomErrors.InvalidParent));
         }
+        else if (parent.Status != MaterialStatuses.Active)
+        {
+            // 只有「启用」的物料可被 BOM 选用（PRD F-B03），父项同样；审核期间父项被停用时，生效前的再校验也会拦住
+            errors.Add(FieldError.FromCode(BomFields.ParentMaterialId, CommonErrors.RecordDisabled, new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = parent.Name }));
+        }
 
         var prepared = new List<PreparedLine>(drafts.Count);
         foreach (var draft in drafts)
