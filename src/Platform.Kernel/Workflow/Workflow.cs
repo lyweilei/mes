@@ -93,6 +93,13 @@ public interface IStateMachineService
     /// 然后依次执行前置条件、流转前钩子、流转后钩子。
     /// </summary>
     Task<Result<TransitionOutcome>> FireAsync(string objectCode, Guid recordId, string currentState, string action, object? subject, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// 系统触发的流转（审批回调等）：与 <see cref="FireAsync"/> 相同，但<b>不检查当前用户的功能权限</b>。
+    /// 触发它的是审批结果，审批人是否有资格已由审批节点决定（ADR 0053 #7），他不一定持有单据上的动作权限。
+    /// 只用于审批回调这类内核已完成授权的场景；用户直接发起的动作必须用 <see cref="FireAsync"/>。
+    /// </summary>
+    Task<Result<TransitionOutcome>> FireAsSystemAsync(string objectCode, Guid recordId, string currentState, string action, object? subject, CancellationToken cancellationToken);
 }
 
 /// <summary>状态机错误码（docs/standards/04 §5 kernel）。</summary>

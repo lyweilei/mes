@@ -1,6 +1,9 @@
+using BaseData.Application.Boms;
+using BaseData.Application.DefectItems;
 using BaseData.Application.Departments;
 using BaseData.Application.MaterialCategories;
 using BaseData.Application.Materials;
+using BaseData.Application.Processes;
 using BaseData.Application.Units;
 using BaseData.Application.Users;
 using BaseData.Infrastructure.Persistence;
@@ -24,7 +27,16 @@ public static class BaseDataInfrastructureExtensions
         services.AddScoped<IMaterialCategoryUsage, MaterialCategoryUsage>();
         services.AddScoped<IUnitRepository, UnitRepository>();
         services.AddScoped<IUnitUsage, UnitUsage>();
-        services.AddScoped<IMaterialReferences, NoMaterialReferences>();
+        services.AddScoped<IMaterialReferences, BomMaterialReferences>();
+        services.AddScoped<IBomRepository, BomRepository>();
+        services.AddScoped<IDefectItemRepository, DefectItemRepository>();
+        services.AddScoped<IDefectItemReferences, DefectItemReferences>();
+        services.AddScoped<IProcessRepository, ProcessRepository>();
+        services.AddScoped<IProcessReferences, NoProcessReferences>();
+        services.AddScoped<IReferenceDisplayResolver, ProcessDisplayResolver>();
+        services.AddScoped<IReferenceDisplayResolver, UserDisplayResolver>();
+        services.AddScoped<IReferenceDisplayResolver, DefectItemDisplayResolver>();
+        services.AddScoped<IReferenceDisplayResolver, MaterialDisplayResolver>();
         services.AddScoped<IReferenceDisplayResolver, MaterialCategoryDisplayResolver>();
         services.AddScoped<IReferenceDisplayResolver, UnitDisplayResolver>();
         services.AddScoped<IUserRepository, UserRepository>();

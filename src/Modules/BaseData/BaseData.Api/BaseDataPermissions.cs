@@ -12,6 +12,25 @@ internal static class BaseDataPermissions
     public const string MaterialDelete = "basedata.material.delete";
     public const string MaterialExport = "basedata.material.export";
 
+    public const string DefectItemView = "basedata.defect_item.view";
+    public const string DefectItemCreate = "basedata.defect_item.create";
+    public const string DefectItemUpdate = "basedata.defect_item.update";
+    public const string DefectItemDelete = "basedata.defect_item.delete";
+    public const string DefectItemExport = "basedata.defect_item.export";
+
+    public const string ProcessView = "basedata.process.view";
+    public const string ProcessCreate = "basedata.process.create";
+    public const string ProcessUpdate = "basedata.process.update";
+    public const string ProcessDelete = "basedata.process.delete";
+    public const string ProcessExport = "basedata.process.export";
+
+    public const string BomView = "basedata.bom.view";
+    public const string BomCreate = "basedata.bom.create";
+    public const string BomUpdate = "basedata.bom.update";
+    public const string BomDelete = "basedata.bom.delete";
+    public const string BomSubmit = "basedata.bom.submit";
+    public const string BomDeactivate = "basedata.bom.deactivate";
+
     public const string DepartmentView = "basedata.department.view";
     public const string DepartmentCreate = "basedata.department.create";
     public const string DepartmentUpdate = "basedata.department.update";
@@ -32,7 +51,7 @@ internal static class BaseDataPermissions
     public const string UserUpdate = "basedata.user.update";
 
     /// <summary>
-    /// 全部权限项及预置角色的默认授权（租户管理员隐含全部）：工艺员维护物料；车间主管、车间工人只读物料，主管另可查看部门与用户。
+    /// 全部权限项及预置角色的默认授权（租户管理员隐含全部）：工艺员维护物料与 BOM（「生效」权限默认不授予任何预置角色：开启审批时由审批人决定，关闭审批时由租户管理员或被授权者生效）；车间主管、车间工人只读物料，主管另可查看部门与用户。
     /// 租户可复制预置角色后调整。
     /// </summary>
     public static IReadOnlyList<PermissionDefinition> All { get; } =
@@ -42,6 +61,22 @@ internal static class BaseDataPermissions
         new(MaterialUpdate) { PresetRoles = [PresetRoles.ProcessEngineer] },
         new(MaterialDelete) { PresetRoles = [PresetRoles.ProcessEngineer] },
         new(MaterialExport) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor] },
+        new(DefectItemView) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor, PresetRoles.ShopWorker] },
+        new(DefectItemCreate) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(DefectItemUpdate) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(DefectItemDelete) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(DefectItemExport) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor] },
+        new(ProcessView) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor, PresetRoles.ShopWorker] },
+        new(ProcessCreate) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(ProcessUpdate) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(ProcessDelete) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(ProcessExport) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor] },
+        new(BomView) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor, PresetRoles.ShopWorker] },
+        new(BomCreate) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(BomUpdate) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(BomDelete) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(BomSubmit) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(BomDeactivate) { PresetRoles = [PresetRoles.ProcessEngineer] },
         new(UnitView) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor, PresetRoles.ShopWorker] },
         new(UnitCreate) { PresetRoles = [PresetRoles.ProcessEngineer] },
         new(UnitUpdate) { PresetRoles = [PresetRoles.ProcessEngineer] },

@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import type { FormFieldSchema, JsonValue } from '@mes/shared'
-import { computed } from 'vue'
+import { computed, inject, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { fieldHelp, fieldLabel, formatFieldValue, isEditableType } from './field-text'
 import AttachmentUploader from '@/platform/attachments/AttachmentUploader.vue'
 
+import { REFERENCE_LOOKUP } from '@/platform/schema-table/types'
+
 import SfFieldControl from './SfFieldControl.vue'
+import SfReferenceSelect from './SfReferenceSelect.vue'
 
 /** 表单中的一个字段：标签、必填标记、控件或只读文本、帮助提示、错误 */
 const props = defineProps<{
@@ -33,6 +36,25 @@ const markRequired = computed(
 const editable = computed(
   () => !props.readonly && !props.field.readonly && isEditableType(props.field.type),
 )
+/** 表头的引用字段：表单提供了候选查询（`lookup`）才可选择，否则仍显示为只读文本 */
+const lookup = inject(REFERENCE_LOOKUP, undefined)
+const editableReference = computed(
+  () =>
+    lookup !== undefined &&
+    !props.readonly &&
+    !props.field.readonly &&
+    props.field.type === 'reference',
+)
+/** 刚选定的候选项标签：搜索结果里不再含它时，仍显示用户选的而不是记录原有的显示文本 */
+const pickedLabel = ref<{ id: string; label: string } | null>(null)
+const referenceLabel = computed(() => {
+  if (pickedLabel.value && pickedLabel.value.id === props.modelValue) {
+    return pickedLabel.value.label
+  }
+  const text = props.display?.[props.field.key]
+  return typeof text === 'string' ? text : null
+})
+const referenceId = computed(() => (typeof props.modelValue === 'string' ? props.modelValue : null))
 const isAttachment = computed(() => props.field.type === 'attachment' && props.objectCode)
 const attachmentIds = computed({
   get: () =>
@@ -71,6 +93,15 @@ const shown = computed(() =>
       :max-size-mb="field.attachment?.maxSizeMb"
       :names="attachmentNames"
       :readonly="readonly || field.readonly === true"
+      @change="emit('change')"
+    />
+    <SfReferenceSelect
+      v-else-if="editableReference"
+      :field="field"
+      :model-value="referenceId"
+      :label="referenceLabel"
+      @update:model-value="(value) => emit('update:modelValue', value)"
+      @pick="(item) => (pickedLabel = item)"
       @change="emit('change')"
     />
     <SfFieldControl

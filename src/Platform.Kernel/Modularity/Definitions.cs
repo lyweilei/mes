@@ -33,6 +33,12 @@ public sealed record BusinessObjectDefinition(string Code, string TableName)
     /// <summary>预置字段（代码中定义的列），按显示顺序。租户不能删除，也不能改类型。</summary>
     public IReadOnlyList<SystemFieldDefinition> SystemFields { get; init; } = [];
 
+    /// <summary>
+    /// 明细子表（契约 §4.4，ADR 0059）：主从对象（如 BOM）的表单 Schema 据此带出子表，行对象是另一个已登记的业务对象
+    /// （行的自定义字段与字段权限都按行对象配置）。没有明细的对象不声明。
+    /// </summary>
+    public IReadOnlyList<DetailDefinition> Details { get; init; } = [];
+
     /// <summary>预置字段的显示名资源键：<c>field.{对象代码}.{字段键的蛇形}</c>（docs/standards/05 §2）。</summary>
     public string FieldLabelKey(SystemFieldDefinition field)
     {
@@ -59,6 +65,19 @@ public sealed record BusinessObjectDefinition(string Code, string TableName)
     }
 }
 
+/// <summary>明细子表声明：子表键、行对象与行数限制。</summary>
+/// <param name="Key">子表在记录数据中的键，camelCase（如 <c>lines</c>），不能与表头预置字段重名，也不能是 <c>id</c> / <c>ext</c>。</param>
+/// <param name="ObjectCode">行对象的业务对象代码（须是本模块已登记的另一个业务对象），如 <c>basedata.bom_line</c>。</param>
+/// <param name="TitleKey">子表标题资源键，如 <c>ui.basedata.bom.tab.lines</c>。</param>
+public sealed record DetailDefinition(string Key, string ObjectCode, string TitleKey)
+{
+    /// <summary>最少行数。</summary>
+    public int? MinRows { get; init; }
+
+    /// <summary>最多行数；省略即不限。</summary>
+    public int? MaxRows { get; init; }
+}
+
 /// <summary>
 /// 预置字段声明（契约 §3.2 <c>source = system</c>）。键为 camelCase，同时是值路径；显示名资源键由
 /// <see cref="BusinessObjectDefinition.FieldLabelKey"/> 派生，不单独声明。
@@ -76,11 +95,17 @@ public sealed record SystemFieldDefinition(string Key, Schemas.FieldType Type)
     /// <summary>校验规则（契约 §4.3）。</summary>
     public Schemas.FieldRules? Rules { get; init; }
 
+    /// <summary>数量按计量单位舍入（契约 §3.5），仅 <c>decimal</c>：随所选引用记录的单位（<c>unitFrom</c>），或固定精度。服务端保存时以 <c>QuantityRounding</c> 为准。</summary>
+    public Schemas.QuantityOptions? Quantity { get; init; }
+
     /// <summary>引用配置，<c>reference</c> 必有、其他类型不得有：被引用对象与候选项查询接口（契约 §3.4）。</summary>
     public Schemas.ReferenceOptions? Reference { get; init; }
 
     /// <summary>必填。</summary>
     public bool Required { get; init; }
+
+    /// <summary>由系统维护的只读字段（如 BOM 状态、明细行号）：任何模式下表单里都只读，提交时值必须为空或与库中相同（契约 §6.2），值由服务端写入。</summary>
+    public bool ReadOnly { get; init; }
 
     /// <summary>创建后不可修改（如物料编码）：编辑表单中只读，保存时值与库中不同返回 <c>perm.field.readonly</c>（ADR 0014）。</summary>
     public bool Immutable { get; init; }

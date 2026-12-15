@@ -36,8 +36,16 @@ internal sealed class StateMachineService(
         return Result.Ok(actions);
     }
 
-    public async Task<Result<TransitionOutcome>> FireAsync(
-        string objectCode, Guid recordId, string currentState, string action, object? subject, CancellationToken cancellationToken)
+    public Task<Result<TransitionOutcome>> FireAsync(
+        string objectCode, Guid recordId, string currentState, string action, object? subject, CancellationToken cancellationToken) =>
+        FireCoreAsync(objectCode, recordId, currentState, action, subject, checkPermission: true, cancellationToken);
+
+    public Task<Result<TransitionOutcome>> FireAsSystemAsync(
+        string objectCode, Guid recordId, string currentState, string action, object? subject, CancellationToken cancellationToken) =>
+        FireCoreAsync(objectCode, recordId, currentState, action, subject, checkPermission: false, cancellationToken);
+
+    private async Task<Result<TransitionOutcome>> FireCoreAsync(
+        string objectCode, Guid recordId, string currentState, string action, object? subject, bool checkPermission, CancellationToken cancellationToken)
     {
         var definition = catalog.Find(objectCode);
         if (definition is null)
@@ -57,10 +65,13 @@ internal sealed class StateMachineService(
             });
         }
 
-        var effective = await permissions.GetAsync(cancellationToken).ConfigureAwait(false);
-        if (!effective.Has(transition.PermissionCode))
+        if (checkPermission)
         {
-            return PermErrors.FunctionDenied;
+            var effective = await permissions.GetAsync(cancellationToken).ConfigureAwait(false);
+            if (!effective.Has(transition.PermissionCode))
+            {
+                return PermErrors.FunctionDenied;
+            }
         }
 
         var context = new TransitionContext(objectCode, recordId, action, currentState, transition.To, subject, services);
