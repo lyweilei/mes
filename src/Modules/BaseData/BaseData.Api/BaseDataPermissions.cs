@@ -31,6 +31,13 @@ internal static class BaseDataPermissions
     public const string BomSubmit = "basedata.bom.submit";
     public const string BomDeactivate = "basedata.bom.deactivate";
 
+    public const string RoutingView = "basedata.routing.view";
+    public const string RoutingCreate = "basedata.routing.create";
+    public const string RoutingUpdate = "basedata.routing.update";
+    public const string RoutingDelete = "basedata.routing.delete";
+    public const string RoutingSubmit = "basedata.routing.submit";
+    public const string RoutingDeactivate = "basedata.routing.deactivate";
+
     public const string DepartmentView = "basedata.department.view";
     public const string DepartmentCreate = "basedata.department.create";
     public const string DepartmentUpdate = "basedata.department.update";
@@ -77,6 +84,12 @@ internal static class BaseDataPermissions
         new(BomDelete) { PresetRoles = [PresetRoles.ProcessEngineer] },
         new(BomSubmit) { PresetRoles = [PresetRoles.ProcessEngineer] },
         new(BomDeactivate) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(RoutingView) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor, PresetRoles.ShopWorker] },
+        new(RoutingCreate) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(RoutingUpdate) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(RoutingDelete) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(RoutingSubmit) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(RoutingDeactivate) { PresetRoles = [PresetRoles.ProcessEngineer] },
         new(UnitView) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor, PresetRoles.ShopWorker] },
         new(UnitCreate) { PresetRoles = [PresetRoles.ProcessEngineer] },
         new(UnitUpdate) { PresetRoles = [PresetRoles.ProcessEngineer] },

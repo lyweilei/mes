@@ -192,10 +192,11 @@ internal sealed class BomRepository(BaseDataDbContext db) : IBomRepository
     private sealed record Edge(Guid ParentId, Guid ChildId);
 }
 
-/// <summary>物料被 BOM 引用（作父项或子项）：引用后不能改计量单位、不能删除（F-B03、ADR 0032 #7）。</summary>
-internal sealed class BomMaterialReferences(BaseDataDbContext db) : IMaterialReferences
+/// <summary>物料被 BOM（作父项或子项）或工艺路线（作适用物料）引用：引用后不能改计量单位、不能删除（F-B03、ADR 0032 #7）。</summary>
+internal sealed class MaterialReferences(BaseDataDbContext db) : IMaterialReferences
 {
     public async Task<bool> IsReferencedAsync(Guid materialId, CancellationToken cancellationToken) =>
         await db.Boms.AnyAsync(bom => bom.ParentMaterialId == materialId, cancellationToken).ConfigureAwait(false)
-        || await db.BomLines.AnyAsync(line => line.ChildMaterialId == materialId, cancellationToken).ConfigureAwait(false);
+        || await db.BomLines.AnyAsync(line => line.ChildMaterialId == materialId, cancellationToken).ConfigureAwait(false)
+        || await db.RoutingMaterials.AnyAsync(row => row.MaterialId == materialId, cancellationToken).ConfigureAwait(false);
 }

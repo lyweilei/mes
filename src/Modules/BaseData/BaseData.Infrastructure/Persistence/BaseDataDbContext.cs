@@ -4,6 +4,7 @@ using BaseData.Domain.Departments;
 using BaseData.Domain.MaterialCategories;
 using BaseData.Domain.Materials;
 using BaseData.Domain.Processes;
+using BaseData.Domain.Routings;
 using BaseData.Domain.Units;
 using BaseData.Domain.Users;
 using Microsoft.EntityFrameworkCore;
@@ -63,6 +64,21 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
     internal const string BomLineChildMaterialForeignKey = "fk_bom_line_child_material_id";
     internal const string BomLineBomForeignKey = "fk_bom_line_bom_id";
 
+    /// <summary>工艺路线编码唯一索引。</summary>
+    internal const string RoutingCodeIndex = "ux_routing_tenant_id_code";
+
+    /// <summary>同一版本链下版本号唯一。</summary>
+    internal const string RoutingVersionIndex = "ux_routing_tenant_id_lineage_id_version_no";
+
+    /// <summary>同一版本链同一时间至多一个生效的版本（部分唯一索引，F-B05 规则 1）。</summary>
+    internal const string RoutingActiveIndex = "ux_routing_tenant_id_lineage_id_active";
+
+    /// <summary>同一物料同一时间至多出现在一条生效的路线里（部分唯一索引，F-B05 规则 2）。</summary>
+    internal const string RoutingMaterialActiveIndex = "ux_routing_material_tenant_id_material_id_active";
+
+    internal const string RoutingMaterialMaterialForeignKey = "fk_routing_material_material_id";
+    internal const string RoutingStepProcessForeignKey = "fk_routing_step_process_id";
+
     public DbSet<Material> Materials => Set<Material>();
 
     /// <summary>不良品项编号唯一索引。</summary>
@@ -85,6 +101,12 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
 
     public DbSet<DefectItem> DefectItems => Set<DefectItem>();
 
+    public DbSet<Routing> Routings => Set<Routing>();
+
+    public DbSet<RoutingMaterial> RoutingMaterials => Set<RoutingMaterial>();
+
+    public DbSet<RoutingStep> RoutingSteps => Set<RoutingStep>();
+
     public DbSet<Bom> Boms => Set<Bom>();
 
     public DbSet<BomLine> BomLines => Set<BomLine>();
@@ -101,6 +123,7 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
     {
         ConfigureMaterial(modelBuilder);
         ConfigureBom(modelBuilder);
+        ConfigureRouting(modelBuilder);
         ConfigureDefectItem(modelBuilder);
         ConfigureProcess(modelBuilder);
         ConfigureDepartment(modelBuilder);
@@ -230,6 +253,87 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
             // 行号不加唯一约束：重排行号时 EF 逐行更新，中间状态会短暂重复
             entity.HasIndex(line => new { line.BomId, line.LineNo }).HasDatabaseName("ix_bom_line_bom_id_line_no");
             entity.HasIndex(line => line.ChildMaterialId).HasDatabaseName("ix_bom_line_child_material_id");
+        });
+    }
+
+    private static void ConfigureRouting(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Routing>(entity =>
+        {
+            entity.HasKey(routing => routing.Id);
+            entity.Property(routing => routing.Id).ValueGeneratedNever();
+            entity.Property(routing => routing.Code).IsRequired();
+            entity.Property(routing => routing.Name).IsRequired();
+            entity.Property(routing => routing.VersionNo).IsRequired();
+            entity.Property(routing => routing.Status).IsRequired();
+
+            entity.HasIndex(routing => new { routing.TenantId, routing.Code }).IsUnique().HasDatabaseName(RoutingCodeIndex);
+            entity.HasIndex(routing => new { routing.TenantId, routing.LineageId, routing.VersionNo }).IsUnique().HasDatabaseName(RoutingVersionIndex);
+            entity.HasIndex(routing => new { routing.TenantId, routing.LineageId })
+                .IsUnique()
+                .HasFilter("status = 'active'")
+                .HasDatabaseName(RoutingActiveIndex);
+
+            entity.HasMany(routing => routing.Materials)
+                .WithOne()
+                .HasForeignKey(row => row.RoutingId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_routing_material_routing_id");
+            entity.Navigation(routing => routing.Materials).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+            entity.HasMany(routing => routing.Steps)
+                .WithOne()
+                .HasForeignKey(step => step.RoutingId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_routing_step_routing_id");
+            entity.Navigation(routing => routing.Steps).UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<RoutingMaterial>(entity =>
+        {
+            entity.HasKey(row => row.Id);
+            entity.Property(row => row.Id).ValueGeneratedNever();
+            entity.HasOne<Material>()
+                .WithMany()
+                .HasForeignKey(row => row.MaterialId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName(RoutingMaterialMaterialForeignKey);
+
+            // 不加 (routing_id, material_id) 唯一约束：同一次保存里「删旧行再加同物料新行」会因 EF 先插后删而短暂冲突，重复由用例校验
+            entity.HasIndex(row => row.RoutingId).HasDatabaseName("ix_routing_material_routing_id");
+            entity.HasIndex(row => row.MaterialId).HasDatabaseName("ix_routing_material_material_id");
+            entity.HasIndex(row => new { row.TenantId, row.MaterialId })
+                .IsUnique()
+                .HasFilter("is_active")
+                .HasDatabaseName(RoutingMaterialActiveIndex);
+        });
+
+        modelBuilder.Entity<RoutingStep>(entity =>
+        {
+            entity.HasKey(step => step.Id);
+            entity.Property(step => step.Id).ValueGeneratedNever();
+            entity.Property(step => step.SetupHours).HasPrecision(18, 6);
+            entity.Property(step => step.UnitHours).HasPrecision(18, 6);
+            entity.Property(step => step.StandardBatch).HasPrecision(18, 6);
+            entity.Property(step => step.StandardHours).HasPrecision(18, 6);
+            entity.Property(step => step.ProcessingType).IsRequired();
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("ck_routing_step_setup_hours", "setup_hours >= 0");
+                table.HasCheckConstraint("ck_routing_step_unit_hours", "unit_hours >= 0");
+                table.HasCheckConstraint("ck_routing_step_standard_batch", "standard_batch > 0");
+                table.HasCheckConstraint("ck_routing_step_standard_hours", "standard_hours >= 0");
+            });
+
+            entity.HasOne<Process>()
+                .WithMany()
+                .HasForeignKey(step => step.ProcessId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName(RoutingStepProcessForeignKey);
+
+            // 顺序号不加唯一约束：重排时 EF 逐行更新，中间状态会短暂重复
+            entity.HasIndex(step => new { step.RoutingId, step.SeqNo }).HasDatabaseName("ix_routing_step_routing_id_seq_no");
+            entity.HasIndex(step => step.ProcessId).HasDatabaseName("ix_routing_step_process_id");
         });
     }
 

@@ -4,6 +4,7 @@ using BaseData.Api.Departments;
 using BaseData.Api.MaterialCategories;
 using BaseData.Api.Materials;
 using BaseData.Api.Processes;
+using BaseData.Api.Routings;
 using BaseData.Api.Units;
 using BaseData.Api.Users;
 using BaseData.Application.Boms;
@@ -12,6 +13,7 @@ using BaseData.Application.Departments;
 using BaseData.Application.MaterialCategories;
 using BaseData.Application.Materials;
 using BaseData.Application.Processes;
+using BaseData.Application.Routings;
 using BaseData.Application.Units;
 using BaseData.Application.Users;
 using BaseData.Contracts.Boms;
@@ -19,12 +21,14 @@ using BaseData.Contracts.DefectItems;
 using BaseData.Contracts.MaterialCategories;
 using BaseData.Contracts.Materials;
 using BaseData.Contracts.Processes;
+using BaseData.Contracts.Routings;
 using BaseData.Contracts.Units;
 using BaseData.Contracts.Users;
 using BaseData.Domain.Boms;
 using BaseData.Domain.DefectItems;
 using BaseData.Domain.Materials;
 using BaseData.Domain.Processes;
+using BaseData.Domain.Routings;
 using BaseData.Infrastructure;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -58,6 +62,7 @@ public sealed class BaseDataModule : IAppModule
         new("basedata.bom", "basedata.root", "/basedata/bom", BaseDataPermissions.BomView, 60),
         new("basedata.defect_item", "basedata.root", "/basedata/defect-item", BaseDataPermissions.DefectItemView, 70),
         new("basedata.process", "basedata.root", "/basedata/process", BaseDataPermissions.ProcessView, 80),
+        new("basedata.routing", "basedata.root", "/basedata/routing", BaseDataPermissions.RoutingView, 90),
     ];
 
     /// <summary>部门、用户按数据范围过滤（F-K07）；物料没有部门归属，不做数据范围。</summary>
@@ -81,6 +86,7 @@ public sealed class BaseDataModule : IAppModule
         new(BomObject.Code),
         new(DefectItemObject.Code),
         new(ProcessObject.Code),
+        new(RoutingObject.Code),
     ];
 
     /// <summary>
@@ -100,10 +106,23 @@ public sealed class BaseDataModule : IAppModule
                 new TransitionDefinition(BomActions.Withdraw, [BomStatuses.InReview], BomStatuses.Draft, BaseDataPermissions.BomSubmit),
                 new TransitionDefinition(BomActions.Deactivate, [BomStatuses.Active], BomStatuses.Inactive, BaseDataPermissions.BomDeactivate),
             ]),
+
+        // 工艺路线状态机（BE-210，ADR 0063）：与 BOM 同一套流转
+        new(
+            RoutingObject.Code,
+            RoutingStatuses.Draft,
+            RoutingStatuses.All,
+            [
+                new TransitionDefinition(RoutingActions.Submit, [RoutingStatuses.Draft], RoutingStatuses.InReview, BaseDataPermissions.RoutingSubmit),
+                new TransitionDefinition(RoutingActions.Approve, [RoutingStatuses.InReview], RoutingStatuses.Active, BaseDataPermissions.RoutingSubmit),
+                new TransitionDefinition(RoutingActions.Reject, [RoutingStatuses.InReview], RoutingStatuses.Draft, BaseDataPermissions.RoutingSubmit),
+                new TransitionDefinition(RoutingActions.Withdraw, [RoutingStatuses.InReview], RoutingStatuses.Draft, BaseDataPermissions.RoutingSubmit),
+                new TransitionDefinition(RoutingActions.Deactivate, [RoutingStatuses.Active], RoutingStatuses.Inactive, BaseDataPermissions.RoutingDeactivate),
+            ]),
     ];
 
     /// <summary>BOM 生效可走审批流（F-K13，按租户开关）；审批结果经 <see cref="BomApprovalCallback"/> 驱动状态。</summary>
-    public IEnumerable<ApprovalObjectDefinition> ApprovalObjects => [new ApprovalObjectDefinition(BomObject.Code)];
+    public IEnumerable<ApprovalObjectDefinition> ApprovalObjects => [new ApprovalObjectDefinition(BomObject.Code), new ApprovalObjectDefinition(RoutingObject.Code)];
 
     /// <summary>物料可挂附件（图纸、说明书，F-K11）：默认 20MB / 个；查看随物料查看权限，上传 / 删除随物料修改权限。</summary>
     public IEnumerable<AttachmentObjectDefinition> AttachmentObjects =>
@@ -252,6 +271,110 @@ public sealed class BaseDataModule : IAppModule
             ],
         },
 
+        // 工艺路线表头（F-B05，BE-210）：状态只经状态机流转（只读）；版本号缺省由服务端取 V1 / 下一个空闲版本，所以不标必填；
+        // 适用物料（没有行即通用路线）与工序行是两张子表
+        new BusinessObjectDefinition(RoutingObject.Code, RoutingObject.TableName)
+        {
+            SystemFields =
+            [
+                new SystemFieldDefinition(RoutingFields.Code, FieldType.Text)
+                {
+                    Immutable = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = Routing.CodeMaxLength },
+                },
+                new SystemFieldDefinition(RoutingFields.Name, FieldType.Text)
+                {
+                    Required = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = Routing.NameMaxLength },
+                },
+                new SystemFieldDefinition(RoutingFields.VersionNo, FieldType.Text)
+                {
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = Routing.VersionNoMaxLength },
+                },
+                new SystemFieldDefinition(RoutingFields.EffectiveDate, FieldType.Date) { Filterable = true },
+                new SystemFieldDefinition(RoutingFields.Status, FieldType.Select)
+                {
+                    ReadOnly = true,
+                    Filterable = true,
+                    Options = [.. RoutingStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.routing_status.{value}" })],
+                },
+                new SystemFieldDefinition(RoutingFields.Remark, FieldType.Textarea)
+                {
+                    Rules = new FieldRules { MaxLength = Routing.RemarkMaxLength },
+                },
+            ],
+            Details =
+            [
+                new DetailDefinition(RoutingFields.Materials, RoutingMaterialObject.Code, "ui.basedata.routing.tab.materials"),
+                new DetailDefinition(RoutingFields.Steps, RoutingStepObject.Code, "ui.basedata.routing.tab.steps") { MinRows = 1, MaxRows = 200 },
+            ],
+        },
+
+        new BusinessObjectDefinition(RoutingMaterialObject.Code, RoutingMaterialObject.TableName)
+        {
+            SystemFields =
+            [
+                new SystemFieldDefinition(RoutingMaterialFields.MaterialId, FieldType.Reference)
+                {
+                    Required = true,
+                    Reference = new ReferenceOptions { ObjectCode = MaterialObject.Code, LookupUrl = "/api/basedata/materials/lookup" },
+                },
+            ],
+        },
+
+        // 工序行（与契约样例 routing.form.json 对齐）：顺序号与标准工时由服务端维护（只读；标准工时由内核公式引擎求值）；
+        // 选定工序后前端带出其加工类型（reference.fill），未提交时服务端同样取工序的缺省；时间单位为小时；标准批量取整为整数（向上）
+        new BusinessObjectDefinition(RoutingStepObject.Code, RoutingStepObject.TableName)
+        {
+            SystemFields =
+            [
+                new SystemFieldDefinition(RoutingStepFields.SeqNo, FieldType.Integer) { ReadOnly = true },
+                new SystemFieldDefinition(RoutingStepFields.ProcessId, FieldType.Reference)
+                {
+                    Required = true,
+                    Reference = new ReferenceOptions
+                    {
+                        ObjectCode = ProcessObject.Code,
+                        LookupUrl = "/api/basedata/processes/lookup",
+                        Fill = new Dictionary<string, string>(StringComparer.Ordinal) { [$"row.{RoutingStepFields.ProcessingType}"] = "processingType" },
+                    },
+                },
+                new SystemFieldDefinition(RoutingStepFields.SetupHours, FieldType.Decimal)
+                {
+                    Scale = 2,
+                    Rules = new FieldRules { Min = "0", Max = "999999999999" },
+                },
+                new SystemFieldDefinition(RoutingStepFields.UnitHours, FieldType.Decimal)
+                {
+                    Required = true,
+                    Scale = 4,
+                    Rules = new FieldRules { Min = "0", Max = "999999999999" },
+                },
+                new SystemFieldDefinition(RoutingStepFields.StandardBatch, FieldType.Decimal)
+                {
+                    Scale = 6,
+                    Quantity = new QuantityOptions { Scale = 0, RoundingRule = "up" },
+                    Rules = new FieldRules { Min = "1", Max = "999999999999" },
+                },
+                new SystemFieldDefinition(RoutingStepFields.StandardHours, FieldType.Decimal)
+                {
+                    ReadOnly = true,
+                    Scale = RoutingStep.HoursScale,
+                },
+                new SystemFieldDefinition(RoutingStepFields.ProcessingType, FieldType.Select)
+                {
+                    Options = [.. ProcessingTypes.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.processing_type.{value}" })],
+                },
+                new SystemFieldDefinition(RoutingStepFields.Remark, FieldType.Text)
+                {
+                    Rules = new FieldRules { MaxLength = RoutingStep.RemarkMaxLength },
+                },
+            ],
+        },
+
         // BOM 表头（F-B06，BE-211）：状态只经状态机流转（只读）；版本号缺省由服务端取下一个空闲版本，所以不标必填；明细见 basedata.bom_line
         new BusinessObjectDefinition(BomObject.Code, BomObject.TableName)
         {
@@ -326,9 +449,11 @@ public sealed class BaseDataModule : IAppModule
         services.AddBaseDataInfrastructure();
         services.AddScoped<MaterialService>();
         services.AddScoped<BomService>();
+        services.AddScoped<RoutingService>();
         services.AddScoped<DefectItemService>();
         services.AddScoped<ProcessService>();
         services.AddScoped<IApprovalCallback, BomApprovalCallback>();
+        services.AddScoped<IApprovalCallback, RoutingApprovalCallback>();
         services.AddScoped<DepartmentService>();
         services.AddScoped<UnitService>();
         services.AddScoped<MaterialCategoryService>();
@@ -339,6 +464,7 @@ public sealed class BaseDataModule : IAppModule
     {
         endpoints.MapMaterials();
         endpoints.MapBoms();
+        endpoints.MapRoutings();
         endpoints.MapDefectItems();
         endpoints.MapProcesses();
         endpoints.MapDepartments();
