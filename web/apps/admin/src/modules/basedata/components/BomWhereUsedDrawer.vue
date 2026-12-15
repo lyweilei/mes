@@ -56,11 +56,13 @@ function onDropdown(visible: boolean): void {
 }
 
 async function load(): Promise<void> {
+  // 先让进行中的请求作废：没有物料可查时也要，否则上一次抽屉的旧结果会在重新打开后出现
+  const current = ++sequence
   if (material.value === null) {
     result.value = null
+    loading.value = false
     return
   }
-  const current = ++sequence
   loading.value = true
   try {
     const data = await api.basedata.getBomWhereUsed(

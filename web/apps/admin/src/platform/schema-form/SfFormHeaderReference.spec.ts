@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
 import SfForm from './SfForm.vue'
+import SfReferenceSelect from './SfReferenceSelect.vue'
 
 const i18n = createAppI18n()
 const schema = bomForm as unknown as FormSchema
@@ -51,5 +52,17 @@ describe('SfForm 表头引用字段', () => {
   it('查看模式下仍是只读文本', () => {
     const { wrapper } = mountCreate('view')
     expect(wrapper.find('[data-field="parentMaterialId"] .el-select').exists()).toBe(false)
+  })
+
+  it('换选后显示刚选的候选项标签，而不是记录原有的显示文本', async () => {
+    const { wrapper, values } = mountCreate('edit')
+    await wrapper.setProps({ display: { parentMaterialId: '原物料' } })
+    const select = wrapper.getComponent(SfReferenceSelect)
+    expect(select.props('label')).toBe('原物料')
+
+    select.vm.$emit('update:modelValue', 'm2')
+    select.vm.$emit('pick', { id: 'm2', label: 'P-2 新物料' })
+    await wrapper.setProps({ modelValue: values.value })
+    expect(wrapper.getComponent(SfReferenceSelect).props('label')).toBe('P-2 新物料')
   })
 })
