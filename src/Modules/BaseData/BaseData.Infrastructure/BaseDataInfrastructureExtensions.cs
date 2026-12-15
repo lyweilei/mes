@@ -1,4 +1,5 @@
 using BaseData.Application.Boms;
+using BaseData.Application.DefectItems;
 using BaseData.Application.Departments;
 using BaseData.Application.MaterialCategories;
 using BaseData.Application.Materials;
@@ -27,6 +28,9 @@ public static class BaseDataInfrastructureExtensions
         services.AddScoped<IUnitUsage, UnitUsage>();
         services.AddScoped<IMaterialReferences, BomMaterialReferences>();
         services.AddScoped<IBomRepository, BomRepository>();
+        services.AddScoped<IDefectItemRepository, DefectItemRepository>();
+        services.AddScoped<IDefectItemReferences, NoDefectItemReferences>();
+        services.AddScoped<IReferenceDisplayResolver, DefectItemDisplayResolver>();
         services.AddScoped<IReferenceDisplayResolver, MaterialDisplayResolver>();
         services.AddScoped<IReferenceDisplayResolver, MaterialCategoryDisplayResolver>();
         services.AddScoped<IReferenceDisplayResolver, UnitDisplayResolver>();

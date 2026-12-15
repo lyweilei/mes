@@ -1,4 +1,5 @@
 using BaseData.Domain.Boms;
+using BaseData.Domain.DefectItems;
 using BaseData.Domain.Departments;
 using BaseData.Domain.MaterialCategories;
 using BaseData.Domain.Materials;
@@ -63,6 +64,11 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
 
     public DbSet<Material> Materials => Set<Material>();
 
+    /// <summary>不良品项编号唯一索引。</summary>
+    internal const string DefectItemCodeIndex = "ux_defect_item_tenant_id_code";
+
+    public DbSet<DefectItem> DefectItems => Set<DefectItem>();
+
     public DbSet<Bom> Boms => Set<Bom>();
 
     public DbSet<BomLine> BomLines => Set<BomLine>();
@@ -79,11 +85,24 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
     {
         ConfigureMaterial(modelBuilder);
         ConfigureBom(modelBuilder);
+        ConfigureDefectItem(modelBuilder);
         ConfigureDepartment(modelBuilder);
         ConfigureUnit(modelBuilder);
         ConfigureMaterialCategory(modelBuilder);
         ConfigureUser(modelBuilder);
     }
+
+    private static void ConfigureDefectItem(ModelBuilder modelBuilder) =>
+        modelBuilder.Entity<DefectItem>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Code).IsRequired();
+            entity.Property(item => item.Name).IsRequired();
+            entity.Property(item => item.Status).IsRequired();
+            entity.Ignore(item => item.IsEnabled);
+            entity.HasIndex(item => new { item.TenantId, item.Code }).IsUnique().HasDatabaseName(DefectItemCodeIndex);
+        });
 
     private static void ConfigureBom(ModelBuilder modelBuilder)
     {

@@ -1,20 +1,24 @@
 using BaseData.Api.Boms;
+using BaseData.Api.DefectItems;
 using BaseData.Api.Departments;
 using BaseData.Api.MaterialCategories;
 using BaseData.Api.Materials;
 using BaseData.Api.Units;
 using BaseData.Api.Users;
 using BaseData.Application.Boms;
+using BaseData.Application.DefectItems;
 using BaseData.Application.Departments;
 using BaseData.Application.MaterialCategories;
 using BaseData.Application.Materials;
 using BaseData.Application.Units;
 using BaseData.Application.Users;
 using BaseData.Contracts.Boms;
+using BaseData.Contracts.DefectItems;
 using BaseData.Contracts.MaterialCategories;
 using BaseData.Contracts.Materials;
 using BaseData.Contracts.Units;
 using BaseData.Domain.Boms;
+using BaseData.Domain.DefectItems;
 using BaseData.Domain.Materials;
 using BaseData.Infrastructure;
 using Microsoft.AspNetCore.Routing;
@@ -30,7 +34,7 @@ using Platform.Kernel.Workflow;
 
 namespace BaseData.Api;
 
-/// <summary>基础资料模块（Phase 1）：部门、用户、计量单位、物料分类、物料、不良品项、工序、工艺路线、BOM、设备。</summary>
+/// <summary>基础资料模块（Phase 1）：部门、用户、计量单位、物料分类、物料、不良品项（BE-208）、工序、工艺路线、BOM、设备。</summary>
 public sealed class BaseDataModule : IAppModule
 {
     public string Code => "basedata";
@@ -47,6 +51,7 @@ public sealed class BaseDataModule : IAppModule
         new("basedata.material_category", "basedata.root", "/basedata/material-category", BaseDataPermissions.MaterialCategoryView, 40),
         new("basedata.material", "basedata.root", "/basedata/material", BaseDataPermissions.MaterialView, 50),
         new("basedata.bom", "basedata.root", "/basedata/bom", BaseDataPermissions.BomView, 60),
+        new("basedata.defect_item", "basedata.root", "/basedata/defect-item", BaseDataPermissions.DefectItemView, 70),
     ];
 
     /// <summary>部门、用户按数据范围过滤（F-K07）；物料没有部门归属，不做数据范围。</summary>
@@ -58,6 +63,7 @@ public sealed class BaseDataModule : IAppModule
         new(MaterialCategoryObject.Code, "/api/basedata/material-categories/lookup"),
         new(UnitObject.Code, "/api/basedata/units/lookup"),
         new(MaterialObject.Code, "/api/basedata/materials/lookup"),
+        new(DefectItemObject.Code, "/api/basedata/defect-items/lookup"),
     ];
 
     public IEnumerable<NumberingObjectDefinition> NumberingObjects =>
@@ -65,6 +71,7 @@ public sealed class BaseDataModule : IAppModule
         new(MaterialObject.Code) { CategoryKeys = ["category"] },
         new(MaterialCategoryObject.Code),
         new(BomObject.Code),
+        new(DefectItemObject.Code),
     ];
 
     /// <summary>
@@ -145,6 +152,31 @@ public sealed class BaseDataModule : IAppModule
             ],
         },
 
+        // 不良品项（F-B11，BE-208）：编码规则默认手工输入；状态只有启用 / 停用，缺省启用
+        new BusinessObjectDefinition(DefectItemObject.Code, DefectItemObject.TableName)
+        {
+            SystemFields =
+            [
+                new SystemFieldDefinition(DefectItemFields.Code, FieldType.Text)
+                {
+                    Immutable = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = DefectItem.CodeMaxLength },
+                },
+                new SystemFieldDefinition(DefectItemFields.Name, FieldType.Text)
+                {
+                    Required = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = DefectItem.NameMaxLength },
+                },
+                new SystemFieldDefinition(DefectItemFields.Status, FieldType.Select)
+                {
+                    Filterable = true,
+                    Options = [.. DefectItemStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.defect_item_status.{value}" })],
+                },
+            ],
+        },
+
         // BOM 表头（F-B06，BE-211）：状态只经状态机流转（只读）；版本号缺省由服务端取下一个空闲版本，所以不标必填；明细见 basedata.bom_line
         new BusinessObjectDefinition(BomObject.Code, BomObject.TableName)
         {
@@ -219,6 +251,7 @@ public sealed class BaseDataModule : IAppModule
         services.AddBaseDataInfrastructure();
         services.AddScoped<MaterialService>();
         services.AddScoped<BomService>();
+        services.AddScoped<DefectItemService>();
         services.AddScoped<IApprovalCallback, BomApprovalCallback>();
         services.AddScoped<DepartmentService>();
         services.AddScoped<UnitService>();
@@ -230,6 +263,7 @@ public sealed class BaseDataModule : IAppModule
     {
         endpoints.MapMaterials();
         endpoints.MapBoms();
+        endpoints.MapDefectItems();
         endpoints.MapDepartments();
         endpoints.MapUnits();
         endpoints.MapMaterialCategories();
