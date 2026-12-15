@@ -10,5 +10,7 @@ export default defineModule({
     'basedata.unit.list': () => import('./pages/UnitListPage.vue'),
     'basedata.material_category.list': () => import('./pages/MaterialCategoryListPage.vue'),
     'basedata.material.list': () => import('./pages/MaterialListPage.vue'),
+    // FE-210：路由 /basedata/bom
+    'basedata.bom.list': () => import('./pages/BomListPage.vue'),
   },
 })

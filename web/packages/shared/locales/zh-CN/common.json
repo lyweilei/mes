@@ -1,6 +1,8 @@
 {
   "common.action.back_home": "返回首页",
   "common.action.cancel": "取消",
+  "common.action.close": "关闭",
+  "common.action.confirm": "确定",
   "common.action.create": "新增",
   "common.action.delete": "删除",
   "common.action.edit": "编辑",
@@ -11,6 +13,7 @@
   "common.action.retry": "重试",
   "common.action.save": "保存",
   "common.action.search": "查询",
+  "common.action.view": "查看",
   "common.app.admin_title": "制造管理平台",
   "common.app.wechat_title": "车间工作台",
   "common.error.network": "网络异常，请检查网络后重试",
