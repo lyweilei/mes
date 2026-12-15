@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Platform.Kernel.Idempotency;
 using Platform.Kernel.ImportExport;
+using Platform.Kernel.Lists;
 using Platform.Kernel.Schemas;
 using Platform.Kernel.Web;
 
@@ -24,8 +25,17 @@ internal static class MaterialEndpoints
 
     private const string Export = Resource + "/export";
 
+    private const string Lookup = Resource + "/lookup";
+
     public static void MapMaterials(this IEndpointRouteBuilder endpoints)
     {
+        endpoints.MapGet(Lookup, async (string? keyword, string? materialType, int? page, int? pageSize, MaterialService service, CancellationToken cancellationToken) =>
+            (await service.LookupAsync(keyword, materialType, page, pageSize, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(BaseDataPermissions.MaterialView)
+            .WithName("LookupMaterials")
+            .WithSummary("物料候选项（只含启用的物料；keyword 匹配编码 / 名称 / 规格，materialType 可选；attrs 带出单位精度，引用字段 lookupUrl）")
+            .Produces<LookupResponse>();
+
         endpoints.MapGet(Item, async (Guid id, MaterialService service, CancellationToken cancellationToken) =>
             (await service.GetAsync(id, cancellationToken).ConfigureAwait(false)).ToHttpResult())
             .RequirePermission(BaseDataPermissions.MaterialView)

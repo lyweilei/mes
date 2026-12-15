@@ -88,7 +88,7 @@ public static class FormSchemaBuilder
     private static FormFieldSchema ToColumn(ObjectField field, FormMode mode, bool detailReadonly, FormLayoutDetailColumn? placement)
     {
         var isReadonly = detailReadonly || mode == FormMode.View || placement?.Readonly == true
-            || field.Type == FieldType.Formula || field.ReadOnlyByPermission;
+            || field.Type == FieldType.Formula || field.SystemReadOnly || field.ReadOnlyByPermission;
         return new FormFieldSchema
         {
             Key = field.Key,
@@ -101,6 +101,7 @@ public static class FormSchemaBuilder
             Reference = field.Reference,
             Attachment = field.Attachment,
             Scale = field.Scale,
+            Quantity = field.Quantity,
             Rules = field.Rules,
             Required = field.Required && field.Type != FieldType.Formula ? true : null,
             Readonly = isReadonly ? true : null,
@@ -210,6 +211,7 @@ public static class FormSchemaBuilder
         var isReadonly = mode == FormMode.View
             || (mode == FormMode.Edit && (field.Immutable || placement?.Readonly == true))
             || field.Type == FieldType.Formula
+            || field.SystemReadOnly
             || field.ReadOnlyByPermission;
         var span = placement?.Span is > 1 and var wanted ? Math.Min(wanted, columns) : 0;
         return new FormFieldSchema
@@ -224,6 +226,7 @@ public static class FormSchemaBuilder
             Reference = field.Reference,
             Attachment = field.Attachment,
             Scale = field.Scale,
+            Quantity = field.Quantity,
             Rules = field.Rules,
             Required = field.Required && field.Type != FieldType.Formula ? true : null,
             Readonly = isReadonly ? true : null,

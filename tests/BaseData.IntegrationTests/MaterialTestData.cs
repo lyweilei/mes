@@ -8,8 +8,8 @@ internal static class MaterialTestData
 {
     private const string Units = "/api/basedata/units";
 
-    /// <summary>当前租户里编码为 <c>PCS</c> 的单位 ID；没有就新建（启用，精度 0）。</summary>
-    public static async Task<Guid> UnitAsync(HttpClient client, CancellationToken cancellationToken, string code = "PCS", string name = "个")
+    /// <summary>当前租户里编码为 <paramref name="code"/>（缺省 <c>PCS</c>）的单位 ID；没有就新建（启用，缺省精度 0）。</summary>
+    public static async Task<Guid> UnitAsync(HttpClient client, CancellationToken cancellationToken, string code = "PCS", string name = "个", int scale = 0, string rounding = "half_up")
     {
         var list = await client.GetFromJsonAsync<JsonObject>(Units, cancellationToken);
         var existing = list!["items"]!.AsArray().FirstOrDefault(item => item!["code"]!.GetValue<string>() == code);
@@ -18,7 +18,7 @@ internal static class MaterialTestData
             return existing["id"]!.GetValue<Guid>();
         }
 
-        using var response = await client.PostAsJsonAsync(Units, new { code, name, scale = 0, rounding = "half_up" }, cancellationToken);
+        using var response = await client.PostAsJsonAsync(Units, new { code, name, scale, rounding }, cancellationToken);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<JsonObject>(cancellationToken))!["id"]!.GetValue<Guid>();
     }

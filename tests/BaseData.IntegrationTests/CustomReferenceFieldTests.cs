@@ -19,7 +19,7 @@ public class CustomReferenceFieldTests(BaseDataHostFixture fixture)
 
         var targets = await client.GetFromJsonAsync<JsonArray>("/api/kernel/reference-targets", CancellationToken);
 
-        targets!.Select(item => item!["objectCode"]!.GetValue<string>()).ShouldBe(["basedata.material_category", "basedata.unit"], ignoreOrder: true);
+        targets!.Select(item => item!["objectCode"]!.GetValue<string>()).ShouldBe(["basedata.material", "basedata.material_category", "basedata.unit"], ignoreOrder: true);
     }
 
     [Fact]

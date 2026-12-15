@@ -1,4 +1,5 @@
 using BaseData.Contracts.MaterialCategories;
+using BaseData.Contracts.Materials;
 using BaseData.Contracts.Units;
 using Microsoft.EntityFrameworkCore;
 using Platform.Kernel.Lists;
@@ -28,5 +29,18 @@ internal sealed class UnitDisplayResolver(BaseDataDbContext db) : IReferenceDisp
             async token => await db.Units.AsNoTracking()
                 .Where(unit => ids.Contains(unit.Id))
                 .ToDictionaryAsync(unit => unit.Id, unit => unit.Name, token).ConfigureAwait(false),
+            cancellationToken);
+}
+
+/// <summary>物料的显示名（引用字段的 <c>display</c>，如 BOM 的父项与子项）：「编码 名称」，已停用的物料也照常返回。</summary>
+internal sealed class MaterialDisplayResolver(BaseDataDbContext db) : IReferenceDisplayResolver
+{
+    public string ObjectCode => MaterialObject.Code;
+
+    public Task<IReadOnlyDictionary<Guid, string>> GetDisplayAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        db.ExecuteInTransactionAsync<IReadOnlyDictionary<Guid, string>>(
+            async token => await db.Materials.AsNoTracking()
+                .Where(material => ids.Contains(material.Id))
+                .ToDictionaryAsync(material => material.Id, material => material.Code + " " + material.Name, token).ConfigureAwait(false),
             cancellationToken);
 }

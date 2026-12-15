@@ -85,6 +85,7 @@ public sealed partial class AppModuleCatalog
             errors.AddRange(CheckCodes(module, "菜单", module.Menus.Select(menu => menu.Code), prefix));
             errors.AddRange(CheckCodes(module, "业务对象", module.BusinessObjects.Select(businessObject => businessObject.Code), prefix));
             errors.AddRange(module.BusinessObjects.SelectMany(businessObject => CheckBusinessObject(module, businessObject)));
+            errors.AddRange(module.BusinessObjects.SelectMany(businessObject => CheckDetails(module, businessObject)));
 
             var permissionCodes = module.Permissions.Select(permission => permission.Code).ToHashSet(StringComparer.Ordinal);
             errors.AddRange(CheckCodes(module, "通知事件", module.NotificationEvents.Select(item => item.EventCode), prefix));
@@ -184,6 +185,47 @@ public sealed partial class AppModuleCatalog
             if (field.Scale is not null && (field.Type != Schemas.FieldType.Decimal || field.Scale is < 0 or > 6))
             {
                 yield return $"{name} 的预置字段 '{field.Key}' 的小数位数只适用于 decimal，取值 0–6。";
+            }
+        }
+    }
+
+    /// <summary>明细子表声明：键合法且不与表头字段 / 其他子表重名，行对象是本模块登记的另一个对象，行数限制合理（契约 §4.4）。</summary>
+    private static IEnumerable<string> CheckDetails(IAppModule module, BusinessObjectDefinition businessObject)
+    {
+        var details = businessObject.Details ?? [];
+        if (details.Count == 0)
+        {
+            yield break;
+        }
+
+        var name = $"模块 '{module.Code}' 的业务对象 '{businessObject.Code}'";
+        var headerKeys = (businessObject.SystemFields ?? []).Select(field => field.Key).ToHashSet(StringComparer.Ordinal);
+        var objectCodes = module.BusinessObjects.Select(item => item.Code).ToHashSet(StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var detail in details)
+        {
+            if (detail.Key is null || !SystemFieldKeyPattern().IsMatch(detail.Key) || detail.Key is "ext" or "id")
+            {
+                yield return $"{name} 的明细子表键 '{detail.Key}' 不合法：必须是 camelCase，且不能是保留的 'id' / 'ext'。";
+            }
+            else if (headerKeys.Contains(detail.Key) || !seen.Add(detail.Key))
+            {
+                yield return $"{name} 的明细子表键 '{detail.Key}' 与表头字段或其他子表重名。";
+            }
+
+            if (detail.ObjectCode is null || detail.ObjectCode == businessObject.Code || !objectCodes.Contains(detail.ObjectCode))
+            {
+                yield return $"{name} 的明细子表 '{detail.Key}' 的行对象 '{detail.ObjectCode}' 必须是本模块登记的另一个业务对象。";
+            }
+
+            if (string.IsNullOrWhiteSpace(detail.TitleKey))
+            {
+                yield return $"{name} 的明细子表 '{detail.Key}' 必须给出标题资源键。";
+            }
+
+            if (detail.MinRows is < 0 || detail.MaxRows is < 1 || detail.MinRows is { } min && detail.MaxRows is { } max && min > max)
+            {
+                yield return $"{name} 的明细子表 '{detail.Key}' 的行数限制不合法。";
             }
         }
     }

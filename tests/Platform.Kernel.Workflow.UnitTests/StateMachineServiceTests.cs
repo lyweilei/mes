@@ -57,6 +57,29 @@ public sealed class StateMachineServiceTests
     }
 
     [Fact]
+    public async Task FireAsSystem_WithoutPermission_StillRunsStepsAndTransitions()
+    {
+        var steps = new List<string>();
+        var service = CreateService([], steps);
+
+        var result = await service.FireAsSystemAsync(Object, _recordId, "draft", "submit", null, CancellationToken.None);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.To.ShouldBe("reviewing");
+        steps.ShouldBe(["guard", "before", "after"]);
+    }
+
+    [Fact]
+    public async Task FireAsSystem_FromStateWithoutThatAction_IsStillNotAllowed()
+    {
+        var service = CreateService([]);
+
+        var result = await service.FireAsSystemAsync(Object, _recordId, "draft", "approve", null, CancellationToken.None);
+
+        result.Error.Code.ShouldBe(WorkflowErrors.ActionNotAllowed);
+    }
+
+    [Fact]
     public async Task Fire_WhenGuardFails_ReturnsPreconditionError_AndSkipsLaterSteps()
     {
         var steps = new List<string>();

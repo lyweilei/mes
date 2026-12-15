@@ -1,3 +1,4 @@
+using BaseData.Application.Boms;
 using BaseData.Application.Departments;
 using BaseData.Application.MaterialCategories;
 using BaseData.Application.Materials;
@@ -24,7 +25,9 @@ public static class BaseDataInfrastructureExtensions
         services.AddScoped<IMaterialCategoryUsage, MaterialCategoryUsage>();
         services.AddScoped<IUnitRepository, UnitRepository>();
         services.AddScoped<IUnitUsage, UnitUsage>();
-        services.AddScoped<IMaterialReferences, NoMaterialReferences>();
+        services.AddScoped<IMaterialReferences, BomMaterialReferences>();
+        services.AddScoped<IBomRepository, BomRepository>();
+        services.AddScoped<IReferenceDisplayResolver, MaterialDisplayResolver>();
         services.AddScoped<IReferenceDisplayResolver, MaterialCategoryDisplayResolver>();
         services.AddScoped<IReferenceDisplayResolver, UnitDisplayResolver>();
         services.AddScoped<IUserRepository, UserRepository>();

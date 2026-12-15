@@ -1,26 +1,32 @@
+using BaseData.Api.Boms;
 using BaseData.Api.Departments;
 using BaseData.Api.MaterialCategories;
 using BaseData.Api.Materials;
 using BaseData.Api.Units;
 using BaseData.Api.Users;
+using BaseData.Application.Boms;
 using BaseData.Application.Departments;
 using BaseData.Application.MaterialCategories;
 using BaseData.Application.Materials;
 using BaseData.Application.Units;
 using BaseData.Application.Users;
+using BaseData.Contracts.Boms;
 using BaseData.Contracts.MaterialCategories;
 using BaseData.Contracts.Materials;
 using BaseData.Contracts.Units;
+using BaseData.Domain.Boms;
 using BaseData.Domain.Materials;
 using BaseData.Infrastructure;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Platform.Kernel.Approval;
 using Platform.Kernel.Attachments;
 using Platform.Kernel.Modularity;
 using Platform.Kernel.Numbering;
 using Platform.Kernel.Permissions;
 using Platform.Kernel.Schemas;
+using Platform.Kernel.Workflow;
 
 namespace BaseData.Api;
 
@@ -40,6 +46,7 @@ public sealed class BaseDataModule : IAppModule
         new("basedata.unit", "basedata.root", "/basedata/unit", BaseDataPermissions.UnitView, 30),
         new("basedata.material_category", "basedata.root", "/basedata/material-category", BaseDataPermissions.MaterialCategoryView, 40),
         new("basedata.material", "basedata.root", "/basedata/material", BaseDataPermissions.MaterialView, 50),
+        new("basedata.bom", "basedata.root", "/basedata/bom", BaseDataPermissions.BomView, 60),
     ];
 
     /// <summary>部门、用户按数据范围过滤（F-K07）；物料没有部门归属，不做数据范围。</summary>
@@ -50,13 +57,37 @@ public sealed class BaseDataModule : IAppModule
     [
         new(MaterialCategoryObject.Code, "/api/basedata/material-categories/lookup"),
         new(UnitObject.Code, "/api/basedata/units/lookup"),
+        new(MaterialObject.Code, "/api/basedata/materials/lookup"),
     ];
 
     public IEnumerable<NumberingObjectDefinition> NumberingObjects =>
     [
         new(MaterialObject.Code) { CategoryKeys = ["category"] },
         new(MaterialCategoryObject.Code),
+        new(BomObject.Code),
     ];
+
+    /// <summary>
+    /// BOM 状态机（F-K05，ADR 0059）：草稿 → 审核中 → 已生效 → 已失效。提交 / 生效 / 失效各有功能权限；驳回、撤回由审批回调以系统身份触发
+    /// （审批人不一定持有 BOM 的动作权限），回到草稿。
+    /// </summary>
+    public IEnumerable<StateMachineDefinition> StateMachines =>
+    [
+        new(
+            BomObject.Code,
+            BomStatuses.Draft,
+            BomStatuses.All,
+            [
+                new TransitionDefinition(BomActions.Submit, [BomStatuses.Draft], BomStatuses.InReview, BaseDataPermissions.BomSubmit),
+                new TransitionDefinition(BomActions.Approve, [BomStatuses.InReview], BomStatuses.Active, BaseDataPermissions.BomSubmit),
+                new TransitionDefinition(BomActions.Reject, [BomStatuses.InReview], BomStatuses.Draft, BaseDataPermissions.BomSubmit),
+                new TransitionDefinition(BomActions.Withdraw, [BomStatuses.InReview], BomStatuses.Draft, BaseDataPermissions.BomSubmit),
+                new TransitionDefinition(BomActions.Deactivate, [BomStatuses.Active], BomStatuses.Inactive, BaseDataPermissions.BomDeactivate),
+            ]),
+    ];
+
+    /// <summary>BOM 生效可走审批流（F-K13，按租户开关）；审批结果经 <see cref="BomApprovalCallback"/> 驱动状态。</summary>
+    public IEnumerable<ApprovalObjectDefinition> ApprovalObjects => [new ApprovalObjectDefinition(BomObject.Code)];
 
     /// <summary>物料可挂附件（图纸、说明书，F-K11）：默认 20MB / 个；查看随物料查看权限，上传 / 删除随物料修改权限。</summary>
     public IEnumerable<AttachmentObjectDefinition> AttachmentObjects =>
@@ -113,12 +144,82 @@ public sealed class BaseDataModule : IAppModule
                 },
             ],
         },
+
+        // BOM 表头（F-B06，BE-211）：状态只经状态机流转（只读）；版本号缺省由服务端取下一个空闲版本，所以不标必填；明细见 basedata.bom_line
+        new BusinessObjectDefinition(BomObject.Code, BomObject.TableName)
+        {
+            SystemFields =
+            [
+                new SystemFieldDefinition(BomFields.Code, FieldType.Text)
+                {
+                    Immutable = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = Bom.CodeMaxLength },
+                },
+                new SystemFieldDefinition(BomFields.ParentMaterialId, FieldType.Reference)
+                {
+                    Required = true,
+                    Filterable = true,
+                    Reference = new ReferenceOptions { ObjectCode = MaterialObject.Code, LookupUrl = "/api/basedata/materials/lookup" },
+                },
+                new SystemFieldDefinition(BomFields.VersionNo, FieldType.Text)
+                {
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = Bom.VersionNoMaxLength },
+                },
+                new SystemFieldDefinition(BomFields.EffectiveDate, FieldType.Date) { Filterable = true },
+                new SystemFieldDefinition(BomFields.Status, FieldType.Select)
+                {
+                    ReadOnly = true,
+                    Filterable = true,
+                    Options = [.. BomStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.bom_status.{value}" })],
+                },
+                new SystemFieldDefinition(BomFields.Remark, FieldType.Textarea)
+                {
+                    Rules = new FieldRules { MaxLength = Bom.RemarkMaxLength },
+                },
+            ],
+            Details = [new DetailDefinition(BomFields.Lines, BomLineObject.Code, "ui.basedata.bom.tab.lines") { MinRows = 1 }],
+        },
+
+        // BOM 明细行：行号由服务端按提交顺序重排（只读）；用量随子项物料的计量单位舍入（契约 §3.5）
+        new BusinessObjectDefinition(BomLineObject.Code, BomLineObject.TableName)
+        {
+            SystemFields =
+            [
+                new SystemFieldDefinition(BomLineFields.LineNo, FieldType.Integer) { ReadOnly = true },
+                new SystemFieldDefinition(BomLineFields.ChildMaterialId, FieldType.Reference)
+                {
+                    Required = true,
+                    Reference = new ReferenceOptions { ObjectCode = MaterialObject.Code, LookupUrl = "/api/basedata/materials/lookup" },
+                },
+                new SystemFieldDefinition(BomLineFields.Qty, FieldType.Decimal)
+                {
+                    Required = true,
+                    Scale = 6,
+                    Quantity = new QuantityOptions { UnitFrom = "row.childMaterialId" },
+                    Rules = new FieldRules { Min = "0.000001", Max = "999999999999" },
+                },
+                new SystemFieldDefinition(BomLineFields.LossRate, FieldType.Decimal)
+                {
+                    Scale = 2,
+                    Rules = new FieldRules { Min = "0", Max = "100" },
+                },
+                new SystemFieldDefinition(BomLineFields.IsKeyPart, FieldType.Switch),
+                new SystemFieldDefinition(BomLineFields.Remark, FieldType.Text)
+                {
+                    Rules = new FieldRules { MaxLength = BomLine.RemarkMaxLength },
+                },
+            ],
+        },
     ];
 
     public void RegisterServices(IServiceCollection services, IConfiguration configuration)
     {
         services.AddBaseDataInfrastructure();
         services.AddScoped<MaterialService>();
+        services.AddScoped<BomService>();
+        services.AddScoped<IApprovalCallback, BomApprovalCallback>();
         services.AddScoped<DepartmentService>();
         services.AddScoped<UnitService>();
         services.AddScoped<MaterialCategoryService>();
@@ -128,6 +229,7 @@ public sealed class BaseDataModule : IAppModule
     public void RegisterEndpoints(IEndpointRouteBuilder endpoints)
     {
         endpoints.MapMaterials();
+        endpoints.MapBoms();
         endpoints.MapDepartments();
         endpoints.MapUnits();
         endpoints.MapMaterialCategories();
