@@ -19,6 +19,7 @@ export default defineModule({
       ? {
           'kernel.dev.schema_form': () => import('./pages/SchemaFormDemoPage.vue'),
           'kernel.dev.schema_table': () => import('./pages/SchemaTableDemoPage.vue'),
+          'kernel.dev.formula_editor': () => import('./pages/FormulaEditorDemoPage.vue'),
         }
       : {}),
   },
