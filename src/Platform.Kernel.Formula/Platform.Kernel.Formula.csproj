@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 公式引擎（BE-202）：解析、类型检查、编译为 Expression Tree 并缓存；纯计算，不建表 -->
+  <ItemGroup>
+    <ProjectReference Include="..\Platform.Kernel\Platform.Kernel.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Platform.Kernel.Formula.UnitTests" />
+  </ItemGroup>
+</Project>
