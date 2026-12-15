@@ -48,6 +48,7 @@
   "validation.date": "日期格式不正确",
   "validation.decimal": "请输入数字",
   "validation.decimal_scale": "最多 {scale} 位小数",
+  "validation.duplicated": "不能重复选择",
   "validation.integer": "请输入整数",
   "validation.max": "不能大于 {max}",
   "validation.max_length": "不能超过 {max} 个字",

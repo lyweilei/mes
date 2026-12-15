@@ -1,7 +1,9 @@
 using BaseData.Domain.Boms;
+using BaseData.Domain.DefectItems;
 using BaseData.Domain.Departments;
 using BaseData.Domain.MaterialCategories;
 using BaseData.Domain.Materials;
+using BaseData.Domain.Processes;
 using BaseData.Domain.Units;
 using BaseData.Domain.Users;
 using Microsoft.EntityFrameworkCore;
@@ -63,6 +65,26 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
 
     public DbSet<Material> Materials => Set<Material>();
 
+    /// <summary>不良品项编号唯一索引。</summary>
+    internal const string DefectItemCodeIndex = "ux_defect_item_tenant_id_code";
+
+    /// <summary>工序编号唯一索引。</summary>
+    internal const string ProcessCodeIndex = "ux_process_tenant_id_code";
+
+    /// <summary>工序报工用户行对用户的外键：被工序选择的用户不能被物理删除。</summary>
+    internal const string ProcessReportUserUserForeignKey = "fk_process_report_user_user_id";
+
+    /// <summary>工序不良品项行对不良品项的外键：被工序选择的不良品项不能被物理删除。</summary>
+    internal const string ProcessDefectItemItemForeignKey = "fk_process_defect_item_defect_item_id";
+
+    public DbSet<Process> Processes => Set<Process>();
+
+    public DbSet<ProcessReportUser> ProcessReportUsers => Set<ProcessReportUser>();
+
+    public DbSet<ProcessDefectItem> ProcessDefectItems => Set<ProcessDefectItem>();
+
+    public DbSet<DefectItem> DefectItems => Set<DefectItem>();
+
     public DbSet<Bom> Boms => Set<Bom>();
 
     public DbSet<BomLine> BomLines => Set<BomLine>();
@@ -79,11 +101,81 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
     {
         ConfigureMaterial(modelBuilder);
         ConfigureBom(modelBuilder);
+        ConfigureDefectItem(modelBuilder);
+        ConfigureProcess(modelBuilder);
         ConfigureDepartment(modelBuilder);
         ConfigureUnit(modelBuilder);
         ConfigureMaterialCategory(modelBuilder);
         ConfigureUser(modelBuilder);
     }
+
+    private static void ConfigureProcess(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Process>(entity =>
+        {
+            entity.HasKey(process => process.Id);
+            entity.Property(process => process.Id).ValueGeneratedNever();
+            entity.Property(process => process.Code).IsRequired();
+            entity.Property(process => process.Name).IsRequired();
+            entity.Property(process => process.ProcessingType).IsRequired();
+            entity.Property(process => process.Status).IsRequired();
+            entity.Ignore(process => process.IsEnabled);
+            entity.HasIndex(process => new { process.TenantId, process.Code }).IsUnique().HasDatabaseName(ProcessCodeIndex);
+
+            entity.HasMany(process => process.ReportUsers)
+                .WithOne()
+                .HasForeignKey(row => row.ProcessId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_process_report_user_process_id");
+            entity.Navigation(process => process.ReportUsers).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+            entity.HasMany(process => process.DefectItems)
+                .WithOne()
+                .HasForeignKey(row => row.ProcessId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_process_defect_item_process_id");
+            entity.Navigation(process => process.DefectItems).UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<ProcessReportUser>(entity =>
+        {
+            entity.HasKey(row => row.Id);
+            entity.Property(row => row.Id).ValueGeneratedNever();
+            entity.HasOne<AppUser>()
+                .WithMany()
+                .HasForeignKey(row => row.UserId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName(ProcessReportUserUserForeignKey);
+            // 不加 (process_id, user_id) 唯一约束：同一次保存里「删旧行再加同目标新行」会因 EF 先插后删而短暂冲突，重复由用例校验
+            entity.HasIndex(row => row.ProcessId).HasDatabaseName("ix_process_report_user_process_id");
+            entity.HasIndex(row => row.UserId).HasDatabaseName("ix_process_report_user_user_id");
+        });
+
+        modelBuilder.Entity<ProcessDefectItem>(entity =>
+        {
+            entity.HasKey(row => row.Id);
+            entity.Property(row => row.Id).ValueGeneratedNever();
+            entity.HasOne<DefectItem>()
+                .WithMany()
+                .HasForeignKey(row => row.DefectItemId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName(ProcessDefectItemItemForeignKey);
+            entity.HasIndex(row => row.ProcessId).HasDatabaseName("ix_process_defect_item_process_id");
+            entity.HasIndex(row => row.DefectItemId).HasDatabaseName("ix_process_defect_item_defect_item_id");
+        });
+    }
+
+    private static void ConfigureDefectItem(ModelBuilder modelBuilder) =>
+        modelBuilder.Entity<DefectItem>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Code).IsRequired();
+            entity.Property(item => item.Name).IsRequired();
+            entity.Property(item => item.Status).IsRequired();
+            entity.Ignore(item => item.IsEnabled);
+            entity.HasIndex(item => new { item.TenantId, item.Code }).IsUnique().HasDatabaseName(DefectItemCodeIndex);
+        });
 
     private static void ConfigureBom(ModelBuilder modelBuilder)
     {

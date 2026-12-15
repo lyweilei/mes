@@ -1,21 +1,30 @@
 using BaseData.Api.Boms;
+using BaseData.Api.DefectItems;
 using BaseData.Api.Departments;
 using BaseData.Api.MaterialCategories;
 using BaseData.Api.Materials;
+using BaseData.Api.Processes;
 using BaseData.Api.Units;
 using BaseData.Api.Users;
 using BaseData.Application.Boms;
+using BaseData.Application.DefectItems;
 using BaseData.Application.Departments;
 using BaseData.Application.MaterialCategories;
 using BaseData.Application.Materials;
+using BaseData.Application.Processes;
 using BaseData.Application.Units;
 using BaseData.Application.Users;
 using BaseData.Contracts.Boms;
+using BaseData.Contracts.DefectItems;
 using BaseData.Contracts.MaterialCategories;
 using BaseData.Contracts.Materials;
+using BaseData.Contracts.Processes;
 using BaseData.Contracts.Units;
+using BaseData.Contracts.Users;
 using BaseData.Domain.Boms;
+using BaseData.Domain.DefectItems;
 using BaseData.Domain.Materials;
+using BaseData.Domain.Processes;
 using BaseData.Infrastructure;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -30,7 +39,7 @@ using Platform.Kernel.Workflow;
 
 namespace BaseData.Api;
 
-/// <summary>基础资料模块（Phase 1）：部门、用户、计量单位、物料分类、物料、不良品项、工序、工艺路线、BOM、设备。</summary>
+/// <summary>基础资料模块（Phase 1）：部门、用户、计量单位、物料分类、物料、不良品项（BE-208）、工序（BE-209）、工艺路线、BOM、设备。</summary>
 public sealed class BaseDataModule : IAppModule
 {
     public string Code => "basedata";
@@ -47,6 +56,8 @@ public sealed class BaseDataModule : IAppModule
         new("basedata.material_category", "basedata.root", "/basedata/material-category", BaseDataPermissions.MaterialCategoryView, 40),
         new("basedata.material", "basedata.root", "/basedata/material", BaseDataPermissions.MaterialView, 50),
         new("basedata.bom", "basedata.root", "/basedata/bom", BaseDataPermissions.BomView, 60),
+        new("basedata.defect_item", "basedata.root", "/basedata/defect-item", BaseDataPermissions.DefectItemView, 70),
+        new("basedata.process", "basedata.root", "/basedata/process", BaseDataPermissions.ProcessView, 80),
     ];
 
     /// <summary>部门、用户按数据范围过滤（F-K07）；物料没有部门归属，不做数据范围。</summary>
@@ -58,6 +69,9 @@ public sealed class BaseDataModule : IAppModule
         new(MaterialCategoryObject.Code, "/api/basedata/material-categories/lookup"),
         new(UnitObject.Code, "/api/basedata/units/lookup"),
         new(MaterialObject.Code, "/api/basedata/materials/lookup"),
+        new(DefectItemObject.Code, "/api/basedata/defect-items/lookup"),
+        new(ProcessObject.Code, "/api/basedata/processes/lookup"),
+        new(UserObject.Code, "/api/basedata/processes/report-user-lookup"),
     ];
 
     public IEnumerable<NumberingObjectDefinition> NumberingObjects =>
@@ -65,6 +79,8 @@ public sealed class BaseDataModule : IAppModule
         new(MaterialObject.Code) { CategoryKeys = ["category"] },
         new(MaterialCategoryObject.Code),
         new(BomObject.Code),
+        new(DefectItemObject.Code),
+        new(ProcessObject.Code),
     ];
 
     /// <summary>
@@ -93,6 +109,12 @@ public sealed class BaseDataModule : IAppModule
     public IEnumerable<AttachmentObjectDefinition> AttachmentObjects =>
     [
         new(MaterialObject.Code, BaseDataPermissions.MaterialView, BaseDataPermissions.MaterialUpdate),
+        new(DefectItemObject.Code, BaseDataPermissions.DefectItemView, BaseDataPermissions.DefectItemUpdate),
+
+        // 工序及其子表（报工人员、不良品项）的附件字段随工序的查看 / 修改权限
+        new(ProcessObject.Code, BaseDataPermissions.ProcessView, BaseDataPermissions.ProcessUpdate),
+        new(ProcessReportUserObject.Code, BaseDataPermissions.ProcessView, BaseDataPermissions.ProcessUpdate),
+        new(ProcessDefectItemObject.Code, BaseDataPermissions.ProcessView, BaseDataPermissions.ProcessUpdate),
     ];
 
     public IEnumerable<BusinessObjectDefinition> BusinessObjects =>
@@ -141,6 +163,91 @@ public sealed class BaseDataModule : IAppModule
                 {
                     Filterable = true,
                     Options = [.. MaterialStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.material_status.{value}" })],
+                },
+            ],
+        },
+
+        // 不良品项（F-B11，BE-208）：编码规则默认手工输入；状态只有启用 / 停用，缺省启用
+        new BusinessObjectDefinition(DefectItemObject.Code, DefectItemObject.TableName)
+        {
+            SystemFields =
+            [
+                new SystemFieldDefinition(DefectItemFields.Code, FieldType.Text)
+                {
+                    Immutable = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = DefectItem.CodeMaxLength },
+                },
+                new SystemFieldDefinition(DefectItemFields.Name, FieldType.Text)
+                {
+                    Required = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = DefectItem.NameMaxLength },
+                },
+                new SystemFieldDefinition(DefectItemFields.Status, FieldType.Select)
+                {
+                    Filterable = true,
+                    Options = [.. DefectItemStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.defect_item_status.{value}" })],
+                },
+            ],
+        },
+
+        // 工序（F-B04，BE-209）：报工权限（用户）与不良品项是两个单列子表，没有报工权限行即「所有」用户可报工
+        new BusinessObjectDefinition(ProcessObject.Code, ProcessObject.TableName)
+        {
+            SystemFields =
+            [
+                new SystemFieldDefinition(ProcessFields.Code, FieldType.Text)
+                {
+                    Immutable = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = Process.CodeMaxLength },
+                },
+                new SystemFieldDefinition(ProcessFields.Name, FieldType.Text)
+                {
+                    Required = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = Process.NameMaxLength },
+                },
+                new SystemFieldDefinition(ProcessFields.ProcessingType, FieldType.Select)
+                {
+                    Required = true,
+                    Filterable = true,
+                    Options = [.. ProcessingTypes.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.processing_type.{value}" })],
+                },
+                new SystemFieldDefinition(ProcessFields.Status, FieldType.Select)
+                {
+                    Filterable = true,
+                    Options = [.. ProcessStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.process_status.{value}" })],
+                },
+            ],
+            Details =
+            [
+                new DetailDefinition(ProcessFields.ReportUsers, ProcessReportUserObject.Code, "ui.basedata.process.tab.report_users"),
+                new DetailDefinition(ProcessFields.DefectItems, ProcessDefectItemObject.Code, "ui.basedata.process.tab.defect_items"),
+            ],
+        },
+
+        new BusinessObjectDefinition(ProcessReportUserObject.Code, ProcessReportUserObject.TableName)
+        {
+            SystemFields =
+            [
+                new SystemFieldDefinition(ProcessRowFields.UserId, FieldType.Reference)
+                {
+                    Required = true,
+                    Reference = new ReferenceOptions { ObjectCode = UserObject.Code, LookupUrl = "/api/basedata/processes/report-user-lookup" },
+                },
+            ],
+        },
+
+        new BusinessObjectDefinition(ProcessDefectItemObject.Code, ProcessDefectItemObject.TableName)
+        {
+            SystemFields =
+            [
+                new SystemFieldDefinition(ProcessRowFields.DefectItemId, FieldType.Reference)
+                {
+                    Required = true,
+                    Reference = new ReferenceOptions { ObjectCode = DefectItemObject.Code, LookupUrl = "/api/basedata/defect-items/lookup" },
                 },
             ],
         },
@@ -219,6 +326,8 @@ public sealed class BaseDataModule : IAppModule
         services.AddBaseDataInfrastructure();
         services.AddScoped<MaterialService>();
         services.AddScoped<BomService>();
+        services.AddScoped<DefectItemService>();
+        services.AddScoped<ProcessService>();
         services.AddScoped<IApprovalCallback, BomApprovalCallback>();
         services.AddScoped<DepartmentService>();
         services.AddScoped<UnitService>();
@@ -230,6 +339,8 @@ public sealed class BaseDataModule : IAppModule
     {
         endpoints.MapMaterials();
         endpoints.MapBoms();
+        endpoints.MapDefectItems();
+        endpoints.MapProcesses();
         endpoints.MapDepartments();
         endpoints.MapUnits();
         endpoints.MapMaterialCategories();
