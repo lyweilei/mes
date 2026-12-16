@@ -126,4 +126,28 @@ describe('job store', () => {
     expect(store.items.map((j) => j.id)).toEqual(full.map((j) => j.id))
     expect(store.finished).toBe(false)
   })
+
+  it('上一轮刷新未结束时不再发起新一轮', async () => {
+    let resolve!: (v: JobTaskDto[]) => void
+    const a = api([[job('1')]])
+    const store = useJobStore()
+    await store.reload(a)
+    a.listJobs.mockReturnValueOnce(new Promise((r) => (resolve = r)))
+    const first = store.refresh(a)
+    await store.refresh(a)
+    expect(a.listJobs).toHaveBeenCalledTimes(2)
+    resolve([job('1')])
+    await first
+  })
+
+  it('删光已加载的一页后，服务端还有更早任务则重新加载', async () => {
+    const full = Array.from({ length: JOB_PAGE_SIZE }, (_, i) => job(`a${i}`))
+    const a = api([full, [job('older')]])
+    const store = useJobStore()
+    await store.reload(a)
+    for (const j of full) {
+      await store.remove(a, j.id)
+    }
+    expect(store.items.map((j) => j.id)).toEqual(['older'])
+  })
 })

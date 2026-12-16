@@ -31,6 +31,8 @@ export const useJobStore = defineStore('jobs', () => {
   let generation = 0
   /** 本会话已删除的任务：删除前发出、之后才返回的读取响应是更早的快照，不能把它们放回列表 */
   const deleted = new Set<string>()
+  /** 轮询刷新在途：上一轮没结束时不再发起新一轮，较早的快照不会盖掉较新的 */
+  let refreshing = false
 
   const hasActive = computed(() => items.value.some(isJobActive))
 
@@ -66,9 +68,18 @@ export const useJobStore = defineStore('jobs', () => {
    * （列表按 ID 排序，老任务完成后不会移进第一页）。不改变分页游标。
    */
   async function refresh(api: JobApi): Promise<void> {
-    if (loading.value) {
+    if (loading.value || refreshing) {
       return
     }
+    refreshing = true
+    try {
+      await doRefresh(api)
+    } finally {
+      refreshing = false
+    }
+  }
+
+  async function doRefresh(api: JobApi): Promise<void> {
     const mine = generation
     const raw = await api.listJobs(filter.value || undefined, JOB_PAGE_SIZE)
     if (mine !== generation || loading.value) {
@@ -133,6 +144,10 @@ export const useJobStore = defineStore('jobs', () => {
     await api.deleteJob(id)
     deleted.add(id)
     items.value = items.value.filter((j) => j.id !== id)
+    // 已加载的一页都删完而服务端还有更早的任务：取下一页，不能留空列表
+    if (items.value.length === 0 && !finished.value) {
+      await reload(api).catch(() => undefined)
+    }
   }
 
   function replace(job: JobTaskDto): void {
