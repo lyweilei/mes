@@ -1,0 +1,90 @@
+import type { JobTaskDto } from '@mes/api-client'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { JOB_PAGE_SIZE, useJobStore, type JobApi } from './job.store'
+
+const job = (id: string, status = 'succeeded', extra: Partial<JobTaskDto> = {}): JobTaskDto => ({
+  id,
+  type: 'import',
+  titleKey: 'k',
+  titleArgs: {},
+  status,
+  processed: 0,
+  total: 0,
+  cancelRequested: false,
+  createdAt: '2026-12-16T08:00:00Z',
+  ...extra,
+})
+
+function api(pages: JobTaskDto[][]): JobApi & { listJobs: ReturnType<typeof vi.fn> } {
+  const list = vi.fn()
+  pages.forEach((p) => list.mockResolvedValueOnce(p))
+  return {
+    listJobs: list,
+    cancelJob: vi.fn((id: string) =>
+      Promise.resolve(job(id, 'pending', { cancelRequested: true })),
+    ),
+    deleteJob: vi.fn(() => Promise.resolve()),
+    getJobDownload: vi.fn(),
+  } as never
+}
+
+describe('job store', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
+  it('分页加载：满页时可继续，游标取最后一条', async () => {
+    const full = Array.from({ length: JOB_PAGE_SIZE }, (_, i) => job(`a${i}`))
+    const a = api([full, [job('b1')]])
+    const store = useJobStore()
+    await store.reload(a)
+    expect(store.finished).toBe(false)
+    await store.loadMore(a)
+    expect(a.listJobs).toHaveBeenLastCalledWith(undefined, JOB_PAGE_SIZE, `a${JOB_PAGE_SIZE - 1}`)
+    expect(store.items).toHaveLength(JOB_PAGE_SIZE + 1)
+    expect(store.finished).toBe(true)
+  })
+
+  it('筛选以状态传给接口', async () => {
+    const a = api([[]])
+    const store = useJobStore()
+    store.setFilter('failed')
+    await store.reload(a)
+    expect(a.listJobs).toHaveBeenCalledWith('failed', JOB_PAGE_SIZE, undefined)
+  })
+
+  it('刷新按 ID 合并进度并放入新任务；hasActive 随状态变化', async () => {
+    const a = api([
+      [job('1', 'running', { processed: 1, total: 10 })],
+      [job('2', 'pending'), job('1', 'succeeded', { processed: 10, total: 10 })],
+    ])
+    const store = useJobStore()
+    await store.reload(a)
+    expect(store.hasActive).toBe(true)
+    await store.refresh(a)
+    expect(store.items.map((j) => j.id)).toEqual(['2', '1'])
+    expect(store.items[1]?.status).toBe('succeeded')
+  })
+
+  it('取消用返回的任务替换；删除从列表移除', async () => {
+    const a = api([[job('1', 'running'), job('2')]])
+    const store = useJobStore()
+    await store.reload(a)
+    await store.cancel(a, '1')
+    expect(store.items[0]?.cancelRequested).toBe(true)
+    await store.remove(a, '2')
+    expect(store.items.map((j) => j.id)).toEqual(['1'])
+  })
+
+  it('重置后在途请求的结果被丢弃', async () => {
+    let resolve!: (v: JobTaskDto[]) => void
+    const a = api([])
+    a.listJobs.mockReturnValueOnce(new Promise((r) => (resolve = r)))
+    const store = useJobStore()
+    const p = store.reload(a)
+    store.reset()
+    resolve([job('1')])
+    await p
+    expect(store.items).toEqual([])
+  })
+})
