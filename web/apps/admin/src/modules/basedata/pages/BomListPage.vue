@@ -12,6 +12,8 @@ import { listViewSource } from '@/platform/api/list-views'
 import { fetchListSchema } from '@/platform/api/schemas'
 import RecordChangeDrawer from '@/platform/audit/RecordChangeDrawer.vue'
 import SfTable from '@/platform/schema-table/SfTable.vue'
+import { createActionsCache } from '@/platform/workflow/state-actions'
+import SfStatusActions from '@/platform/workflow/SfStatusActions.vue'
 
 import BomExpandDrawer from '../components/BomExpandDrawer.vue'
 import BomFormDialog from '../components/BomFormDialog.vue'
@@ -22,6 +24,7 @@ const { t } = useI18n()
 const api = useApi()
 const { query } = bomListSource(api)
 const views = listViewSource(api, BOM_OBJECT)
+const actionsCache = createActionsCache()
 const table = useTemplateRef<InstanceType<typeof SfTable>>('table')
 
 const schema = shallowRef<ListSchema | null>(null)
@@ -136,6 +139,10 @@ async function deactivate(row: RecordData): Promise<void> {
   }
 }
 
+function runAction(row: RecordData, action: string): Promise<void> {
+  return action === 'submit' ? submit(row) : deactivate(row)
+}
+
 async function newVersion(row: RecordData): Promise<void> {
   if (await confirmAction('ui.basedata.bom.confirm.new_version', row)) {
     await run(async () => {
@@ -177,15 +184,17 @@ void loadSchema()
         >
           {{ t('common.action.edit') }}
         </el-button>
-        <el-button
-          v-if="isDraft(row)"
-          v-permission="'basedata.bom.submit'"
-          link
-          type="primary"
-          @click="submit(row)"
-        >
-          {{ t('action.basedata.bom.submit') }}
-        </el-button>
+        <SfStatusActions
+          :object-code="BOM_OBJECT"
+          :state="statusOf(row)"
+          :load="
+            () =>
+              actionsCache.load(BOM_OBJECT, statusOf(row), () => api.basedata.getBomActions(row.id))
+          "
+          :handled="['submit', 'deactivate']"
+          :dangerous="['deactivate']"
+          @run="runAction(row, $event)"
+        />
         <el-button link type="primary" @click="openExpand(row)">
           {{ t('ui.basedata.bom.action.expand') }}
         </el-button>
@@ -200,15 +209,6 @@ void loadSchema()
           @click="newVersion(row)"
         >
           {{ t('ui.basedata.bom.action.new_version') }}
-        </el-button>
-        <el-button
-          v-if="isActive(row)"
-          v-permission="'basedata.bom.deactivate'"
-          link
-          type="warning"
-          @click="deactivate(row)"
-        >
-          {{ t('action.basedata.bom.deactivate') }}
         </el-button>
         <el-button v-permission="'kernel.audit.view'" link type="primary" @click="openHistory(row)">
           {{ t('ui.kernel.audit.record_title') }}

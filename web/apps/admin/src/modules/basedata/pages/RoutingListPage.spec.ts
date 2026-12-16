@@ -52,6 +52,19 @@ function fakeApi(rows: RecordData[]) {
       getRoutingVersions: vi.fn(() => Promise.resolve([row('a1', 'active')])),
       getRouting: vi.fn(() => Promise.resolve(row('a1', 'active'))),
       deleteRouting: vi.fn(() => Promise.resolve()),
+      getRoutingActions: vi.fn((id: string) =>
+        Promise.resolve(
+          id.startsWith('d')
+            ? [{ action: 'submit', to: 'in_review', permissionCode: 'basedata.routing.submit' }]
+            : [
+                {
+                  action: 'deactivate',
+                  to: 'inactive',
+                  permissionCode: 'basedata.routing.deactivate',
+                },
+              ],
+        ),
+      ),
       submitRouting: vi.fn(() => Promise.resolve({ status: 'in_review' })),
       deactivateRouting: vi.fn(() => Promise.resolve(row('x', 'inactive'))),
       createRoutingVersion: vi.fn(() => Promise.resolve(row('y', 'draft'))),

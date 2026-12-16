@@ -53,6 +53,13 @@ function fakeApi(rows: RecordData[]) {
       ),
       getBom: vi.fn(() => Promise.resolve(recordSample as unknown as RecordData)),
       deleteBom: vi.fn(() => Promise.resolve()),
+      getBomActions: vi.fn((id: string) =>
+        Promise.resolve(
+          id.startsWith('d')
+            ? [{ action: 'submit', to: 'in_review', permissionCode: 'basedata.bom.submit' }]
+            : [{ action: 'deactivate', to: 'inactive', permissionCode: 'basedata.bom.deactivate' }],
+        ),
+      ),
       submitBom: vi.fn(() => Promise.resolve({ status: 'in_review' })),
       deactivateBom: vi.fn(() => Promise.resolve(row('x', 'inactive'))),
       createBomVersion: vi.fn(() => Promise.resolve(row('y', 'draft'))),
