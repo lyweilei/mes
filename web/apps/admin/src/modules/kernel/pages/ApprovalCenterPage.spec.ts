@@ -31,10 +31,11 @@ const started: ApprovalInstanceSummaryDto = {
   status: 'pending',
   initiatorId: 'u-1',
   currentNode: 0,
+  hasProcessedTask: false,
   submittedAt: '2026-12-16T01:00:00Z',
 }
 
-function setup() {
+function setup(startedItems: ApprovalInstanceSummaryDto[] = [started]) {
   const pinia = createPinia()
   setActivePinia(pinia)
   useShellStore().user = { userId: 'u-1', tenantId: 't', phone: '1' }
@@ -42,7 +43,7 @@ function setup() {
     kernel: {
       listApprovalTodo: vi.fn(() => Promise.resolve({ items: [task], nextCursor: null })),
       listApprovalDone: vi.fn(() => Promise.resolve({ items: [], nextCursor: null })),
-      listApprovalStarted: vi.fn(() => Promise.resolve({ items: [started], nextCursor: 'c1' })),
+      listApprovalStarted: vi.fn(() => Promise.resolve({ items: startedItems, nextCursor: 'c1' })),
       approveApprovalTask: vi.fn(() => Promise.resolve()),
       rejectApprovalTask: vi.fn(() => Promise.resolve()),
       transferApprovalTask: vi.fn(() => Promise.resolve()),
@@ -139,5 +140,34 @@ describe('ApprovalCenterPage', () => {
     byText('.el-message-box button', '确定')!.click()
     await flushPromises()
     expect(ctx.api.kernel.withdrawApproval).toHaveBeenCalledWith('inst-2')
+  })
+
+  describe('撤回按钮的显示条件', () => {
+    async function withdrawVisible(item: ApprovalInstanceSummaryDto): Promise<boolean> {
+      const wrapper = await mountPage(setup([item]))
+      await wrapper.findAll('.el-tabs__item')[2]!.trigger('click')
+      await flushPromises()
+      return wrapper.find('[data-action="withdraw"]').exists()
+    }
+
+    it('挂起且首节点无人处理：显示', async () => {
+      expect(await withdrawVisible({ ...started, status: 'suspended' })).toBe(true)
+    })
+
+    it('已有人处理过：不显示', async () => {
+      expect(await withdrawVisible({ ...started, hasProcessedTask: true })).toBe(false)
+      expect(
+        await withdrawVisible({ ...started, status: 'suspended', hasProcessedTask: true }),
+      ).toBe(false)
+    })
+
+    it('不在首节点：不显示', async () => {
+      expect(await withdrawVisible({ ...started, currentNode: 1 })).toBe(false)
+      expect(await withdrawVisible({ ...started, status: 'suspended', currentNode: 1 })).toBe(false)
+    })
+
+    it('已结束的实例：不显示', async () => {
+      expect(await withdrawVisible({ ...started, status: 'approved' })).toBe(false)
+    })
   })
 })

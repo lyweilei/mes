@@ -12479,6 +12479,7 @@ export interface ApprovalInstanceSummaryDto {
     status: string;
     initiatorId: string;
     currentNode: number;
+    hasProcessedTask: boolean;
     suspendReason?: ApprovalSuspendReasonDto | null;
     submittedAt: string;
     finishedAt?: string | null;

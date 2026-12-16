@@ -267,23 +267,44 @@ internal sealed class ApprovalService(
                     query = query.Where(item => item.SubmittedAt < position.At || (item.SubmittedAt == position.At && item.Id.CompareTo(position.Id) < 0));
                 }
 
-                return query.OrderByDescending(item => item.SubmittedAt).ThenByDescending(item => item.Id).Take(take + 1).ToListAsync(token);
+                return LoadWithProcessedAsync(query.OrderByDescending(item => item.SubmittedAt).ThenByDescending(item => item.Id).Take(take + 1), token);
             },
             cancellationToken).ConfigureAwait(false);
-        return Result.Ok(ApprovalCursor.ToPage(rows, take, item => (item.SubmittedAt, item.Id), items => items.Select(item => new ApprovalInstanceSummaryDto
-        {
-            Id = item.Id,
-            ObjectCode = item.ObjectCode,
-            RecordId = item.RecordId,
-            RecordLabel = item.RecordLabel,
-            Status = item.Status,
-            InitiatorId = item.InitiatorId,
-            CurrentNode = item.CurrentNode,
-            SuspendReason = ReasonOf(item),
-            SubmittedAt = item.SubmittedAt,
-            FinishedAt = item.FinishedAt,
-        })));
+        return Result.Ok(ApprovalCursor.ToPage(rows, take, row => (row.Instance.SubmittedAt, row.Instance.Id), items => items.Select(row => ToSummary(row.Instance, row.Processed))));
     }
+
+    private sealed record InstanceRow(ApprovalInstance Instance, bool Processed);
+
+    /// <summary>读一页实例，并标出各自是否已有人处理过任务（决定能否撤回，与 <see cref="WithdrawAsync"/> 的判断一致）。</summary>
+    private async Task<List<InstanceRow>> LoadWithProcessedAsync(IQueryable<ApprovalInstance> query, CancellationToken token)
+    {
+        var instances = await query.ToListAsync(token).ConfigureAwait(false);
+        var ids = instances.Select(item => item.Id).ToList();
+        var processedIds = await db.Tasks.AsNoTracking()
+            .Where(task => ids.Contains(task.InstanceId)
+                && (task.Status == ApprovalTaskStatus.Approved || task.Status == ApprovalTaskStatus.Rejected || task.Status == ApprovalTaskStatus.Transferred))
+            .Select(task => task.InstanceId)
+            .Distinct()
+            .ToListAsync(token)
+            .ConfigureAwait(false);
+        var processed = processedIds.ToHashSet();
+        return instances.Select(item => new InstanceRow(item, processed.Contains(item.Id))).ToList();
+    }
+
+    private static ApprovalInstanceSummaryDto ToSummary(ApprovalInstance item, bool processed) => new()
+    {
+        Id = item.Id,
+        ObjectCode = item.ObjectCode,
+        RecordId = item.RecordId,
+        RecordLabel = item.RecordLabel,
+        Status = item.Status,
+        InitiatorId = item.InitiatorId,
+        CurrentNode = item.CurrentNode,
+        HasProcessedTask = processed,
+        SuspendReason = ReasonOf(item),
+        SubmittedAt = item.SubmittedAt,
+        FinishedAt = item.FinishedAt,
+    };
 
     /// <summary>异常挂起的流程（管理员处理列表，BE-207）。</summary>
     public async Task<Result<ApprovalPage<ApprovalInstanceSummaryDto>>> ListSuspendedAsync(int? limit, string? cursor, CancellationToken cancellationToken)
@@ -309,22 +330,10 @@ internal sealed class ApprovalService(
                     query = query.Where(item => item.SubmittedAt > position.At || (item.SubmittedAt == position.At && item.Id.CompareTo(position.Id) > 0));
                 }
 
-                return query.OrderBy(item => item.SubmittedAt).ThenBy(item => item.Id).Take(take + 1).ToListAsync(token);
+                return LoadWithProcessedAsync(query.OrderBy(item => item.SubmittedAt).ThenBy(item => item.Id).Take(take + 1), token);
             },
             cancellationToken).ConfigureAwait(false);
-        return Result.Ok(ApprovalCursor.ToPage(rows, take, item => (item.SubmittedAt, item.Id), items => items.Select(item => new ApprovalInstanceSummaryDto
-        {
-            Id = item.Id,
-            ObjectCode = item.ObjectCode,
-            RecordId = item.RecordId,
-            RecordLabel = item.RecordLabel,
-            Status = item.Status,
-            InitiatorId = item.InitiatorId,
-            CurrentNode = item.CurrentNode,
-            SuspendReason = ReasonOf(item),
-            SubmittedAt = item.SubmittedAt,
-            FinishedAt = item.FinishedAt,
-        })));
+        return Result.Ok(ApprovalCursor.ToPage(rows, take, row => (row.Instance.SubmittedAt, row.Instance.Id), items => items.Select(row => ToSummary(row.Instance, row.Processed))));
     }
 
     /// <summary>
