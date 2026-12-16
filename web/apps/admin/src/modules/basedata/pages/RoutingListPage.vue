@@ -225,6 +225,7 @@ void loadSchema()
       :record-id="editingId"
       :mode="formMode"
       @saved="table?.reload()"
+      @action="(action, record) => runAction(record, action)"
     />
     <RoutingVersionsDrawer
       v-model:open="versionsOpen"

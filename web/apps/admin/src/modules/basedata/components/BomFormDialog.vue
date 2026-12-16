@@ -16,6 +16,7 @@ import { useApi } from '@/platform/api/api-clients'
 import { errorText, notifyError } from '@/platform/api/errors'
 import { fetchFormSchema } from '@/platform/api/schemas'
 import SfForm from '@/platform/schema-form/SfForm.vue'
+import SfStatusActions from '@/platform/workflow/SfStatusActions.vue'
 
 import { BOM_CIRCULAR_REFERENCE, BOM_OBJECT } from '../pages/bom-api'
 import { circularPathOf } from '../pages/bom-tree'
@@ -33,7 +34,11 @@ const props = defineProps<{
   mode: FormMode
 }>()
 const open = defineModel<boolean>('open', { required: true })
-const emit = defineEmits<{ saved: [record: RecordData] }>()
+const emit = defineEmits<{
+  saved: [record: RecordData]
+  /** 详情里点了状态动作（FE-201）：弹窗先关闭，确认与调接口由列表页处理 */
+  action: [action: string, record: RecordData]
+}>()
 
 const { t } = useI18n()
 const api = useApi()
@@ -77,6 +82,14 @@ async function load(): Promise<void> {
     if (current === sequence) {
       loading.value = false
     }
+  }
+}
+
+function runAction(action: string): void {
+  if (record.value) {
+    const current = record.value
+    open.value = false
+    emit('action', action, current)
   }
 }
 
@@ -168,6 +181,16 @@ watch(
       />
     </div>
     <template #footer>
+      <SfStatusActions
+        v-if="readonly && record"
+        :object-code="BOM_OBJECT"
+        :state="String(record.values.status ?? '')"
+        :load="() => api.basedata.getBomActions(record!.id)"
+        :handled="['submit', 'deactivate']"
+        :dangerous="['deactivate']"
+        button-type="default"
+        @run="runAction"
+      />
       <el-button @click="open = false">
         {{ t(readonly ? 'common.action.close' : 'common.action.cancel') }}
       </el-button>

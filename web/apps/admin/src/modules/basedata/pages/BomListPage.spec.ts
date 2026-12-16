@@ -182,6 +182,21 @@ describe('BomListPage', () => {
     expect(api.basedata.submitBom).toHaveBeenCalledWith('d1')
   })
 
+  it('详情弹窗里显示状态动作，点击后关闭弹窗并走确认与提交', async () => {
+    const api = fakeApi([row('d1', 'draft')])
+    api.basedata.getBom.mockResolvedValue(row('d1', 'draft'))
+    mountPage(api)
+    await settle()
+    click(t('common.action.view'))
+    await settle()
+    const dialog = document.body.querySelector('.el-dialog')!
+    click(t('action.basedata.bom.submit'), dialog)
+    await settle()
+    click(t('common.action.confirm'), document.body.querySelector('.el-message-box')!)
+    await settle()
+    expect(api.basedata.submitBom).toHaveBeenCalledWith('d1')
+  })
+
   it('失效、新建版本分别调用对应接口', async () => {
     const api = fakeApi([row('a1', 'active')])
     mountPage(api)
