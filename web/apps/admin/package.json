@@ -21,6 +21,7 @@
     "@lezer/highlight": "^1.2.5",
     "@mes/api-client": "workspace:*",
     "@mes/shared": "workspace:*",
+    "@microsoft/signalr": "^11.0.0",
     "@vxe-ui/core": "^4.5.18",
     "element-plus": "^2.14.9",
     "pinia": "^4.1.0",

@@ -24,7 +24,8 @@ export default defineConfig({
     },
     // 后端经 YARP 网关对外，开发时统一代理到网关
     proxy: {
-      '/api': { target: 'http://localhost:5000', changeOrigin: true },
+      // ws：消息中心的 SignalR 连接（/api/kernel/messages/hub）
+      '/api': { target: 'http://localhost:5000', changeOrigin: true, ws: true },
     },
   },
   build: {

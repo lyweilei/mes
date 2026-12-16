@@ -56,6 +56,8 @@ export interface AuthSession {
   signIn(phone: string, code: string): Promise<void>
   /** 退出登录：先清本地，再尽力吊销刷新令牌 */
   signOut(): Promise<void>
+  /** 当前可用的访问令牌（必要时先续期）；没有会话时为 null。给无法走 `http` 的长连接（SignalR）取令牌用 */
+  getAccessToken(): Promise<string | null>
   /** 请求因未登录被拒且无法续期（会话过期、已吊销、在其他标签页退出）时通知；返回取消订阅函数 */
   onExpired(listener: () => void): () => void
 }
@@ -234,6 +236,15 @@ export function createAuthSession(options: AuthSessionOptions = {}): AuthSession
     http: { fetch: authorizedFetch },
     deviceId,
     isAuthenticated: () => store.read() !== null,
+    async getAccessToken() {
+      const hadSession = store.read() !== null
+      const token = await currentAccessToken()
+      // 续期被拒（刷新令牌过期或已吊销）与 http.fetch 同样视为会话失效，让登录守卫带回登录页
+      if (token === null && hadSession) {
+        expire()
+      }
+      return token
+    },
     async signIn(phone, code) {
       const tokens = await requestToken({ grant_type: SMS_CODE_GRANT_TYPE, phone, code })
       store.write(tokens)
