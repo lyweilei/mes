@@ -6,7 +6,7 @@ using Platform.Kernel.Web;
 namespace Platform.Host.IntegrationTests;
 
 /// <summary>宿主装配了内核 Web 约定（BE-013）：统一错误响应、追踪号响应头、OpenAPI 文档。</summary>
-public class KernelWebTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+public class KernelWebTests(HostFactory factory) : IClassFixture<HostFactory>
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 

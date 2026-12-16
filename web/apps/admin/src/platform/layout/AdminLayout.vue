@@ -5,6 +5,8 @@ import { useRouter } from 'vue-router'
 
 import { useApi } from '@/platform/api/api-clients'
 import { useAuthSession } from '@/platform/auth/auth-context'
+import TaskCenter from '@/platform/jobs/TaskCenter.vue'
+import { useJobStore } from '@/platform/jobs/job.store'
 import MessageBell from '@/platform/messages/MessageBell.vue'
 import { useMessageStore } from '@/platform/messages/message.store'
 import { LOGIN_ROUTE_NAME } from '@/router/auth-guard'
@@ -49,6 +51,7 @@ async function logout(): Promise<void> {
   await session.signOut()
   shell.reset()
   useMessageStore().reset()
+  useJobStore().reset()
   await router.replace({ name: LOGIN_ROUTE_NAME })
 }
 
@@ -74,6 +77,7 @@ onMounted(() => {
     </el-aside>
     <el-container>
       <el-header class="admin-layout__header">
+        <TaskCenter />
         <MessageBell />
         <UserMenu :user="shell.user" @logout="logout" @profile="router.push({ name: 'profile' })" />
       </el-header>
