@@ -146,11 +146,25 @@ export function usePrintTemplates() {
   }
 
   async function select(id: string): Promise<void> {
+    const current = ++sequence
+    loading.value = false
     try {
-      apply(await api.kernel.getPrintTemplate(id))
+      const dto = await api.kernel.getPrintTemplate(id)
+      if (current === sequence) {
+        apply(dto)
+      }
     } catch (error) {
-      notifyError(error, t)
+      if (current === sequence) {
+        notifyError(error, t)
+      }
     }
+  }
+
+  /** 用户点「新增模板」：使进行中的加载 / 选择作废，再清空为新草稿 */
+  function newTemplate(): void {
+    sequence++
+    loading.value = false
+    startCreate()
   }
 
   /** 前端先校验，与后端同路径；通过后返回 `true` */
@@ -298,7 +312,7 @@ export function usePrintTemplates() {
     load,
     loadObject,
     select,
-    startCreate,
+    newTemplate,
     save,
     remove,
     preview,

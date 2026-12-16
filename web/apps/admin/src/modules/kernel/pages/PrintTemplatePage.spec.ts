@@ -190,6 +190,22 @@ describe('PrintTemplatePage', () => {
     expect(wrapper.text()).toContain(t('validation.min', { min: 9 }))
   })
 
+  it('慢的模板请求在用户又选了别的模板或新增后不覆盖草稿', async () => {
+    const other: PrintTemplateDto = { ...label, id: 'p2', name: '路线卡', isDefault: false }
+    const ctx = setup([label, other])
+    const wrapper = await mountPage(ctx)
+    let release: (value: PrintTemplateDto) => void = () => undefined
+    ctx.api.kernel.getPrintTemplate.mockImplementationOnce(
+      () => new Promise<PrintTemplateDto>((resolve) => (release = resolve)),
+    )
+    const items = wrapper.findAll('.el-menu-item')
+    await items[1]?.trigger('click')
+    await button(wrapper, t('ui.kernel.print_design.create'))?.trigger('click')
+    release(other)
+    await flushPromises()
+    expect((wrapper.find('input[data-test="name"]').element as HTMLInputElement).value).toBe('')
+  })
+
   it('预览：用当前版面请求 PDF 并在对话框里显示', async () => {
     const ctx = setup()
     const wrapper = await mountPage(ctx)

@@ -28,7 +28,7 @@ const {
   load,
   loadObject,
   select,
-  startCreate,
+  newTemplate,
   save,
   remove,
   preview,
@@ -65,7 +65,7 @@ void load()
         <el-button
           v-permission="'kernel.print_template.manage'"
           type="primary"
-          @click="startCreate"
+          @click="newTemplate"
         >
           {{ t('ui.kernel.print_design.create') }}
         </el-button>
