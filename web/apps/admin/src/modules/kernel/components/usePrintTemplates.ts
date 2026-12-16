@@ -275,13 +275,22 @@ export function usePrintTemplates() {
     if (!confirmed) {
       return
     }
+    const navigation = sequence
+    const code = objectCode.value
     try {
       await api.kernel.deletePrintTemplate(id)
       ElMessage.success(t('common.message.deleted'))
     } catch (error) {
+      // 删除失败：草稿原样保留，不重新加载
       notifyError(error, t)
+      return
     }
-    await loadObject()
+    // 删除期间用户若已切换 / 新增，只刷新列表，不替换他当前的草稿
+    if (navigation === sequence) {
+      await loadObject()
+    } else if (code !== null) {
+      await refreshTemplates(code)
+    }
   }
 
   /** 预览当前（未保存的）版面：不带记录 ID，用示例数据 */

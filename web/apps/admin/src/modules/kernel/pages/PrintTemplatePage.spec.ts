@@ -243,6 +243,23 @@ describe('PrintTemplatePage', () => {
     )
   })
 
+  it('删除失败时不重新加载，保留当前草稿', async () => {
+    const ctx = setup()
+    ctx.api.kernel.deletePrintTemplate.mockRejectedValueOnce(problem({ status: 500 }))
+    const wrapper = await mountPage(ctx)
+    await wrapper.find('input[data-test="name"]').setValue('改过')
+    await button(wrapper, t('common.action.delete'))?.trigger('click')
+    await flushPromises()
+    ;(
+      [...document.body.querySelectorAll('.el-message-box button')].find(
+        (b) => b.textContent?.trim() === t('common.action.delete'),
+      ) as HTMLButtonElement
+    ).click()
+    await flushPromises()
+    expect(ctx.api.kernel.listPrintTemplates).toHaveBeenCalledTimes(1)
+    expect((wrapper.find('input[data-test="name"]').element as HTMLInputElement).value).toBe('改过')
+  })
+
   it('预览：用当前版面请求 PDF 并在对话框里显示', async () => {
     const ctx = setup()
     const wrapper = await mountPage(ctx)
