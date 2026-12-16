@@ -10,7 +10,7 @@ export const JOB_POLL_INTERVAL_MS = 3000
 
 export type JobApi = Pick<
   ApiClients['kernel'],
-  'listJobs' | 'cancelJob' | 'deleteJob' | 'getJobDownload'
+  'listJobs' | 'getJob' | 'cancelJob' | 'deleteJob' | 'getJobDownload'
 >
 /** 状态筛选：空串为全部 */
 export type JobFilter = '' | 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelled'
@@ -29,6 +29,8 @@ export const useJobStore = defineStore('jobs', () => {
   const finished = ref(false)
   /** 递增的加载序号：切换筛选 / 重置后，旧请求的结果丢弃 */
   let generation = 0
+  /** 本会话已删除的任务：删除前发出、之后才返回的读取响应是更早的快照，不能把它们放回列表 */
+  const deleted = new Set<string>()
 
   const hasActive = computed(() => items.value.some(isJobActive))
 
@@ -40,13 +42,14 @@ export const useJobStore = defineStore('jobs', () => {
     loading.value = true
     try {
       const beforeId = reset ? undefined : items.value[items.value.length - 1]?.id
-      const page = await api.listJobs(filter.value || undefined, JOB_PAGE_SIZE, beforeId)
+      const raw = await api.listJobs(filter.value || undefined, JOB_PAGE_SIZE, beforeId)
       if (mine !== generation) {
         return
       }
+      const page = raw.filter((j) => !deleted.has(j.id))
       const known = new Set(items.value.map((j) => j.id))
       items.value = reset ? page : [...items.value, ...page.filter((j) => !known.has(j.id))]
-      finished.value = page.length < JOB_PAGE_SIZE
+      finished.value = raw.length < JOB_PAGE_SIZE
     } finally {
       if (mine === generation) {
         loading.value = false
@@ -58,30 +61,51 @@ export const useJobStore = defineStore('jobs', () => {
   const loadMore = (api: JobApi): Promise<void> =>
     finished.value ? Promise.resolve() : fetchPage(api, false)
 
-  /** 轮询：重读第一页并按 ID 合并进已加载的列表（不动更靠后的页，也不改变分页游标） */
+  /**
+   * 轮询：重读第一页并按 ID 合并；更靠后的页里仍未结束的任务按详情逐个刷新
+   * （列表按 ID 排序，老任务完成后不会移进第一页）。不改变分页游标。
+   */
   async function refresh(api: JobApi): Promise<void> {
     if (loading.value) {
       return
     }
     const mine = generation
-    const page = await api.listJobs(filter.value || undefined, JOB_PAGE_SIZE)
+    const raw = await api.listJobs(filter.value || undefined, JOB_PAGE_SIZE)
     if (mine !== generation || loading.value) {
       return
     }
+    const page = raw.filter((j) => !deleted.has(j.id))
     const fresh = new Map(page.map((j) => [j.id, j]))
-    const oldestFresh = page[page.length - 1]?.id
     const known = new Set(items.value.map((j) => j.id))
     const added = page.filter((j) => !known.has(j.id))
+    const oldestFresh = raw[raw.length - 1]?.id
     let merged = items.value.map((j) => fresh.get(j.id) ?? j)
-    // 筛选下状态变化的任务会从第一页范围内消失：本页范围内已不在返回结果里的，说明不再符合筛选或已被删除
-    if (oldestFresh && page.length >= JOB_PAGE_SIZE) {
+    // 第一页范围内已不在返回结果里的，说明不再符合筛选或已被删除；页满时范围以最旧一条为界
+    if (oldestFresh && raw.length >= JOB_PAGE_SIZE) {
       const idx = merged.findIndex((j) => j.id === oldestFresh)
       merged = merged.filter((j, i) => i > idx || fresh.has(j.id))
     } else {
       merged = merged.filter((j) => fresh.has(j.id))
-      finished.value = true
     }
-    items.value = [...added, ...merged]
+    const stale = merged.filter((j) => isJobActive(j) && !fresh.has(j.id))
+    const details = new Map<string, JobTaskDto>()
+    await Promise.all(
+      stale.map((j) =>
+        api
+          .getJob(j.id)
+          .then((d) => details.set(j.id, d))
+          // 读取失败（含已被删除）保持原样，下一轮再读
+          .catch(() => undefined),
+      ),
+    )
+    if (mine !== generation) {
+      return
+    }
+    // 详情请求期间删除的任务不再显示；筛选下状态已变的任务不再符合筛选，下次重新加载时体现
+    items.value = [
+      ...added,
+      ...merged.filter((j) => !deleted.has(j.id)).map((j) => details.get(j.id) ?? j),
+    ]
   }
 
   function setFilter(value: JobFilter): void {
@@ -95,6 +119,7 @@ export const useJobStore = defineStore('jobs', () => {
 
   async function remove(api: JobApi, id: string): Promise<void> {
     await api.deleteJob(id)
+    deleted.add(id)
     items.value = items.value.filter((j) => j.id !== id)
   }
 
@@ -104,6 +129,7 @@ export const useJobStore = defineStore('jobs', () => {
 
   function reset(): void {
     generation++
+    deleted.clear()
     items.value = []
     filter.value = ''
     loading.value = false

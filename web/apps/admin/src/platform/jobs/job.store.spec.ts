@@ -26,6 +26,7 @@ function api(pages: JobTaskDto[][]): JobApi & { listJobs: ReturnType<typeof vi.f
       Promise.resolve(job(id, 'pending', { cancelRequested: true })),
     ),
     deleteJob: vi.fn(() => Promise.resolve()),
+    getJob: vi.fn((id: string) => Promise.resolve(job(id, 'succeeded'))),
     getJobDownload: vi.fn(),
   } as never
 }
@@ -86,5 +87,32 @@ describe('job store', () => {
     resolve([job('1')])
     await p
     expect(store.items).toEqual([])
+  })
+
+  it('删除前发出的刷新响应返回后，已删任务不会回到列表', async () => {
+    let resolve!: (v: JobTaskDto[]) => void
+    const a = api([[job('1'), job('2')]])
+    const store = useJobStore()
+    await store.reload(a)
+    a.listJobs.mockReturnValueOnce(new Promise((r) => (resolve = r)))
+    const p = store.refresh(a)
+    await store.remove(a, '2')
+    resolve([job('1'), job('2')])
+    await p
+    expect(store.items.map((j) => j.id)).toEqual(['1'])
+  })
+
+  it('刷新时更靠后的页里未结束的任务按详情更新', async () => {
+    const first = Array.from({ length: JOB_PAGE_SIZE }, (_, i) => job(`a${i}`))
+    const second = [job('old', 'running', { processed: 1, total: 5 })]
+    const a = api([first, second, first])
+    const store = useJobStore()
+    await store.reload(a)
+    await store.loadMore(a)
+    expect(store.hasActive).toBe(true)
+    await store.refresh(a)
+    expect(a.getJob).toHaveBeenCalledWith('old')
+    expect(store.items.find((j) => j.id === 'old')?.status).toBe('succeeded')
+    expect(store.hasActive).toBe(false)
   })
 })
