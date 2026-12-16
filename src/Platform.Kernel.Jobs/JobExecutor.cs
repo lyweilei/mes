@@ -21,6 +21,8 @@ internal sealed partial class JobExecutor(
     TimeProvider timeProvider,
     ILogger<JobExecutor> logger)
 {
+    private const int MaxWaitForRow = 60;
+    private static readonly TimeSpan _rowPollInterval = TimeSpan.FromMilliseconds(500);
     private static readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web);
 
     public async Task ExecuteAsync(Guid taskId, CancellationToken cancellationToken)
@@ -29,21 +31,14 @@ internal sealed partial class JobExecutor(
         var now = timeProvider.GetUtcNow();
 
         // 认领：只有待执行的任务才会开始（已取消的跳过）；进程崩溃后 Hangfire 重新投递时任务仍是执行中，允许接着重新执行
-        var claimed = await db.ExecuteInTransactionAsync(
-            async token =>
-            {
-                var rows = await db.Tasks
-                    .Where(item => item.Id == taskId && (item.Status == JobStatuses.Pending || item.Status == JobStatuses.Running))
-                    .ExecuteUpdateAsync(set => set
-                        .SetProperty(item => item.Status, JobStatuses.Running)
-                        .SetProperty(item => item.StartedAt, now)
-                        .SetProperty(item => item.Processed, 0L)
-                        .SetProperty(item => item.Total, 0L), token).ConfigureAwait(false);
-                return rows == 0
-                    ? null
-                    : await db.Tasks.AsNoTracking().Where(item => item.Id == taskId).Select(item => new { item.Type, item.Payload }).SingleAsync(token).ConfigureAwait(false);
-            },
-            cancellationToken).ConfigureAwait(false);
+        // 提交方可能在自己的事务里提交任务（加入外层事务，作业入队时行还没提交）：记录不存在时短暂等待，而不是当作已处理
+        var claimed = await ClaimAsync(taskId, now, cancellationToken).ConfigureAwait(false);
+        for (var waited = 0; claimed is null && waited < MaxWaitForRow && !await ExistsAsync(taskId, cancellationToken).ConfigureAwait(false); waited++)
+        {
+            await Task.Delay(_rowPollInterval, cancellationToken).ConfigureAwait(false);
+            claimed = await ClaimAsync(taskId, now, cancellationToken).ConfigureAwait(false);
+        }
+
         if (claimed is null)
         {
             return;
@@ -89,6 +84,28 @@ internal sealed partial class JobExecutor(
         await FinishAsync(taskId, tenantId, JobStatuses.Succeeded, context, null, null, cancellationToken).ConfigureAwait(false);
     }
 
+    private async Task<ClaimedTask?> ClaimAsync(Guid taskId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        await db.ExecuteInTransactionAsync(
+            async token =>
+            {
+                var rows = await db.Tasks
+                    .Where(item => item.Id == taskId && (item.Status == JobStatuses.Pending || item.Status == JobStatuses.Running))
+                    .ExecuteUpdateAsync(set => set
+                        .SetProperty(item => item.Status, JobStatuses.Running)
+                        .SetProperty(item => item.StartedAt, now)
+                        .SetProperty(item => item.Processed, 0L)
+                        .SetProperty(item => item.Total, 0L), token).ConfigureAwait(false);
+                return rows == 0
+                    ? null
+                    : await db.Tasks.AsNoTracking().Where(item => item.Id == taskId).Select(item => new ClaimedTask(item.Type, item.Payload)).SingleAsync(token).ConfigureAwait(false);
+            },
+            cancellationToken).ConfigureAwait(false);
+
+    private async Task<bool> ExistsAsync(Guid taskId, CancellationToken cancellationToken) =>
+        await db.ExecuteInTransactionAsync(token => db.Tasks.AsNoTracking().AnyAsync(item => item.Id == taskId, token), cancellationToken).ConfigureAwait(false);
+
+    private sealed record ClaimedTask(string Type, string Payload);
+
     private async Task FinishAsync(Guid taskId, Guid tenantId, string status, JobContext? context, string? errorKey, string? errorArgs, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
@@ -129,7 +146,17 @@ internal sealed partial class JobExecutor(
             return;
         }
 
-        dispatcher.ScheduleCleanup(tenantId, taskId, retention);
+        try
+        {
+            dispatcher.ScheduleCleanup(tenantId, taskId, retention);
+        }
+#pragma warning disable CA1031 // 调度失败不影响任务结果；过期记录会在该租户下次提交任务时被顺带清除
+        catch (Exception exception) when (exception is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            LogCleanupScheduleFailed(logger, exception, taskId);
+        }
+
         await NotifyAsync(taskId, status, cancellationToken).ConfigureAwait(false);
     }
 
@@ -168,6 +195,9 @@ internal sealed partial class JobExecutor(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "任务处理器 {Type} 执行失败：任务 {TaskId}，租户 {TenantId}")]
     private static partial void LogHandlerFailed(ILogger logger, Exception exception, string type, Guid taskId, Guid tenantId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "任务 {TaskId} 的过期清理调度失败，将在该租户下次提交任务时顺带清除")]
+    private static partial void LogCleanupScheduleFailed(ILogger logger, Exception exception, Guid taskId);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "任务 {TaskId} 的完成通知发送失败")]
     private static partial void LogNotifyFailed(ILogger logger, Exception exception, Guid taskId);

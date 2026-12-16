@@ -48,6 +48,8 @@ internal sealed class JobTaskService(
             throw new InvalidOperationException($"任务类型 {request.Type} 没有注册处理器。");
         }
 
+        await PurgeExpiredBatchAsync(cancellationToken).ConfigureAwait(false);
+
         var task = JobTask.Create(
             userId,
             request.Type,
@@ -210,6 +212,27 @@ internal sealed class JobTaskService(
         if (expired is not null)
         {
             await RemoveAsync(id, expired.ResultKey, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// 顺带清除本租户已过期的任务（最多一批）：延迟清理作业没有持久化成功（调度失败、进程在结束事务提交后立刻停止）时的补偿，
+    /// 不需要跨租户扫描。
+    /// </summary>
+    private async Task PurgeExpiredBatchAsync(CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        var expired = await db.ExecuteInTransactionAsync(
+            token => db.Tasks.AsNoTracking()
+                .Where(item => item.ExpiresAt != null && item.ExpiresAt <= now)
+                .OrderBy(item => item.ExpiresAt)
+                .Take(50)
+                .Select(item => new { item.Id, item.ResultKey })
+                .ToListAsync(token),
+            cancellationToken).ConfigureAwait(false);
+        foreach (var item in expired)
+        {
+            await RemoveAsync(item.Id, item.ResultKey, cancellationToken).ConfigureAwait(false);
         }
     }
 
