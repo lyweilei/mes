@@ -662,7 +662,7 @@ public class BomApiTests(BaseDataHostFixture fixture)
         (await client.GetFromJsonAsync<JsonArray>($"{Boms}/actions?status=no_such_state", CancellationToken))!.ShouldBeEmpty();
 
         using var missing = await client.GetAsync($"{Boms}/actions", CancellationToken);
-        missing.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        missing.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
     private static JsonObject Line(Guid child, string qty, string? lossRate = null, bool? isKeyPart = null, string? remark = null, Guid? id = null, int? lineNo = null)

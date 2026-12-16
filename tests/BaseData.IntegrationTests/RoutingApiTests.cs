@@ -498,7 +498,7 @@ public class RoutingApiTests(BaseDataHostFixture fixture)
         (await client.GetFromJsonAsync<JsonArray>($"{Routings}/actions?status=no_such_state", CancellationToken))!.ShouldBeEmpty();
 
         using var missing = await client.GetAsync($"{Routings}/actions", CancellationToken);
-        missing.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        missing.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
     [Fact]
