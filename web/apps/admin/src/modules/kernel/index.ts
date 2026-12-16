@@ -11,6 +11,8 @@ export default defineModule({
     'kernel.numbering.list': () => import('./pages/NumberingRulePage.vue'),
     // 审批流配置（FE-205）：菜单路由 /kernel/approval，由后端 KernelMenus 声明
     'kernel.approval.list': () => import('./pages/ApprovalFlowPage.vue'),
+    // 审批办理（FE-206）：菜单路由 /kernel/approval-center
+    'kernel.approval_center.list': () => import('./pages/ApprovalCenterPage.vue'),
     'kernel.workbench.home': () => import('./pages/WorkbenchHomePage.vue'),
     // 字段管理（FE-008、FE-108）：菜单路由 /kernel/field
     'kernel.field.list': () => import('./pages/FieldManagePage.vue'),
