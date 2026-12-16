@@ -214,6 +214,7 @@ public partial class PermissionMatrixTests(BaseDataHostFixture fixture)
         "/api/basedata/material-categories/lookup",
         "/api/basedata/units/lookup",
         "/api/basedata/users/quota",
+        "/api/basedata/me/departments", // 当前用户自己所属的启用部门，供提交审批选部门；只读自己的归属，不要求部门查看权限（ADR 0065）
     ];
 
     private sealed record GuardedEndpoint(string Code, HttpMethod Method, string Path)
