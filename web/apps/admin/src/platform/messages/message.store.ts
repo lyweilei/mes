@@ -32,6 +32,8 @@ export const useMessageStore = defineStore('messages', () => {
   let pushedDuringLoad: NotificationDto[] = []
   /** 正在标记已读的消息，连点只发一次请求、未读数只减一次 */
   const marking = new Set<string>()
+  /** 列表请求在途期间已成功标记已读的消息：响应是更早的快照，其中它们仍是未读，要改回来 */
+  let readDuringLoad = new Set<string>()
   /** 未读数的版本：推送与已读操作都会改变未读数，在途的未读数请求是更早的快照，不能覆盖较新的数值 */
   let countEpoch = 0
 
@@ -50,17 +52,27 @@ export const useMessageStore = defineStore('messages', () => {
     const mine = ++generation
     loading.value = true
     pushedDuringLoad = []
+    readDuringLoad = new Set()
     try {
       const beforeId = reset ? undefined : items.value[items.value.length - 1]?.id
       const page = await api.listMessages(filter.value === 'unread', MESSAGE_PAGE_SIZE, beforeId)
       if (mine !== generation) {
         return
       }
+      // 响应里已被本地标记已读的消息按已读处理；「未读」筛选下直接去掉
+      const settled = (m: NotificationDto): NotificationDto =>
+        readDuringLoad.has(m.id) ? { ...m, isRead: true } : m
+      const visible = (m: NotificationDto): boolean =>
+        !(filter.value === 'unread' && readDuringLoad.has(m.id))
       if (reset) {
         const ids = new Set(page.map((m) => m.id))
         items.value = [...pushedDuringLoad.filter((m) => !ids.has(m.id)), ...page]
+          .map(settled)
+          .filter(visible)
       } else {
-        items.value = [...items.value, ...page.filter((m) => !has(m.id))]
+        items.value = [...items.value, ...page.filter((m) => !has(m.id)).map(settled)].filter(
+          visible,
+        )
       }
       finished.value = page.length < MESSAGE_PAGE_SIZE
     } finally {
@@ -98,10 +110,15 @@ export const useMessageStore = defineStore('messages', () => {
     }
     current.isRead = true
     countEpoch++
+    readDuringLoad.add(id)
+    unread.value = Math.max(0, unread.value - 1)
     if (filter.value === 'unread') {
       items.value = items.value.filter((m) => m.id !== id)
+      // 可见的一页读完而服务端还有未读：取下一页，不能留空列表
+      if (items.value.length === 0 && !finished.value) {
+        await reload(api).catch(() => undefined)
+      }
     }
-    unread.value = Math.max(0, unread.value - 1)
   }
 
   async function markAllRead(api: MessageApi): Promise<void> {
@@ -135,6 +152,7 @@ export const useMessageStore = defineStore('messages', () => {
 
   function reset(): void {
     generation++
+    countEpoch++
     items.value = []
     unread.value = 0
     filter.value = 'all'

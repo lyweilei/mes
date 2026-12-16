@@ -208,6 +208,54 @@ describe('message store', () => {
     expect(store.unread).toBe(5)
   })
 
+  it('列表请求在途时已标记已读的消息，不被旧响应改回未读', async () => {
+    let resolve!: (v: NotificationDto[]) => void
+    const api = makeApi({
+      listMessages: vi
+        .fn()
+        .mockResolvedValueOnce([msg('a'), msg('b')])
+        .mockImplementationOnce(() => new Promise<NotificationDto[]>((r) => (resolve = r))),
+    })
+    const store = useMessageStore()
+    await store.reload(api)
+    const reloading = store.reload(api)
+    await store.markRead(api, 'a')
+    resolve([msg('a'), msg('b')])
+    await reloading
+
+    expect(store.items.find((m) => m.id === 'a')?.isRead).toBe(true)
+    expect(store.items.find((m) => m.id === 'b')?.isRead).toBe(false)
+  })
+
+  it('未读筛选下读完可见的一页而服务端还有未读时，自动取下一页', async () => {
+    const first = Array.from({ length: MESSAGE_PAGE_SIZE }, (_, i) => msg(`m${i}`))
+    const listMessages = vi
+      .fn()
+      .mockResolvedValueOnce(first.slice(0, 1).concat(first.slice(1)))
+      .mockResolvedValueOnce([msg('next')])
+    const api = makeApi({ listMessages })
+    const store = useMessageStore()
+    store.setFilter('unread')
+    await store.reload(api)
+    store.items = [first[0]!]
+
+    await store.markRead(api, 'm0')
+    expect(store.items.map((m) => m.id)).toEqual(['next'])
+  })
+
+  it('reset 使在途的未读数请求失效', async () => {
+    let resolve!: (v: { count: number }) => void
+    const api = makeApi({
+      getUnreadMessageCount: vi.fn(() => new Promise<{ count: number }>((r) => (resolve = r))),
+    })
+    const store = useMessageStore()
+    const refreshing = store.refreshUnread(api)
+    store.reset()
+    resolve({ count: 9 })
+    await refreshing
+    expect(store.unread).toBe(0)
+  })
+
   it('reset 清空全部状态', () => {
     const store = useMessageStore()
     store.receive({ notification: msg('n1'), unreadCount: 5 })
