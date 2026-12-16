@@ -15,6 +15,7 @@
     <Project Path="src/Platform.Kernel.Workflow/Platform.Kernel.Workflow.csproj" />
     <Project Path="src/Platform.Kernel.Approval/Platform.Kernel.Approval.csproj" />
     <Project Path="src/Platform.Kernel.Jobs/Platform.Kernel.Jobs.csproj" />
+    <Project Path="src/Platform.Kernel.Printing/Platform.Kernel.Printing.csproj" />
     <Project Path="src/Platform.Kernel.Notifications/Platform.Kernel.Notifications.csproj" />
     <Project Path="src/Platform.Kernel.Permissions/Platform.Kernel.Permissions.csproj" />
     <Project Path="src/Platform.Kernel.Web/Platform.Kernel.Web.csproj" />
@@ -53,6 +54,7 @@
     <Project Path="tests/Platform.Kernel.Workflow.UnitTests/Platform.Kernel.Workflow.UnitTests.csproj" />
     <Project Path="tests/Platform.Kernel.Approval.UnitTests/Platform.Kernel.Approval.UnitTests.csproj" />
     <Project Path="tests/Platform.Kernel.Jobs.UnitTests/Platform.Kernel.Jobs.UnitTests.csproj" />
+    <Project Path="tests/Platform.Kernel.Printing.UnitTests/Platform.Kernel.Printing.UnitTests.csproj" />
     <Project Path="tests/Platform.Kernel.Notifications.UnitTests/Platform.Kernel.Notifications.UnitTests.csproj" />
     <Project Path="tests/Platform.Kernel.UnitTests/Platform.Kernel.UnitTests.csproj" />
     <Project Path="tests/Platform.Kernel.Web.UnitTests/Platform.Kernel.Web.UnitTests.csproj" />
