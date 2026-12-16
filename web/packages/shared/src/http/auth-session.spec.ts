@@ -168,6 +168,17 @@ describe('http', () => {
     expect(await ctx.session.getAccessToken()).toBe('a2')
   })
 
+  it('getAccessToken：续期被拒时通知会话失效', async () => {
+    const ctx = await signedIn({})
+    const expired = vi.fn()
+    ctx.session.onExpired(expired)
+    ctx.responders[TOKEN_ROUTE] = () => json(400, { error: 'invalid_grant' })
+    ctx.advance(REFRESH_SKEW_MS + 3_600_000)
+
+    expect(await ctx.session.getAccessToken()).toBeNull()
+    expect(expired).toHaveBeenCalledTimes(1)
+  })
+
   it('访问令牌临近过期时先续期，并发请求只续期一次', async () => {
     const ctx = await signedIn({ '/api/x': () => json(200, {}) })
     ctx.responders[TOKEN_ROUTE] = () => json(200, tokenBody('a2', 'r2'))

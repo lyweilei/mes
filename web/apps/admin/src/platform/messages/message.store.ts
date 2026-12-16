@@ -32,9 +32,17 @@ export const useMessageStore = defineStore('messages', () => {
   let pushedDuringLoad: NotificationDto[] = []
   /** 正在标记已读的消息，连点只发一次请求、未读数只减一次 */
   const marking = new Set<string>()
+  /** 推送序号：未读数请求在途时收到推送，响应是更早的快照，不能覆盖推送带来的较新数值 */
+  let pushSeq = 0
+  /** 「全部已读」请求在途期间收到的推送：它们不在这次已读范围内 */
+  let pushedDuringMarkAll: Set<string> | null = null
 
   async function refreshUnread(api: MessageApi): Promise<void> {
-    unread.value = (await api.getUnreadMessageCount()).count
+    const seq = pushSeq
+    const { count } = await api.getUnreadMessageCount()
+    if (seq === pushSeq) {
+      unread.value = count
+    }
   }
 
   async function fetchPage(api: MessageApi, reset: boolean): Promise<void> {
@@ -98,14 +106,27 @@ export const useMessageStore = defineStore('messages', () => {
   }
 
   async function markAllRead(api: MessageApi): Promise<void> {
-    await api.markAllMessagesRead()
-    items.value = filter.value === 'unread' ? [] : items.value.map((m) => ({ ...m, isRead: true }))
-    unread.value = 0
+    const pushed = new Set<string>()
+    pushedDuringMarkAll = pushed
+    try {
+      await api.markAllMessagesRead()
+    } finally {
+      pushedDuringMarkAll = null
+    }
+    // 请求期间推送来的消息在服务端仍是未读，保留它们
+    const covered = (m: NotificationDto): boolean => !pushed.has(m.id)
+    items.value =
+      filter.value === 'unread'
+        ? items.value.filter((m) => !covered(m))
+        : items.value.map((m) => (covered(m) ? { ...m, isRead: true } : m))
+    unread.value = pushed.size
   }
 
   /** 实时推送：新消息放到最前（已在列表中的不重复），未读数取服务端给出的值 */
   function receive(push: NotificationPushDto): void {
+    pushSeq++
     unread.value = push.unreadCount
+    pushedDuringMarkAll?.add(push.notification.id)
     if (has(push.notification.id)) {
       return
     }

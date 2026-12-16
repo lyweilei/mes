@@ -236,7 +236,15 @@ export function createAuthSession(options: AuthSessionOptions = {}): AuthSession
     http: { fetch: authorizedFetch },
     deviceId,
     isAuthenticated: () => store.read() !== null,
-    getAccessToken: currentAccessToken,
+    async getAccessToken() {
+      const hadSession = store.read() !== null
+      const token = await currentAccessToken()
+      // 续期被拒（刷新令牌过期或已吊销）与 http.fetch 同样视为会话失效，让登录守卫带回登录页
+      if (token === null && hadSession) {
+        expire()
+      }
+      return token
+    },
     async signIn(phone, code) {
       const tokens = await requestToken({ grant_type: SMS_CODE_GRANT_TYPE, phone, code })
       store.write(tokens)

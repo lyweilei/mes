@@ -153,6 +153,37 @@ describe('message store', () => {
     expect(store.finished).toBe(false)
   })
 
+  it('未读数请求在途时收到推送，旧快照不覆盖推送的未读数', async () => {
+    let resolve!: (v: { count: number }) => void
+    const api = makeApi({
+      getUnreadMessageCount: vi.fn(() => new Promise<{ count: number }>((r) => (resolve = r))),
+    })
+    const store = useMessageStore()
+    const refreshing = store.refreshUnread(api)
+    store.receive({ notification: msg('n'), unreadCount: 5 })
+    resolve({ count: 4 })
+    await refreshing
+    expect(store.unread).toBe(5)
+  })
+
+  it('全部已读请求在途时推送来的消息保持未读', async () => {
+    let resolve!: () => void
+    const api = makeApi({
+      listMessages: vi.fn(() => Promise.resolve([msg('a')])),
+      markAllMessagesRead: vi.fn(() => new Promise<void>((r) => (resolve = r))),
+    })
+    const store = useMessageStore()
+    await store.reload(api)
+    const marking = store.markAllRead(api)
+    store.receive({ notification: msg('late'), unreadCount: 1 })
+    resolve()
+    await marking
+
+    expect(store.items.find((m) => m.id === 'a')?.isRead).toBe(true)
+    expect(store.items.find((m) => m.id === 'late')?.isRead).toBe(false)
+    expect(store.unread).toBe(1)
+  })
+
   it('reset 清空全部状态', () => {
     const store = useMessageStore()
     store.receive({ notification: msg('n1'), unreadCount: 5 })
