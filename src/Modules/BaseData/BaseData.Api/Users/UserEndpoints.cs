@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Platform.Kernel.Accounts;
+using Platform.Kernel.Lists;
 using Platform.Kernel.Web;
 
 namespace BaseData.Api.Users;
@@ -28,6 +29,13 @@ internal static class UserEndpoints
             .WithName("ListUsers")
             .WithSummary("用户列表（分页；keyword 匹配账号 / 姓名 / 手机号，departmentId 只含直属）")
             .Produces<UserListResponse>();
+
+        endpoints.MapGet(Resource + "/lookup", async (string? keyword, int? page, int? pageSize, UserService service, CancellationToken cancellationToken) =>
+            (await service.LookupAsync(keyword, page, pageSize, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequireAuthorization()
+            .WithName("LookupUsers")
+            .WithSummary("用户候选项（只要登录；只含启用的用户；keyword 匹配姓名 / 账号；不受数据范围限制，只返回 ID、姓名与账号，供审批转交等选同事）")
+            .Produces<LookupResponse>();
 
         endpoints.MapGet(Resource + "/quota", async (UserService service, CancellationToken cancellationToken) =>
             (await service.GetQuotaAsync(cancellationToken).ConfigureAwait(false)).ToHttpResult())

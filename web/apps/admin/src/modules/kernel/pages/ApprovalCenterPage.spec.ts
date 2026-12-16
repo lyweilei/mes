@@ -52,7 +52,18 @@ function setup(startedItems: ApprovalInstanceSummaryDto[] = [started]) {
     },
     basedata: {
       getUser: vi.fn((id: string) => Promise.resolve({ id, name: `用户${id}` })),
-      listUsers: vi.fn(() => Promise.resolve({ items: [], total: 0 })),
+      listUsers: vi.fn(() => Promise.reject(new Error('403：转交不应再依赖用户查看权限'))),
+      lookupUsers: vi.fn(() =>
+        Promise.resolve({
+          items: [
+            { id: 'u-1', label: '自己', attrs: { account: 'me' } },
+            { id: 'u-3', label: '王五', attrs: { account: 'wang' } },
+          ],
+          total: 2,
+          page: 1,
+          pageSize: 50,
+        }),
+      ),
     },
   }
   return { pinia, api }
@@ -121,6 +132,29 @@ describe('ApprovalCenterPage', () => {
     await flushPromises()
     expect(ctx.api.kernel.transferApprovalTask).not.toHaveBeenCalled()
     expect(document.body.querySelector('.el-form-item.is-error')).not.toBeNull()
+  })
+
+  it('转交：没有用户查看权限也能从候选接口搜到并选中目标', async () => {
+    const ctx = setup()
+    const wrapper = await mountPage(ctx)
+    await wrapper.find('[data-action="transfer"]').trigger('click')
+    await flushPromises()
+    expect(ctx.api.basedata.lookupUsers).toHaveBeenCalledWith(undefined, 1, 50)
+    expect(ctx.api.basedata.listUsers).not.toHaveBeenCalled()
+
+    const select = document.body.querySelector<HTMLElement>('.approval-action__select')!
+    select.querySelector<HTMLElement>('.el-select__wrapper')!.click()
+    await flushPromises()
+    const options = [...document.body.querySelectorAll<HTMLElement>('.el-select-dropdown__item')]
+    expect(options.map((o) => o.textContent?.trim())).toEqual(['王五（wang）']) // 不含自己
+    options[0]!.click()
+    await flushPromises()
+    byText('button', '确定')!.click()
+    await flushPromises()
+    expect(ctx.api.kernel.transferApprovalTask).toHaveBeenCalledWith('task-1', {
+      toUserId: 'u-3',
+      comment: null,
+    })
   })
 
   it('我发起的：待审批可撤回，有下一页时可加载更多', async () => {

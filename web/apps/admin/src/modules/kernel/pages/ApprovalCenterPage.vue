@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 审批办理（FE-206，F-K13）：我的待办 / 已办 / 发起；同意、驳回、转交（待办），撤回（发起）；点行查看审批进度。
 // 列表接口按游标分页（没有总数），「加载更多」追加；是否有权办理由后端按「待办是否属于当前用户」决定。
-import type { ApprovalInstanceSummaryDto, ApprovalTaskDto, UserDto } from '@mes/api-client'
+import type { ApprovalInstanceSummaryDto, ApprovalTaskDto, LookupItem } from '@mes/api-client'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -36,7 +36,7 @@ const progressId = ref<string | null>(null)
 const dialogAction = ref<ApprovalActionKind | null>(null)
 const dialogTask = shallowRef<ApprovalTaskDto | null>(null)
 const submitting = ref(false)
-const users = shallowRef<UserDto[]>([])
+const users = shallowRef<LookupItem[]>([])
 
 const todo = useCursorList((cursor) => api.kernel.listApprovalTodo(undefined, cursor))
 const done = useCursorList((cursor) => api.kernel.listApprovalDone(undefined, cursor))
@@ -77,12 +77,13 @@ function switchTab(name: string | number): void {
   void load(tab.value)
 }
 
-/** 转交候选：需要用户查看权限，缺权限时只是没有候选 */
+/** 转交候选：用「只要登录」的用户候选接口，不依赖用户查看权限（ADR 0066） */
 async function searchUsers(keyword: string): Promise<void> {
   try {
-    users.value = (await api.basedata.listUsers(keyword || undefined, undefined, true, 1, 50)).items
-  } catch {
+    users.value = (await api.basedata.lookupUsers(keyword || undefined, 1, 50)).items
+  } catch (error) {
     users.value = []
+    notifyError(error, t)
   }
 }
 

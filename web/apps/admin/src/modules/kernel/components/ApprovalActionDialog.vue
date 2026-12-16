@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 办理动作的附言框：同意 / 驳回填附言（驳回必填），转交另需选择目标用户。
-import type { UserDto } from '@mes/api-client'
+import type { LookupItem } from '@mes/api-client'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -8,8 +8,8 @@ export type ApprovalActionKind = 'approve' | 'reject' | 'transfer'
 
 const props = defineProps<{
   action: ApprovalActionKind | null
-  /** 转交候选；缺权限时为空，只能直接输入无法选择 */
-  users: readonly UserDto[]
+  /** 转交候选：来自「只要登录」的用户候选接口（启用用户，label 为姓名，attrs.account 为账号） */
+  users: readonly LookupItem[]
   currentUserId: string | null
   submitting: boolean
   searchUsers: (keyword: string) => void
@@ -35,7 +35,12 @@ watch(
 
 const visible = computed(() => props.action !== null)
 const candidates = computed(() =>
-  props.users.filter((u) => u.isEnabled && u.id !== props.currentUserId),
+  props.users
+    .filter((u) => u.id !== props.currentUserId)
+    .map((u) => {
+      const account = u.attrs?.account
+      return { id: u.id, label: typeof account === 'string' ? `${u.label}（${account}）` : u.label }
+    }),
 )
 const commentMissing = computed(
   () => props.action === 'reject' && comment.value.trim().length === 0,
@@ -75,7 +80,7 @@ function confirm(): void {
           :remote-method="searchUsers"
           class="approval-action__select"
         >
-          <el-option v-for="u in candidates" :key="u.id" :label="u.name" :value="u.id" />
+          <el-option v-for="u in candidates" :key="u.id" :label="u.label" :value="u.id" />
         </el-select>
       </el-form-item>
       <el-form-item
