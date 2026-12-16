@@ -52,6 +52,34 @@ function fakeApi(rows: RecordData[]) {
       getRoutingVersions: vi.fn(() => Promise.resolve([row('a1', 'active')])),
       getRouting: vi.fn(() => Promise.resolve(row('a1', 'active'))),
       deleteRouting: vi.fn(() => Promise.resolve()),
+      getRoutingActionsByStatus: vi.fn((status: string) =>
+        Promise.resolve(
+          status === 'draft'
+            ? [{ action: 'submit', to: 'in_review', permissionCode: 'basedata.routing.submit' }]
+            : status === 'active'
+              ? [
+                  {
+                    action: 'deactivate',
+                    to: 'inactive',
+                    permissionCode: 'basedata.routing.deactivate',
+                  },
+                ]
+              : [],
+        ),
+      ),
+      getRoutingActions: vi.fn((id: string) =>
+        Promise.resolve(
+          id.startsWith('d')
+            ? [{ action: 'submit', to: 'in_review', permissionCode: 'basedata.routing.submit' }]
+            : [
+                {
+                  action: 'deactivate',
+                  to: 'inactive',
+                  permissionCode: 'basedata.routing.deactivate',
+                },
+              ],
+        ),
+      ),
       submitRouting: vi.fn(() => Promise.resolve({ status: 'in_review' })),
       deactivateRouting: vi.fn(() => Promise.resolve(row('x', 'inactive'))),
       createRoutingVersion: vi.fn(() => Promise.resolve(row('y', 'draft'))),
@@ -125,6 +153,15 @@ describe('RoutingListPage', () => {
     expect(count(t('ui.basedata.routing.action.versions'))).toBe(2)
   })
 
+  it('同状态的多行只按状态取一次动作，不依赖具体记录', async () => {
+    const api = fakeApi([row('d1', 'draft'), row('d2', 'draft'), row('a1', 'active')])
+    mountPage(api)
+    await settle()
+    const calls = api.basedata.getRoutingActionsByStatus.mock.calls.map((call) => call[0]).sort()
+    expect(calls).toEqual(['active', 'draft'])
+    expect(api.basedata.getRoutingActions).not.toHaveBeenCalled()
+  })
+
   it('没有写权限时隐藏新增与写操作，查看与版本列表仍可用', async () => {
     mountPage(fakeApi([row('d1', 'draft')]), ['basedata.routing.view'])
     await settle()
@@ -155,6 +192,21 @@ describe('RoutingListPage', () => {
     mountPage(api)
     await settle()
     click(t('action.basedata.routing.submit'))
+    await settle()
+    click(t('common.action.confirm'), document.body.querySelector('.el-message-box')!)
+    await settle()
+    expect(api.basedata.submitRouting).toHaveBeenCalledWith('d1')
+  })
+
+  it('详情弹窗里显示状态动作，点击后关闭弹窗并走确认与提交', async () => {
+    const api = fakeApi([row('d1', 'draft')])
+    api.basedata.getRouting.mockResolvedValue(row('d1', 'draft'))
+    mountPage(api)
+    await settle()
+    click(t('common.action.view'))
+    await settle()
+    const dialog = document.body.querySelector('.el-dialog')!
+    click(t('action.basedata.routing.submit'), dialog)
     await settle()
     click(t('common.action.confirm'), document.body.querySelector('.el-message-box')!)
     await settle()

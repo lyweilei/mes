@@ -650,6 +650,21 @@ public class BomApiTests(BaseDataHostFixture fixture)
         active!.Select(action => action!["action"]!.GetValue<string>()).ShouldBe(["deactivate"]);
     }
 
+    [Fact]
+    public async Task ActionsByStatus_DoNotDependOnAnyRecord()
+    {
+        using var client = NewClient();
+
+        (await client.GetFromJsonAsync<JsonArray>($"{Boms}/actions?status=draft", CancellationToken))!
+            .Select(action => action!["action"]!.GetValue<string>()).ShouldBe(["submit"]);
+        (await client.GetFromJsonAsync<JsonArray>($"{Boms}/actions?status=active", CancellationToken))!
+            .Select(action => action!["action"]!.GetValue<string>()).ShouldBe(["deactivate"]);
+        (await client.GetFromJsonAsync<JsonArray>($"{Boms}/actions?status=no_such_state", CancellationToken))!.ShouldBeEmpty();
+
+        using var missing = await client.GetAsync($"{Boms}/actions", CancellationToken);
+        missing.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
     private static JsonObject Line(Guid child, string qty, string? lossRate = null, bool? isKeyPart = null, string? remark = null, Guid? id = null, int? lineNo = null)
     {
         var line = new JsonObject { ["childMaterialId"] = child, ["qty"] = qty };
