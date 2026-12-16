@@ -13,6 +13,11 @@
     <PackageVersion Include="AWSSDK.S3" Version="4.0.104.12" />
     <PackageVersion Include="Dapper" Version="2.1.72" />
     <PackageVersion Include="EFCore.NamingConventions" Version="10.0.1" />
+    <!-- 任务中心（BE-301，ADR 0068）：Hangfire 后台作业，存储用 PostgreSQL（hangfire schema） -->
+    <PackageVersion Include="Hangfire.AspNetCore" Version="1.8.25" />
+    <PackageVersion Include="Hangfire.PostgreSql" Version="1.21.1" />
+    <!-- 传递依赖钉版本：Hangfire.Core 带入的 11.0.1 有高危漏洞 GHSA-5crp-9r3c-p9vr -->
+    <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" />
     <!-- 传递依赖钉版本：OpenIddict 带入的 10.0.2 有高危漏洞 GHSA-jhxf-6qff-p2jg -->

@@ -22,6 +22,13 @@ public sealed class InMemoryObjectStorage : IObjectStorage
     public Task<long?> GetSizeAsync(string key, CancellationToken cancellationToken) =>
         Task.FromResult<long?>(_objects.TryGetValue(key, out var size) ? size : null);
 
+    public async Task PutAsync(string key, Stream content, string contentType, CancellationToken cancellationToken)
+    {
+        using var buffer = new MemoryStream();
+        await content.CopyToAsync(buffer, cancellationToken);
+        _objects[key] = buffer.Length;
+    }
+
     public Task DeleteAsync(string key, CancellationToken cancellationToken)
     {
         _objects.TryRemove(key, out _);

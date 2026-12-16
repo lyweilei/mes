@@ -8,6 +8,7 @@ using Platform.Kernel.Events;
 using Platform.Kernel.Formula;
 using Platform.Kernel.Idempotency;
 using Platform.Kernel.ImportExport;
+using Platform.Kernel.Jobs;
 using Platform.Kernel.Metadata;
 using Platform.Kernel.Modularity;
 using Platform.Kernel.MultiTenancy;
@@ -48,6 +49,7 @@ builder.Services.AddKernelAttachments(builder.Configuration);
 builder.Services.AddKernelAuditLog();
 builder.Services.AddKernelIdempotency();
 builder.Services.AddKernelListExport(builder.Configuration);
+builder.Services.AddKernelJobs(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
 
@@ -71,6 +73,7 @@ app.MapKernelNotifications();
 app.MapKernelApproval();
 app.MapKernelAttachments();
 app.MapKernelAuditLog();
+app.MapKernelJobs();
 app.MapAppModules();
 
 await app.RunAsync();

@@ -24,6 +24,9 @@ internal sealed class DevHostFactory : WebApplicationFactory<Program>
         // 宿主的请求日志、EF 日志对本工具无用，只保留警告以上
         builder.UseSetting("Serilog:MinimumLevel:Default", "Warning");
 
+        // 本工具只建表、登记账号：不启动后台作业执行器，也不碰 Hangfire 存储
+        builder.UseSetting("Jobs:Mode", "Inline");
+
         builder.ConfigureTestServices(services =>
         {
             TenantDbContextTypes = [.. services
