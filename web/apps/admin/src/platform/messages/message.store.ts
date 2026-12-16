@@ -36,6 +36,10 @@ export const useMessageStore = defineStore('messages', () => {
   let readDuringLoad = new Set<string>()
   /** 未读数的版本：推送与已读操作都会改变未读数，在途的未读数请求是更早的快照，不能覆盖较新的数值 */
   let countEpoch = 0
+  /** 收到推送的次数：单条已读请求在途时有推送到达，推送里的未读数已排除正在读的那条，不能再减一次 */
+  let pushCount = 0
+  /** 会话（重置）版本：账号切换后，上一个账号发起、仍在途的操作不能再改本账号的状态 */
+  let sessionEpoch = 0
 
   async function refreshUnread(api: MessageApi): Promise<void> {
     const epoch = countEpoch
@@ -66,7 +70,8 @@ export const useMessageStore = defineStore('messages', () => {
         !(filter.value === 'unread' && readDuringLoad.has(m.id))
       if (reset) {
         const ids = new Set(page.map((m) => m.id))
-        items.value = [...pushedDuringLoad.filter((m) => !ids.has(m.id)), ...page]
+        // 缓冲按到达顺序记录，列表是新的在前，所以倒序并回
+        items.value = [...[...pushedDuringLoad].reverse().filter((m) => !ids.has(m.id)), ...page]
           .map(settled)
           .filter(visible)
       } else {
@@ -98,10 +103,15 @@ export const useMessageStore = defineStore('messages', () => {
       return
     }
     marking.add(id)
+    const pushesBefore = pushCount
+    const session = sessionEpoch
     try {
       await api.markMessageRead(id)
     } finally {
       marking.delete(id)
+    }
+    if (session !== sessionEpoch) {
+      return
     }
     // 请求期间可能已被「全部已读」或重新加载处理，只对仍未读的那条扣减
     const current = items.value.find((m) => m.id === id)
@@ -111,7 +121,12 @@ export const useMessageStore = defineStore('messages', () => {
     current.isRead = true
     countEpoch++
     readDuringLoad.add(id)
-    unread.value = Math.max(0, unread.value - 1)
+    if (pushCount === pushesBefore) {
+      unread.value = Math.max(0, unread.value - 1)
+    } else {
+      // 期间有推送，其未读数与本次已读的先后无法判断：以服务端为准
+      await refreshUnread(api).catch(() => undefined)
+    }
     if (filter.value === 'unread') {
       items.value = items.value.filter((m) => m.id !== id)
       // 可见的一页读完而服务端还有未读：取下一页，不能留空列表
@@ -122,7 +137,11 @@ export const useMessageStore = defineStore('messages', () => {
   }
 
   async function markAllRead(api: MessageApi): Promise<void> {
+    const session = sessionEpoch
     await api.markAllMessagesRead()
+    if (session !== sessionEpoch) {
+      return
+    }
     countEpoch++
     items.value = filter.value === 'unread' ? [] : items.value.map((m) => ({ ...m, isRead: true }))
     unread.value = 0
@@ -134,6 +153,7 @@ export const useMessageStore = defineStore('messages', () => {
   /** 实时推送：新消息放到最前（已在列表中的不重复），未读数取服务端给出的值 */
   function receive(push: NotificationPushDto): void {
     countEpoch++
+    pushCount++
     unread.value = push.unreadCount
     if (has(push.notification.id)) {
       return
@@ -156,6 +176,7 @@ export const useMessageStore = defineStore('messages', () => {
   function reset(): void {
     generation++
     countEpoch++
+    sessionEpoch++
     items.value = []
     unread.value = 0
     filter.value = 'all'

@@ -260,6 +260,51 @@ describe('message store', () => {
     expect(store.items[201]?.id).toBe('older')
   })
 
+  it('列表请求在途时收到多条推送，并回后仍是新的在前', async () => {
+    let resolve!: (v: NotificationDto[]) => void
+    const api = makeApi({
+      listMessages: vi.fn(() => new Promise<NotificationDto[]>((r) => (resolve = r))),
+    })
+    const store = useMessageStore()
+    const loading = store.reload(api)
+    store.receive({ notification: msg('n1'), unreadCount: 1 })
+    store.receive({ notification: msg('n2'), unreadCount: 2 })
+    resolve([msg('old')])
+    await loading
+    expect(store.items.map((m) => m.id)).toEqual(['n2', 'n1', 'old'])
+  })
+
+  it('单条已读请求在途时有推送到达，以服务端未读数为准而不重复扣减', async () => {
+    let resolveRead!: () => void
+    const api = makeApi({
+      listMessages: vi.fn(() => Promise.resolve([msg('a')])),
+      markMessageRead: vi.fn(() => new Promise<void>((r) => (resolveRead = r))),
+      getUnreadMessageCount: vi.fn(() => Promise.resolve({ count: 1 })),
+    })
+    const store = useMessageStore()
+    await store.reload(api)
+    const reading = store.markRead(api, 'a')
+    store.receive({ notification: msg('new'), unreadCount: 1 })
+    resolveRead()
+    await reading
+    expect(store.unread).toBe(1)
+  })
+
+  it('全部已读请求在途时发生重置，返回后不改新账号的状态', async () => {
+    let resolve!: () => void
+    const api = makeApi({
+      markAllMessagesRead: vi.fn(() => new Promise<void>((r) => (resolve = r))),
+    })
+    const store = useMessageStore()
+    const marking = store.markAllRead(api)
+    store.reset()
+    store.receive({ notification: msg('b-new'), unreadCount: 1 })
+    resolve()
+    await marking
+    expect(store.items[0]?.isRead).toBe(false)
+    expect(store.unread).toBe(1)
+  })
+
   it('reset 使在途的未读数请求失效', async () => {
     let resolve!: (v: { count: number }) => void
     const api = makeApi({
