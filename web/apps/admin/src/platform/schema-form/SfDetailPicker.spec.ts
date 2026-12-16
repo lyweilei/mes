@@ -66,4 +66,19 @@ describe('SfDetailPicker', () => {
     const { wrapper } = mountPicker([{ id: ROW, userId: A }], { readonly: true })
     expect(wrapper.find('.el-select__wrapper.is-disabled').exists()).toBe(true)
   })
+
+  it('取消再选沿用原行 id；行与单元格错误显示在选择器下', async () => {
+    const { wrapper, state } = mountPicker([{ id: ROW, userId: A }], {
+      errors: new Map([['reportUsers[0].userId', '引用无效']]),
+    })
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'ElFormItem' }).props('error')).toBe('引用无效')
+    const select = wrapper.findComponent({ name: 'ElSelect' })
+    select.vm.$emit('update:modelValue', [])
+    await flushPromises()
+    expect(state.rows).toEqual([])
+    select.vm.$emit('update:modelValue', [A])
+    await flushPromises()
+    expect(state.rows).toEqual([{ id: ROW, userId: A }])
+  })
 })

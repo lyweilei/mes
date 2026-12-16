@@ -38,7 +38,14 @@ const title = computed(() =>
   props.detail.title ? props.detail.title : props.detail.titleKey ? t(props.detail.titleKey) : '',
 )
 const selected = computed(() => pickedTargets(rows.value, column.value.key))
-const error = computed(() => props.errors.get(props.detail.key))
+/** 子表级、整行与单元格错误（`key` / `key[0]` / `key[0].col`）都显示在选择器下 */
+const error = computed(() => {
+  const key = props.detail.key
+  const messages = [...props.errors]
+    .filter(([path]) => path === key || path.startsWith(`${key}[`))
+    .map(([, message]) => message)
+  return messages.length > 0 ? [...new Set(messages)].join('；') : undefined
+})
 
 /** 本次编辑中见过的候选文本：取消再选、翻页后仍能显示标签 */
 const known = ref(new Map<string, string>())
@@ -114,8 +121,23 @@ const options = computed(() => {
   }))
 })
 
+/** 本次编辑中见过的已有行（目标 → 行）：取消再选时复用原行 id，保存时不会变成删旧建新 */
+const seenRows = new Map<string, Record<string, JsonValue>>()
+watch(
+  rows,
+  (list) => {
+    for (const row of list) {
+      const target = row[column.value.key]
+      if (typeof target === 'string' && typeof row.id === 'string') {
+        seenRows.set(target, row)
+      }
+    }
+  },
+  { immediate: true },
+)
+
 function update(targets: string[]): void {
-  rows.value = rebuildPickerRows(targets, rows.value, column.value.key)
+  rows.value = rebuildPickerRows(targets, [...seenRows.values()], column.value.key)
 }
 </script>
 
