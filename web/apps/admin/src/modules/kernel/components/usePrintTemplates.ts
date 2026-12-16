@@ -191,6 +191,8 @@ export function usePrintTemplates() {
     saving.value = true
     // 保存期间用户若切换了模板 / 对象 / 新增，保存结果不得覆盖他当前的草稿
     const navigation = sequence
+    // 保存期间继续编辑的内容不得被保存结果覆盖：用提交时的快照比较
+    const submitted = JSON.stringify(draft.value)
     try {
       const request = {
         name: draft.value.name.trim(),
@@ -203,10 +205,15 @@ export function usePrintTemplates() {
           ? await api.kernel.createPrintTemplate(code, request)
           : await api.kernel.updatePrintTemplate(id, { ...request, version: draft.value.version })
       ElMessage.success(t('common.message.saved'))
-      if (navigation === sequence) {
+      if (navigation !== sequence) {
+        await refreshTemplates(code)
+      } else if (JSON.stringify(draft.value) === submitted) {
         await loadObject(saved.id)
-      } else if (objectCode.value === code) {
-        templates.value = await api.kernel.listPrintTemplates(code)
+      } else {
+        // 保存期间又改了：保留新的编辑，只接上已保存模板的身份与版本，之后保存按它更新
+        selectedId.value = saved.id
+        draft.value = { ...draft.value, version: saved.version }
+        await refreshTemplates(code)
       }
     } catch (error) {
       if (navigation === sequence) {
@@ -216,6 +223,15 @@ export function usePrintTemplates() {
       }
     } finally {
       saving.value = false
+    }
+  }
+
+  /** 只刷新模板列表；请求返回时用户已切换对象或导航则丢弃 */
+  async function refreshTemplates(code: string): Promise<void> {
+    const generation = sequence
+    const list = await api.kernel.listPrintTemplates(code)
+    if (generation === sequence && objectCode.value === code) {
+      templates.value = list
     }
   }
 

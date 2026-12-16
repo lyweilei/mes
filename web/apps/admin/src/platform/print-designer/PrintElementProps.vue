@@ -1,18 +1,11 @@
 <script setup lang="ts">
 // 元素属性面板（FE-301）：位置尺寸与各类型专属属性；错误按后端同路径（`elements[i].…`）显示在对应控件上。
 import type { PrintElement, PrintFieldsDto } from '@mes/api-client'
-import { ElMessage } from 'element-plus'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import {
-  BARCODE_FORMATS,
-  imageBytes,
-  LINE_SHAPES,
-  MAX_IMAGE_BYTES,
-  MAX_LABEL_LENGTH,
-  type Band,
-} from './layout-model'
+import { BARCODE_FORMATS, LINE_SHAPES, MAX_LABEL_LENGTH, type Band } from './layout-model'
+import PrintImageInput from './PrintImageInput.vue'
 import PrintContentInput from './PrintContentInput.vue'
 import PrintTextStyle from './PrintTextStyle.vue'
 import PrintTableColumns from './PrintTableColumns.vue'
@@ -65,30 +58,6 @@ function onFieldChange(key: string): void {
 
 function onDetailChange(key: string): void {
   set({ detailKey: key, columns: [] })
-}
-
-function onImageSelected(event: Event): void {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file) {
-    return
-  }
-  if (!['image/png', 'image/jpeg'].includes(file.type)) {
-    ElMessage.error(t('ui.kernel.print_design.image_type'))
-    return
-  }
-  if (file.size > MAX_IMAGE_BYTES) {
-    ElMessage.error(t('ui.kernel.print_design.image_too_large', { max: MAX_IMAGE_BYTES / 1024 }))
-    return
-  }
-  const reader = new FileReader()
-  reader.onload = () => {
-    if (typeof reader.result === 'string' && imageBytes(reader.result) !== null) {
-      set({ imageData: reader.result })
-    }
-  }
-  reader.readAsDataURL(file)
 }
 </script>
 
@@ -215,6 +184,7 @@ function onImageSelected(event: Event): void {
         <PrintContentInput
           :model-value="element.text"
           :rows="2"
+          :page-numbers="false"
           :fields="headerFields"
           @update:model-value="(value) => set({ text: value })"
         />
@@ -237,15 +207,10 @@ function onImageSelected(event: Event): void {
 
     <template v-if="element.type === 'image'">
       <el-form-item :label="t('ui.kernel.print_design.prop.image')" :error="err('imageData')">
-        <input
-          type="file"
-          accept="image/png,image/jpeg"
-          data-test="image-input"
-          @change="onImageSelected"
+        <PrintImageInput
+          :model-value="element.imageData"
+          @update:model-value="(value) => set({ imageData: value })"
         />
-        <div class="pd-props__hint">
-          {{ t('ui.kernel.print_design.image_hint', { max: MAX_IMAGE_BYTES / 1024 }) }}
-        </div>
       </el-form-item>
     </template>
 

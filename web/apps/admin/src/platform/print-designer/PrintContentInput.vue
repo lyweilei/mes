@@ -6,19 +6,28 @@ import { useI18n } from 'vue-i18n'
 import { appendPlaceholder, MAX_TEXT_LENGTH } from './layout-model'
 
 const model = defineModel<string | null | undefined>({ required: true })
-const props = defineProps<{
-  rows: number
-  /** 可插入的字段（键 + 显示名） */
-  fields: readonly { key: string; label: string }[]
-}>()
+const props = withDefaults(
+  defineProps<{
+    rows: number
+    /** 是否可插入页码占位符（只有页面文本由渲染器处理页码，条码内容不支持） */
+    pageNumbers?: boolean
+    /** 可插入的字段（键 + 显示名） */
+    fields: readonly { key: string; label: string }[]
+  }>(),
+  { pageNumbers: true },
+)
 
 const { t } = useI18n()
 
-const options = computed(() => [
-  ...props.fields,
-  { key: 'page', label: t('ui.kernel.print_design.placeholder_page') },
-  { key: 'pages', label: t('ui.kernel.print_design.placeholder_pages') },
-])
+const options = computed(() =>
+  props.pageNumbers
+    ? [
+        ...props.fields,
+        { key: 'page', label: t('ui.kernel.print_design.placeholder_page') },
+        { key: 'pages', label: t('ui.kernel.print_design.placeholder_pages') },
+      ]
+    : props.fields,
+)
 </script>
 
 <template>

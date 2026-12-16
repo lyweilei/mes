@@ -223,6 +223,26 @@ describe('PrintTemplatePage', () => {
     )
   })
 
+  it('保存期间继续编辑：保存完成后保留新编辑，并按已保存版本继续', async () => {
+    const ctx = setup()
+    const wrapper = await mountPage(ctx)
+    let release: (value: PrintTemplateDto) => void = () => undefined
+    ctx.api.kernel.updatePrintTemplate.mockImplementationOnce(
+      () => new Promise<PrintTemplateDto>((resolve) => (release = resolve)),
+    )
+    await button(wrapper, t('common.action.save'))?.trigger('click')
+    await wrapper.find('input[data-test="name"]').setValue('改名')
+    release({ ...label, version: 4 })
+    await flushPromises()
+    expect((wrapper.find('input[data-test="name"]').element as HTMLInputElement).value).toBe('改名')
+    await button(wrapper, t('common.action.save'))?.trigger('click')
+    await flushPromises()
+    expect(ctx.api.kernel.updatePrintTemplate).toHaveBeenLastCalledWith(
+      'p1',
+      expect.objectContaining({ name: '改名', version: 4 }),
+    )
+  })
+
   it('预览：用当前版面请求 PDF 并在对话框里显示', async () => {
     const ctx = setup()
     const wrapper = await mountPage(ctx)
