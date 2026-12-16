@@ -22,6 +22,9 @@ public static class KernelMenus
     /// <summary>通知规则配置（事件 → 接收人），需 <c>kernel.notification_rule.view</c>。</summary>
     public const string NotificationRule = "kernel.notification_rule";
 
+    /// <summary>打印模板设计，需 <c>kernel.print_template.manage</c>。</summary>
+    public const string PrintTemplate = "kernel.print_template";
+
     public const string Audit = "kernel.audit";
 
     public const string Field = "kernel.field";
@@ -41,5 +44,6 @@ public static class KernelMenus
         new(Audit, Root, "/kernel/audit", KernelPermissions.AuditView, 30),
         new(Field, Root, "/kernel/field", KernelPermissions.FieldManage, 40),
         new(Form, Root, "/kernel/form", KernelPermissions.FormManage, 50),
+        new(PrintTemplate, Root, "/kernel/print-template", KernelPermissions.PrintTemplateManage, 60),
     ];
 }
