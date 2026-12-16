@@ -244,7 +244,6 @@ function onDragOver(event: DragEvent): void {
   box-sizing: border-box;
   overflow: hidden;
   line-height: 1.2;
-  white-space: nowrap;
   cursor: move;
   outline: 1px solid var(--el-border-color-lighter);
 }
@@ -252,6 +251,13 @@ function onDragOver(event: DragEvent): void {
 .pd-el--selected {
   overflow: visible;
   outline: 2px solid var(--el-color-primary);
+}
+
+.pd-el--text,
+.pd-el--field {
+  /* 与 PDF 一致：保留换行，超出元素宽度时折行 */
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .pd-el--line {

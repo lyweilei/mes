@@ -95,6 +95,7 @@ function lineText(): string {
   padding: 0 2px;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
   border-right: 1px solid var(--el-border-color);
 }
 </style>
