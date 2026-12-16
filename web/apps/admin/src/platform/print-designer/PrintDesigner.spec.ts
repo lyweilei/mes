@@ -170,4 +170,25 @@ describe('PrintDesigner', () => {
     window.dispatchEvent(new MouseEvent('mouseup'))
     expect(document.activeElement).toBe(wrapper.find('[data-element="e1"]').element)
   })
+
+  it('线按形状画成细线或边框，不是实心块', async () => {
+    const { wrapper } = mountDesigner({
+      ...emptyLayout(),
+      elements: [
+        {
+          id: 'a',
+          type: 'line',
+          band: 'body',
+          x: 0,
+          y: 0,
+          width: 50,
+          height: 30,
+          shape: 'vertical',
+        },
+        { id: 'b', type: 'line', band: 'body', x: 0, y: 40, width: 50, height: 30 },
+      ],
+    })
+    expect(wrapper.find('[data-element="a"]').classes()).toContain('pd-el--line-vertical')
+    expect(wrapper.find('[data-element="b"]').classes()).toContain('pd-el--line-horizontal')
+  })
 })

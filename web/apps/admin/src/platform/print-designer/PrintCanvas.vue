@@ -184,7 +184,7 @@ function onDragOver(event: DragEvent): void {
           class="pd-el"
           :class="[
             `pd-el--${element.type}`,
-            { 'pd-el--rect': element.type === 'line' && element.shape === 'rect' },
+            { [`pd-el--line-${element.shape ?? 'horizontal'}`]: element.type === 'line' },
             { 'pd-el--selected': element.id === selectedId },
           ]"
           :style="elementStyle(element)"
@@ -255,13 +255,20 @@ function onDragOver(event: DragEvent): void {
 }
 
 .pd-el--line {
-  background: var(--el-text-color-primary);
   outline: none;
 }
 
-.pd-el--line.pd-el--rect {
-  background: transparent;
-  outline: 1px solid var(--el-text-color-primary);
+/* 与后端 DrawLine 一致：横线是元素底边的细线，竖线是左边的细线，矩形是边框 */
+.pd-el--line-horizontal {
+  border-bottom: 1px solid var(--el-text-color-primary);
+}
+
+.pd-el--line-vertical {
+  border-left: 1px solid var(--el-text-color-primary);
+}
+
+.pd-el--line-rect {
+  border: 1px solid var(--el-text-color-primary);
 }
 
 .pd-el__handle {
