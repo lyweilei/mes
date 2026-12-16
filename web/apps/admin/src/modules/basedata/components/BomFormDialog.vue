@@ -60,6 +60,7 @@ async function load(): Promise<void> {
   const current = ++sequence
   const id = props.recordId
   schema.value = null
+  record.value = null
   circularPath.value = null
   loading.value = true
   try {

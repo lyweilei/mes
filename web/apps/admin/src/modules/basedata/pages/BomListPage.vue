@@ -22,9 +22,14 @@ import { BOM_OBJECT, BOM_STATUS, bomListSource } from './bom-api'
 
 const { t } = useI18n()
 const api = useApi()
-const { query } = bomListSource(api)
+const { query: rawQuery } = bomListSource(api)
 const views = listViewSource(api, BOM_OBJECT)
 const actionsCache = createActionsCache()
+/** 每次查询列表都丢弃动作缓存：状态可能已被他人改变，避免把旧状态的动作清单继续共享给其他行 */
+const query: typeof rawQuery = (request) => {
+  actionsCache.clear()
+  return rawQuery(request)
+}
 const table = useTemplateRef<InstanceType<typeof SfTable>>('table')
 
 const schema = shallowRef<ListSchema | null>(null)

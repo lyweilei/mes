@@ -58,6 +58,7 @@ async function load(): Promise<void> {
   const current = ++sequence
   const id = props.recordId
   schema.value = null
+  record.value = null
   loading.value = true
   try {
     const [formSchema, data] = await Promise.all([
