@@ -1,4 +1,4 @@
-import type { JobTaskDto } from '@mes/api-client'
+import { isProblemDetails, type JobTaskDto } from '@mes/api-client'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
@@ -112,13 +112,18 @@ export const useJobStore = defineStore('jobs', () => {
     }
     const stale = merged.filter((j) => isJobActive(j) && !fresh.has(j.id))
     const details = new Map<string, JobTaskDto>()
+    const gone = new Set<string>()
     await Promise.all(
       stale.map((j) =>
         api
           .getJob(j.id)
           .then((d) => details.set(j.id, d))
-          // 读取失败（含已被删除）保持原样，下一轮再读
-          .catch(() => undefined),
+          .catch((e: unknown) => {
+            // 任务已不存在（被其他页面删除或已过保留期）：不再显示；其余失败保持原样，下一轮再读
+            if (isProblemDetails(e) && e.status === 404) {
+              gone.add(j.id)
+            }
+          }),
       ),
     )
     if (mine !== generation) {
@@ -127,7 +132,9 @@ export const useJobStore = defineStore('jobs', () => {
     // 详情请求期间删除的任务不再显示；筛选下状态已变的任务不再符合筛选，下次重新加载时体现
     items.value = [
       ...added,
-      ...merged.filter((j) => !deleted.has(j.id)).map((j) => details.get(j.id) ?? j),
+      ...merged
+        .filter((j) => !deleted.has(j.id) && !gone.has(j.id))
+        .map((j) => details.get(j.id) ?? j),
     ]
   }
 

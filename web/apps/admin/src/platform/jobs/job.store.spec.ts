@@ -150,4 +150,20 @@ describe('job store', () => {
     }
     expect(store.items.map((j) => j.id)).toEqual(['older'])
   })
+
+  it('后面页里的任务详情返回 404 时移除，其他失败保留', async () => {
+    const first = Array.from({ length: JOB_PAGE_SIZE }, (_, i) => job(`a${i}`))
+    const a = api([first, [job('gone', 'running'), job('flaky', 'running')], first])
+    const store = useJobStore()
+    await store.reload(a)
+    await store.loadMore(a)
+    vi.mocked(a.getJob).mockImplementation((id: string) =>
+      id === 'gone'
+        ? Promise.reject({ status: 404, code: 'c', messageKey: 'k', traceId: 't' })
+        : Promise.reject(new TypeError('network')),
+    )
+    await store.refresh(a)
+    expect(store.items.some((j) => j.id === 'gone')).toBe(false)
+    expect(store.items.some((j) => j.id === 'flaky')).toBe(true)
+  })
 })
