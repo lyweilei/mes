@@ -1,0 +1,66 @@
+using BuildingBlocks.Auditing;
+using BuildingBlocks.Concurrency;
+using BuildingBlocks.MultiTenancy;
+
+namespace Platform.Kernel.Printing.Domain;
+
+/// <summary>
+/// 打印模板（F-K08，BE-302），表 <c>kernel.print_template</c>：一个业务对象可有多套，其中至多一套为默认。
+/// 版面（纸张与元素）整体存为 jsonb，由设计器编辑；字段只是版面里的键，渲染时从数据源取值。
+/// </summary>
+[Audited("kernel.print_template", Category = "config", LabelProperty = "Name")]
+internal sealed class PrintTemplate : ITenantOwned, IVersioned
+{
+    public const int NameMaxLength = 50;
+
+    private PrintTemplate()
+    {
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid TenantId { get; private set; }
+
+    public string ObjectCode { get; private set; } = "";
+
+    public string Name { get; private set; } = "";
+
+    /// <summary>默认模板：打印时没有指定模板就用它；一个对象至多一套。</summary>
+    public bool IsDefault { get; private set; }
+
+    public PrintLayout Layout { get; private set; } = null!;
+
+    public DateTimeOffset CreatedAt { get; private set; }
+
+    public Guid CreatedBy { get; private set; }
+
+    public DateTimeOffset UpdatedAt { get; private set; }
+
+    public Guid UpdatedBy { get; private set; }
+
+    public uint Version { get; private set; }
+
+    public static PrintTemplate Create(string objectCode, string name, bool isDefault, PrintLayout layout, DateTimeOffset now, Guid userId)
+    {
+        var template = new PrintTemplate { Id = Guid.CreateVersion7(), ObjectCode = objectCode, CreatedAt = now, CreatedBy = userId };
+        template.Update(name, isDefault, layout, now, userId);
+        return template;
+    }
+
+    public void Update(string name, bool isDefault, PrintLayout layout, DateTimeOffset now, Guid userId)
+    {
+        Name = name.Trim();
+        IsDefault = isDefault;
+        Layout = layout;
+        UpdatedAt = now;
+        UpdatedBy = userId;
+    }
+
+    /// <summary>另一套被设为默认时，本套不再是默认。</summary>
+    public void ClearDefault(DateTimeOffset now, Guid userId)
+    {
+        IsDefault = false;
+        UpdatedAt = now;
+        UpdatedBy = userId;
+    }
+}

@@ -93,6 +93,13 @@ public sealed partial class AppModuleCatalog
                 .Where(item => !item.HasOwner && item.DefaultRecipients.Any(recipient => recipient.Kind == Messaging.NotificationRecipientKind.Owner))
                 .Select(item => $"模块 '{module.Code}' 的通知事件 '{item.EventCode}' 没有单据负责人，默认接收人不能是「单据负责人」。"));
             errors.AddRange(CheckCodes(module, "审批对象", module.ApprovalObjects.Select(item => item.ObjectCode), prefix));
+            errors.AddRange(CheckCodes(module, "打印对象", module.PrintObjects.Select(item => item.ObjectCode), prefix));
+            errors.AddRange(module.PrintObjects
+                .Where(item => item.PrintPermission is not null && !permissionCodes.Contains(item.PrintPermission))
+                .Select(item => $"模块 '{module.Code}' 的打印对象 '{item.ObjectCode}' 使用了未声明的权限项 '{item.PrintPermission}'。"));
+            errors.AddRange(module.PrintObjects
+                .SelectMany(item => item.Details.GroupBy(detail => detail.Key, StringComparer.Ordinal).Where(group => group.Count() > 1)
+                    .Select(group => $"模块 '{module.Code}' 的打印对象 '{item.ObjectCode}' 的明细表 '{group.Key}' 重复声明。")));
             errors.AddRange(CheckCodes(module, "状态机对象", module.StateMachines.Select(machine => machine.ObjectCode), prefix));
             errors.AddRange(module.StateMachines.SelectMany(machine => CheckStateMachine(module, machine, permissionCodes)));
             var menuCodes = module.Menus.Select(menu => menu.Code).ToHashSet(StringComparer.Ordinal);

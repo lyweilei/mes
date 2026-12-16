@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Platform.Kernel.Printing\Platform.Kernel.Printing.csproj" />
+  </ItemGroup>
+</Project>

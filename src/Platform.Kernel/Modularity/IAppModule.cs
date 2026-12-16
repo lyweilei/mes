@@ -50,6 +50,9 @@ public interface IAppModule
     /// <summary>可配置通知规则的事件（BE-204）。代码以 <c>{Code}.</c> 开头。</summary>
     IEnumerable<Messaging.NotificationEventDefinition> NotificationEvents => [];
 
+    /// <summary>可打印的业务对象（BE-302，F-K08）。代码以 <c>{Code}.</c> 开头；模块须同时注册同代码的 <c>IPrintDataSource</c>，打印权限项必须是本模块声明过的。</summary>
+    IEnumerable<Printing.PrintObjectDefinition> PrintObjects => [];
+
     /// <summary>注册本模块的服务。</summary>
     void RegisterServices(IServiceCollection services, IConfiguration configuration);
 

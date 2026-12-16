@@ -15,6 +15,7 @@ using Platform.Kernel.Jobs;
 using Platform.Kernel.Messaging;
 using Platform.Kernel.Modularity;
 using Platform.Kernel.MultiTenancy;
+using Platform.Kernel.Printing;
 using Platform.Kernel.Schemas;
 using Platform.Kernel.Web;
 
@@ -48,6 +49,9 @@ public sealed class ProbeModule : IAppModule
     /// <summary>探针审批对象，供审批流（BE-206）的跨租户用例提交审批。</summary>
     public IEnumerable<ApprovalObjectDefinition> ApprovalObjects => [new ApprovalObjectDefinition(ItemObjectCode)];
 
+    /// <summary>探针打印对象，供打印（BE-302）的跨租户用例使用。</summary>
+    public IEnumerable<PrintObjectDefinition> PrintObjects => [new PrintObjectDefinition(ItemObjectCode) { Details = [new PrintDetailDefinition("lines")] }];
+
     /// <summary>探针通知事件，供通知规则（BE-204）的用例触发。</summary>
     public IEnumerable<NotificationEventDefinition> NotificationEvents =>
     [
@@ -65,6 +69,7 @@ public sealed class ProbeModule : IAppModule
         services.AddTenantDbContext<ProbeDbContext>(ModuleCode);
         services.AddScoped<LeakyProbeReader>();
         services.AddJobHandler<ProbeEchoJob>();
+        services.AddPrintDataSource<ProbePrintDataSource>();
     }
 
     public void RegisterEndpoints(IEndpointRouteBuilder endpoints)
@@ -289,6 +294,19 @@ public sealed class LeakyProbeReader(SystemDbContext systemDbContext)
         systemDbContext.Database
             .SqlQuery<string>($"SELECT name AS \"Value\" FROM probe.probe_item WHERE id = {id}")
             .SingleOrDefaultAsync(cancellationToken);
+}
+
+/// <summary>探针打印数据源：按 ID 读本租户的探针记录（租户事务内，其他租户的 ID 读不到）。</summary>
+public sealed class ProbePrintDataSource(ProbeDbContext db) : IPrintDataSource
+{
+    public string ObjectCode => ProbeModule.ItemObjectCode;
+
+    public Task<IReadOnlyList<PrintRecord>> LoadAsync(IReadOnlyList<Guid> ids, CancellationToken cancellationToken) =>
+        db.ExecuteInTransactionAsync<IReadOnlyList<PrintRecord>>(
+            async token => (await db.Items.Where(item => ids.Contains(item.Id)).ToListAsync(token))
+                .Select(item => new PrintRecord(item.Id, new Dictionary<string, string?> { ["name"] = item.Name }))
+                .ToList(),
+            cancellationToken);
 }
 
 /// <summary>探针后台任务：上报进度、写一个结果文件与结果摘要，用来验证任务中心的执行链路与租户上下文重建。</summary>

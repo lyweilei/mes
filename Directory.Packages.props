@@ -27,6 +27,9 @@
     <PackageVersion Include="MiniExcel.OpenXml" Version="2.0.1" />
     <PackageVersion Include="Npgsql" Version="10.0.4" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+    <!-- 打印渲染（BE-302，ADR 0069）：QuestPDF 生成 PDF（Community 许可，年营收 100 万美元以下免费，超出需购买商业许可）；ZXing.Net 核心库只编码成矩阵，不依赖图形库 -->
+    <PackageVersion Include="QuestPDF" Version="2026.9.2" />
+    <PackageVersion Include="ZXing.Net" Version="0.16.11" />
     <PackageVersion Include="OpenIddict.AspNetCore" Version="7.10.1" />
     <PackageVersion Include="OpenIddict.EntityFrameworkCore" Version="7.10.1" />
     <PackageVersion Include="OpenIddict.Validation.AspNetCore" Version="7.10.1" />
