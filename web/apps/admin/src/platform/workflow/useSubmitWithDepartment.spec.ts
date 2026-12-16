@@ -80,6 +80,12 @@ describe('useSubmitWithDepartment', () => {
     expect(pick.open.value).toBe(false)
   })
 
+  it('没有可选的启用部门时不弹选择框，原错误抛出', async () => {
+    const { pick } = setup(() => Promise.resolve({ items: [] }))
+    await expect(pick.submit(() => Promise.reject(required))).rejects.toBe(required)
+    expect(pick.open.value).toBe(false)
+  })
+
   it('其他错误原样抛出', async () => {
     const { pick } = setup(mine)
     const other = { ...required, code: 'x.y' }

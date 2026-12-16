@@ -35,14 +35,20 @@ export function useSubmitWithDepartment() {
   }
 
   async function submit<T>(call: (departmentId?: string) => Promise<T>): Promise<T | null> {
+    let required: unknown
     try {
       return await call()
     } catch (error) {
       if (!isProblemDetails(error) || error.code !== DEPARTMENT_REQUIRED) {
         throw error
       }
+      required = error
     }
     options.value = await candidates()
+    if (options.value.length === 0) {
+      // 所属部门都已停用：没有可选项，不弹空选择框，把原错误交给调用方提示
+      throw required
+    }
     const departmentId = await pick()
     return departmentId === null ? null : call(departmentId)
   }
