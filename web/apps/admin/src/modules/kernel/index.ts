@@ -17,6 +17,8 @@ export default defineModule({
     'kernel.approval_exception.list': () => import('./pages/ApprovalExceptionPage.vue'),
     // 通知规则配置（FE-204）：菜单路由 /kernel/notification-rule，需 kernel.notification_rule.view
     'kernel.notification_rule.list': () => import('./pages/NotificationRulePage.vue'),
+    // 打印模板设计（FE-301）：菜单路由 /kernel/print-template，需 kernel.print_template.manage
+    'kernel.print_template.list': () => import('./pages/PrintTemplatePage.vue'),
     'kernel.workbench.home': () => import('./pages/WorkbenchHomePage.vue'),
     // 字段管理（FE-008、FE-108）：菜单路由 /kernel/field
     'kernel.field.list': () => import('./pages/FieldManagePage.vue'),
