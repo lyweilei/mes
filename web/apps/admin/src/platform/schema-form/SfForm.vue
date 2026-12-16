@@ -14,12 +14,13 @@ import {
   type JsonValue,
   type RecordData,
 } from '@mes/shared'
-import { computed, provide, ref, shallowRef, watch } from 'vue'
+import { computed, inject, provide, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { fieldLabel, groupTitle, isKnownType } from './field-text'
 import { REFERENCE_LOOKUP, type ReferenceLookup } from '@/platform/schema-table/types'
 
+import SfDetailPicker from './SfDetailPicker.vue'
 import SfDetailTable from './SfDetailTable.vue'
 import SfField from './SfField.vue'
 
@@ -48,7 +49,8 @@ const values = defineModel<Record<string, JsonValue>>({ required: true })
 type Messages = Record<string, JsonValue>
 const { t } = useI18n()
 
-provide(REFERENCE_LOOKUP, props.lookup)
+// 页面传入的优先；缺省用应用级的 lookup（main.ts 提供，ADR 0064）
+provide(REFERENCE_LOOKUP, props.lookup ?? inject(REFERENCE_LOOKUP, undefined))
 
 const supported = computed(() => isSupportedSchemaVersion(props.schema.schemaVersion))
 const readonly = computed(() => props.schema.mode === 'view')
@@ -262,23 +264,35 @@ watch(
         </el-col>
       </el-row>
     </section>
-    <SfDetailTable
-      v-for="detail in schema.details ?? []"
-      :key="detail.key"
-      class="sf-form__group"
-      :detail="detail"
-      :model-value="detailRowsOf(detail.key)"
-      :readonly="readonly"
-      :header-values="values"
-      :display="detailDisplay?.[detail.key]"
-      :attrs="detailAttrs?.[detail.key]"
-      :header-attrs="attrs"
-      :errors="detailErrors"
-      @update:model-value="(rows) => updateRows(detail.key, rows)"
-      @cell-change="(index, column) => validateCell(detail.key, index, column)"
-      @reshape="clearRowErrors(detail.key)"
-      @fill-header="fillHeader"
-    />
+    <template v-for="detail in schema.details ?? []" :key="detail.key">
+      <SfDetailPicker
+        v-if="detail.layout === 'picker'"
+        class="sf-form__group"
+        :detail="detail"
+        :model-value="detailRowsOf(detail.key)"
+        :readonly="readonly"
+        :display="detailDisplay?.[detail.key]"
+        :attrs="detailAttrs?.[detail.key]"
+        :errors="detailErrors"
+        @update:model-value="(rows) => updateRows(detail.key, rows)"
+      />
+      <SfDetailTable
+        v-else
+        class="sf-form__group"
+        :detail="detail"
+        :model-value="detailRowsOf(detail.key)"
+        :readonly="readonly"
+        :header-values="values"
+        :display="detailDisplay?.[detail.key]"
+        :attrs="detailAttrs?.[detail.key]"
+        :header-attrs="attrs"
+        :errors="detailErrors"
+        @update:model-value="(rows) => updateRows(detail.key, rows)"
+        @cell-change="(index, column) => validateCell(detail.key, index, column)"
+        @reshape="clearRowErrors(detail.key)"
+        @fill-header="fillHeader"
+      />
+    </template>
   </el-form>
 </template>
 

@@ -90,6 +90,7 @@ public static partial class SchemaChecker
             CheckCode(problems, path + ".objectCode", detail.ObjectCode, ObjectCodePattern());
             CheckText(problems, path, detail.TitleKey, detail.Title, "title");
             var columns = CheckFormFields(problems, path + ".fields", detail.Fields);
+            CheckPicker(problems, path, detail);
             if (detail.MinRows < 0 || detail.MaxRows < 1 || detail.MinRows > detail.MaxRows)
             {
                 problems.Add($"{path}: invalid minRows / maxRows");
@@ -102,6 +103,41 @@ public static partial class SchemaChecker
         }
 
         return problems;
+    }
+
+    /// <summary>选择器子表（契约 §4.4，1.2）：<c>pickerColumn</c> 只用于 <c>picker</c>，必填且指向本子表的引用列，子表只能有这一列。</summary>
+    private static void CheckPicker(List<string> problems, string path, FormDetail detail)
+    {
+        if (detail.Layout != DetailLayout.Picker)
+        {
+            if (detail.PickerColumn is not null)
+            {
+                problems.Add($"{path}: pickerColumn is only allowed with layout 'picker'");
+            }
+
+            return;
+        }
+
+        if (detail.PickerColumn is null)
+        {
+            problems.Add($"{path}: layout 'picker' requires pickerColumn");
+            return;
+        }
+
+        var column = detail.Fields.FirstOrDefault(field => field.Key == detail.PickerColumn);
+        if (column is null)
+        {
+            problems.Add($"{path}: pickerColumn '{detail.PickerColumn}' is not a column of this detail");
+        }
+        else if (column.Type != FieldType.Reference)
+        {
+            problems.Add($"{path}: pickerColumn '{detail.PickerColumn}' must be a reference column");
+        }
+
+        if (detail.Fields.Count != 1)
+        {
+            problems.Add($"{path}: a picker detail must have exactly one column (the pickerColumn)");
+        }
     }
 
     /// <summary>检查列表 Schema。</summary>

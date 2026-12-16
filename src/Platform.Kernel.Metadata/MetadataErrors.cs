@@ -23,6 +23,9 @@ public static class MetadataErrors
     /// <summary>预置字段不能删除，也不能通过自定义字段接口修改（F-K01 规则 1）。</summary>
     public static readonly ErrorCode SystemFieldReadonly = new("kernel.field.system_field_readonly", ErrorKind.BusinessRule);
 
+    /// <summary>该业务对象不开放自定义字段（如选择器子表的行对象，ADR 0064 #2）。</summary>
+    public static readonly ErrorCode CustomFieldsDisabled = new("kernel.field.custom_disabled", ErrorKind.BusinessRule);
+
     /// <summary>选项不能删除，只能停用（已有数据仍引用它）。参数：<c>option</c>。</summary>
     public static readonly ErrorCode OptionUndeletable = new("kernel.field.option_undeletable", ErrorKind.BusinessRule);
 }

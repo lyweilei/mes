@@ -85,9 +85,14 @@ internal sealed class FieldDefinitionService(
             return unauthorized;
         }
 
-        if (registry.Find(objectCode) is null)
+        if (registry.Find(objectCode) is not { } target)
         {
             return AppError.NotFound($"业务对象 {objectCode} 未登记");
+        }
+
+        if (!target.CustomFieldsEnabled)
+        {
+            return new AppError(MetadataErrors.CustomFieldsDisabled);
         }
 
         var spec = new CustomFieldSpec

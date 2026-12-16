@@ -11,7 +11,7 @@ const i18n = createAppI18n()
 const t = i18n.global.t
 
 const schema: FormSchema = {
-  schemaVersion: '1.1',
+  schemaVersion: '1.2',
   objectCode: 'basedata.process',
   formCode: 'basedata.process.default',
   mode: 'edit',
@@ -33,6 +33,8 @@ const schema: FormSchema = {
       key: 'reportUsers',
       objectCode: 'basedata.process_report_user',
       titleKey: 'ui.basedata.process.tab.report_users',
+      layout: 'picker',
+      pickerColumn: 'userId',
       fields: [
         {
           key: 'userId',
@@ -47,6 +49,8 @@ const schema: FormSchema = {
       key: 'defectItems',
       objectCode: 'basedata.process_defect_item',
       titleKey: 'ui.basedata.process.tab.defect_items',
+      layout: 'picker',
+      pickerColumn: 'defectItemId',
       fields: [
         {
           key: 'defectItemId',
@@ -66,8 +70,8 @@ const record = (users: boolean): RecordData =>
     version: 3,
     values: {
       name: '车削',
-      reportUsers: users ? [{ id: 'ru1', userId: 'u1' }] : [],
-      defectItems: [{ id: 'di1', defectItemId: 'd1' }],
+      reportUsers: users ? [{ id: 'ru1', userId: '01930000-0000-7000-8000-0000000000a1' }] : [],
+      defectItems: [{ id: 'di1', defectItemId: '01930000-0000-7000-8000-0000000000b1' }],
     },
     display: {},
     detailDisplay: { defectItems: { di1: { defectItemId: 'D01 划伤' } } },
@@ -125,25 +129,18 @@ afterEach(() => {
 })
 
 describe('ProcessFormDialog', () => {
-  it('没有报工用户行即「所有用户」；已选停用的不良品项保留并标注', async () => {
-    mountDialog('p1', fakeApi(record(false)))
+  it('子表由选择器渲染：已选项回显，已停用的标注', async () => {
+    mountDialog('p1', fakeApi(record(true)))
     await settle()
     const text = document.body.textContent ?? ''
-    expect(text).toContain(t('ui.basedata.process.report_users_all'))
-    expect(text).toContain(t('ui.basedata.process.pick_disabled', { label: 'D01 划伤' }))
-    // 子表不再由 SfForm 渲染成表格
+    expect(text).toContain(t('ui.basedata.process.tab.report_users'))
+    expect(text).toContain(t('ui.kernel.schema_form.picker_disabled', { label: 'D01 划伤' }))
     expect(document.body.querySelector('.sf-detail')).toBeNull()
   })
 
-  it('保存：选「所有用户」不提交报工用户行；不良品项未改动时沿用原行 id', async () => {
+  it('保存：未改动的选择沿用原行 id', async () => {
     const api = fakeApi(record(true))
     mountDialog('p1', api)
-    await settle()
-    // 原本指定了用户，切回「所有用户」
-    const all = [...document.body.querySelectorAll('.el-radio')].find((r) =>
-      r.textContent?.includes(t('ui.basedata.process.report_users_all')),
-    ) as HTMLElement
-    all.click()
     await settle()
     await save()
     expect(api.basedata.updateProcess).toHaveBeenCalledTimes(1)
@@ -153,45 +150,58 @@ describe('ProcessFormDialog', () => {
     ]
     expect(id).toBe('p1')
     expect(request.version).toBe(3)
-    expect(request.values.reportUsers).toEqual([])
-    expect(request.values.defectItems).toEqual([{ id: 'di1', defectItemId: 'd1' }])
+    expect(request.values.reportUsers).toEqual([
+      { id: 'ru1', userId: '01930000-0000-7000-8000-0000000000a1' },
+    ])
+    expect(request.values.defectItems).toEqual([
+      { id: 'di1', defectItemId: '01930000-0000-7000-8000-0000000000b1' },
+    ])
     expect(request.values.name).toBe('车削')
   })
 
-  it('指定用户但一个都没选时不提交，提示必填', async () => {
+  it('选择列被字段权限移除时：服务端不下发该子表，不渲染也不提交', async () => {
+    const removed = { ...schema, details: [schema.details![1]!] } as FormSchema
     const api = fakeApi(record(false))
+    api.kernel.getFormSchema.mockResolvedValue(removed)
     mountDialog('p1', api)
     await settle()
-    const specified = [...document.body.querySelectorAll('.el-radio')].find((r) =>
-      r.textContent?.includes(t('ui.basedata.process.report_users_specified')),
-    ) as HTMLElement
-    specified.click()
-    await settle()
-    await save()
-    expect(api.basedata.updateProcess).not.toHaveBeenCalled()
-    expect(document.body.textContent).toContain(t('validation.required'))
-  })
-
-  it('报工用户列被字段权限隐藏时：不显示该控件，保存不提交该子表（避免被当成全部取消）', async () => {
-    const hidden = {
-      ...schema,
-      details: [{ ...schema.details![0]!, fields: [] }, schema.details![1]!],
-    } as FormSchema
-    const api = fakeApi(record(false))
-    api.kernel.getFormSchema.mockResolvedValue(hidden)
-    mountDialog('p1', api)
-    await settle()
-    expect(document.body.textContent).not.toContain(t('ui.basedata.process.report_users_all'))
+    expect(document.body.textContent).not.toContain(t('ui.basedata.process.tab.report_users'))
     await save()
     const [, request] = (api.basedata.updateProcess.mock.calls[0] ?? []) as unknown as [
       string,
       { values: Record<string, unknown> },
     ]
     expect('reportUsers' in request.values).toBe(false)
-    expect(request.values.defectItems).toEqual([{ id: 'di1', defectItemId: 'd1' }])
+    expect(request.values.defectItems).toEqual([
+      { id: 'di1', defectItemId: '01930000-0000-7000-8000-0000000000b1' },
+    ])
   })
 
-  it('目标列只读时：显示已选项但不可改，保存不提交该子表', async () => {
+  it('选择列 hidden 时：不渲染该选择器，保存不提交该子表', async () => {
+    const hidden = {
+      ...schema,
+      details: [
+        {
+          ...schema.details![0]!,
+          fields: schema.details![0]!.fields.map((column) => ({ ...column, hidden: true })),
+        },
+        schema.details![1]!,
+      ],
+    } as FormSchema
+    const api = fakeApi(record(false))
+    api.kernel.getFormSchema.mockResolvedValue(hidden)
+    mountDialog('p1', api)
+    await settle()
+    expect(document.body.textContent).not.toContain(t('ui.basedata.process.tab.report_users'))
+    await save()
+    const [, request] = (api.basedata.updateProcess.mock.calls[0] ?? []) as unknown as [
+      string,
+      { values: Record<string, unknown> },
+    ]
+    expect('reportUsers' in request.values).toBe(false)
+  })
+
+  it('选择列只读时：显示已选项但不可改，保存不提交该子表', async () => {
     const readonlyColumn = {
       ...schema,
       details: [
@@ -206,10 +216,9 @@ describe('ProcessFormDialog', () => {
     api.kernel.getFormSchema.mockResolvedValue(readonlyColumn)
     mountDialog('p1', api)
     await settle()
-    // 不良品项多选被禁用，已选项仍显示
     expect(document.body.querySelectorAll('.el-select__wrapper.is-disabled')).toHaveLength(1)
     expect(document.body.textContent).toContain(
-      t('ui.basedata.process.pick_disabled', { label: 'D01 划伤' }),
+      t('ui.kernel.schema_form.picker_disabled', { label: 'D01 划伤' }),
     )
     await save()
     const [, request] = (api.basedata.updateProcess.mock.calls[0] ?? []) as unknown as [

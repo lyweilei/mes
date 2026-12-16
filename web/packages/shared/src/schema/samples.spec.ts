@@ -49,13 +49,14 @@ describe('契约样例', () => {
       'material.query-response.json',
       'material.record.json',
       'material.validation-problem.json',
+      'process.form.json',
       'rounding-cases.json',
       'routing.form.json',
       'validation-cases.json',
     ])
   })
 
-  it.each(['material.form.json', 'bom.form.json', 'routing.form.json'])(
+  it.each(['material.form.json', 'bom.form.json', 'routing.form.json', 'process.form.json'])(
     '%s 通过表单检查',
     (file) => {
       const schema = readSample<FormSchema>(file)

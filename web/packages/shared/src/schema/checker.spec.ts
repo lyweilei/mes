@@ -270,6 +270,37 @@ describe('checkFormSchema', () => {
     ).toEqual(['details[lines]: duplicate key', 'details[lines]: titleKey or title is required'])
   })
 
+  it('选择器子表：pickerColumn 与单列规则', () => {
+    const bom = readSample<FormSchema>('bom.form.json')
+    const column = bom.details![0]!.fields.find((c) => c.key === 'childMaterialId')!
+    const picker = {
+      ...bom.details![0]!,
+      minRows: 0,
+      layout: 'picker' as const,
+      pickerColumn: 'childMaterialId',
+      fields: [column],
+    }
+    const check = (detail: typeof picker | Record<string, unknown>) =>
+      checkFormSchema({ ...bom, details: [detail as typeof picker] })
+
+    expect(check(picker)).toEqual([])
+    expect(check({ ...picker, pickerColumn: null })).toContain(
+      "details[lines]: layout 'picker' requires pickerColumn",
+    )
+    expect(check({ ...picker, layout: 'table' })).toContain(
+      "details[lines]: pickerColumn is only allowed with layout 'picker'",
+    )
+    expect(check({ ...picker, pickerColumn: 'nope' })).toContain(
+      "details[lines]: pickerColumn 'nope' is not a column of this detail",
+    )
+    expect(check({ ...picker, fields: [{ ...column, type: 'text', reference: null }] })).toContain(
+      "details[lines]: pickerColumn 'childMaterialId' must be a reference column",
+    )
+    expect(check({ ...picker, fields: [...picker.fields, bom.details![0]!.fields[0]!] })).toContain(
+      'details[lines]: a picker detail must have exactly one column (the pickerColumn)',
+    )
+  })
+
   it('明细子表：行对象代码与列宽', () => {
     const bom = readSample<FormSchema>('bom.form.json')
     const detail = bom.details![0]!

@@ -16,12 +16,11 @@ import SfTable from '@/platform/schema-table/SfTable.vue'
 import BomExpandDrawer from '../components/BomExpandDrawer.vue'
 import BomFormDialog from '../components/BomFormDialog.vue'
 import BomWhereUsedDrawer from '../components/BomWhereUsedDrawer.vue'
-import { BOM_OBJECT, BOM_STATUS, bomListSource, referenceLookup } from './bom-api'
+import { BOM_OBJECT, BOM_STATUS, bomListSource } from './bom-api'
 
 const { t } = useI18n()
 const api = useApi()
 const { query } = bomListSource(api)
-const lookup = referenceLookup(api)
 const views = listViewSource(api, BOM_OBJECT)
 const table = useTemplateRef<InstanceType<typeof SfTable>>('table')
 
@@ -158,14 +157,7 @@ void loadSchema()
         <el-button type="primary" @click="loadSchema">{{ t('common.action.retry') }}</el-button>
       </template>
     </el-result>
-    <SfTable
-      v-else-if="schema"
-      ref="table"
-      :schema="schema"
-      :query="query"
-      :views="views"
-      :lookup="lookup"
-    >
+    <SfTable v-else-if="schema" ref="table" :schema="schema" :query="query" :views="views">
       <template #toolbar>
         <el-button v-permission="'basedata.bom.create'" type="primary" @click="openForm('create')">
           {{ t('common.action.create') }}

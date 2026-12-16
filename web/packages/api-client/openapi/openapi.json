@@ -14742,6 +14742,13 @@
         },
         "additionalProperties": false
       },
+      "DetailLayout": {
+        "enum": [
+          "table",
+          "picker",
+          null
+        ]
+      },
       "DownloadUrlDto": {
         "required": [
           "url",
@@ -15208,6 +15215,24 @@
           "readonly": {
             "type": "boolean",
             "description": "整个子表只读。省略为 false。",
+            "nullable": true
+          },
+          "layout": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/DetailLayout"
+              }
+            ]
+          },
+          "pickerColumn": {
+            "type": "string",
+            "description": "DetailLayout.Picker 时必填：本子表中 `reference` 列的键；选择器子表的 IReadOnlyList&lt;FormFieldSchema&gt; FormDetail.Fields 只能有这一列。",
             "nullable": true
           }
         },

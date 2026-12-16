@@ -23,5 +23,3 @@ export const BOM_STATUS_LIST = Object.values(BOM_STATUS)
 export function bomListSource(api: ApiClients): { query: ListQueryFn } {
   return { query: (request: ListQueryRequest) => api.basedata.queryBoms(request) }
 }
-
-export { referenceLookup } from './reference-lookup'

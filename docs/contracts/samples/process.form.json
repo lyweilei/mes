@@ -1,0 +1,71 @@
+{
+  "schemaVersion": "1.2",
+  "objectCode": "basedata.process",
+  "formCode": "basedata.process.default",
+  "mode": "edit",
+  "revision": "r-20261216-0001.r-20261216-0002.r-20261216-0003",
+  "columns": 2,
+  "fields": [
+    {
+      "key": "code",
+      "type": "text",
+      "source": "system",
+      "labelKey": "field.basedata.process.code",
+      "required": true,
+      "rules": { "maxLength": 40 }
+    },
+    {
+      "key": "name",
+      "type": "text",
+      "source": "system",
+      "labelKey": "field.basedata.process.name",
+      "required": true,
+      "rules": { "maxLength": 100 }
+    }
+  ],
+  "groups": [
+    {
+      "code": "basic",
+      "titleKey": "ui.kernel.schema_form.group.basic",
+      "fields": ["code", "name"]
+    }
+  ],
+  "details": [
+    {
+      "key": "reportUsers",
+      "objectCode": "basedata.process_report_user",
+      "titleKey": "ui.basedata.process.tab.report_users",
+      "layout": "picker",
+      "pickerColumn": "userId",
+      "minRows": 0,
+      "fields": [
+        {
+          "key": "userId",
+          "type": "reference",
+          "source": "system",
+          "labelKey": "field.basedata.process_report_user.user_id",
+          "required": true,
+          "reference": { "objectCode": "basedata.user", "lookupUrl": "/api/basedata/users/lookup" }
+        }
+      ]
+    },
+    {
+      "key": "defectItems",
+      "objectCode": "basedata.process_defect_item",
+      "titleKey": "ui.basedata.process.tab.defect_items",
+      "layout": "picker",
+      "pickerColumn": "defectItemId",
+      "minRows": 0,
+      "fields": [
+        {
+          "key": "defectItemId",
+          "type": "reference",
+          "source": "system",
+          "labelKey": "field.basedata.process_defect_item.defect_item_id",
+          "required": true,
+          "reference": { "objectCode": "basedata.defect_item", "lookupUrl": "/api/basedata/defect-items/lookup" }
+        }
+      ]
+    }
+  ]
+}

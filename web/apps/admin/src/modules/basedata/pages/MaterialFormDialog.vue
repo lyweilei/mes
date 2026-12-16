@@ -17,7 +17,6 @@ import { fetchFormSchema } from '@/platform/api/schemas'
 import SfForm from '@/platform/schema-form/SfForm.vue'
 
 import { MATERIAL_OBJECT } from './material-api'
-import { referenceLookup } from './reference-lookup'
 
 /** 乐观并发冲突（BE-014）：别人已改过这条记录 */
 const CONCURRENCY_CONFLICT = 'common.concurrency.conflict'
@@ -36,7 +35,6 @@ const emit = defineEmits<{ saved: [record: RecordData] }>()
 const { t } = useI18n()
 const api = useApi()
 const form = useTemplateRef<InstanceType<typeof SfForm>>('form')
-const lookup = referenceLookup(api)
 
 const schema = shallowRef<FormSchema | null>(null)
 const record = shallowRef<RecordData | null>(null)
@@ -144,7 +142,6 @@ watch(
         :schema="schema"
         :display="record?.display"
         :original="record?.values"
-        :lookup="lookup"
       />
     </div>
     <template #footer>

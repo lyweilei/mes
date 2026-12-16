@@ -1,7 +1,7 @@
 import type { FieldBase, FieldType, FilterOperator } from './types'
 
 /** 当前契约版本（契约 §2），与后端 SchemaContract.Version 一致 */
-export const SCHEMA_CONTRACT_VERSION = '1.1'
+export const SCHEMA_CONTRACT_VERSION = '1.2'
 
 /** 前端支持的主版本 */
 export const SCHEMA_MAJOR_VERSION = 1

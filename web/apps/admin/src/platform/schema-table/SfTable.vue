@@ -15,7 +15,7 @@ import {
   type SortSpec,
 } from '@mes/shared'
 import { ElMessage } from 'element-plus'
-import { computed, provide, ref, shallowRef, watch } from 'vue'
+import { computed, inject, provide, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { notifyError } from '@/platform/api/errors'
@@ -62,7 +62,7 @@ defineSlots<{
 
 type Messages = Record<string, JsonValue>
 const { t } = useI18n()
-provide(REFERENCE_LOOKUP, props.lookup)
+provide(REFERENCE_LOOKUP, props.lookup ?? inject(REFERENCE_LOOKUP, undefined))
 
 const supported = computed(() => isSupportedSchemaVersion(props.schema.schemaVersion))
 const canExport = computed(() => props.schema.export.enabled && props.exportData !== undefined)
