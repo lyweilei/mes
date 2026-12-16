@@ -52,6 +52,21 @@ function fakeApi(rows: RecordData[]) {
       getRoutingVersions: vi.fn(() => Promise.resolve([row('a1', 'active')])),
       getRouting: vi.fn(() => Promise.resolve(row('a1', 'active'))),
       deleteRouting: vi.fn(() => Promise.resolve()),
+      getRoutingActionsByStatus: vi.fn((status: string) =>
+        Promise.resolve(
+          status === 'draft'
+            ? [{ action: 'submit', to: 'in_review', permissionCode: 'basedata.routing.submit' }]
+            : status === 'active'
+              ? [
+                  {
+                    action: 'deactivate',
+                    to: 'inactive',
+                    permissionCode: 'basedata.routing.deactivate',
+                  },
+                ]
+              : [],
+        ),
+      ),
       getRoutingActions: vi.fn((id: string) =>
         Promise.resolve(
           id.startsWith('d')
@@ -136,6 +151,15 @@ describe('RoutingListPage', () => {
     expect(count(t('action.basedata.routing.deactivate'))).toBe(1)
     expect(count(t('ui.basedata.routing.action.new_version'))).toBe(1)
     expect(count(t('ui.basedata.routing.action.versions'))).toBe(2)
+  })
+
+  it('同状态的多行只按状态取一次动作，不依赖具体记录', async () => {
+    const api = fakeApi([row('d1', 'draft'), row('d2', 'draft'), row('a1', 'active')])
+    mountPage(api)
+    await settle()
+    const calls = api.basedata.getRoutingActionsByStatus.mock.calls.map((call) => call[0]).sort()
+    expect(calls).toEqual(['active', 'draft'])
+    expect(api.basedata.getRoutingActions).not.toHaveBeenCalled()
   })
 
   it('没有写权限时隐藏新增与写操作，查看与版本列表仍可用', async () => {

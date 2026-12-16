@@ -5,7 +5,7 @@ export type ActionsLoader = () => Promise<AvailableAction[]>
 
 /**
  * 状态动作缓存（FE-201）：可执行动作只取决于「对象 + 状态 + 当前用户权限」，与具体单据无关，
- * 列表页同一状态的多行只请求一次。失败不缓存，下次重试。页面级使用，页面销毁即丢弃，权限变化后刷新页面即重新取。
+ * 列表页同一状态的多行只请求一次。失败不缓存，下次重试。动作接口按状态返回（不依赖具体单据），所以缓存 key 与响应一致，无需失效；页面级使用，页面销毁即丢弃，权限变化后刷新页面即重新取。
  */
 export function createActionsCache() {
   const pending = new Map<string, Promise<AvailableAction[]>>()
@@ -20,9 +20,6 @@ export function createActionsCache() {
         promise.catch(() => pending.delete(key))
       }
       return promise
-    },
-    clear(): void {
-      pending.clear()
     },
   }
 }

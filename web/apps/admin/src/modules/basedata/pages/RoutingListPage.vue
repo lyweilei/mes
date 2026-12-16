@@ -21,14 +21,10 @@ import { ROUTING_OBJECT, ROUTING_STATUS, routingListSource } from './routing-api
 
 const { t } = useI18n()
 const api = useApi()
-const { query: rawQuery } = routingListSource(api)
+const { query } = routingListSource(api)
 const views = listViewSource(api, ROUTING_OBJECT)
+/** 动作按「对象 + 行状态」取并缓存：接口按状态而非按记录返回，缓存 key 与响应天然一致 */
 const actionsCache = createActionsCache()
-/** 每次查询列表都丢弃动作缓存：状态可能已被他人改变，避免把旧状态的动作清单继续共享给其他行 */
-const query: typeof rawQuery = (request) => {
-  actionsCache.clear()
-  return rawQuery(request)
-}
 const table = useTemplateRef<InstanceType<typeof SfTable>>('table')
 
 const schema = shallowRef<ListSchema | null>(null)
@@ -203,7 +199,7 @@ void loadSchema()
           :load="
             () =>
               actionsCache.load(ROUTING_OBJECT, statusOf(row), () =>
-                api.basedata.getRoutingActions(row.id),
+                api.basedata.getRoutingActionsByStatus(statusOf(row)),
               )
           "
           :handled="['submit', 'deactivate']"
