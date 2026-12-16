@@ -11,6 +11,8 @@ public static class KernelMenus
 
     public const string Numbering = "kernel.numbering";
 
+    public const string Approval = "kernel.approval";
+
     public const string Audit = "kernel.audit";
 
     public const string Field = "kernel.field";
@@ -23,6 +25,7 @@ public static class KernelMenus
         new(Root, null, null, null, 900),
         new(Role, Root, "/kernel/role", KernelPermissions.RoleView, 10),
         new(Numbering, Root, "/kernel/numbering", KernelPermissions.NumberingView, 20),
+        new(Approval, Root, "/kernel/approval", KernelPermissions.ApprovalView, 25),
         new(Audit, Root, "/kernel/audit", KernelPermissions.AuditView, 30),
         new(Field, Root, "/kernel/field", KernelPermissions.FieldManage, 40),
         new(Form, Root, "/kernel/form", KernelPermissions.FormManage, 50),
