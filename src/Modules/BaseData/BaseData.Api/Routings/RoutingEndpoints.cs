@@ -47,6 +47,13 @@ internal static class RoutingEndpoints
             .WithSummary("当前用户在该工艺路线当前状态下可执行的动作")
             .Produces<IReadOnlyList<AvailableAction>>();
 
+        endpoints.MapGet(Item + "/versions", async (Guid id, RoutingService service, CancellationToken cancellationToken) =>
+            (await service.GetVersionsAsync(id, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(BaseDataPermissions.RoutingView)
+            .WithName("GetRoutingVersions")
+            .WithSummary("版本列表：该工艺路线所在版本链的全部版本（新版本在前）")
+            .Produces<IReadOnlyList<RecordData>>();
+
         endpoints.MapGet(Resource + "/active-by-material/{materialId:guid}", async (Guid materialId, RoutingService service, CancellationToken cancellationToken) =>
             (await service.GetActiveByMaterialAsync(materialId, cancellationToken).ConfigureAwait(false)).ToHttpResult())
             .RequirePermission(BaseDataPermissions.RoutingView)

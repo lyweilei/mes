@@ -289,6 +289,28 @@ public class RoutingApiTests(BaseDataHostFixture fixture)
     }
 
     [Fact]
+    public async Task GetVersions_ReturnsTheWholeLineage_NewestFirst_AndNotOtherRoutings()
+    {
+        using var client = NewClient();
+        var scene = await SceneAsync(client);
+        var v1 = await CreateRoutingAsync(client, [scene.Product], [Step(scene.Turning, unit: "1")]);
+        var v1Id = v1["id"]!.GetValue<Guid>();
+        await SubmitAsync(client, v1Id);
+        using var created = await client.PostAsJsonAsync($"{Routings}/{v1Id}/versions", new { }, CancellationToken);
+        var v2Id = (await created.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
+        await CreateRoutingAsync(client, [], [Step(scene.Turning, unit: "1")]);
+
+        foreach (var entry in new[] { v1Id, v2Id })
+        {
+            var versions = (await client.GetFromJsonAsync<JsonArray>($"{Routings}/{entry}/versions", CancellationToken))!;
+            versions.Select(item => item!["values"]!["versionNo"]!.GetValue<string>()).ShouldBe(["V2", "V1"]);
+        }
+
+        using var missing = await client.GetAsync($"{Routings}/{Guid.CreateVersion7()}/versions", CancellationToken);
+        missing.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task CreateVersion_OnlyFromActiveOrInactive_AndVersionNoCannotRepeat()
     {
         using var client = NewClient();
