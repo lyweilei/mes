@@ -43,6 +43,11 @@ public sealed class PrintIsolationSpec : TenantIsolationSpec
             promote.StatusCode.ShouldBe(HttpStatusCode.OK);
             var demoted = JsonDocument.Parse(await owner.Http.GetStringAsync(new Uri($"/api/kernel/print/templates/{second.Id}", UriKind.Relative), cancellationToken)).RootElement;
             demoted.GetProperty("isDefault").GetBoolean().ShouldBeFalse();
+
+            // 名称首尾空白会被去掉再存：改名为「已有名称 + 空格」要报重名，而不是撞唯一索引
+            var latest = JsonDocument.Parse(await owner.Http.GetStringAsync(new Uri($"/api/kernel/print/templates/{second.Id}", UriKind.Relative), cancellationToken)).RootElement;
+            using var clash = await owner.SendAsync(HttpMethod.Put, $"/api/kernel/print/templates/{second.Id}", Body(" " + name + " ", latest.GetProperty("version").GetInt64()), cancellationToken);
+            clash.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
         }),
 
         CrossTenantCase.NotFound("GET", Template, async (owner, cancellationToken) =>

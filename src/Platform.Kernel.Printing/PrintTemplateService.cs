@@ -137,7 +137,7 @@ internal sealed class PrintTemplateService(
                         return invalid;
                     }
 
-                    if (await DuplicateAsync(template.ObjectCode, template.Id, request.Name!, token).ConfigureAwait(false) is { } duplicate)
+                    if (await DuplicateAsync(template.ObjectCode, template.Id, request.Name!.Trim(), token).ConfigureAwait(false) is { } duplicate)
                     {
                         return duplicate;
                     }
