@@ -17,7 +17,7 @@ import { errorText, notifyError } from '@/platform/api/errors'
 import { fetchFormSchema } from '@/platform/api/schemas'
 import SfForm from '@/platform/schema-form/SfForm.vue'
 
-import { BOM_CIRCULAR_REFERENCE, BOM_OBJECT, referenceLookup } from '../pages/bom-api'
+import { BOM_CIRCULAR_REFERENCE, BOM_OBJECT } from '../pages/bom-api'
 import { circularPathOf } from '../pages/bom-tree'
 
 /** 乐观并发冲突（BE-014）：别人已改过这条记录 */
@@ -37,7 +37,6 @@ const emit = defineEmits<{ saved: [record: RecordData] }>()
 
 const { t } = useI18n()
 const api = useApi()
-const lookup = referenceLookup(api)
 const form = useTemplateRef<InstanceType<typeof SfForm>>('form')
 
 const schema = shallowRef<FormSchema | null>(null)
@@ -166,7 +165,6 @@ watch(
         :detail-display="record?.detailDisplay"
         :attrs="record?.attrs"
         :detail-attrs="record?.detailAttrs"
-        :lookup="lookup"
       />
     </div>
     <template #footer>

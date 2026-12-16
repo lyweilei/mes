@@ -1,5 +1,7 @@
 import {
   AuthClient,
+  createLookup,
+  type Lookup,
   BasedataClient,
   KernelClient,
   type IAuthClient,
@@ -14,6 +16,8 @@ export interface ApiClients {
   auth: IAuthClient
   kernel: IKernelClient
   basedata: IBasedataClient
+  /** 引用候选查询（契约 §3.4）：按 Schema 给出的 lookupUrl 请求，不用逐个接口写映射 */
+  lookup: Lookup
 }
 
 export function createApiClients(http: HttpFetch, baseUrl = ''): ApiClients {
@@ -21,5 +25,6 @@ export function createApiClients(http: HttpFetch, baseUrl = ''): ApiClients {
     auth: new AuthClient(baseUrl, http),
     kernel: new KernelClient(baseUrl, http),
     basedata: new BasedataClient(baseUrl, http),
+    lookup: createLookup(http, baseUrl),
   }
 }

@@ -19,6 +19,7 @@ import type {
   FieldType,
   FilterCondition,
   FilterOperator,
+  FormDetail,
   FormFieldSchema,
   FormSchema,
   JsonValue,
@@ -118,6 +119,7 @@ export function checkFormSchema(schema: FormSchema): string[] {
     checkCode(problems, `${path}.objectCode`, detail.objectCode, OBJECT_CODE)
     checkText(problems, path, detail.titleKey, detail.title, 'title')
     const columns = checkFormFields(problems, `${path}.fields`, detail.fields)
+    checkPicker(problems, path, detail)
     const { minRows, maxRows } = detail
     if (
       (minRows != null && minRows < 0) ||
@@ -784,5 +786,28 @@ function checkCode(problems: string[], path: string, value: string, pattern: Reg
 function checkColumns(problems: string[], path: string, columns: number): void {
   if (columns < 1 || columns > 4) {
     problems.push(`${path}: must be within 1..4`)
+  }
+}
+
+/** 选择器子表（契约 §4.4，1.2）：pickerColumn 只用于 picker，必填且指向本子表的引用列，子表只能有这一列 */
+function checkPicker(problems: string[], path: string, detail: FormDetail): void {
+  if (detail.layout !== 'picker') {
+    if (detail.pickerColumn != null) {
+      problems.push(`${path}: pickerColumn is only allowed with layout 'picker'`)
+    }
+    return
+  }
+  if (detail.pickerColumn == null) {
+    problems.push(`${path}: layout 'picker' requires pickerColumn`)
+    return
+  }
+  const column = detail.fields.find((field) => field.key === detail.pickerColumn)
+  if (!column) {
+    problems.push(`${path}: pickerColumn '${detail.pickerColumn}' is not a column of this detail`)
+  } else if (column.type !== 'reference') {
+    problems.push(`${path}: pickerColumn '${detail.pickerColumn}' must be a reference column`)
+  }
+  if (detail.fields.length !== 1) {
+    problems.push(`${path}: a picker detail must have exactly one column (the pickerColumn)`)
   }
 }

@@ -1,6 +1,7 @@
 /**
  * 记录值的读写（契约 §3.2、§6）：字段键同时是值路径，自定义字段 `ext.{编码}` 位于 `values.ext` 下。
  */
+import { isSubmittable } from './picker'
 import type { FormSchema, JsonValue, RecordData, SaveRecordRequest } from './types'
 
 type Values = Record<string, JsonValue>
@@ -93,6 +94,9 @@ export function toSaveRequest(
     }
   }
   for (const detail of schema.details ?? []) {
+    if (!isSubmittable(detail)) {
+      continue
+    }
     const rows = Array.isArray(values[detail.key]) ? (values[detail.key] as JsonValue[]) : []
     payload[detail.key] = rows.flatMap((row) => {
       if (typeof row !== 'object' || row === null || Array.isArray(row)) {
