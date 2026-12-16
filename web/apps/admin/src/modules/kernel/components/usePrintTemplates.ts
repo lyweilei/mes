@@ -189,6 +189,8 @@ export function usePrintTemplates() {
       return
     }
     saving.value = true
+    // 保存期间用户若切换了模板 / 对象 / 新增，保存结果不得覆盖他当前的草稿
+    const navigation = sequence
     try {
       const request = {
         name: draft.value.name.trim(),
@@ -201,9 +203,17 @@ export function usePrintTemplates() {
           ? await api.kernel.createPrintTemplate(code, request)
           : await api.kernel.updatePrintTemplate(id, { ...request, version: draft.value.version })
       ElMessage.success(t('common.message.saved'))
-      await loadObject(saved.id)
+      if (navigation === sequence) {
+        await loadObject(saved.id)
+      } else if (objectCode.value === code) {
+        templates.value = await api.kernel.listPrintTemplates(code)
+      }
     } catch (error) {
-      await onSaveFailed(error)
+      if (navigation === sequence) {
+        await onSaveFailed(error)
+      } else {
+        notifyError(error, t)
+      }
     } finally {
       saving.value = false
     }

@@ -141,6 +141,21 @@ describe('PrintDesigner', () => {
     expect(layout().elements[0]).toMatchObject({ x: 30, y: 20, width: 40 })
   })
 
+  it('横向标准纸张切到自定义后实际尺寸不变', async () => {
+    const { wrapper, layout } = mountDesigner({
+      ...emptyLayout(),
+      paper: { size: 'A4', orientation: 'landscape', marginMm: 10 },
+    })
+    wrapper.findComponent({ name: 'ElSelect' }).vm.$emit('update:modelValue', 'custom')
+    await nextTick()
+    expect(layout().paper).toMatchObject({
+      size: 'custom',
+      widthMm: 297,
+      heightMm: 210,
+      orientation: 'portrait',
+    })
+  })
+
   it('画布纸张宽度含页边距：内容区宽 + 两侧页边距 = 纸宽', async () => {
     const { wrapper } = mountDesigner()
     const style = wrapper.find('[data-test="page"]').attributes('style') ?? ''

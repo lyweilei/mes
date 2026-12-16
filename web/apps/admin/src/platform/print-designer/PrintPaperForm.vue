@@ -19,10 +19,11 @@ const isCustom = computed(() => paper.value.size === 'custom')
 function setPaper(patch: Partial<PrintPaper>): void {
   const next: PrintPaper = { ...paper.value, ...patch }
   if (next.size === 'custom' && paper.value.size !== 'custom') {
-    // 首次切到自定义：宽高取当前纸张的尺寸，避免出现零尺寸区域
-    const area = printArea(paper.value)
-    next.widthMm ??= Math.min(area.pageWidth, MAX_CUSTOM_MM)
-    next.heightMm ??= Math.min(area.pageHeight, MAX_CUSTOM_MM)
+    // 首次切到自定义：宽高取当前纸张实际尺寸（已含方向），并改为纵向，避免方向再交换一次
+    const current = printArea(paper.value)
+    next.widthMm ??= Math.min(current.pageWidth, MAX_CUSTOM_MM)
+    next.heightMm ??= Math.min(current.pageHeight, MAX_CUSTOM_MM)
+    next.orientation = 'portrait'
   }
   const area = printArea(next)
   // 尺寸暂时无效（如正在输入宽高）时只更新纸张，等有效后再收敛元素

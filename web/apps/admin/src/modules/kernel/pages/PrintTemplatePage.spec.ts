@@ -206,6 +206,23 @@ describe('PrintTemplatePage', () => {
     expect((wrapper.find('input[data-test="name"]').element as HTMLInputElement).value).toBe('')
   })
 
+  it('保存期间用户新增了模板，保存完成后不覆盖新草稿', async () => {
+    const ctx = setup()
+    const wrapper = await mountPage(ctx)
+    let release: (value: PrintTemplateDto) => void = () => undefined
+    ctx.api.kernel.updatePrintTemplate.mockImplementationOnce(
+      () => new Promise<PrintTemplateDto>((resolve) => (release = resolve)),
+    )
+    await button(wrapper, t('common.action.save'))?.trigger('click')
+    await button(wrapper, t('ui.kernel.print_design.create'))?.trigger('click')
+    await wrapper.find('input[data-test="name"]').setValue('新模板')
+    release({ ...label, version: 4 })
+    await flushPromises()
+    expect((wrapper.find('input[data-test="name"]').element as HTMLInputElement).value).toBe(
+      '新模板',
+    )
+  })
+
   it('预览：用当前版面请求 PDF 并在对话框里显示', async () => {
     const ctx = setup()
     const wrapper = await mountPage(ctx)
