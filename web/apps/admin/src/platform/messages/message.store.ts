@@ -32,15 +32,13 @@ export const useMessageStore = defineStore('messages', () => {
   let pushedDuringLoad: NotificationDto[] = []
   /** 正在标记已读的消息，连点只发一次请求、未读数只减一次 */
   const marking = new Set<string>()
-  /** 推送序号：未读数请求在途时收到推送，响应是更早的快照，不能覆盖推送带来的较新数值 */
-  let pushSeq = 0
-  /** 「全部已读」请求在途期间收到的推送：它们不在这次已读范围内 */
-  let pushedDuringMarkAll: Set<string> | null = null
+  /** 未读数的版本：推送与已读操作都会改变未读数，在途的未读数请求是更早的快照，不能覆盖较新的数值 */
+  let countEpoch = 0
 
   async function refreshUnread(api: MessageApi): Promise<void> {
-    const seq = pushSeq
+    const epoch = countEpoch
     const { count } = await api.getUnreadMessageCount()
-    if (seq === pushSeq) {
+    if (epoch === countEpoch) {
       unread.value = count
     }
   }
@@ -99,6 +97,7 @@ export const useMessageStore = defineStore('messages', () => {
       return
     }
     current.isRead = true
+    countEpoch++
     if (filter.value === 'unread') {
       items.value = items.value.filter((m) => m.id !== id)
     }
@@ -106,27 +105,19 @@ export const useMessageStore = defineStore('messages', () => {
   }
 
   async function markAllRead(api: MessageApi): Promise<void> {
-    const pushed = new Set<string>()
-    pushedDuringMarkAll = pushed
-    try {
-      await api.markAllMessagesRead()
-    } finally {
-      pushedDuringMarkAll = null
-    }
-    // 请求期间推送来的消息在服务端仍是未读，保留它们
-    const covered = (m: NotificationDto): boolean => !pushed.has(m.id)
-    items.value =
-      filter.value === 'unread'
-        ? items.value.filter((m) => !covered(m))
-        : items.value.map((m) => (covered(m) ? { ...m, isRead: true } : m))
-    unread.value = pushed.size
+    await api.markAllMessagesRead()
+    countEpoch++
+    items.value = filter.value === 'unread' ? [] : items.value.map((m) => ({ ...m, isRead: true }))
+    unread.value = 0
+    // 请求在途时到达的消息，服务端是否已把它算进「全部」取决于先后，本地无法判断：完成后以服务端为准重读。
+    // 操作本身已成功，重读失败不算失败，等下次推送或打开抽屉再校准
+    await Promise.all([refreshUnread(api), reload(api)]).catch(() => undefined)
   }
 
   /** 实时推送：新消息放到最前（已在列表中的不重复），未读数取服务端给出的值 */
   function receive(push: NotificationPushDto): void {
-    pushSeq++
+    countEpoch++
     unread.value = push.unreadCount
-    pushedDuringMarkAll?.add(push.notification.id)
     if (has(push.notification.id)) {
       return
     }

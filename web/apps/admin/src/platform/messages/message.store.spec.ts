@@ -92,14 +92,56 @@ describe('message store', () => {
     expect(store.unread).toBe(3)
   })
 
-  it('全部已读', async () => {
-    const api = makeApi({ listMessages: vi.fn(() => Promise.resolve([msg('a'), msg('b')])) })
+  it('全部已读：本地先清零，随后以服务端为准重读列表与未读数', async () => {
+    const listMessages = vi
+      .fn()
+      .mockResolvedValueOnce([msg('a'), msg('b')])
+      .mockResolvedValueOnce([msg('late'), msg('a', true), msg('b', true)])
+    const getUnreadMessageCount = vi
+      .fn()
+      .mockResolvedValueOnce({ count: 2 })
+      .mockResolvedValueOnce({ count: 1 })
+    const api = makeApi({ listMessages, getUnreadMessageCount })
     const store = useMessageStore()
     await store.reload(api)
     await store.refreshUnread(api)
 
     await store.markAllRead(api)
-    expect(store.items.every((m) => m.isRead)).toBe(true)
+    expect(api.markAllMessagesRead).toHaveBeenCalled()
+    expect(store.items.map((m) => [m.id, m.isRead])).toEqual([
+      ['late', false],
+      ['a', true],
+      ['b', true],
+    ])
+    expect(store.unread).toBe(1)
+  })
+
+  it('全部已读后重读失败不算操作失败', async () => {
+    const api = makeApi({
+      listMessages: vi
+        .fn()
+        .mockResolvedValueOnce([msg('a')])
+        .mockRejectedValue(new Error('x')),
+      getUnreadMessageCount: vi.fn(() => Promise.reject(new Error('x'))),
+    })
+    const store = useMessageStore()
+    await store.reload(api)
+    await expect(store.markAllRead(api)).resolves.toBeUndefined()
+    expect(store.unread).toBe(0)
+  })
+
+  it('已读操作使在途的未读数请求失效', async () => {
+    let resolve!: (v: { count: number }) => void
+    const api = makeApi({
+      listMessages: vi.fn(() => Promise.resolve([msg('a')])),
+      getUnreadMessageCount: vi.fn(() => new Promise<{ count: number }>((r) => (resolve = r))),
+    })
+    const store = useMessageStore()
+    await store.reload(api)
+    const refreshing = store.refreshUnread(api)
+    await store.markRead(api, 'a')
+    resolve({ count: 1 })
+    await refreshing
     expect(store.unread).toBe(0)
   })
 
@@ -164,24 +206,6 @@ describe('message store', () => {
     resolve({ count: 4 })
     await refreshing
     expect(store.unread).toBe(5)
-  })
-
-  it('全部已读请求在途时推送来的消息保持未读', async () => {
-    let resolve!: () => void
-    const api = makeApi({
-      listMessages: vi.fn(() => Promise.resolve([msg('a')])),
-      markAllMessagesRead: vi.fn(() => new Promise<void>((r) => (resolve = r))),
-    })
-    const store = useMessageStore()
-    await store.reload(api)
-    const marking = store.markAllRead(api)
-    store.receive({ notification: msg('late'), unreadCount: 1 })
-    resolve()
-    await marking
-
-    expect(store.items.find((m) => m.id === 'a')?.isRead).toBe(true)
-    expect(store.items.find((m) => m.id === 'late')?.isRead).toBe(false)
-    expect(store.unread).toBe(1)
   })
 
   it('reset 清空全部状态', () => {

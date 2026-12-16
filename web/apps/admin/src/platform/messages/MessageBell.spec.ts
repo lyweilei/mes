@@ -128,6 +128,9 @@ describe('MessageBell', () => {
     await wrapper.find('.message-bell__button').trigger('click')
     await flushPromises()
 
+    // 服务端执行后，重读的未读数与列表都是已读状态
+    ctx.kernel.getUnreadMessageCount.mockResolvedValue({ count: 0 })
+    ctx.kernel.listMessages.mockResolvedValue([{ ...todo, isRead: true }])
     document.querySelector<HTMLElement>('.message-bell__read-all')?.click()
     await flushPromises()
     expect(ctx.kernel.markAllMessagesRead).toHaveBeenCalled()
