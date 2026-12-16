@@ -42,8 +42,11 @@ function setup(rules: NotificationRuleDto[] = [bomRule, plainRule]) {
       listRoles: vi.fn(() => Promise.resolve([{ id: 'r1', name: '采购员', isPreset: false }])),
     },
     basedata: {
-      listUsers: vi.fn(() =>
-        Promise.resolve({ items: [{ id: 'u1', name: '张三' }], total: 1, page: 1, pageSize: 200 }),
+      lookupUsers: vi.fn(() =>
+        Promise.resolve({ items: [{ id: 'u1', label: '张三' }], total: 1, page: 1, pageSize: 50 }),
+      ),
+      getUserNames: vi.fn((ids: string[]) =>
+        Promise.resolve({ items: ids.map((id) => ({ id, name: '张三' })) }),
       ),
     },
   }
@@ -108,7 +111,7 @@ describe('NotificationRulePage', () => {
   it('没有用户 / 角色候选（缺权限）时仍保留已有接收人', async () => {
     const ctx = setup()
     ctx.api.kernel.listRoles.mockRejectedValueOnce(new Error('403'))
-    ctx.api.basedata.listUsers.mockRejectedValueOnce(new Error('403'))
+    ctx.api.basedata.lookupUsers.mockRejectedValueOnce(new Error('403'))
     const wrapper = await mountPage(ctx)
     await wrapper.find('[data-action="save"]').trigger('click')
     await flushPromises()
@@ -117,6 +120,30 @@ describe('NotificationRulePage', () => {
       { recipients: unknown[] },
     ]
     expect(request.recipients).toHaveLength(3)
+  })
+
+  it('用户候选走只要登录的 lookup 接口', async () => {
+    const ctx = setup()
+    await mountPage(ctx)
+    expect(ctx.api.basedata.lookupUsers).toHaveBeenCalledWith(undefined, 1, 50)
+  })
+
+  it('保存期间表单禁用，响应回来后才恢复', async () => {
+    const ctx = setup()
+    let finish: (value: NotificationRuleDto) => void = () => {}
+    ctx.api.kernel.saveNotificationRule.mockImplementationOnce(
+      () =>
+        new Promise<NotificationRuleDto>((resolve) => (finish = resolve)) as Promise<
+          NotificationRuleDto & { version: number }
+        >,
+    )
+    const wrapper = await mountPage(ctx)
+    await wrapper.find('[data-action="save"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-field="enabled"] input').attributes('disabled')).toBeDefined()
+    finish({ ...bomRule, version: 3 })
+    await flushPromises()
+    expect(wrapper.find('[data-field="enabled"] input').attributes('disabled')).toBeUndefined()
   })
 
   it('没有可配置事件时显示空状态', async () => {

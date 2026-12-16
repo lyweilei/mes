@@ -1,18 +1,14 @@
 <script setup lang="ts">
 // 通知规则配置（FE-204，F-K12）：选事件 → 开关 → 选接收人（角色 / 指定用户 / 单据负责人）→ 保存。
-// 修改只影响之后触发的事件；已保存过的规则保存时带回 version（乐观并发）。
-import {
-  isProblemDetails,
-  type NotificationRuleDto,
-  type RoleSummaryDto,
-  type UserDto,
-} from '@mes/api-client'
+// 修改只影响之后触发的事件；已保存过的规则保存时带回 version（乐观并发）。保存期间表单禁用，避免响应覆盖新的编辑。
+import { isProblemDetails, type NotificationRuleDto, type RoleSummaryDto } from '@mes/api-client'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useApi } from '@/platform/api/api-clients'
 import { errorText, notifyError } from '@/platform/api/errors'
+import { useUserNames } from '@/platform/audit/useUserNames'
 
 import {
   MAX_RECIPIENTS,
@@ -24,15 +20,14 @@ import {
 } from '../components/notification-draft'
 
 const CONCURRENCY_CONFLICT = 'common.concurrency.conflict'
-const PAGE_SIZE = 200
-/** 最多读取的用户页数（共 1000 人）；超出的接收人仍保留，只是不在候选里 */
-const MAX_PAGES = 5
 
 const { t, te } = useI18n()
 const api = useApi()
+const { names, resolve } = useUserNames()
 
 const rules = shallowRef<NotificationRuleDto[]>([])
-const users = shallowRef<UserDto[]>([])
+// 用户候选：用「只要登录」的 lookup 接口按关键字远程搜索，不依赖用户查看权限、不受数据范围限制
+const found = shallowRef<{ id: string; label: string }[]>([])
 const roles = shallowRef<RoleSummaryDto[]>([])
 const selectedCode = ref<string | null>(null)
 const draft = ref<NotificationDraft>({ isEnabled: true, roleIds: [], userIds: [], owner: false })
@@ -52,7 +47,15 @@ const roleOptions = computed(() =>
     r.nameKey && te(r.nameKey) ? t(r.nameKey) : r.name,
   ),
 )
-const userOptions = computed(() => options(users.value, draft.value.userIds, (u) => u.name))
+const userOptions = computed(() => {
+  const items = [...found.value]
+  for (const id of draft.value.userIds) {
+    if (!items.some((i) => i.id === id)) {
+      items.push({ id, label: names.get(id) || t('ui.kernel.notification_rule.unknown_recipient') })
+    }
+  }
+  return items
+})
 
 function options<T extends { id: string }>(
   items: T[],
@@ -76,31 +79,30 @@ function select(r: NotificationRuleDto): void {
   version.value = r.version ?? null
 }
 
-async function loadUsers(): Promise<UserDto[]> {
-  const all: UserDto[] = []
-  for (let page = 1; page <= MAX_PAGES; page++) {
-    const result = await api.basedata.listUsers(undefined, undefined, undefined, page, PAGE_SIZE)
-    all.push(...result.items)
-    if (all.length >= result.total) {
-      break
-    }
+async function searchUsers(keyword: string): Promise<void> {
+  try {
+    found.value = (await api.basedata.lookupUsers(keyword || undefined, 1, 50)).items
+  } catch (error) {
+    found.value = []
+    notifyError(error, t)
   }
-  return all
 }
 
 async function load(keep: string | null = selectedCode.value): Promise<void> {
   loading.value = true
   failed.value = false
   try {
-    // 候选列表各自需要用户 / 角色的查看权限；缺权限时只是没有候选，不影响查看规则
-    const [list, userList, roleList] = await Promise.all([
+    // 角色候选需要角色查看权限；缺权限时只是没有候选，不影响查看规则
+    const [list, roleList] = await Promise.all([
       api.kernel.listNotificationRules(),
-      loadUsers().catch(() => [] as UserDto[]),
       api.kernel.listRoles().catch(() => [] as RoleSummaryDto[]),
     ])
     rules.value = list
-    users.value = userList
     roles.value = roleList
+    await Promise.all([
+      searchUsers(''),
+      resolve(list.flatMap((r) => r.recipients.flatMap((x) => (x.userId ? [x.userId] : [])))),
+    ])
     const target = list.find((r) => r.eventCode === keep) ?? list[0]
     if (target) {
       select(target)
@@ -191,6 +193,7 @@ void load()
         v-if="selected"
         class="notification-page__editor"
         label-position="top"
+        :disabled="saving"
         @submit.prevent
       >
         <el-form-item :label="t('ui.kernel.notification_rule.enabled')">
@@ -219,6 +222,8 @@ void load()
             filterable
             clearable
             data-field="users"
+            remote
+            :remote-method="searchUsers"
             :placeholder="t('ui.kernel.notification_rule.users_placeholder')"
             class="notification-page__select"
           >
