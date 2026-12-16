@@ -112,8 +112,8 @@ public sealed class PrintLayoutValidatorTests
         Fields(Layout(null, Text(y: 5000))).ShouldBe(["elements[0].y"]);
 
     [Fact]
-    public void Body_TableMayExceedBodyHeight() =>
-        Fields(Layout(null, Table() with { Y = 0 })).ShouldBeEmpty();
+    public void Body_TableStartBelowBody_Rejected() =>
+        Fields(Layout(null, Table() with { Y = 300 })).ShouldBe(["elements[0].y"]);
 
     [Fact]
     public void FieldKey_MustLookLikeAKey() =>

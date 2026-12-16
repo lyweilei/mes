@@ -192,9 +192,9 @@ internal static partial class PrintLayoutValidator
         }
 
         valid &= CheckNumber(errors, $"{path}.x", element.X, 0, area.ContentWidth);
-        // 表格可跨页向下延伸，其余元素必须落在所在区域内
+        // 起点必须落在所在区域内；只有主体区的表格高度可跨页向下延伸
         var unbounded = element.Band == PrintBands.Body && element.Type == PrintElementTypes.Table;
-        var maxY = unbounded ? 10000 : bandHeight;
+        var maxY = bandHeight;
         valid &= CheckNumber(errors, $"{path}.y", element.Y, 0, maxY);
         valid &= CheckNumber(errors, $"{path}.width", element.Width, 1, area.ContentWidth);
         if (valid && element.X + element.Width > area.ContentWidth + Tolerance)

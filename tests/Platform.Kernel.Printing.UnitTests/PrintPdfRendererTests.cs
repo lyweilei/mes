@@ -104,6 +104,23 @@ public sealed partial class PrintPdfRendererTests
     }
 
     [Fact]
+    public void Render_ShortTableWithFixedElementBelow_Renders()
+    {
+        var layout = new PrintLayout
+        {
+            Paper = new PrintPaper { Size = PrintPaperSizes.A4, MarginMm = 10 },
+            Elements =
+            [
+                new PrintElement { Id = "t1", Type = PrintElementTypes.Table, Band = PrintBands.Body, X = 0, Y = 0, Width = 190, DetailKey = "lines", Columns = [new PrintTableColumn { Title = "No", FieldKey = "no" }] },
+                new PrintElement { Id = "s1", Type = PrintElementTypes.Text, Band = PrintBands.Body, X = 0, Y = 200, Width = 60, Text = "Signature" },
+            ],
+        };
+        var record = Record() with { Details = new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, string?>>> { ["lines"] = [new Dictionary<string, string?> { ["no"] = "1" }] } };
+
+        Pages(Renderer().Render(layout, [record])).ShouldBe(1);
+    }
+
+    [Fact]
     public void Render_Image_Embeds()
     {
         const string Pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";

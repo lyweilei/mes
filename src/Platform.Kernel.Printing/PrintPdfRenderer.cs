@@ -86,7 +86,8 @@ internal sealed class PrintPdfRenderer(IOptions<PrintOptions> options)
             }
             else
             {
-                layers.PrimaryLayer().Element(slot => ComposeTable(slot, plan, table));
+                // 主层至少占满主体区，短表格下方的固定元素才有地方放
+                layers.PrimaryLayer().MinHeight(bodyHeight, Unit.Millimetre).Element(slot => ComposeTable(slot, plan, table));
             }
 
             // 固定元素只印在第一页：续页只剩表格
