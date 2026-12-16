@@ -53,7 +53,13 @@ describe('message store', () => {
   })
 
   it('标记已读：本地置已读、未读数减一；已读的不再请求', async () => {
-    const api = makeApi({ listMessages: vi.fn(() => Promise.resolve([msg('a'), msg('b', true)])) })
+    const api = makeApi({
+      listMessages: vi.fn(() => Promise.resolve([msg('a'), msg('b', true)])),
+      getUnreadMessageCount: vi
+        .fn()
+        .mockResolvedValueOnce({ count: 3 })
+        .mockResolvedValue({ count: 2 }),
+    })
     const store = useMessageStore()
     await store.reload(api)
     await store.refreshUnread(api)
@@ -64,7 +70,7 @@ describe('message store', () => {
 
     expect(api.markMessageRead).toHaveBeenCalledTimes(1)
     expect(store.items[0]?.isRead).toBe(true)
-    expect(store.unread).toBe(2)
+    await vi.waitFor(() => expect(store.unread).toBe(2))
   })
 
   it('未读筛选下标记已读后该条移出列表', async () => {
@@ -134,7 +140,10 @@ describe('message store', () => {
     let resolve!: (v: { count: number }) => void
     const api = makeApi({
       listMessages: vi.fn(() => Promise.resolve([msg('a')])),
-      getUnreadMessageCount: vi.fn(() => new Promise<{ count: number }>((r) => (resolve = r))),
+      getUnreadMessageCount: vi
+        .fn()
+        .mockImplementationOnce(() => new Promise<{ count: number }>((r) => (resolve = r)))
+        .mockResolvedValue({ count: 0 }),
     })
     const store = useMessageStore()
     await store.reload(api)
@@ -156,14 +165,17 @@ describe('message store', () => {
   })
 
   it('连点同一条只请求一次，未读数只减一', async () => {
-    const api = makeApi({ listMessages: vi.fn(() => Promise.resolve([msg('a'), msg('b')])) })
+    const api = makeApi({
+      listMessages: vi.fn(() => Promise.resolve([msg('a'), msg('b')])),
+      getUnreadMessageCount: vi.fn(() => Promise.resolve({ count: 2 })),
+    })
     const store = useMessageStore()
     await store.reload(api)
     store.receive({ notification: msg('c'), unreadCount: 3 })
 
     await Promise.all([store.markRead(api, 'a'), store.markRead(api, 'a')])
     expect(api.markMessageRead).toHaveBeenCalledTimes(1)
-    expect(store.unread).toBe(2)
+    await vi.waitFor(() => expect(store.unread).toBe(2))
   })
 
   it('列表请求在途时收到的推送不会被响应覆盖', async () => {
@@ -274,20 +286,21 @@ describe('message store', () => {
     expect(store.items.map((m) => m.id)).toEqual(['n2', 'n1', 'old'])
   })
 
-  it('单条已读请求在途时有推送到达，以服务端未读数为准而不重复扣减', async () => {
-    let resolveRead!: () => void
+  it('单条已读：本地先减一，随后以服务端未读数为准', async () => {
     const api = makeApi({
-      listMessages: vi.fn(() => Promise.resolve([msg('a')])),
-      markMessageRead: vi.fn(() => new Promise<void>((r) => (resolveRead = r))),
-      getUnreadMessageCount: vi.fn(() => Promise.resolve({ count: 1 })),
+      listMessages: vi.fn(() => Promise.resolve([msg('a'), msg('b')])),
+      getUnreadMessageCount: vi
+        .fn()
+        .mockResolvedValueOnce({ count: 2 })
+        .mockResolvedValueOnce({ count: 2 }),
     })
     const store = useMessageStore()
     await store.reload(api)
-    const reading = store.markRead(api, 'a')
-    store.receive({ notification: msg('new'), unreadCount: 1 })
-    resolveRead()
-    await reading
-    expect(store.unread).toBe(1)
+    await store.refreshUnread(api)
+
+    // 服务端校准后的数字（期间又来了一条新消息）覆盖本地估算
+    await store.markRead(api, 'a')
+    await vi.waitFor(() => expect(store.unread).toBe(2))
   })
 
   it('全部已读请求在途时发生重置，返回后不改新账号的状态', async () => {

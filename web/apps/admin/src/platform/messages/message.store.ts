@@ -36,8 +36,6 @@ export const useMessageStore = defineStore('messages', () => {
   let readDuringLoad = new Set<string>()
   /** 未读数的版本：推送与已读操作都会改变未读数，在途的未读数请求是更早的快照，不能覆盖较新的数值 */
   let countEpoch = 0
-  /** 收到推送的次数：单条已读请求在途时有推送到达，推送里的未读数已排除正在读的那条，不能再减一次 */
-  let pushCount = 0
   /** 会话（重置）版本：账号切换后，上一个账号发起、仍在途的操作不能再改本账号的状态 */
   let sessionEpoch = 0
 
@@ -103,7 +101,6 @@ export const useMessageStore = defineStore('messages', () => {
       return
     }
     marking.add(id)
-    const pushesBefore = pushCount
     const session = sessionEpoch
     try {
       await api.markMessageRead(id)
@@ -121,12 +118,10 @@ export const useMessageStore = defineStore('messages', () => {
     current.isRead = true
     countEpoch++
     readDuringLoad.add(id)
-    if (pushCount === pushesBefore) {
-      unread.value = Math.max(0, unread.value - 1)
-    } else {
-      // 期间有推送，其未读数与本次已读的先后无法判断：以服务端为准
-      await refreshUnread(api).catch(() => undefined)
-    }
+    // 先本地减一让界面立即响应，随后以服务端为准校准：请求在途时到达的推送、其他并发的未读数刷新
+    // 都可能已经把这条算进（或没算进）计数，本地无法判断先后
+    unread.value = Math.max(0, unread.value - 1)
+    void refreshUnread(api).catch(() => undefined)
     if (filter.value === 'unread') {
       items.value = items.value.filter((m) => m.id !== id)
       // 可见的一页读完而服务端还有未读：取下一页，不能留空列表
@@ -153,7 +148,6 @@ export const useMessageStore = defineStore('messages', () => {
   /** 实时推送：新消息放到最前（已在列表中的不重复），未读数取服务端给出的值 */
   function receive(push: NotificationPushDto): void {
     countEpoch++
-    pushCount++
     unread.value = push.unreadCount
     if (has(push.notification.id)) {
       return
