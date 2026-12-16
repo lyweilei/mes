@@ -143,10 +143,13 @@ export const useMessageStore = defineStore('messages', () => {
       pushedDuringLoad.push(push.notification)
     }
     const next = [push.notification, ...items.value]
-    // 截掉了已加载的尾部：之后还要能继续往后翻，不能再算「没有更多」
-    if (next.length > MAX_ITEMS) {
-      finished.value = false
+    // 有分页请求在途时不截断：请求已按当前尾部取了游标，此时截掉尾部会让返回的页与列表之间出现缺口。
+    // 请求结束后的下一次推送再截；截断后尾部变了，之后还要能继续往后翻，不能再算「没有更多」
+    if (loading.value || next.length <= MAX_ITEMS) {
+      items.value = next
+      return
     }
+    finished.value = false
     items.value = next.slice(0, MAX_ITEMS)
   }
 

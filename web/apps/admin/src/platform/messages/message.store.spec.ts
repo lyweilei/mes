@@ -243,6 +243,23 @@ describe('message store', () => {
     expect(store.items.map((m) => m.id)).toEqual(['next'])
   })
 
+  it('加载更早一页期间收到推送，不截断已加载的尾部', async () => {
+    const page = Array.from({ length: 200 }, (_, i) => msg(`m${i}`))
+    let resolve!: (v: NotificationDto[]) => void
+    const api = makeApi({
+      listMessages: vi.fn(() => new Promise<NotificationDto[]>((r) => (resolve = r))),
+    })
+    const store = useMessageStore()
+    store.items = page
+    const more = store.loadMore(api)
+    store.receive({ notification: msg('new'), unreadCount: 1 })
+    expect(store.items).toHaveLength(201)
+    expect(store.items[200]?.id).toBe('m199')
+    resolve([msg('older')])
+    await more
+    expect(store.items[201]?.id).toBe('older')
+  })
+
   it('reset 使在途的未读数请求失效', async () => {
     let resolve!: (v: { count: number }) => void
     const api = makeApi({
