@@ -66,6 +66,26 @@ describe('SfStatusActions', () => {
   })
 })
 
+describe('SfStatusActions 重试', () => {
+  it('加载失败后父页面换了 load（如列表刷新）会重试；成功后换 load 不重复请求', async () => {
+    const failing = vi.fn().mockRejectedValue(new Error('x'))
+    const wrapper = setup({ load: failing }, ['basedata.bom.submit'])
+    await flushPromises()
+    expect(wrapper.findAll('button')).toHaveLength(0)
+
+    const ok = vi.fn().mockResolvedValue([submit])
+    await wrapper.setProps({ load: ok })
+    await flushPromises()
+    expect(ok).toHaveBeenCalledTimes(1)
+    expect(wrapper.findAll('button')).toHaveLength(1)
+
+    const again = vi.fn().mockResolvedValue([submit])
+    await wrapper.setProps({ load: again })
+    await flushPromises()
+    expect(again).not.toHaveBeenCalled()
+  })
+})
+
 describe('createActionsCache', () => {
   it('同对象同状态只请求一次，失败后可重试', async () => {
     const cache = createActionsCache()

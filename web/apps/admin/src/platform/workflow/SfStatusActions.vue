@@ -32,6 +32,7 @@ const { t } = useI18n()
 const permissions = usePermissionStore()
 const actions = ref<AvailableAction[]>([])
 let token = 0
+let failed = false
 
 async function refresh(): Promise<void> {
   const current = ++token
@@ -39,16 +40,27 @@ async function refresh(): Promise<void> {
     const result = await props.load()
     if (current === token) {
       actions.value = result
+      failed = false
     }
   } catch {
     // 动作清单取不到时不显示动作按钮，不打断页面；后端仍会兜底校验
     if (current === token) {
       actions.value = []
+      failed = true
     }
   }
 }
 
 watch(() => [props.objectCode, props.state], refresh, { immediate: true })
+// 上次加载失败时，父页面重新渲染（如列表刷新）换了 load 函数就重试；成功过的不重复请求
+watch(
+  () => props.load,
+  () => {
+    if (failed) {
+      void refresh()
+    }
+  },
+)
 
 const visible = computed(() =>
   actions.value.filter(
