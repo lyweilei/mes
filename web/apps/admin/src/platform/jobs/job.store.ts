@@ -90,26 +90,19 @@ export const useJobStore = defineStore('jobs', () => {
     const known = new Set(items.value.map((j) => j.id))
     const added = page.filter((j) => !known.has(j.id))
     const oldestFresh = raw[raw.length - 1]?.id
-    let merged = items.value.map((j) => fresh.get(j.id) ?? j)
+    const full = raw.length >= JOB_PAGE_SIZE
     // 页满且与已加载的列表没有交集：两次刷新之间新增超过一页，中间有缺口，直接以最新一页重新开始分页
-    if (
-      oldestFresh &&
-      raw.length >= JOB_PAGE_SIZE &&
-      items.value.length > 0 &&
-      !merged.some((j) => j.id === oldestFresh) &&
-      !items.value.some((j) => fresh.has(j.id))
-    ) {
+    if (oldestFresh && full && !items.value.some((j) => fresh.has(j.id))) {
       items.value = page
       finished.value = false
       return
     }
-    // 第一页范围内已不在返回结果里的，说明不再符合筛选或已被删除；页满时范围以最旧一条为界
-    if (oldestFresh && raw.length >= JOB_PAGE_SIZE) {
-      const idx = merged.findIndex((j) => j.id === oldestFresh)
-      merged = merged.filter((j, i) => i > idx || fresh.has(j.id))
-    } else {
-      merged = merged.filter((j) => fresh.has(j.id))
-    }
+    // 服务端按 ID（UUID v7，字符串序即时间序）倒序：新的一页覆盖 ID 不小于其最旧一条的范围，
+    // 范围内已不在返回结果里的任务不再符合筛选或已被删除；范围之外（更老的页）保持原样
+    const covered = (id: string): boolean => !full || (!!oldestFresh && id >= oldestFresh)
+    const merged = items.value
+      .map((j) => fresh.get(j.id) ?? j)
+      .filter((j) => fresh.has(j.id) || !covered(j.id))
     const stale = merged.filter((j) => isJobActive(j) && !fresh.has(j.id))
     const details = new Map<string, JobTaskDto>()
     const gone = new Set<string>()
@@ -130,12 +123,13 @@ export const useJobStore = defineStore('jobs', () => {
       return
     }
     // 详情请求期间删除的任务不再显示；筛选下状态已变的任务不再符合筛选，下次重新加载时体现
+    // 按 ID 倒序排回服务端顺序（新增的未必比已加载的更新）
     items.value = [
       ...added,
       ...merged
         .filter((j) => !deleted.has(j.id) && !gone.has(j.id))
         .map((j) => details.get(j.id) ?? j),
-    ]
+    ].sort((x, y) => (x.id < y.id ? 1 : x.id > y.id ? -1 : 0))
   }
 
   function setFilter(value: JobFilter): void {
