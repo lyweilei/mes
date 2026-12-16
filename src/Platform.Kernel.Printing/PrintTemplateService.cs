@@ -92,12 +92,12 @@ internal sealed class PrintTemplateService(
         return await db.ExecuteInTransactionAsync<Result<PrintTemplateDto>>(
             async token =>
             {
-                if (await DuplicateAsync(template, token).ConfigureAwait(false) is { } duplicate)
+                if (await DuplicateAsync(template.ObjectCode, template.Id, template.Name, token).ConfigureAwait(false) is { } duplicate)
                 {
                     return duplicate;
                 }
 
-                await DemoteOtherDefaultsAsync(template, now, userId, token).ConfigureAwait(false);
+                await DemoteOtherDefaultsAsync(template.ObjectCode, template.Id, template.IsDefault, now, userId, token).ConfigureAwait(false);
                 db.Templates.Add(template);
                 await db.SaveChangesAsync(token).ConfigureAwait(false);
                 return ToDto(template);
@@ -137,13 +137,14 @@ internal sealed class PrintTemplateService(
                         return invalid;
                     }
 
-                    template.Update(request.Name!, request.IsDefault == true, request.Layout!, now, userId);
-                    if (await DuplicateAsync(template, token).ConfigureAwait(false) is { } duplicate)
+                    if (await DuplicateAsync(template.ObjectCode, template.Id, request.Name!, token).ConfigureAwait(false) is { } duplicate)
                     {
                         return duplicate;
                     }
 
-                    await DemoteOtherDefaultsAsync(template, now, userId, token).ConfigureAwait(false);
+                    // 先把原默认模板降级并落库，再改本套：同一次保存里两者的执行顺序不确定，会撞唯一索引 ux_print_template_default
+                    await DemoteOtherDefaultsAsync(template.ObjectCode, template.Id, request.IsDefault == true, now, userId, token).ConfigureAwait(false);
+                    template.Update(request.Name!, request.IsDefault == true, request.Layout!, now, userId);
                     db.ExpectVersion(template, version);
                     await db.SaveChangesAsync(token).ConfigureAwait(false);
                     return ToDto(template);
@@ -203,27 +204,35 @@ internal sealed class PrintTemplateService(
         return errors.Count == 0 ? null : AppError.Validation(errors);
     }
 
-    private async Task<AppError?> DuplicateAsync(PrintTemplate template, CancellationToken cancellationToken)
+    private async Task<AppError?> DuplicateAsync(string objectCode, Guid id, string name, CancellationToken cancellationToken)
     {
         var exists = await db.Templates.AsNoTracking()
-            .AnyAsync(item => item.ObjectCode == template.ObjectCode && item.Id != template.Id && item.Name == template.Name, cancellationToken).ConfigureAwait(false);
-        return exists ? new AppError(PrintErrors.NameDuplicate, new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = template.Name }) : null;
+            .AnyAsync(item => item.ObjectCode == objectCode && item.Id != id && item.Name == name, cancellationToken).ConfigureAwait(false);
+        return exists ? new AppError(PrintErrors.NameDuplicate, new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = name }) : null;
     }
 
-    private async Task DemoteOtherDefaultsAsync(PrintTemplate template, DateTimeOffset now, Guid userId, CancellationToken cancellationToken)
+    /// <summary>把同对象下原默认模板降级并立即落库（调用方此时不能有待保存的本套改动）。</summary>
+    private async Task DemoteOtherDefaultsAsync(string objectCode, Guid id, bool becomesDefault, DateTimeOffset now, Guid userId, CancellationToken cancellationToken)
     {
-        if (!template.IsDefault)
+        if (!becomesDefault)
         {
             return;
         }
 
         var defaults = await db.Templates
-            .Where(item => item.ObjectCode == template.ObjectCode && item.Id != template.Id && item.IsDefault)
+            .Where(item => item.ObjectCode == objectCode && item.Id != id && item.IsDefault)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
+        if (defaults.Count == 0)
+        {
+            return;
+        }
+
         foreach (var other in defaults)
         {
             other.ClearDefault(now, userId);
         }
+
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<IReadOnlyList<PrintFieldDto>> FieldsOfAsync(string objectCode, CancellationToken cancellationToken)

@@ -34,6 +34,15 @@ public sealed class PrintIsolationSpec : TenantIsolationSpec
             list.ShouldNotContain(name);
             var same = await CreateTemplateAsync(other, name, cancellationToken);
             same.Id.ShouldNotBe(created.Id);
+
+            // 把被降级的旧模板重新设为默认：降级须先于升级落库，否则撞唯一索引 ux_print_template_default
+            var second = await CreateTemplateAsync(owner, UniqueName(), cancellationToken);
+            var current = JsonDocument.Parse(await owner.Http.GetStringAsync(new Uri($"/api/kernel/print/templates/{created.Id}", UriKind.Relative), cancellationToken)).RootElement;
+            current.GetProperty("isDefault").GetBoolean().ShouldBeFalse();
+            using var promote = await owner.SendAsync(HttpMethod.Put, $"/api/kernel/print/templates/{created.Id}", Body(name, current.GetProperty("version").GetInt64()), cancellationToken);
+            promote.StatusCode.ShouldBe(HttpStatusCode.OK);
+            var demoted = JsonDocument.Parse(await owner.Http.GetStringAsync(new Uri($"/api/kernel/print/templates/{second.Id}", UriKind.Relative), cancellationToken)).RootElement;
+            demoted.GetProperty("isDefault").GetBoolean().ShouldBeFalse();
         }),
 
         CrossTenantCase.NotFound("GET", Template, async (owner, cancellationToken) =>
