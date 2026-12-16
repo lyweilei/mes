@@ -49,6 +49,12 @@ const currentUserId = computed(() => shell.user?.userId ?? null)
 const asTask = (row: unknown): ApprovalTaskDto => row as ApprovalTaskDto
 const asInstance = (row: unknown): ApprovalInstanceSummaryDto => row as ApprovalInstanceSummaryDto
 
+/** 与后端 WithdrawAsync 一致：审批中或挂起、仍在首节点、且没有人处理过（列表只含本人发起的） */
+const canWithdraw = (row: ApprovalInstanceSummaryDto): boolean =>
+  (row.status === 'pending' || row.status === 'suspended') &&
+  row.currentNode === 0 &&
+  !row.hasProcessedTask
+
 const objectName = (code: string): string =>
   te(objectNameKey(code)) ? t(objectNameKey(code)) : code
 const recordText = (row: { objectCode: string; recordLabel?: string | null }): string =>
@@ -268,7 +274,7 @@ onMounted(() => void load('todo'))
         <el-table-column :label="t('common.label.actions')" width="100">
           <template #default="{ row }">
             <el-button
-              v-if="asInstance(row).status === 'pending'"
+              v-if="canWithdraw(asInstance(row))"
               link
               type="warning"
               data-action="withdraw"

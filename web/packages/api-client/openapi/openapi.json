@@ -14231,6 +14231,7 @@
           "status",
           "initiatorId",
           "currentNode",
+          "hasProcessedTask",
           "submittedAt"
         ],
         "type": "object",
@@ -14260,6 +14261,9 @@
           "currentNode": {
             "type": "integer",
             "format": "int32"
+          },
+          "hasProcessedTask": {
+            "type": "boolean"
           },
           "suspendReason": {
             "oneOf": [

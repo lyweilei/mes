@@ -101,6 +101,9 @@ public sealed record ApprovalInstanceSummaryDto
 
     public required int CurrentNode { get; init; }
 
+    /// <summary>当前是否已有人处理过任务（通过 / 驳回 / 转交）；与「当前节点为首节点」一起决定发起人能否撤回。</summary>
+    public required bool HasProcessedTask { get; init; }
+
     /// <summary>异常挂起的原因；未挂起为空。</summary>
     public ApprovalSuspendReasonDto? SuspendReason { get; init; }
 
