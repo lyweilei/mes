@@ -33,8 +33,15 @@ internal sealed partial class JobExecutor(
         // 认领：只有待执行的任务才会开始（已取消的跳过）；进程崩溃后 Hangfire 重新投递时任务仍是执行中，允许接着重新执行
         // 提交方可能在自己的事务里提交任务（加入外层事务，作业入队时行还没提交）：记录不存在时短暂等待，而不是当作已处理
         var claimed = await ClaimAsync(taskId, now, cancellationToken).ConfigureAwait(false);
-        for (var waited = 0; claimed is null && waited < MaxWaitForRow && !await ExistsAsync(taskId, cancellationToken).ConfigureAwait(false); waited++)
+        for (var waited = 0; claimed is null && waited < MaxWaitForRow; waited++)
         {
+            if (await ExistsAsync(taskId, cancellationToken).ConfigureAwait(false))
+            {
+                // 记录已可见：再认领一次（它可能恰好在上一次认领与存在检查之间提交）；仍认领不到才说明已取消 / 已结束
+                claimed = await ClaimAsync(taskId, now, cancellationToken).ConfigureAwait(false);
+                break;
+            }
+
             await Task.Delay(_rowPollInterval, cancellationToken).ConfigureAwait(false);
             claimed = await ClaimAsync(taskId, now, cancellationToken).ConfigureAwait(false);
         }
