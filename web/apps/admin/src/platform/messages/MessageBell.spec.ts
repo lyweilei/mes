@@ -9,6 +9,8 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { API_CLIENTS, type ApiClients } from '@/platform/api/api-clients'
 import { AUTH_SESSION } from '@/platform/auth/auth-context'
 
+import { useShellStore } from '@/platform/layout/shell.store'
+
 import MessageBell from './MessageBell.vue'
 import { MESSAGE_HUB_FACTORY, type MessageHubFactory, type MessageHubHandlers } from './message-hub'
 
@@ -118,6 +120,23 @@ describe('MessageBell', () => {
     item?.click()
     await flushPromises()
     expect(ctx.kernel.markMessageRead).toHaveBeenCalledWith('m1')
+    expect(ctx.router.currentRoute.value.path).toBe('/kernel/approval-center')
+    wrapper.unmount()
+  })
+
+  it('已经在目标页时点击消息，内容区重新挂载以刷新', async () => {
+    const ctx = setup()
+    const wrapper = await mountBell(ctx)
+    await ctx.router.push('/kernel/approval-center')
+    const shell = useShellStore()
+    const before = shell.viewNonce
+
+    await wrapper.find('.message-bell__button').trigger('click')
+    await flushPromises()
+    document.querySelector<HTMLElement>('.message-bell__item')?.click()
+    await flushPromises()
+
+    expect(shell.viewNonce).toBe(before + 1)
     expect(ctx.router.currentRoute.value.path).toBe('/kernel/approval-center')
     wrapper.unmount()
   })

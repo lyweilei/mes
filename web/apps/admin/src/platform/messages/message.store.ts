@@ -110,17 +110,16 @@ export const useMessageStore = defineStore('messages', () => {
     if (session !== sessionEpoch) {
       return
     }
-    // 请求期间可能已被「全部已读」或重新加载处理，只对仍未读的那条扣减
-    const current = items.value.find((m) => m.id === id)
-    if (!current || current.isRead) {
-      return
-    }
-    current.isRead = true
     countEpoch++
     readDuringLoad.add(id)
-    // 先本地减一让界面立即响应，随后以服务端为准校准：请求在途时到达的推送、其他并发的未读数刷新
-    // 都可能已经把这条算进（或没算进）计数，本地无法判断先后
-    unread.value = Math.max(0, unread.value - 1)
+    // 请求期间可能已被「全部已读」或重新加载处理（该条也可能已不在当前列表里，如被第一页替换）：
+    // 只对仍在列表里且未读的那条做本地处理；无论如何都以服务端未读数校准，
+    // 请求在途时到达的推送、其他并发的未读数刷新都可能已把这条算进（或没算进）计数
+    const current = items.value.find((m) => m.id === id)
+    if (current && !current.isRead) {
+      current.isRead = true
+      unread.value = Math.max(0, unread.value - 1)
+    }
     void refreshUnread(api).catch(() => undefined)
     if (filter.value === 'unread') {
       items.value = items.value.filter((m) => m.id !== id)

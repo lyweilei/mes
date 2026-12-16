@@ -78,7 +78,7 @@ onMounted(() => {
         <UserMenu :user="shell.user" @logout="logout" @profile="router.push({ name: 'profile' })" />
       </el-header>
       <el-main>
-        <router-view />
+        <router-view :key="shell.viewNonce" />
       </el-main>
     </el-container>
   </el-container>

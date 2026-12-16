@@ -11,6 +11,7 @@ import { inject } from 'vue'
 import { useApi } from '@/platform/api/api-clients'
 import { notifyError } from '@/platform/api/errors'
 import { useAuthSession } from '@/platform/auth/auth-context'
+import { useShellStore } from '@/platform/layout/shell.store'
 
 import { messageRoute } from './message-links'
 import { createMessageHubFactory, MESSAGE_HUB_FACTORY, type MessageHub } from './message-hub'
@@ -21,6 +22,7 @@ const api = useApi()
 const router = useRouter()
 const session = useAuthSession()
 const store = useMessageStore()
+const shell = useShellStore()
 const hubFactory =
   inject(MESSAGE_HUB_FACTORY, null) ??
   (session.getAccessToken ? createMessageHubFactory(session.getAccessToken) : null)
@@ -79,7 +81,12 @@ async function activate(message: NotificationDto): Promise<void> {
   }
   if (route) {
     open.value = false
-    await router.push(route)
+    if (router.currentRoute.value.path === route) {
+      // 已经在目标页：路由不变，页面不会自己刷新，让内容区重新挂载以载入新单据
+      shell.reloadView()
+    } else {
+      await router.push(route)
+    }
   }
 }
 

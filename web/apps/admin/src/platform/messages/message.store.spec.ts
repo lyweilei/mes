@@ -318,6 +318,32 @@ describe('message store', () => {
     expect(store.unread).toBe(1)
   })
 
+  it('已读的消息已不在当前列表（被第一页替换）时，仍以服务端校准未读数', async () => {
+    const api = makeApi({
+      listMessages: vi.fn(() => Promise.resolve([msg('first')])),
+      getUnreadMessageCount: vi.fn(() => Promise.resolve({ count: 4 })),
+    })
+    const store = useMessageStore()
+    await store.reload(api)
+    store.unread = 5
+
+    await store.markRead(api, 'gone')
+    expect(api.markMessageRead).not.toHaveBeenCalled()
+    // 不在列表里的 id 本就不会发请求；在途期间被替换的场景：先在列表里，请求期间列表被换掉
+    let resolve!: () => void
+    const api2 = makeApi({
+      listMessages: vi.fn(() => Promise.resolve([msg('x'), msg('y')])),
+      markMessageRead: vi.fn(() => new Promise<void>((r) => (resolve = r))),
+      getUnreadMessageCount: vi.fn(() => Promise.resolve({ count: 1 })),
+    })
+    await store.reload(api2)
+    const reading = store.markRead(api2, 'y')
+    store.items = [msg('x')]
+    resolve()
+    await reading
+    await vi.waitFor(() => expect(store.unread).toBe(1))
+  })
+
   it('reset 使在途的未读数请求失效', async () => {
     let resolve!: (v: { count: number }) => void
     const api = makeApi({
