@@ -12,6 +12,8 @@ export default defineModule({
     'basedata.material.list': () => import('./pages/MaterialListPage.vue'),
     // FE-210：路由 /basedata/bom
     'basedata.bom.list': () => import('./pages/BomListPage.vue'),
+    // FE-209：路由 /basedata/routing
+    'basedata.routing.list': () => import('./pages/RoutingListPage.vue'),
     // FE-208：路由 /basedata/defect-item、/basedata/process
     'basedata.defect_item.list': () => import('./pages/DefectItemListPage.vue'),
     'basedata.process.list': () => import('./pages/ProcessListPage.vue'),
