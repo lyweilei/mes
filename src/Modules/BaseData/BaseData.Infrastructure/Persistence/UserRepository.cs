@@ -27,6 +27,26 @@ internal sealed class UserRepository(BaseDataDbContext db, ITenantContext tenant
         await db.Database.ExecuteSqlAsync($"select pg_advisory_xact_lock(hashtextextended({key}, 0))", cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task<(IReadOnlyList<UserLookupRef> Items, long Total)> LookupAsync(string? keyword, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var query = db.Users.AsNoTracking().Where(user => user.IsEnabled);
+        if (LikePattern.For(keyword) is { } pattern)
+        {
+            query = query.Where(user =>
+                EF.Functions.ILike(user.Name, pattern, LikePattern.Escape)
+                || EF.Functions.ILike(user.Account, pattern, LikePattern.Escape));
+        }
+
+        var total = await query.LongCountAsync(cancellationToken).ConfigureAwait(false);
+        var items = await query.OrderBy(user => user.Account).Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(user => new UserLookupRef(user.Id, user.Account, user.Name)).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return (items, total);
+    }
+
+    public async Task<IReadOnlyList<UserNameRef>> FindNamesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        await db.Users.AsNoTracking().Where(user => ids.Contains(user.Id))
+            .Select(user => new UserNameRef(user.Id, user.Name)).ToListAsync(cancellationToken).ConfigureAwait(false);
+
     public async Task<Guid?> FindTenantAdminIdAsync(CancellationToken cancellationToken) =>
         await db.Users.AsNoTracking().Where(user => user.IsTenantAdmin).Select(user => (Guid?)user.Id).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
 

@@ -32,6 +32,26 @@ public sealed class DepartmentService(
         return new DepartmentListResponse { Items = [.. departments.Where(department => visible(department.Id)).Select(ToDto)] };
     }
 
+    /// <summary>
+    /// 当前用户所属的启用部门。只按令牌中的用户取自己的归属，不受部门数据范围影响（这是用户自己的信息，
+    /// 不要求部门查看权限）；已停用的部门不返回。
+    /// </summary>
+    public async Task<Result<MyDepartmentListResponse>> ListMineAsync(CancellationToken cancellationToken)
+    {
+        if (RequireUser() is { } unauthorized)
+        {
+            return unauthorized;
+        }
+
+        var mine = await organization.GetUserDepartmentIdsAsync(tenantContext.UserId!.Value, cancellationToken).ConfigureAwait(false); // RequireUser 已确认
+        var departments = await repository.ExecuteInTransactionAsync(repository.ListAsync, cancellationToken).ConfigureAwait(false);
+        return new MyDepartmentListResponse
+        {
+            Items = [.. departments.Where(department => department.IsEnabled && mine.Contains(department.Id))
+                .Select(department => new MyDepartmentDto { Id = department.Id, Code = department.Code, Name = department.Name })],
+        };
+    }
+
     public async Task<Result<DepartmentDto>> GetAsync(Guid id, CancellationToken cancellationToken)
     {
         if (!tenantContext.IsResolved)

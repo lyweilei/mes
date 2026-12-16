@@ -13,7 +13,9 @@ import { fetchListSchema } from '@/platform/api/schemas'
 import RecordChangeDrawer from '@/platform/audit/RecordChangeDrawer.vue'
 import SfTable from '@/platform/schema-table/SfTable.vue'
 import { createActionsCache } from '@/platform/workflow/state-actions'
+import DepartmentPickDialog from '@/platform/workflow/DepartmentPickDialog.vue'
 import SfStatusActions from '@/platform/workflow/SfStatusActions.vue'
+import { useSubmitWithDepartment } from '@/platform/workflow/useSubmitWithDepartment'
 
 import BomExpandDrawer from '../components/BomExpandDrawer.vue'
 import BomFormDialog from '../components/BomFormDialog.vue'
@@ -22,6 +24,7 @@ import { BOM_OBJECT, BOM_STATUS, bomListSource } from './bom-api'
 
 const { t } = useI18n()
 const api = useApi()
+const departmentPick = useSubmitWithDepartment()
 const { query } = bomListSource(api)
 const views = listViewSource(api, BOM_OBJECT)
 /** 动作按「对象 + 行状态」取并缓存：接口按状态而非按记录返回，缓存 key 与响应天然一致 */
@@ -100,9 +103,13 @@ async function confirmAction(
 }
 
 /** 执行一个会改变 BOM 的操作：成功提示并刷新列表，失败按错误码提示 */
-async function run(task: () => Promise<string>): Promise<void> {
+async function run(task: () => Promise<string | null>): Promise<void> {
   try {
-    ElMessage.success(await task())
+    const message = await task()
+    if (message === null) {
+      return // 用户取消了选择，不提示也不刷新
+    }
+    ElMessage.success(message)
     await table.value?.reload()
   } catch (error) {
     notifyError(error, t)
@@ -121,7 +128,14 @@ async function remove(row: RecordData): Promise<void> {
 async function submit(row: RecordData): Promise<void> {
   if (await confirmAction('ui.basedata.bom.confirm.submit', row)) {
     await run(async () => {
-      const result = await api.basedata.submitBom(row.id)
+      const result = await departmentPick.submit((departmentId) =>
+        departmentId
+          ? api.basedata.submitBom(row.id, { departmentId })
+          : api.basedata.submitBom(row.id),
+      )
+      if (result === null) {
+        return null
+      }
       return t(
         result.status === BOM_STATUS.active
           ? 'ui.basedata.bom.message.activated'
@@ -240,6 +254,11 @@ void loadSchema()
       v-model:open="whereUsedOpen"
       :material-id="whereUsedMaterial"
       :material-label="whereUsedLabel"
+    />
+    <DepartmentPickDialog
+      :open="departmentPick.open.value"
+      :options="departmentPick.options.value"
+      @choose="departmentPick.choose"
     />
     <RecordChangeDrawer
       v-model:open="historyOpen"

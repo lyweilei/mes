@@ -13,6 +13,9 @@ public static class KernelMenus
 
     public const string Approval = "kernel.approval";
 
+    /// <summary>审批办理（我的待办 / 已办 / 发起），登录即可见；是否有权办理由后端按待办归属判断。</summary>
+    public const string ApprovalCenter = "kernel.approval_center";
+
     public const string Audit = "kernel.audit";
 
     public const string Field = "kernel.field";
@@ -26,6 +29,7 @@ public static class KernelMenus
         new(Role, Root, "/kernel/role", KernelPermissions.RoleView, 10),
         new(Numbering, Root, "/kernel/numbering", KernelPermissions.NumberingView, 20),
         new(Approval, Root, "/kernel/approval", KernelPermissions.ApprovalView, 25),
+        new(ApprovalCenter, Root, "/kernel/approval-center", null, 22),
         new(Audit, Root, "/kernel/audit", KernelPermissions.AuditView, 30),
         new(Field, Root, "/kernel/field", KernelPermissions.FieldManage, 40),
         new(Form, Root, "/kernel/form", KernelPermissions.FormManage, 50),

@@ -49,3 +49,19 @@ public sealed record DepartmentListResponse
 {
     public required IReadOnlyList<DepartmentDto> Items { get; init; }
 }
+
+/// <summary>当前用户所属的部门（只含启用的），供「提交审批时选部门」等场景使用。</summary>
+public sealed record MyDepartmentDto
+{
+    public required Guid Id { get; init; }
+
+    public required string Code { get; init; }
+
+    public required string Name { get; init; }
+}
+
+/// <summary>当前用户所属的启用部门（按编码排序）。</summary>
+public sealed record MyDepartmentListResponse
+{
+    public required IReadOnlyList<MyDepartmentDto> Items { get; init; }
+}

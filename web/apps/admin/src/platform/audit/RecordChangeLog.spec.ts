@@ -39,7 +39,9 @@ function setup(items: AuditLogDto[] = [log]) {
         ]),
       ),
     },
-    basedata: { getUser: vi.fn(() => Promise.resolve({ id: 'u1', name: '张三' })) },
+    basedata: {
+      getUserNames: vi.fn(() => Promise.resolve({ items: [{ id: 'u1', name: '张三' }] })),
+    },
   }
   const wrapper = mount(RecordChangeLog, {
     props: { objectCode: 'basedata.material', recordId: 'r1' },
@@ -73,7 +75,7 @@ describe('RecordChangeLog', () => {
     expect(empty.wrapper.text()).toContain(t('ui.kernel.audit.empty'))
 
     const unknown = setup()
-    unknown.api.basedata.getUser.mockRejectedValue(new Error('404'))
+    unknown.api.basedata.getUserNames.mockResolvedValue({ items: [] })
     await flushPromises()
     // 第二个组件已在 setup 内发起请求，需要等待其完成
     await new Promise((resolve) => setTimeout(resolve, 0))
