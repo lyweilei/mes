@@ -10,6 +10,7 @@ public sealed class UserIsolationSpec : TenantIsolationSpec
     private const string Users = "/api/basedata/users";
     private const string User = "/api/basedata/users/{id:guid}";
     private const string UserLookup = "/api/basedata/users/lookup";
+    private const string UserNames = "/api/basedata/users/names";
 
     public override IEnumerable<CrossTenantCase> Cases =>
     [
@@ -63,6 +64,12 @@ public sealed class UserIsolationSpec : TenantIsolationSpec
         {
             var created = await CreateAsync(owner, UniqueAccount(), UniquePhone(), cancellationToken);
             return new CrossTenantRequest(UserLookup, Marker: created.Account);
+        }),
+
+        CrossTenantCase.NotListed("GET", UserNames, async (owner, cancellationToken) =>
+        {
+            var created = await CreateAsync(owner, UniqueAccount(), UniquePhone(), cancellationToken);
+            return new CrossTenantRequest($"{UserNames}?ids={created.Id}", Marker: "用户-" + created.Account);
         }),
 
         CrossTenantCase.NotFound("GET", User, async (owner, cancellationToken) =>

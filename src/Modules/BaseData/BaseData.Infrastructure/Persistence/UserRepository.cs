@@ -43,6 +43,10 @@ internal sealed class UserRepository(BaseDataDbContext db, ITenantContext tenant
         return (items, total);
     }
 
+    public async Task<IReadOnlyList<UserNameRef>> FindNamesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        await db.Users.AsNoTracking().Where(user => ids.Contains(user.Id))
+            .Select(user => new UserNameRef(user.Id, user.Name)).ToListAsync(cancellationToken).ConfigureAwait(false);
+
     public async Task<Guid?> FindTenantAdminIdAsync(CancellationToken cancellationToken) =>
         await db.Users.AsNoTracking().Where(user => user.IsTenantAdmin).Select(user => (Guid?)user.Id).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
 
