@@ -244,7 +244,15 @@ internal static partial class PrintLayoutValidator
         }
 
         CheckTemplateText(errors, $"{path}.text", element.Text);
+        if (element.BarcodeFormat == PrintBarcodeFormats.Code128 && element.ShowText == true && element.Height is { } height
+            && height - PrintPdfRenderer.CaptionHeightMm(element) < MinBarHeight)
+        {
+            // 条码与文字挤在同一高度内，放不下会让版面计算失败
+            errors.Add(FieldError.Validation($"{path}.height", "validation.min", Args("min", Math.Ceiling(PrintPdfRenderer.CaptionHeightMm(element) + MinBarHeight))));
+        }
     }
+
+    private const double MinBarHeight = 3;
 
     private static long CheckImage(List<FieldError> errors, string path, PrintElement element)
     {

@@ -96,6 +96,15 @@ public sealed class PrintLayoutValidatorTests
         Image("data:image/png;base64," + Pixel).ShouldBeEmpty();
     }
 
+    [Theory]
+    [InlineData(2, false, true)]
+    [InlineData(2, true, false)]
+    [InlineData(6, true, false)]
+    [InlineData(12, true, true)]
+    public void Code128_CaptionNeedsRoom(double height, bool showText, bool valid) =>
+        Fields(Layout(null, new PrintElement { Id = "b", Type = PrintElementTypes.Barcode, Band = PrintBands.Body, X = 0, Y = 0, Width = 40, Height = height, BarcodeFormat = PrintBarcodeFormats.Code128, Text = "{{code}}", ShowText = showText }))
+            .ShouldBe(valid ? [] : ["elements[0].height"]);
+
     [Fact]
     public void Image_SignatureOnlyButUndecodable_Rejected() =>
         Image("data:image/png;base64," + Convert.ToBase64String([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0])).ShouldBe(["elements[0].imageData"]);

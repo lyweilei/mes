@@ -204,8 +204,11 @@ internal sealed class PrintPdfRenderer(IOptions<PrintOptions> options)
     internal static double BarHeightMm(PrintElement element)
     {
         var height = element.Height ?? 10;
-        return element.ShowText == true ? Math.Max(height - ((element.FontSize ?? 8) * 0.3528 * 1.3), height * 0.3) : height;
+        return element.ShowText == true ? Math.Max(height - CaptionHeightMm(element), height * 0.3) : height;
     }
+
+    /// <summary>条码下方可读文字占用的高度（字号 × 1.3，磅换毫米）。</summary>
+    internal static double CaptionHeightMm(PrintElement element) => (element.FontSize ?? 8) * 0.3528 * 1.3;
 
     private static void DrawLine(IContainer box, PrintElement element)
     {
