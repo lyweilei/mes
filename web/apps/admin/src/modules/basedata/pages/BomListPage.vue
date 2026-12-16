@@ -22,14 +22,10 @@ import { BOM_OBJECT, BOM_STATUS, bomListSource } from './bom-api'
 
 const { t } = useI18n()
 const api = useApi()
-const { query: rawQuery } = bomListSource(api)
+const { query } = bomListSource(api)
 const views = listViewSource(api, BOM_OBJECT)
+/** 动作按「对象 + 行状态」取并缓存：接口按状态而非按记录返回，缓存 key 与响应天然一致 */
 const actionsCache = createActionsCache()
-/** 每次查询列表都丢弃动作缓存：状态可能已被他人改变，避免把旧状态的动作清单继续共享给其他行 */
-const query: typeof rawQuery = (request) => {
-  actionsCache.clear()
-  return rawQuery(request)
-}
 const table = useTemplateRef<InstanceType<typeof SfTable>>('table')
 
 const schema = shallowRef<ListSchema | null>(null)
@@ -194,7 +190,9 @@ void loadSchema()
           :state="statusOf(row)"
           :load="
             () =>
-              actionsCache.load(BOM_OBJECT, statusOf(row), () => api.basedata.getBomActions(row.id))
+              actionsCache.load(BOM_OBJECT, statusOf(row), () =>
+                api.basedata.getBomActionsByStatus(statusOf(row)),
+              )
           "
           :handled="['submit', 'deactivate']"
           :dangerous="['deactivate']"

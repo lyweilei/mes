@@ -487,6 +487,21 @@ public class RoutingApiTests(BaseDataHostFixture fixture)
     }
 
     [Fact]
+    public async Task ActionsByStatus_DoNotDependOnAnyRecord()
+    {
+        using var client = NewClient();
+
+        (await client.GetFromJsonAsync<JsonArray>($"{Routings}/actions?status=draft", CancellationToken))!
+            .Select(action => action!["action"]!.GetValue<string>()).ShouldBe(["submit"]);
+        (await client.GetFromJsonAsync<JsonArray>($"{Routings}/actions?status=active", CancellationToken))!
+            .Select(action => action!["action"]!.GetValue<string>()).ShouldBe(["deactivate"]);
+        (await client.GetFromJsonAsync<JsonArray>($"{Routings}/actions?status=no_such_state", CancellationToken))!.ShouldBeEmpty();
+
+        using var missing = await client.GetAsync($"{Routings}/actions", CancellationToken);
+        missing.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+    }
+
+    [Fact]
     public async Task FormSchema_DescribesBothSubTables_AndTheComputedColumnIsReadOnly()
     {
         using var client = NewClient();
