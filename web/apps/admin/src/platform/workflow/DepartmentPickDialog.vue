@@ -1,10 +1,10 @@
 <script setup lang="ts">
 // 多部门用户提交审批时选择发起部门（FE-206）；配合 useSubmitWithDepartment。
-import type { DepartmentDto } from '@mes/api-client'
+import type { MyDepartmentDto } from '@mes/api-client'
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-const props = defineProps<{ open: boolean; options: readonly DepartmentDto[] }>()
+const props = defineProps<{ open: boolean; options: readonly MyDepartmentDto[] }>()
 const emit = defineEmits<{ choose: [id: string | null] }>()
 
 const { t } = useI18n()

@@ -26,6 +26,13 @@ internal static class DepartmentEndpoints
             .WithSummary("部门列表（全部部门，平铺；按 parentId 组树）")
             .Produces<DepartmentListResponse>();
 
+        endpoints.MapGet("/me/departments", async (DepartmentService service, CancellationToken cancellationToken) =>
+            (await service.ListMineAsync(cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequireAuthorization()
+            .WithName("ListMyDepartments")
+            .WithSummary("当前用户所属的启用部门（只要登录，不要求部门查看权限）")
+            .Produces<MyDepartmentListResponse>();
+
         endpoints.MapGet(Item, async (Guid id, DepartmentService service, CancellationToken cancellationToken) =>
             (await service.GetAsync(id, cancellationToken).ConfigureAwait(false)).ToHttpResult())
             .RequirePermission(BaseDataPermissions.DepartmentView)

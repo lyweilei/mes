@@ -9,6 +9,7 @@ public sealed class DepartmentIsolationSpec : TenantIsolationSpec
 {
     private const string Departments = "/api/basedata/departments";
     private const string Department = "/api/basedata/departments/{id:guid}";
+    private const string MyDepartments = "/api/basedata/me/departments";
 
     public override IEnumerable<CrossTenantCase> Cases =>
     [
@@ -29,6 +30,23 @@ public sealed class DepartmentIsolationSpec : TenantIsolationSpec
             // 编码唯一性按租户判定：其他租户可使用同一编码
             var sameCode = await CreateAsync(other, code, parentId: null, cancellationToken);
             sameCode.Id.ShouldNotBe(created.Id);
+        }),
+
+        // 「我所属的部门」只由令牌里的租户与用户决定，不接收资源标识；这里验证其他租户中的部门 / 用户归属不会出现在本租户的响应里
+        CrossTenantCase.Custom("GET", MyDepartments, async (owner, other, cancellationToken) =>
+        {
+            var created = await CreateAsync(owner, UniqueCode(), parentId: null, cancellationToken);
+            await owner.PostAsync<JsonElement>(
+                "/api/basedata/users",
+                new { account = "u-" + UniqueCode(), name = "成员", phone = "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999), departmentIds = new[] { created.Id } },
+                cancellationToken);
+
+            foreach (var client in new[] { owner, other })
+            {
+                var mine = await client.GetAsync<JsonElement>(MyDepartments, cancellationToken);
+                mine.GetProperty("items").EnumerateArray()
+                    .Any(item => item.GetProperty("id").GetGuid() == created.Id).ShouldBeFalse("令牌用户不属于该部门，不应列出");
+            }
         }),
 
         CrossTenantCase.NotListed("GET", Departments, async (owner, cancellationToken) =>
