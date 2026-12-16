@@ -17,6 +17,9 @@ public interface IRoutingRepository
     /// <summary>按 ID 取工艺路线（含适用物料与工序行，已跟踪）；不存在或属于其他租户返回 <see langword="null"/>。</summary>
     Task<Routing?> FindAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>同一版本链的全部版本（含适用物料与工序行，未跟踪）。</summary>
+    Task<IReadOnlyList<Routing>> FindByLineageAsync(Guid lineageId, CancellationToken cancellationToken);
+
     Task<bool> CodeExistsAsync(string code, CancellationToken cancellationToken);
 
     /// <summary>同一版本链下该版本号是否已被占用（<paramref name="exceptRoutingId"/> 自己除外）。</summary>

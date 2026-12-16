@@ -6,10 +6,8 @@ import { useI18n } from 'vue-i18n'
 import { useApi } from '@/platform/api/api-clients'
 import { notifyError } from '@/platform/api/errors'
 
-import { routingVersionsRequest } from '../pages/routing-api'
-
-/** 版本列表（F-B05）：与所选路线同名的全部版本，标出状态与生效日期；新建版本在列表页的行操作里 */
-const props = defineProps<{ name: string | null }>()
+/** 版本列表（F-B05）：所选路线所在版本链的全部版本（后端按版本链返回），标出状态与生效日期；新建版本在列表页的行操作里 */
+const props = defineProps<{ routingId: string | null; routingCode: string }>()
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ view: [row: RecordData] }>()
 
@@ -23,14 +21,14 @@ let sequence = 0
 async function load(): Promise<void> {
   const current = ++sequence
   rows.value = []
-  if (props.name === null) {
+  if (props.routingId === null) {
     return
   }
   loading.value = true
   try {
-    const response = await api.basedata.queryRoutings(routingVersionsRequest(props.name))
+    const items = await api.basedata.getRoutingVersions(props.routingId)
     if (current === sequence) {
-      rows.value = response.items
+      rows.value = items
     }
   } catch (error) {
     if (current === sequence) {
@@ -46,7 +44,7 @@ async function load(): Promise<void> {
 const text = (row: RecordData, key: string): string => String(row.values[key] ?? '')
 
 watch(
-  () => [open.value, props.name] as const,
+  () => [open.value, props.routingId] as const,
   ([visible]) => {
     if (visible) {
       void load()
@@ -59,7 +57,7 @@ watch(
 <template>
   <el-drawer
     v-model="open"
-    :title="t('ui.basedata.routing.versions.title', { name: name ?? '' })"
+    :title="t('ui.basedata.routing.versions.title', { code: routingCode })"
     size="640px"
     destroy-on-close
   >

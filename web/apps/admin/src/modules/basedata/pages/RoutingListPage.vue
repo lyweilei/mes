@@ -30,7 +30,8 @@ const formOpen = ref(false)
 const formMode = ref<FormMode>('create')
 const editingId = ref<string | null>(null)
 const versionsOpen = ref(false)
-const versionsName = ref<string | null>(null)
+const versionsId = ref<string | null>(null)
+const versionsCode = ref('')
 const historyOpen = ref(false)
 const historyId = ref<string | null>(null)
 
@@ -58,7 +59,8 @@ function openForm(mode: FormMode, row?: RecordData): void {
 }
 
 function openVersions(row: RecordData): void {
-  versionsName.value = String(row.values.name ?? '')
+  versionsId.value = row.id
+  versionsCode.value = codeOf(row)
   versionsOpen.value = true
 }
 
@@ -222,7 +224,12 @@ void loadSchema()
       :mode="formMode"
       @saved="table?.reload()"
     />
-    <RoutingVersionsDrawer v-model:open="versionsOpen" :name="versionsName" @view="viewVersion" />
+    <RoutingVersionsDrawer
+      v-model:open="versionsOpen"
+      :routing-id="versionsId"
+      :routing-code="versionsCode"
+      @view="viewVersion"
+    />
     <RecordChangeDrawer
       v-model:open="historyOpen"
       :object-code="ROUTING_OBJECT"

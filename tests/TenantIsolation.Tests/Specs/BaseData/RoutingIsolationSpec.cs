@@ -101,6 +101,12 @@ public sealed class RoutingIsolationSpec : TenantIsolationSpec
             return new CrossTenantRequest($"{Routings}/{created.Id}/deactivate", new { });
         }),
 
+        CrossTenantCase.NotFound("GET", Versions, async (owner, cancellationToken) =>
+        {
+            var created = await CreateAsync(owner, cancellationToken, activate: true);
+            return new CrossTenantRequest($"{Routings}/{created.Id}/versions", Marker: created.Code);
+        }),
+
         CrossTenantCase.NotFound("POST", Versions, async (owner, cancellationToken) =>
         {
             var created = await CreateAsync(owner, cancellationToken, activate: true);

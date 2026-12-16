@@ -49,6 +49,7 @@ function fakeApi(rows: RecordData[]) {
       queryRoutings: vi.fn(() =>
         Promise.resolve({ items: rows, total: rows.length, page: 1, pageSize: 20 }),
       ),
+      getRoutingVersions: vi.fn(() => Promise.resolve([row('a1', 'active')])),
       getRouting: vi.fn(() => Promise.resolve(row('a1', 'active'))),
       deleteRouting: vi.fn(() => Promise.resolve()),
       submitRouting: vi.fn(() => Promise.resolve({ status: 'in_review' })),
@@ -180,18 +181,13 @@ describe('RoutingListPage', () => {
     expect(api.basedata.createRoutingVersion).toHaveBeenCalledWith('a1')
   })
 
-  it('版本列表按路线名称取同名版本', async () => {
+  it('版本列表按所选路线的版本链取数', async () => {
     const api = fakeApi([row('a1', 'active')])
     mountPage(api)
     await settle()
     click(t('ui.basedata.routing.action.versions'))
     await settle()
-    const calls = api.basedata.queryRoutings.mock.calls as unknown as [
-      { filters: unknown; sort: unknown },
-    ][]
-    const last = calls[calls.length - 1]![0]
-    expect(last.filters).toEqual([{ field: 'name', operator: 'eq', value: '壳体加工' }])
-    expect(last.sort).toEqual([{ field: 'versionNo', direction: 'desc' }])
+    expect(api.basedata.getRoutingVersions).toHaveBeenCalledWith('a1')
     expect(document.body.textContent).toContain('RT-a1')
   })
 

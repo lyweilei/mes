@@ -18,6 +18,12 @@ internal sealed class RoutingRepository(BaseDataDbContext db) : IRoutingReposito
     public Task<Routing?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         db.Routings.Include(routing => routing.Materials).Include(routing => routing.Steps).AsSplitQuery().SingleOrDefaultAsync(routing => routing.Id == id, cancellationToken);
 
+    public async Task<IReadOnlyList<Routing>> FindByLineageAsync(Guid lineageId, CancellationToken cancellationToken) =>
+        await db.Routings.AsNoTracking().Include(routing => routing.Materials).Include(routing => routing.Steps).AsSplitQuery()
+            .Where(routing => routing.LineageId == lineageId)
+            .OrderByDescending(routing => routing.CreatedAt).ThenByDescending(routing => routing.Id)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
     public Task<bool> CodeExistsAsync(string code, CancellationToken cancellationToken) =>
         db.Routings.AnyAsync(routing => routing.Code == code, cancellationToken);
 

@@ -317,7 +317,7 @@
   "ui.basedata.routing.tab.steps": "工序",
   "ui.basedata.routing.title": "工艺路线",
   "ui.basedata.routing.versions.empty": "没有版本",
-  "ui.basedata.routing.versions.title": "版本列表 - {name}",
+  "ui.basedata.routing.versions.title": "版本列表 - {code}",
   "ui.basedata.unit.column.code": "单位编码",
   "ui.basedata.unit.column.name": "单位名称",
   "ui.basedata.unit.column.rounding": "取舍规则",
