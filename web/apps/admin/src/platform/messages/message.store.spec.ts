@@ -1,0 +1,125 @@
+import type { NotificationDto } from '@mes/api-client'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { MESSAGE_PAGE_SIZE, useMessageStore, type MessageApi } from './message.store'
+
+const msg = (id: string, isRead = false): NotificationDto => ({
+  id,
+  titleKey: 'ui.kernel.notification.approval_todo.title',
+  args: {},
+  category: 'approval',
+  createdAt: '2026-12-16T08:00:00Z',
+  isRead,
+})
+
+function makeApi(overrides: Partial<MessageApi> = {}): MessageApi {
+  return {
+    listMessages: vi.fn(() => Promise.resolve([])),
+    getUnreadMessageCount: vi.fn(() => Promise.resolve({ count: 3 })),
+    markMessageRead: vi.fn(() => Promise.resolve()),
+    markAllMessagesRead: vi.fn(() => Promise.resolve()),
+    ...overrides,
+  }
+}
+
+describe('message store', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
+  it('读取未读数', async () => {
+    const store = useMessageStore()
+    await store.refreshUnread(makeApi())
+    expect(store.unread).toBe(3)
+  })
+
+  it('满一页时可继续加载，按最后一条的 ID 翻页并去重；不满一页即结束', async () => {
+    const first = Array.from({ length: MESSAGE_PAGE_SIZE }, (_, i) => msg(`m${i}`))
+    const listMessages = vi
+      .fn()
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce([msg('m19'), msg('older')])
+    const api = makeApi({ listMessages })
+    const store = useMessageStore()
+
+    await store.reload(api)
+    expect(store.finished).toBe(false)
+    await store.loadMore(api)
+
+    expect(listMessages).toHaveBeenLastCalledWith(false, MESSAGE_PAGE_SIZE, 'm19')
+    expect(store.items.map((m) => m.id)).toHaveLength(MESSAGE_PAGE_SIZE + 1)
+    expect(store.finished).toBe(true)
+    await store.loadMore(api)
+    expect(listMessages).toHaveBeenCalledTimes(2)
+  })
+
+  it('标记已读：本地置已读、未读数减一；已读的不再请求', async () => {
+    const api = makeApi({ listMessages: vi.fn(() => Promise.resolve([msg('a'), msg('b', true)])) })
+    const store = useMessageStore()
+    await store.reload(api)
+    await store.refreshUnread(api)
+
+    await store.markRead(api, 'a')
+    await store.markRead(api, 'a')
+    await store.markRead(api, 'b')
+
+    expect(api.markMessageRead).toHaveBeenCalledTimes(1)
+    expect(store.items[0]?.isRead).toBe(true)
+    expect(store.unread).toBe(2)
+  })
+
+  it('未读筛选下标记已读后该条移出列表', async () => {
+    const api = makeApi({ listMessages: vi.fn(() => Promise.resolve([msg('a')])) })
+    const store = useMessageStore()
+    store.setFilter('unread')
+    await store.reload(api)
+    expect(api.listMessages).toHaveBeenCalledWith(true, MESSAGE_PAGE_SIZE, undefined)
+
+    await store.markRead(api, 'a')
+    expect(store.items).toHaveLength(0)
+  })
+
+  it('标记失败不改本地状态', async () => {
+    const api = makeApi({
+      listMessages: vi.fn(() => Promise.resolve([msg('a')])),
+      markMessageRead: vi.fn(() => Promise.reject(new Error('x'))),
+    })
+    const store = useMessageStore()
+    await store.reload(api)
+    await store.refreshUnread(api)
+
+    await expect(store.markRead(api, 'a')).rejects.toThrow()
+    expect(store.items[0]?.isRead).toBe(false)
+    expect(store.unread).toBe(3)
+  })
+
+  it('全部已读', async () => {
+    const api = makeApi({ listMessages: vi.fn(() => Promise.resolve([msg('a'), msg('b')])) })
+    const store = useMessageStore()
+    await store.reload(api)
+    await store.refreshUnread(api)
+
+    await store.markAllRead(api)
+    expect(store.items.every((m) => m.isRead)).toBe(true)
+    expect(store.unread).toBe(0)
+  })
+
+  it('实时推送：新消息置顶、未读数取服务端值、重复推送不重复插入', () => {
+    const store = useMessageStore()
+    store.receive({ notification: msg('n1'), unreadCount: 5 })
+    store.receive({ notification: msg('n2'), unreadCount: 6 })
+    store.receive({ notification: msg('n2'), unreadCount: 6 })
+
+    expect(store.items.map((m) => m.id)).toEqual(['n2', 'n1'])
+    expect(store.unread).toBe(6)
+  })
+
+  it('reset 清空全部状态', () => {
+    const store = useMessageStore()
+    store.receive({ notification: msg('n1'), unreadCount: 5 })
+    store.setFilter('unread')
+    store.reset()
+    expect(store.items).toEqual([])
+    expect(store.unread).toBe(0)
+    expect(store.filter).toBe('all')
+  })
+})

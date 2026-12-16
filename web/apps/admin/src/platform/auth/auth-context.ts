@@ -2,7 +2,8 @@ import type { AuthSession } from '@mes/shared'
 import { inject, type InjectionKey } from 'vue'
 
 /** 组件用到的会话能力（登录、退出） */
-export type AuthSessionApi = Pick<AuthSession, 'isAuthenticated' | 'signIn' | 'signOut'>
+export type AuthSessionApi = Pick<AuthSession, 'isAuthenticated' | 'signIn' | 'signOut'> &
+  Partial<Pick<AuthSession, 'getAccessToken'>>
 
 export const AUTH_SESSION: InjectionKey<AuthSessionApi> = Symbol('auth-session')
 
