@@ -30,7 +30,7 @@ public static class KernelPermissions
     /// <summary>配置通知规则。</summary>
     public const string NotificationRuleManage = "kernel.notification_rule.manage";
 
-    /// <summary>查看全部审批流程与进度（办理人与发起人不需要此权限就能看自己的）。</summary>
+    /// <summary>查看全部审批流程与进度（办理人与发起人不需要此权限就能看自己的；持有 manage 的人同样可看全部）。</summary>
     public const string ApprovalView = "kernel.approval.view";
 
     /// <summary>配置审批流与租户开关；处理异常挂起的流程（BE-207）。</summary>
