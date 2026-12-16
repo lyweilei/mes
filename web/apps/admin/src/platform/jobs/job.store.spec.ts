@@ -115,4 +115,15 @@ describe('job store', () => {
     expect(store.items.find((j) => j.id === 'old')?.status).toBe('succeeded')
     expect(store.hasActive).toBe(false)
   })
+
+  it('刷新的一页与已加载列表没有交集时，以最新一页重新开始分页', async () => {
+    const full = Array.from({ length: JOB_PAGE_SIZE }, (_, i) => job(`n${i}`))
+    const a = api([[job('old')], full])
+    const store = useJobStore()
+    await store.reload(a)
+    expect(store.finished).toBe(true)
+    await store.refresh(a)
+    expect(store.items.map((j) => j.id)).toEqual(full.map((j) => j.id))
+    expect(store.finished).toBe(false)
+  })
 })

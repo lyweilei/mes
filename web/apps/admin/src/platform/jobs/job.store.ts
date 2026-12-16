@@ -80,6 +80,18 @@ export const useJobStore = defineStore('jobs', () => {
     const added = page.filter((j) => !known.has(j.id))
     const oldestFresh = raw[raw.length - 1]?.id
     let merged = items.value.map((j) => fresh.get(j.id) ?? j)
+    // 页满且与已加载的列表没有交集：两次刷新之间新增超过一页，中间有缺口，直接以最新一页重新开始分页
+    if (
+      oldestFresh &&
+      raw.length >= JOB_PAGE_SIZE &&
+      items.value.length > 0 &&
+      !merged.some((j) => j.id === oldestFresh) &&
+      !items.value.some((j) => fresh.has(j.id))
+    ) {
+      items.value = page
+      finished.value = false
+      return
+    }
     // 第一页范围内已不在返回结果里的，说明不再符合筛选或已被删除；页满时范围以最旧一条为界
     if (oldestFresh && raw.length >= JOB_PAGE_SIZE) {
       const idx = merged.findIndex((j) => j.id === oldestFresh)
