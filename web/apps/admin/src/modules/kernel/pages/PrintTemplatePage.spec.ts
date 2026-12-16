@@ -167,6 +167,29 @@ describe('PrintTemplatePage', () => {
     expect(wrapper.text()).toContain(t('validation.required'))
   })
 
+  it('后端返回不带 layout 前缀的版面错误时，显示在对应元素上', async () => {
+    const ctx = setup()
+    ctx.api.kernel.updatePrintTemplate.mockRejectedValueOnce(
+      problem({
+        errors: [
+          {
+            field: 'elements[0].height',
+            code: 'validation.min',
+            messageKey: 'validation.min',
+            args: { min: 9 },
+          },
+        ],
+      }),
+    )
+    const wrapper = await mountPage(ctx)
+    await wrapper.find('[data-element="e1"]').trigger('mousedown', { button: 0 })
+    window.dispatchEvent(new MouseEvent('mouseup'))
+    await button(wrapper, t('common.action.save'))?.trigger('click')
+    await flushPromises()
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    expect(wrapper.text()).toContain(t('validation.min', { min: 9 }))
+  })
+
   it('预览：用当前版面请求 PDF 并在对话框里显示', async () => {
     const ctx = setup()
     const wrapper = await mountPage(ctx)

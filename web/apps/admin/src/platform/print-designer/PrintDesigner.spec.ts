@@ -126,4 +126,33 @@ describe('PrintDesigner', () => {
     await wrapper.find('[data-test="generate-columns"]').trigger('click')
     expect(layout().elements[0]?.columns).toEqual([{ title: '数量', fieldKey: 'qty' }])
   })
+
+  it('首次切到自定义纸张时宽高取当前尺寸，元素位置不丢', async () => {
+    const { wrapper, layout } = mountDesigner({
+      ...emptyLayout(),
+      elements: [
+        { id: 'e1', type: 'text', band: 'body', x: 30, y: 20, width: 40, height: 6, text: 'a' },
+      ],
+    })
+    const select = wrapper.findComponent({ name: 'ElSelect' })
+    select.vm.$emit('update:modelValue', 'custom')
+    await nextTick()
+    expect(layout().paper).toMatchObject({ size: 'custom', widthMm: 210, heightMm: 297 })
+    expect(layout().elements[0]).toMatchObject({ x: 30, y: 20, width: 40 })
+  })
+
+  it('画布纸张宽度含页边距：内容区宽 + 两侧页边距 = 纸宽', async () => {
+    const { wrapper } = mountDesigner()
+    const style = wrapper.find('[data-test="page"]').attributes('style') ?? ''
+    expect(style).toContain('width: 570px')
+    expect(style).toContain('padding: 30px')
+  })
+
+  it('鼠标选中元素后元素获得焦点，键盘操作作用于它', async () => {
+    const { wrapper } = mountDesigner()
+    await tool(wrapper, 'text').trigger('click')
+    await wrapper.find('[data-element="e1"]').trigger('mousedown', { button: 0 })
+    window.dispatchEvent(new MouseEvent('mouseup'))
+    expect(document.activeElement).toBe(wrapper.find('[data-element="e1"]').element)
+  })
 })

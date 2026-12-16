@@ -61,10 +61,10 @@ export function usePrintTemplates() {
   /** 只采用最后一次加载的结果（快速切换对象时旧响应可能后到） */
   let sequence = 0
 
-  /** 版面相关的错误（去掉 `layout.` 前缀，与设计器的路径一致） */
+  /** 版面相关的错误（名称之外的都算；后端可能带或不带 `layout.` 前缀，统一去掉，与设计器的路径一致） */
   const layoutErrors = computed(() =>
     errorList.value
-      .filter((item) => item.field === 'layout' || item.field.startsWith('layout.'))
+      .filter((item) => item.field !== 'name')
       .map((item) => ({ ...item, field: item.field.replace(/^layout\.?/, '') || 'elements' })),
   )
   const nameError = computed(() => {

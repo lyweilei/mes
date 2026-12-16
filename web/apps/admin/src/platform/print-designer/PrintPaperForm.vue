@@ -5,7 +5,7 @@ import type { PrintLayout, PrintPaper } from '@mes/api-client'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { MAX_CUSTOM_MM, MIN_CUSTOM_MM, PAPER_SIZES, refitLayout } from './layout-model'
+import { MAX_CUSTOM_MM, MIN_CUSTOM_MM, PAPER_SIZES, printArea, refitLayout } from './layout-model'
 
 const model = defineModel<PrintLayout>({ required: true })
 const scale = defineModel<number>('scale', { required: true })
@@ -17,7 +17,18 @@ const paper = computed(() => model.value.paper)
 const isCustom = computed(() => paper.value.size === 'custom')
 
 function setPaper(patch: Partial<PrintPaper>): void {
-  model.value = refitLayout({ ...model.value, paper: { ...paper.value, ...patch } })
+  const next: PrintPaper = { ...paper.value, ...patch }
+  if (next.size === 'custom' && paper.value.size !== 'custom') {
+    // 首次切到自定义：宽高取当前纸张的尺寸，避免出现零尺寸区域
+    const area = printArea(paper.value)
+    next.widthMm ??= Math.min(area.pageWidth, MAX_CUSTOM_MM)
+    next.heightMm ??= Math.min(area.pageHeight, MAX_CUSTOM_MM)
+  }
+  const area = printArea(next)
+  // 尺寸暂时无效（如正在输入宽高）时只更新纸张，等有效后再收敛元素
+  const valid = area.contentWidth >= 10 && area.bodyHeight >= 10
+  const layout = { ...model.value, paper: next }
+  model.value = valid ? refitLayout(layout) : layout
 }
 </script>
 

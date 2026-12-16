@@ -46,7 +46,7 @@ const SNAP_MM = 0.5
 const snap = (mm: number): number => Math.round(mm / SNAP_MM) * SNAP_MM
 
 const pageStyle = computed(() => ({
-  width: px(area.value.pageWidth),
+  width: px(area.value.contentWidth),
   padding: px(area.value.margin),
 }))
 const bandStyle = (band: Band) => ({
@@ -87,6 +87,8 @@ function startGesture(event: MouseEvent, element: PrintElement, kind: Gesture['k
   }
   event.preventDefault()
   event.stopPropagation()
+  // preventDefault 会阻止获得焦点，键盘微调 / 删除依赖元素自身的焦点
+  ;(event.currentTarget as HTMLElement | null)?.closest<HTMLElement>('.pd-el')?.focus()
   emit('select', element.id)
   gesture = { kind, element, startX: event.clientX, startY: event.clientY }
   dragging.value = true
