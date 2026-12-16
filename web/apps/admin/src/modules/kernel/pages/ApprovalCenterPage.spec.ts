@@ -51,7 +51,9 @@ function setup(startedItems: ApprovalInstanceSummaryDto[] = [started]) {
       getApprovalInstance: vi.fn(),
     },
     basedata: {
-      getUser: vi.fn((id: string) => Promise.resolve({ id, name: `用户${id}` })),
+      getUserNames: vi.fn((ids: string[]) =>
+        Promise.resolve({ items: ids.map((id) => ({ id, name: `用户${id}` })) }),
+      ),
       listUsers: vi.fn(() => Promise.reject(new Error('403：转交不应再依赖用户查看权限'))),
       lookupUsers: vi.fn(() =>
         Promise.resolve({

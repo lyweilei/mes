@@ -37,6 +37,13 @@ internal static class UserEndpoints
             .WithSummary("用户候选项（只要登录；只含启用的用户；keyword 匹配姓名 / 账号；不受数据范围限制，只返回 ID、姓名与账号，供审批转交等选同事）")
             .Produces<LookupResponse>();
 
+        endpoints.MapGet(Resource + "/names", async (Guid[]? ids, UserService service, CancellationToken cancellationToken) =>
+            (await service.GetNamesAsync(ids, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequireAuthorization()
+            .WithName("GetUserNames")
+            .WithSummary("按 ID 批量取用户姓名（只要登录；不限启用状态，已停用用户也能解析；不受数据范围限制，只返回 ID 与姓名；ids 重复传参，最多 100 个，超限 400；不存在或其他租户的 ID 不出现在结果里）")
+            .Produces<UserNamesResponse>();
+
         endpoints.MapGet(Resource + "/quota", async (UserService service, CancellationToken cancellationToken) =>
             (await service.GetQuotaAsync(cancellationToken).ConfigureAwait(false)).ToHttpResult())
             .RequirePermission(BaseDataPermissions.UserView)

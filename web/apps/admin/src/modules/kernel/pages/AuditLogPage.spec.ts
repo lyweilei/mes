@@ -34,7 +34,7 @@ function setup() {
       listFields: vi.fn(() => Promise.resolve([])),
     },
     basedata: {
-      getUser: vi.fn(() => Promise.resolve({ id: 'u1', name: '张三' })),
+      getUserNames: vi.fn(() => Promise.resolve({ items: [{ id: 'u1', name: '张三' }] })),
       listUsers: vi.fn(() => Promise.resolve({ items: [], total: 0, page: 1, pageSize: 20 })),
     },
   }

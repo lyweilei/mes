@@ -73,6 +73,33 @@ public sealed class UserService(
         };
     }
 
+    /// <summary>
+    /// 按 ID 批量解析姓名（只要登录，ADR 0067）：历史审批 / 日志里的人可能已停用，所以不限启用状态；不受数据范围限制，
+    /// 只返回 ID 与姓名。不存在或不属于本租户的 ID 不出现在结果里（不区分，避免探测）。
+    /// </summary>
+    public async Task<Result<UserNamesResponse>> GetNamesAsync(IReadOnlyCollection<Guid>? ids, CancellationToken cancellationToken)
+    {
+        if (!tenantContext.IsResolved)
+        {
+            return AuthErrors.SessionExpired;
+        }
+
+        var distinct = ids is null ? [] : ids.Distinct().ToList();
+        if (distinct.Count > UserNamesResponse.MaxIds)
+        {
+            return new AppError(CommonErrors.RequestInvalid, detail: $"ids 一次最多 {UserNamesResponse.MaxIds} 个");
+        }
+
+        if (distinct.Count == 0)
+        {
+            return new UserNamesResponse { Items = [] };
+        }
+
+        var found = await repository.ExecuteInTransactionAsync(
+            token => repository.FindNamesAsync(distinct, token), cancellationToken).ConfigureAwait(false);
+        return new UserNamesResponse { Items = [.. found.Select(user => new UserNameDto { Id = user.Id, Name = user.Name })] };
+    }
+
     public async Task<Result<UserDto>> GetAsync(Guid id, CancellationToken cancellationToken)
     {
         if (!tenantContext.IsResolved)

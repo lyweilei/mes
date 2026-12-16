@@ -35,6 +35,9 @@ public interface IUserRepository
     /// <summary>候选查询：只含启用的用户，keyword 匹配姓名 / 账号，按账号排序；不做数据范围过滤。</summary>
     Task<(IReadOnlyList<UserLookupRef> Items, long Total)> LookupAsync(string? keyword, int page, int pageSize, CancellationToken cancellationToken);
 
+    /// <summary>按 ID 取用户姓名：不限启用状态，不做数据范围过滤；只含本租户存在的。</summary>
+    Task<IReadOnlyList<UserNameRef>> FindNamesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
     void Add(AppUser user);
 
     /// <summary>以客户端带回的版本作为并发检查的原值（docs/standards/01 §6）。</summary>
@@ -48,6 +51,9 @@ public interface IUserRepository
 }
 
 public sealed record DepartmentRef(Guid Id, string Name, bool IsEnabled);
+
+/// <summary>用户 ID 与姓名。</summary>
+public sealed record UserNameRef(Guid Id, string Name);
 
 /// <summary>用户候选项的最小字段（不含手机号等）。</summary>
 public sealed record UserLookupRef(Guid Id, string Account, string Name);

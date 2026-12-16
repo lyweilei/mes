@@ -111,3 +111,19 @@ public sealed record UserQuotaDto
     /// <summary>是否还能新增或启用用户（已用 &lt; 购买数，或不限制）。</summary>
     public required bool CanAdd { get; init; }
 }
+
+/// <summary>按 ID 批量解析姓名的响应（ADR 0067）：只含 ID 与姓名；不存在或不属于本租户的 ID 不出现。</summary>
+public sealed record UserNamesResponse
+{
+    /// <summary>单次最多解析的 ID 个数。</summary>
+    public const int MaxIds = 100;
+
+    public required IReadOnlyList<UserNameDto> Items { get; init; }
+}
+
+public sealed record UserNameDto
+{
+    public required Guid Id { get; init; }
+
+    public required string Name { get; init; }
+}
