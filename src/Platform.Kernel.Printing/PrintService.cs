@@ -238,11 +238,13 @@ internal static class SampleData
                     values[fieldKey] = $"[{fieldKey}]";
                     break;
                 case PrintElementTypes.Table when element.DetailKey is { } detailKey && printObject.Details.Any(detail => detail.Key == detailKey):
-                    details[detailKey] =
-                    [
-                        .. Enumerable.Range(1, DetailRows).Select(row => (IReadOnlyDictionary<string, string?>)(element.Columns ?? [])
-                            .ToDictionary(column => column.FieldKey, column => (string?)$"[{column.FieldKey}]", StringComparer.Ordinal)),
-                    ];
+                    var sampleRow = new Dictionary<string, string?>(StringComparer.Ordinal);
+                    foreach (var column in element.Columns ?? [])
+                    {
+                        sampleRow[column.FieldKey] = $"[{column.FieldKey}]";
+                    }
+
+                    details[detailKey] = [.. Enumerable.Range(1, DetailRows).Select(_ => (IReadOnlyDictionary<string, string?>)sampleRow)];
                     break;
             }
         }

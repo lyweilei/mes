@@ -162,6 +162,8 @@ internal static partial class PrintLayoutValidator
         return true;
     }
 
+    private const double MinAutoColumnWidth = 1;
+
     private static bool CheckPlacement(List<FieldError> errors, string path, PrintElement element, PrintPaper paper, PrintArea area)
     {
         var valid = true;
@@ -190,7 +192,10 @@ internal static partial class PrintLayoutValidator
         }
 
         valid &= CheckNumber(errors, $"{path}.x", element.X, 0, area.ContentWidth);
-        valid &= CheckNumber(errors, $"{path}.y", element.Y, 0, element.Band == PrintBands.Body ? 10000 : bandHeight);
+        // 表格可跨页向下延伸，其余元素必须落在所在区域内
+        var unbounded = element.Band == PrintBands.Body && element.Type == PrintElementTypes.Table;
+        var maxY = unbounded ? 10000 : bandHeight;
+        valid &= CheckNumber(errors, $"{path}.y", element.Y, 0, maxY);
         valid &= CheckNumber(errors, $"{path}.width", element.Width, 1, area.ContentWidth);
         if (valid && element.X + element.Width > area.ContentWidth + Tolerance)
         {
@@ -201,8 +206,8 @@ internal static partial class PrintLayoutValidator
         var heightRequired = element.Type is PrintElementTypes.Barcode or PrintElementTypes.Image;
         if (element.Height is { } height)
         {
-            valid &= CheckNumber(errors, $"{path}.height", height, 0.1, element.Band == PrintBands.Body ? 10000 : bandHeight);
-            if (valid && element.Band != PrintBands.Body && element.Y + height > bandHeight + Tolerance)
+            valid &= CheckNumber(errors, $"{path}.height", height, 0.1, unbounded ? 10000 : bandHeight);
+            if (valid && !unbounded && element.Y + height > bandHeight + Tolerance)
             {
                 errors.Add(FieldError.Validation($"{path}.height", "validation.max", Args("max", Math.Round(bandHeight - element.Y, 2))));
                 valid = false;
@@ -269,8 +274,35 @@ internal static partial class PrintLayoutValidator
         {
             errors.Add(FieldError.Validation($"{path}.imageData", "validation.max", Args("max", MaxImageBytes / 1024 + " KB")));
         }
+        else if (!IsReadableImage(buffer.AsSpan(0, written)))
+        {
+            errors.Add(FieldError.Validation($"{path}.imageData", "validation.pattern"));
+        }
 
         return written;
+    }
+
+    /// <summary>真的是 PNG / JPEG 且能解码（QuestPDF 解码失败会让整份文档渲染失败）。</summary>
+    private static bool IsReadableImage(ReadOnlySpan<byte> bytes)
+    {
+        ReadOnlySpan<byte> png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+        ReadOnlySpan<byte> jpeg = [0xFF, 0xD8, 0xFF];
+        if (!bytes.StartsWith(png) && !bytes.StartsWith(jpeg))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var image = QuestPDF.Infrastructure.Image.FromBinaryData(bytes.ToArray());
+            return image is not null;
+        }
+#pragma warning disable CA1031 // 解码器对损坏数据抛出的异常类型不固定，一律视为不可读
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+            return false;
+        }
     }
 
     private static void CheckTable(List<FieldError> errors, string path, PrintElement element, PrintObjectDefinition printObject)
@@ -319,9 +351,10 @@ internal static partial class PrintLayoutValidator
             }
         }
 
-        if (fixedWidth > element.Width + Tolerance)
+        var autoColumns = columns.Count(column => column.Width is null);
+        if (fixedWidth + autoColumns * MinAutoColumnWidth > element.Width + Tolerance)
         {
-            errors.Add(FieldError.Validation($"{path}.columns", "validation.max", Args("max", element.Width)));
+            errors.Add(FieldError.Validation($"{path}.columns", "validation.max", Args("max", Math.Round(element.Width - autoColumns * MinAutoColumnWidth, 2))));
         }
     }
 

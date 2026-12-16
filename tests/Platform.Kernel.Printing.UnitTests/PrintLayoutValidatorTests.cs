@@ -92,8 +92,28 @@ public sealed class PrintLayoutValidatorTests
         Image("data:image/gif;base64,AAAA").ShouldBe(["elements[0].imageData"]);
         Image("data:image/png;base64,!!!").ShouldBe(["elements[0].imageData"]);
         Image("data:image/png;base64," + Convert.ToBase64String(new byte[PrintLayoutValidator.MaxImageBytes + 1])).ShouldBe(["elements[0].imageData"]);
-        Image("data:image/png;base64," + Convert.ToBase64String(new byte[100])).ShouldBeEmpty();
+        Image("data:image/png;base64," + Convert.ToBase64String(new byte[100])).ShouldBe(["elements[0].imageData"]);
+        Image("data:image/png;base64," + Pixel).ShouldBeEmpty();
     }
+
+    [Fact]
+    public void Image_SignatureOnlyButUndecodable_Rejected() =>
+        Image("data:image/png;base64," + Convert.ToBase64String([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0])).ShouldBe(["elements[0].imageData"]);
+
+    private const string Pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+    [Fact]
+    public void Table_AutoColumnsNeedRoom_Rejected() =>
+        Fields(Layout(null, Table(width: 40, columns: [new PrintTableColumn { Title = "a", FieldKey = "a", Width = 40 }, new PrintTableColumn { Title = "b", FieldKey = "b" }])))
+            .ShouldBe(["elements[0].columns"]);
+
+    [Fact]
+    public void Body_FixedElementBelowBody_Rejected() =>
+        Fields(Layout(null, Text(y: 5000))).ShouldBe(["elements[0].y"]);
+
+    [Fact]
+    public void Body_TableMayExceedBodyHeight() =>
+        Fields(Layout(null, Table() with { Y = 0 })).ShouldBeEmpty();
 
     [Fact]
     public void FieldKey_MustLookLikeAKey() =>

@@ -70,6 +70,10 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', 'Directory.Build.props', '**/*.csproj') }}
           restore-keys: nuget-${{ runner.os }}-
 
+      # 打印渲染的 PDF 测试含中文，QuestPDF 2026.9 起缺字形即抛错；runner 默认无 CJK 字体
+      - name: 安装中文字体
+        run: sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+
       - name: 还原依赖
         run: dotnet restore Mes.slnx
 
