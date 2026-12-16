@@ -397,7 +397,9 @@ internal sealed class ApprovalService(
             return AuthErrors.SessionExpired;
         }
 
-        var canViewAll = (await permissions.GetAsync(cancellationToken).ConfigureAwait(false)).Has(KernelPermissions.ApprovalView);
+        // 处理异常挂起流程的管理员（manage）要看进度才能判断原因，与 view 相互独立，所以两者任一即可看全部
+        var granted = await permissions.GetAsync(cancellationToken).ConfigureAwait(false);
+        var canViewAll = granted.Has(KernelPermissions.ApprovalView) || granted.Has(KernelPermissions.ApprovalManage);
         return await db.ExecuteInTransactionAsync<Result<ApprovalInstanceDto>>(
             async token =>
             {
