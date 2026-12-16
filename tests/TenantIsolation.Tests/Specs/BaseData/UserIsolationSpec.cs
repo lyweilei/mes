@@ -9,6 +9,7 @@ public sealed class UserIsolationSpec : TenantIsolationSpec
 {
     private const string Users = "/api/basedata/users";
     private const string User = "/api/basedata/users/{id:guid}";
+    private const string UserLookup = "/api/basedata/users/lookup";
 
     public override IEnumerable<CrossTenantCase> Cases =>
     [
@@ -56,6 +57,12 @@ public sealed class UserIsolationSpec : TenantIsolationSpec
 
             mine.GetProperty("used").GetInt32().ShouldBeGreaterThan(0);
             after.GetProperty("used").GetInt32().ShouldBe(before.GetProperty("used").GetInt32());
+        }),
+
+        CrossTenantCase.NotListed("GET", UserLookup, async (owner, cancellationToken) =>
+        {
+            var created = await CreateAsync(owner, UniqueAccount(), UniquePhone(), cancellationToken);
+            return new CrossTenantRequest(UserLookup, Marker: created.Account);
         }),
 
         CrossTenantCase.NotFound("GET", User, async (owner, cancellationToken) =>

@@ -214,6 +214,7 @@ public partial class PermissionMatrixTests(BaseDataHostFixture fixture)
         "/api/basedata/material-categories/lookup",
         "/api/basedata/units/lookup",
         "/api/basedata/users/quota",
+        "/api/basedata/users/lookup", // 启用用户的 ID / 姓名 / 账号候选，供审批转交等选同事；转交接口本身只要求任务属于自己，不应再要求用户查看权限（ADR 0066）
         "/api/basedata/me/departments", // 当前用户自己所属的启用部门，供提交审批选部门；只读自己的归属，不要求部门查看权限（ADR 0065）
     ];
 
