@@ -73,6 +73,11 @@ internal sealed class S3ObjectStorage(IOptions<StorageOptions> options, TimeProv
         }
     }
 
+    public async Task PutAsync(string key, Stream content, string contentType, CancellationToken cancellationToken) =>
+        await _internal.Value.PutObjectAsync(
+            new PutObjectRequest { BucketName = options.Value.Bucket, Key = key, InputStream = content, ContentType = contentType, AutoCloseStream = false },
+            cancellationToken).ConfigureAwait(false);
+
     public async Task DeleteAsync(string key, CancellationToken cancellationToken) =>
         await _internal.Value.DeleteObjectAsync(options.Value.Bucket, key, cancellationToken).ConfigureAwait(false);
 

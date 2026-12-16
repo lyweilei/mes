@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Platform.Kernel;
 using Platform.Kernel.Approval;
 using Platform.Kernel.Data;
+using Platform.Kernel.Jobs;
 using Platform.Kernel.Messaging;
 using Platform.Kernel.Modularity;
 using Platform.Kernel.MultiTenancy;
@@ -63,6 +64,7 @@ public sealed class ProbeModule : IAppModule
         services.AddScoped<IApprovalCallback, ProbeApprovalCallback>();
         services.AddTenantDbContext<ProbeDbContext>(ModuleCode);
         services.AddScoped<LeakyProbeReader>();
+        services.AddJobHandler<ProbeEchoJob>();
     }
 
     public void RegisterEndpoints(IEndpointRouteBuilder endpoints)
@@ -122,6 +124,15 @@ public sealed class ProbeModule : IAppModule
 
         endpoints.MapPost("/items/{id:guid}/submit-approval", async (Guid id, IApprovalService approval, CancellationToken cancellationToken) =>
             (await approval.SubmitAsync(ItemObjectCode, id, null, null, cancellationToken)).ToHttpResult());
+
+        // 任务中心（BE-301）：提交一个很快完成的后台任务，供跨租户用例使用
+        endpoints.MapPost("/jobs", async (IJobCenter jobs, CancellationToken cancellationToken) =>
+        {
+            var id = await jobs.EnqueueAsync(
+                new JobRequest { Type = ProbeEchoJob.JobType, TitleKey = "ui.probe.title", Payload = new { label = "probe" } },
+                cancellationToken);
+            return Results.Ok(new { id });
+        });
 
         endpoints.MapPost("/notify", async (INotificationService notifications, Platform.Kernel.MultiTenancy.ITenantContext tenant, CancellationToken cancellationToken) =>
         {
@@ -278,4 +289,26 @@ public sealed class LeakyProbeReader(SystemDbContext systemDbContext)
         systemDbContext.Database
             .SqlQuery<string>($"SELECT name AS \"Value\" FROM probe.probe_item WHERE id = {id}")
             .SingleOrDefaultAsync(cancellationToken);
+}
+
+/// <summary>探针后台任务：上报进度、写一个结果文件与结果摘要，用来验证任务中心的执行链路与租户上下文重建。</summary>
+public sealed class ProbeEchoJob(ITenantContext tenant) : IJobHandler
+{
+    public const string JobType = "probe.echo";
+
+    public string Type => JobType;
+
+    public async Task ExecuteAsync(IJobContext context, CancellationToken cancellationToken)
+    {
+        // 作业里的租户上下文由 JobRunner 按作业参数重建
+        if (tenant.TenantId is not { } tenantId || tenant.UserId is null)
+        {
+            throw new JobFailedException("ui.kernel.job.error.unexpected");
+        }
+
+        await context.ReportProgressAsync(1, 2, cancellationToken);
+        using var content = new MemoryStream("probe"u8.ToArray());
+        await context.SaveResultFileAsync("probe.txt", "text/plain", content, cancellationToken);
+        context.SetResult("{\"tenant\":\"" + tenantId + "\"}");
+    }
 }
