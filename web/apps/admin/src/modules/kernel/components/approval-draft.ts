@@ -41,11 +41,11 @@ export function cleanNode(node: ApprovalNodeDto): ApprovalNodeDto {
     case 'user':
       return { kind: 'user', signMode, userIds: [...(node.userIds ?? [])] }
     case 'role':
-      return { kind: 'role', signMode, roleId: node.roleId ?? null }
+      return { kind: 'role', signMode, roleId: node.roleId || null }
     case 'superior':
       return { kind: 'superior', signMode, level: node.level ?? 1 }
     default:
-      return { kind: 'department_leader', signMode, departmentId: node.departmentId ?? null }
+      return { kind: 'department_leader', signMode, departmentId: node.departmentId || null }
   }
 }
 

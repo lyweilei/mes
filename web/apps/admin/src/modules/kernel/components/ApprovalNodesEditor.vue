@@ -165,7 +165,7 @@ function patch(index: number, change: Partial<ApprovalNodeDto>): void {
             class="approval-nodes__field"
             :placeholder="t('ui.kernel.approval.node.department_default')"
             @update:model-value="
-              (v: string | undefined) => patch(index, { departmentId: v ?? null })
+              (v: string | undefined) => patch(index, { departmentId: v || null })
             "
           >
             <el-option

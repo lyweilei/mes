@@ -26,6 +26,14 @@ describe('approval-draft', () => {
     expect(hasSignMode('role')).toBe(true)
   })
 
+  it('清空部门后保存为 null，而不是空字符串', () => {
+    expect(cleanNode({ kind: 'department_leader', departmentId: '' })).toEqual({
+      kind: 'department_leader',
+      signMode: 'all',
+      departmentId: null,
+    })
+  })
+
   it('保存请求带回版本', () => {
     expect(toSaveRequest(true, [emptyNode('superior')], 3)).toEqual({
       isEnabled: true,

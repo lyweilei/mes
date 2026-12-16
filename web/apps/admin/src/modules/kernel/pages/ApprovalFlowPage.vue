@@ -78,11 +78,12 @@ async function load(keep: string | null = selectedCode.value): Promise<void> {
   loading.value = true
   failed.value = false
   try {
+    // 候选列表各自需要用户 / 角色 / 部门的查看权限；缺权限时只是没有候选，不影响查看流程
     const [list, userList, roleList, departmentList] = await Promise.all([
       api.kernel.listApprovalFlows(),
-      loadUsers(),
-      api.kernel.listRoles(),
-      api.basedata.listDepartments(),
+      loadUsers().catch(() => [] as UserDto[]),
+      api.kernel.listRoles().catch(() => [] as RoleSummaryDto[]),
+      api.basedata.listDepartments().catch(() => ({ items: [] as DepartmentDto[] })),
     ])
     flows.value = list
     users.value = userList
@@ -123,7 +124,10 @@ async function save(): Promise<void> {
     )
     ElMessage.success(t('common.message.saved'))
     flows.value = flows.value.map((f) => (f.objectCode === code ? saved : f))
-    select(saved)
+    // 等待期间若已切到别的对象，不覆盖当前草稿
+    if (selectedCode.value === code) {
+      select(saved)
+    }
   } catch (error) {
     await onSaveFailed(error, code)
   } finally {
