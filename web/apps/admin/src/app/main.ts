@@ -14,6 +14,7 @@ import VxeUITable from 'vxe-table'
 import { REFERENCE_LOOKUP, type ReferenceLookup } from '@/platform/schema-table/types'
 import { API_CLIENTS, createApiClients } from '@/platform/api/api-clients'
 import { AUTH_SESSION } from '@/platform/auth/auth-context'
+import { useMessageStore } from '@/platform/messages/message.store'
 import { useShellStore } from '@/platform/layout/shell.store'
 import { vPermission } from '@/platform/directives/permission'
 import { createPageRegistry } from '@/platform/module/define-module'
@@ -47,7 +48,11 @@ app.use(
       }
       return shell.status === 'ready' ? shell.menus : null
     },
-    reset: () => useShellStore(pinia).reset(),
+    reset: () => {
+      useShellStore(pinia).reset()
+      // 会话过期后同一标签页可能换人登录，上一个账号的消息不能留下
+      useMessageStore(pinia).reset()
+    },
   }),
 )
 app.use(ElementPlus)

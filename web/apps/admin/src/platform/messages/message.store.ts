@@ -28,6 +28,10 @@ export const useMessageStore = defineStore('messages', () => {
   const finished = ref(false)
   /** 递增的加载序号：切换筛选后，旧请求的结果丢弃 */
   let generation = 0
+  /** 列表请求在途期间收到的推送：响应是请求时刻的快照，不含这些消息，返回后要并回去 */
+  let pushedDuringLoad: NotificationDto[] = []
+  /** 正在标记已读的消息，连点只发一次请求、未读数只减一次 */
+  const marking = new Set<string>()
 
   async function refreshUnread(api: MessageApi): Promise<void> {
     unread.value = (await api.getUnreadMessageCount()).count
@@ -39,13 +43,19 @@ export const useMessageStore = defineStore('messages', () => {
     }
     const mine = ++generation
     loading.value = true
+    pushedDuringLoad = []
     try {
       const beforeId = reset ? undefined : items.value[items.value.length - 1]?.id
       const page = await api.listMessages(filter.value === 'unread', MESSAGE_PAGE_SIZE, beforeId)
       if (mine !== generation) {
         return
       }
-      items.value = reset ? page : [...items.value, ...page.filter((m) => !has(m.id))]
+      if (reset) {
+        const ids = new Set(page.map((m) => m.id))
+        items.value = [...pushedDuringLoad.filter((m) => !ids.has(m.id)), ...page]
+      } else {
+        items.value = [...items.value, ...page.filter((m) => !has(m.id))]
+      }
       finished.value = page.length < MESSAGE_PAGE_SIZE
     } finally {
       if (mine === generation) {
@@ -66,11 +76,21 @@ export const useMessageStore = defineStore('messages', () => {
 
   async function markRead(api: MessageApi, id: string): Promise<void> {
     const target = items.value.find((m) => m.id === id)
-    if (!target || target.isRead) {
+    if (!target || target.isRead || marking.has(id)) {
       return
     }
-    await api.markMessageRead(id)
-    target.isRead = true
+    marking.add(id)
+    try {
+      await api.markMessageRead(id)
+    } finally {
+      marking.delete(id)
+    }
+    // 请求期间可能已被「全部已读」或重新加载处理，只对仍未读的那条扣减
+    const current = items.value.find((m) => m.id === id)
+    if (!current || current.isRead) {
+      return
+    }
+    current.isRead = true
     if (filter.value === 'unread') {
       items.value = items.value.filter((m) => m.id !== id)
     }
@@ -90,7 +110,15 @@ export const useMessageStore = defineStore('messages', () => {
       return
     }
     // 「未读」筛选下新消息一定是未读；全部下直接插入。无论哪种，新消息都比已加载的更新
-    items.value = [push.notification, ...items.value].slice(0, MAX_ITEMS)
+    if (loading.value) {
+      pushedDuringLoad.push(push.notification)
+    }
+    const next = [push.notification, ...items.value]
+    // 截掉了已加载的尾部：之后还要能继续往后翻，不能再算「没有更多」
+    if (next.length > MAX_ITEMS) {
+      finished.value = false
+    }
+    items.value = next.slice(0, MAX_ITEMS)
   }
 
   function reset(): void {

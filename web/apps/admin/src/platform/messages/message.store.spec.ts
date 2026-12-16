@@ -113,6 +113,46 @@ describe('message store', () => {
     expect(store.unread).toBe(6)
   })
 
+  it('连点同一条只请求一次，未读数只减一', async () => {
+    const api = makeApi({ listMessages: vi.fn(() => Promise.resolve([msg('a'), msg('b')])) })
+    const store = useMessageStore()
+    await store.reload(api)
+    store.receive({ notification: msg('c'), unreadCount: 3 })
+
+    await Promise.all([store.markRead(api, 'a'), store.markRead(api, 'a')])
+    expect(api.markMessageRead).toHaveBeenCalledTimes(1)
+    expect(store.unread).toBe(2)
+  })
+
+  it('列表请求在途时收到的推送不会被响应覆盖', async () => {
+    let resolve!: (v: NotificationDto[]) => void
+    const api = makeApi({
+      listMessages: vi.fn(() => new Promise<NotificationDto[]>((r) => (resolve = r))),
+    })
+    const store = useMessageStore()
+    const loading = store.reload(api)
+    store.receive({ notification: msg('new'), unreadCount: 2 })
+    resolve([msg('old')])
+    await loading
+
+    expect(store.items.map((m) => m.id)).toEqual(['new', 'old'])
+  })
+
+  it('推送使列表超出上限被截断时，恢复可继续加载', async () => {
+    const page = Array.from({ length: 200 }, (_, i) => msg(`m${i}`))
+    const api = makeApi({
+      listMessages: vi.fn(() => Promise.resolve(page.slice(0, 5))),
+    })
+    const store = useMessageStore()
+    await store.reload(api)
+    store.items = page
+    expect(store.finished).toBe(true)
+
+    store.receive({ notification: msg('new'), unreadCount: 1 })
+    expect(store.items).toHaveLength(200)
+    expect(store.finished).toBe(false)
+  })
+
   it('reset 清空全部状态', () => {
     const store = useMessageStore()
     store.receive({ notification: msg('n1'), unreadCount: 5 })
