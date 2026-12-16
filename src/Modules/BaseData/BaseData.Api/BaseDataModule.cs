@@ -242,13 +242,15 @@ public sealed class BaseDataModule : IAppModule
             ],
             Details =
             [
-                new DetailDefinition(ProcessFields.ReportUsers, ProcessReportUserObject.Code, "ui.basedata.process.tab.report_users"),
-                new DetailDefinition(ProcessFields.DefectItems, ProcessDefectItemObject.Code, "ui.basedata.process.tab.defect_items"),
+                new DetailDefinition(ProcessFields.ReportUsers, ProcessReportUserObject.Code, "ui.basedata.process.tab.report_users") { PickerColumn = ProcessRowFields.UserId },
+                new DetailDefinition(ProcessFields.DefectItems, ProcessDefectItemObject.Code, "ui.basedata.process.tab.defect_items") { PickerColumn = ProcessRowFields.DefectItemId },
             ],
         },
 
+        // 报工用户 / 不良品项是选择器子表（契约 §4.4，ADR 0064）：行对象只有选择列，不开放自定义字段
         new BusinessObjectDefinition(ProcessReportUserObject.Code, ProcessReportUserObject.TableName)
         {
+            CustomFieldsEnabled = false,
             SystemFields =
             [
                 new SystemFieldDefinition(ProcessRowFields.UserId, FieldType.Reference)
@@ -261,6 +263,7 @@ public sealed class BaseDataModule : IAppModule
 
         new BusinessObjectDefinition(ProcessDefectItemObject.Code, ProcessDefectItemObject.TableName)
         {
+            CustomFieldsEnabled = false,
             SystemFields =
             [
                 new SystemFieldDefinition(ProcessRowFields.DefectItemId, FieldType.Reference)

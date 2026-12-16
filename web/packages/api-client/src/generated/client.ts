@@ -12345,6 +12345,8 @@ export interface DepartmentListResponse {
     items: DepartmentDto[];
 }
 
+export type DetailLayout = "table" | "picker";
+
 export interface DownloadUrlDto {
     url: string;
     expiresAt: string;
@@ -12473,6 +12475,9 @@ export interface FormDetail {
     maxRows?: number | null;
     /** 整个子表只读。省略为 false。 */
     readonly?: boolean | null;
+    layout?: Layout | null;
+    /** DetailLayout.Picker 时必填：本子表中 `reference` 列的键；选择器子表的 IReadOnlyList&lt;FormFieldSchema&gt; FormDetail.Fields 只能有这一列。 */
+    pickerColumn?: string | null;
 }
 
 /** 表单字段（契约 §4.1）。 */
@@ -13169,6 +13174,11 @@ export interface UserQuotaDto {
     used: number;
     limit?: number | null;
     canAdd: boolean;
+}
+
+export interface Layout {
+
+    [key: string]: any;
 }
 
 export interface Fixed {

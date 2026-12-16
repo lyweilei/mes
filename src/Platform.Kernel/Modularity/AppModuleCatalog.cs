@@ -189,6 +189,36 @@ public sealed partial class AppModuleCatalog
         }
     }
 
+    /// <summary>
+    /// 选择器子表声明（契约 §4.4，1.2）：行对象只有选择列这一个预置引用列，且不开放自定义字段，
+    /// 这样选择器子表不会有「额外列」（ADR 0064 #2）。
+    /// </summary>
+    private static IEnumerable<string> CheckPicker(IAppModule module, string name, DetailDefinition detail)
+    {
+        var row = module.BusinessObjects.FirstOrDefault(item => item.Code == detail.ObjectCode);
+        if (row is null)
+        {
+            yield break; // 行对象不存在已由上面的检查报告
+        }
+
+        var fields = row.SystemFields ?? [];
+        var column = fields.FirstOrDefault(field => field.Key == detail.PickerColumn);
+        if (column is null || column.Type != Schemas.FieldType.Reference)
+        {
+            yield return $"{name} 的选择器子表 '{detail.Key}' 的选择列 '{detail.PickerColumn}' 必须是行对象 '{row.Code}' 的预置引用字段。";
+        }
+
+        if (fields.Count != 1)
+        {
+            yield return $"{name} 的选择器子表 '{detail.Key}' 的行对象 '{row.Code}' 只能有选择列这一个预置字段。";
+        }
+
+        if (row.CustomFieldsEnabled)
+        {
+            yield return $"{name} 的选择器子表 '{detail.Key}' 的行对象 '{row.Code}' 不能开放自定义字段（CustomFieldsEnabled = false）。";
+        }
+    }
+
     /// <summary>明细子表声明：键合法且不与表头字段 / 其他子表重名，行对象是本模块登记的另一个对象，行数限制合理（契约 §4.4）。</summary>
     private static IEnumerable<string> CheckDetails(IAppModule module, BusinessObjectDefinition businessObject)
     {
@@ -221,6 +251,14 @@ public sealed partial class AppModuleCatalog
             if (string.IsNullOrWhiteSpace(detail.TitleKey))
             {
                 yield return $"{name} 的明细子表 '{detail.Key}' 必须给出标题资源键。";
+            }
+
+            if (detail.PickerColumn is not null)
+            {
+                foreach (var problem in CheckPicker(module, name, detail))
+                {
+                    yield return problem;
+                }
             }
 
             if (detail.MinRows is < 0 || detail.MaxRows is < 1 || detail.MinRows is { } min && detail.MaxRows is { } max && min > max)

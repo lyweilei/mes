@@ -3,6 +3,19 @@ using System.Text.Json.Serialization;
 
 namespace Platform.Kernel.Schemas;
 
+/// <summary>明细子表的渲染方式（契约 §4.4，1.2，ADR 0064）。</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<DetailLayout>))]
+public enum DetailLayout
+{
+    /// <summary>可编辑表格（默认）。</summary>
+    [JsonStringEnumMemberName("table")]
+    Table,
+
+    /// <summary>选择器：子表主体渲染为多选控件，已选目标即各行 <c>pickerColumn</c> 的值（多选引用的表达）。</summary>
+    [JsonStringEnumMemberName("picker")]
+    Picker,
+}
+
 /// <summary>字段类型（契约 §3.1，对应 PRD F-K01 的字段类型）。创建后不可变更。</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<FieldType>))]
 public enum FieldType

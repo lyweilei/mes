@@ -151,6 +151,54 @@ public class SchemaCheckerTests
         SchemaChecker.CheckFormSchema(bom with { Details = [detail] }).ShouldContain("details[lines]: invalid minRows / maxRows");
     }
 
+    private static FormSchema PickerForm(Func<FormDetail, FormDetail> change)
+    {
+        var bom = ContractSamples.Read<FormSchema>("bom.form.json");
+        var column = bom.Details![0].Fields.First(field => field.Key == "childMaterialId");
+        var detail = bom.Details![0] with
+        {
+            MinRows = 0,
+            Layout = DetailLayout.Picker,
+            PickerColumn = "childMaterialId",
+            Fields = [column],
+        };
+        return bom with { Details = [change(detail)] };
+    }
+
+    [Fact]
+    public void CheckFormSchema_ValidPickerDetail_HasNoProblems() =>
+        SchemaChecker.CheckFormSchema(PickerForm(detail => detail)).ShouldBeEmpty();
+
+    [Fact]
+    public void CheckFormSchema_PickerWithoutPickerColumn_Reports() =>
+        SchemaChecker.CheckFormSchema(PickerForm(detail => detail with { PickerColumn = null }))
+            .ShouldContain("details[lines]: layout 'picker' requires pickerColumn");
+
+    [Fact]
+    public void CheckFormSchema_PickerColumnOnTableLayout_Reports() =>
+        SchemaChecker.CheckFormSchema(PickerForm(detail => detail with { Layout = DetailLayout.Table }))
+            .ShouldContain("details[lines]: pickerColumn is only allowed with layout 'picker'");
+
+    [Fact]
+    public void CheckFormSchema_PickerColumnNotInFields_Reports() =>
+        SchemaChecker.CheckFormSchema(PickerForm(detail => detail with { PickerColumn = "nope" }))
+            .ShouldContain("details[lines]: pickerColumn 'nope' is not a column of this detail");
+
+    [Fact]
+    public void CheckFormSchema_PickerColumnNotReference_Reports() =>
+        SchemaChecker.CheckFormSchema(PickerForm(detail => detail with { Fields = [detail.Fields[0] with { Type = FieldType.Text, Reference = null }] }))
+            .ShouldContain("details[lines]: pickerColumn 'childMaterialId' must be a reference column");
+
+    [Fact]
+    public void CheckFormSchema_PickerWithExtraColumn_Reports()
+    {
+        var bom = ContractSamples.Read<FormSchema>("bom.form.json");
+        var extra = bom.Details![0].Fields.First(field => field.Key == "lineNo");
+
+        SchemaChecker.CheckFormSchema(PickerForm(detail => detail with { Fields = [.. detail.Fields, extra] }))
+            .ShouldContain("details[lines]: a picker detail must have exactly one column (the pickerColumn)");
+    }
+
     [Fact]
     public void CheckFormSchema_DetailWithInvalidObjectCode_ReportsObjectCode()
     {

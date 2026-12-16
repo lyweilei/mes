@@ -78,6 +78,36 @@ public class FormSchemaApiTests(BaseDataHostFixture fixture)
         after.Fields.Select(field => field.Key).ShouldContain("ext.batch_no");
     }
 
+    [Fact]
+    public async Task Get_ProcessForm_EmitsPickerDetails_PassingChecker()
+    {
+        using var client = fixture.CreateClient();
+
+        var json = await client.GetStringAsync(new Uri("/api/kernel/form-schemas/basedata.process?mode=edit", UriKind.Relative), CancellationToken);
+
+        var schema = JsonSerializer.Deserialize<FormSchema>(json, SchemaJson.Options)!;
+        SchemaChecker.CheckFormSchema(schema).ShouldBeEmpty();
+        schema.Details!.Count.ShouldBe(2);
+        schema.Details.ShouldAllBe(detail => detail.Layout == DetailLayout.Picker && detail.Fields.Count == 1);
+        schema.Details.Select(detail => detail.PickerColumn).ShouldBe(["userId", "defectItemId"]);
+        JsonNode.Parse(json)!["details"]![0]!["layout"]!.GetValue<string>().ShouldBe("picker");
+    }
+
+    [Theory]
+    [InlineData("basedata.process_report_user")]
+    [InlineData("basedata.process_defect_item")]
+    public async Task CreateCustomField_OnPickerRowObject_ReturnsCustomDisabled(string objectCode)
+    {
+        using var client = fixture.CreateClient();
+
+        using var response = await client.PostAsJsonAsync(
+            $"/api/kernel/business-objects/{objectCode}/fields",
+            new { code = "shift", type = "text", name = "班次" },
+            CancellationToken);
+
+        await ShouldBeProblemAsync(response, HttpStatusCode.UnprocessableEntity, "kernel.field.custom_disabled");
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("?mode=Edit")]

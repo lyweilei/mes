@@ -106,4 +106,10 @@ public sealed record FormDetail
 
     /// <summary>整个子表只读。省略为 false。</summary>
     public bool? Readonly { get; init; }
+
+    /// <summary>渲染方式（契约 §4.4，1.2）；省略即 <see cref="DetailLayout.Table"/>。</summary>
+    public DetailLayout? Layout { get; init; }
+
+    /// <summary><see cref="DetailLayout.Picker"/> 时必填：本子表中 <c>reference</c> 列的键；选择器子表的 <see cref="Fields"/> 只能有这一列。</summary>
+    public string? PickerColumn { get; init; }
 }

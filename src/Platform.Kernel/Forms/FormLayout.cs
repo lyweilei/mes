@@ -79,6 +79,9 @@ public sealed record DetailDeclaration
 
     /// <summary>整个子表只读（如单据已生效）。</summary>
     public bool Readonly { get; init; }
+
+    /// <summary>选择器子表的选择列（契约 §4.4，1.2）；省略即普通表格。</summary>
+    public string? PickerColumn { get; init; }
 }
 
 /// <summary>设计中的一个分组。</summary>
