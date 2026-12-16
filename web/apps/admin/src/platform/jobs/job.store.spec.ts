@@ -186,4 +186,15 @@ describe('job store', () => {
       ...desc(20, JOB_PAGE_SIZE - 1).map((j) => j.id),
     ])
   })
+
+  it('刷新页满页且伸到已加载范围之外时，重开分页', async () => {
+    // 筛选下初始只有 0100（已到底）；之后更老的任务也符合筛选，刷新返回 0100..0081
+    const a = api([[job('0100')], desc(100, JOB_PAGE_SIZE)])
+    const store = useJobStore()
+    await store.reload(a)
+    expect(store.finished).toBe(true)
+    await store.refresh(a)
+    expect(store.items).toHaveLength(JOB_PAGE_SIZE)
+    expect(store.finished).toBe(false)
+  })
 })

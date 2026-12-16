@@ -97,6 +97,11 @@ export const useJobStore = defineStore('jobs', () => {
       finished.value = false
       return
     }
+    // 刷新页是满页且伸到了已加载范围之外（如筛选下更老的任务变成了符合筛选的状态）：后面还有更多，重开分页
+    const oldestLoaded = items.value[items.value.length - 1]?.id
+    if (full && oldestFresh && (!oldestLoaded || oldestFresh < oldestLoaded)) {
+      finished.value = false
+    }
     // 服务端按 ID（UUID v7，字符串序即时间序）倒序：新的一页覆盖 ID 不小于其最旧一条的范围，
     // 范围内已不在返回结果里的任务不再符合筛选或已被删除；范围之外（更老的页）保持原样
     const covered = (id: string): boolean => !full || (!!oldestFresh && id >= oldestFresh)
