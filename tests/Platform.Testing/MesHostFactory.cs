@@ -49,6 +49,17 @@ public sealed class MesHostFactory<TEntryPoint>(MesPostgresDatabase database) : 
         return client;
     }
 
+    /// <summary>以运营账号（令牌无租户）调用宿主（BE-402）。</summary>
+    /// <param name="role">运营角色：<c>super_admin</c> 或 <c>operator</c>。</param>
+    /// <param name="operatorId">运营账号 ID，缺省随机。</param>
+    public HttpClient CreateOperatorClient(string role = "operator", Guid? operatorId = null)
+    {
+        var client = CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthHandler.OpsRoleHeader, role);
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, (operatorId ?? Guid.CreateVersion7()).ToString());
+        return client;
+    }
+
     /// <summary>
     /// 以 <c>erp_owner</c> 为宿主中注册的每个租户上下文建表（RLS、<c>ext</c> 列与 GIN 索引由内核生成）。
     /// 迁移执行器就绪后改为执行迁移（ADR 0009 #15）。

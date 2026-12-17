@@ -34,6 +34,9 @@ internal sealed class TenantUserAccountStore(SystemDbContext db, SessionService 
     public async Task<bool> PhoneExistsAsync(string phone, CancellationToken cancellationToken) =>
         await db.Set<TenantUserAccount>().AnyAsync(account => account.Phone == phone, cancellationToken).ConfigureAwait(false);
 
+    async Task<bool> ITenantUserAccountRegistry.IsPhoneOccupiedAsync(string phone, CancellationToken cancellationToken) =>
+        await PhoneExistsAsync(phone, cancellationToken).ConfigureAwait(false);
+
     public async Task<Result> RegisterAsync(Guid tenantId, Guid userId, string phone, CancellationToken cancellationToken)
     {
         if (PhoneNumber.Normalize(phone) is not { } normalized)

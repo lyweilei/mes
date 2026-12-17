@@ -34,6 +34,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Architecture.Tests/Architecture.Tests.csproj" />
     <Project Path="tests/BaseData.IntegrationTests/BaseData.IntegrationTests.csproj" />
+    <Project Path="tests/Platform.TenantManagement.IntegrationTests/Platform.TenantManagement.IntegrationTests.csproj" />
     <Project Path="tests/BaseData.UnitTests/BaseData.UnitTests.csproj" />
     <Project Path="tests/BuildingBlocks.UnitTests/BuildingBlocks.UnitTests.csproj" />
     <Project Path="tests/Performance.Tests/Performance.Tests.csproj" />
