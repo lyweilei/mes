@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Platform.Kernel.ConfigPackages;
 using Platform.Kernel.Data;
 using Platform.Kernel.Messaging;
 using Platform.Kernel.Notifications.Persistence;
@@ -25,6 +26,7 @@ public static class NotificationsExtensions
         services.TryAddScoped<IRealtimePushService, RealtimePushService>();
         services.TryAddSingleton(provider => new NotificationEventCatalog(provider.GetRequiredService<Platform.Kernel.Modularity.AppModuleCatalog>()));
         services.TryAddScoped<NotificationRuleService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IConfigPackageSection, NotificationConfigSection>());
         services.TryAddScoped<INotificationDispatcher, NotificationDispatcher>();
         return services;
     }

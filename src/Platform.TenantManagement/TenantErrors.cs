@@ -17,3 +17,19 @@ public static class TenantErrors
     /// <summary>租户已过有效期与宽限期，不能直接开启：请先延期。</summary>
     public static readonly ErrorCode Expired = new("ops.tenant.expired", ErrorKind.BusinessRule);
 }
+
+/// <summary>配置包错误码（docs/standards/04 §5 ops）。</summary>
+public static class ConfigPackageErrors
+{
+    /// <summary>配置包的格式版本高于本系统能读取的版本，或内容不是合法的配置包。</summary>
+    public static readonly ErrorCode VersionIncompatible = new("ops.config_package.version_incompatible", ErrorKind.BusinessRule);
+
+    /// <summary>包代码已被另一个配置包使用。</summary>
+    public static readonly ErrorCode CodeDuplicated = new("ops.config_package.code_duplicated", ErrorKind.Conflict);
+
+    /// <summary>预览之后租户的配置或包的内容变了：差异已过期，请重新预览后再确认。</summary>
+    public static readonly ErrorCode DiffStale = new("ops.config_package.diff_stale", ErrorKind.Conflict);
+
+    /// <summary>租户还没有开通完成，不能导入配置包。</summary>
+    public static readonly ErrorCode TenantNotReady = new("ops.config_package.tenant_not_ready", ErrorKind.BusinessRule);
+}

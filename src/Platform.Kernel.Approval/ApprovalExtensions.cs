@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Platform.Kernel.Approval.Persistence;
+using Platform.Kernel.ConfigPackages;
 using Platform.Kernel.Data;
 using Platform.Kernel.Modularity;
 
@@ -26,6 +27,7 @@ public static class ApprovalExtensions
         services.TryAddScoped<IApprovalNotifier, ApprovalNotifier>();
         services.TryAddScoped<ApproverResolver>();
         services.TryAddScoped<ApprovalFlowService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IConfigPackageSection, ApprovalConfigSection>());
         services.TryAddScoped<ApprovalService>();
         services.TryAddScoped<IApprovalService>(provider => provider.GetRequiredService<ApprovalService>());
         return services;

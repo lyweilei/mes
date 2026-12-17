@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Platform.Kernel.ConfigPackages;
 using Platform.Kernel.Data;
 using Platform.Kernel.Modularity;
 using Platform.Kernel.Permissions.Persistence;
@@ -32,6 +33,9 @@ public static class PermissionsExtensions
         services.TryAddScoped<IRoleDirectory>(provider => provider.GetRequiredService<PermissionEvaluator>());
         services.TryAddScoped<IRoleProvisioning, RoleProvisioning>();
         services.TryAddScoped<RoleService>();
+        services.TryAddScoped<RoleConfigSection>();
+        services.AddScoped<IConfigPackageSection>(provider => provider.GetRequiredService<RoleConfigSection>());
+        services.TryAddScoped<IConfigRoleReferences>(provider => provider.GetRequiredService<RoleConfigSection>());
         return services;
     }
 

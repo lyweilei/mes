@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Platform.TenantManagement.ConfigPackages;
 using Platform.TenantManagement.Tenants;
 
 namespace Platform.TenantManagement;
@@ -11,6 +12,9 @@ internal static class TenantManagementModel
     public const int MaxContactNameLength = 50;
     public const int MaxContactPhoneLength = 20;
     public const int CreditCodeLength = 18;
+    public const int MaxPackageCodeLength = 64;
+    public const int MaxDescriptionLength = 500;
+    public const int MaxNoteLength = 200;
 
     /// <summary>有效期的上限（含宽限期的日期运算不会溢出，且远超任何合理的合同期）。</summary>
     public static readonly DateTimeOffset MaxValidUntil = new(2200, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -19,6 +23,9 @@ internal static class TenantManagementModel
     {
         modelBuilder.ApplyConfiguration(new TenantConfiguration());
         modelBuilder.ApplyConfiguration(new TenantProvisionStepConfiguration());
+        modelBuilder.ApplyConfiguration(new ConfigPackageConfiguration());
+        modelBuilder.ApplyConfiguration(new ConfigPackageVersionConfiguration());
+        modelBuilder.ApplyConfiguration(new ConfigPackageApplicationConfiguration());
     }
 
     private sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
@@ -75,6 +82,57 @@ internal static class TenantManagementModel
 
             builder.HasIndex(step => new { step.TenantId, step.Key }).IsUnique().HasDatabaseName("ux_tenant_provision_step_tenant_id_key");
             builder.HasOne<Tenant>().WithMany().HasForeignKey(step => step.TenantId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_tenant_provision_step_tenant_id");
+        }
+    }
+
+    private sealed class ConfigPackageConfiguration : IEntityTypeConfiguration<ConfigPackage>
+    {
+        public void Configure(EntityTypeBuilder<ConfigPackage> builder)
+        {
+            builder.ToTable("config_package", table => table.HasCheckConstraint(
+                "ck_config_package_published_version", "published_version IS NULL OR (published_version >= 1 AND published_version <= latest_version)"));
+            builder.HasKey(package => package.Id).HasName("pk_config_package");
+            builder.Property(package => package.Id).ValueGeneratedNever();
+            builder.Property(package => package.Code).IsRequired().HasMaxLength(MaxPackageCodeLength);
+            builder.Property(package => package.Name).IsRequired().HasMaxLength(MaxNameLength);
+            builder.Property(package => package.Description).HasMaxLength(MaxDescriptionLength);
+
+            builder.HasIndex(package => package.Code).IsUnique().HasDatabaseName("ux_config_package_code");
+        }
+    }
+
+    private sealed class ConfigPackageVersionConfiguration : IEntityTypeConfiguration<ConfigPackageVersion>
+    {
+        public void Configure(EntityTypeBuilder<ConfigPackageVersion> builder)
+        {
+            builder.ToTable("config_package_version", table => table.HasCheckConstraint("ck_config_package_version_version", "version >= 1"));
+            builder.HasKey(version => version.Id).HasName("pk_config_package_version");
+            builder.Property(version => version.Id).ValueGeneratedNever();
+            builder.Property(version => version.Content).IsRequired().HasColumnType("jsonb");
+            builder.Property(version => version.Summary).IsRequired().HasColumnType("jsonb");
+            builder.Property(version => version.Note).HasMaxLength(MaxNoteLength);
+            builder.Property(version => version.SourceTenantName).HasMaxLength(MaxNameLength);
+
+            // 同一个包的版本号唯一：两个人同时导出，后到者撞索引，按冲突处理
+            builder.HasIndex(version => new { version.PackageId, version.Version }).IsUnique().HasDatabaseName("ux_config_package_version_package_id_version");
+            builder.HasOne<ConfigPackage>().WithMany().HasForeignKey(version => version.PackageId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_config_package_version_package_id");
+        }
+    }
+
+    private sealed class ConfigPackageApplicationConfiguration : IEntityTypeConfiguration<ConfigPackageApplication>
+    {
+        public void Configure(EntityTypeBuilder<ConfigPackageApplication> builder)
+        {
+            builder.ToTable("config_package_application", table => table.HasCheckConstraint(
+                "ck_config_package_application_via", $"via IN ('{ConfigPackageApplication.ViaManual}', '{ConfigPackageApplication.ViaProvision}')"));
+            builder.HasKey(application => application.Id).HasName("pk_config_package_application");
+            builder.Property(application => application.Id).ValueGeneratedNever();
+            builder.Property(application => application.Via).IsRequired();
+
+            builder.HasIndex(application => new { application.PackageId, application.AppliedAt }).HasDatabaseName("ix_config_package_application_package_id_applied_at");
+            builder.HasIndex(application => new { application.TenantId, application.AppliedAt }).HasDatabaseName("ix_config_package_application_tenant_id_applied_at");
+            builder.HasOne<ConfigPackage>().WithMany().HasForeignKey(application => application.PackageId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_config_package_application_package_id");
+            builder.HasOne<Tenant>().WithMany().HasForeignKey(application => application.TenantId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_config_package_application_tenant_id");
         }
     }
 }

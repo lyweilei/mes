@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Platform.Kernel.ConfigPackages;
 using Platform.Kernel.Data;
 using Platform.Kernel.Metadata.Forms;
 using Platform.Kernel.Metadata.Lists;
@@ -35,6 +36,9 @@ public static class MetadataExtensions
         services.TryAddScoped<FieldDefinitionService>();
         services.TryAddScoped<Views.ListViewService>();
         services.TryAddScoped<FormDefinitionService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IConfigPackageSection, FieldConfigSection>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IConfigPackageSection, FormConfigSection>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IConfigPackageSection, ViewConfigSection>());
         services.TryAddScoped<Platform.Kernel.Forms.IFormLayoutProvider>(provider => provider.GetRequiredService<FormDefinitionService>());
         services.TryAddScoped<IObjectFieldProvider>(provider => provider.GetRequiredService<FieldDefinitionService>());
         // 没有装配权限内核（AddKernelPermissions 会替换它）时字段不受限
