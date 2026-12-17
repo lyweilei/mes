@@ -7,6 +7,12 @@ import {
   type IAuthClient,
   type IBasedataClient,
   type IKernelClient,
+  OpsAccountsClient,
+  OpsAuthClient,
+  OpsAuditLogsClient,
+  type IOpsAccountsClient,
+  type IOpsAuthClient,
+  type IOpsAuditLogsClient,
 } from '@mes/api-client'
 
 import type { HttpFetch } from '../http'
@@ -26,5 +32,20 @@ export function createApiClients(http: HttpFetch, baseUrl = ''): ApiClients {
     kernel: new KernelClient(baseUrl, http),
     basedata: new BasedataClient(baseUrl, http),
     lookup: createLookup(http, baseUrl),
+  }
+}
+
+/** 运营后台用到的客户端（FE-401）：独立入口 `/ops-api`，登录会话与租户端分开 */
+export interface OpsApiClients {
+  auth: IOpsAuthClient
+  accounts: IOpsAccountsClient
+  auditLogs: IOpsAuditLogsClient
+}
+
+export function createOpsApiClients(http: HttpFetch, baseUrl = ''): OpsApiClients {
+  return {
+    auth: new OpsAuthClient(baseUrl, http),
+    accounts: new OpsAccountsClient(baseUrl, http),
+    auditLogs: new OpsAuditLogsClient(baseUrl, http),
   }
 }

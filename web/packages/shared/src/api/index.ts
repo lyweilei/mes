@@ -1,1 +1,6 @@
-export { createApiClients, type ApiClients } from './clients'
+export {
+  createApiClients,
+  createOpsApiClients,
+  type ApiClients,
+  type OpsApiClients,
+} from './clients'

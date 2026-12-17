@@ -33,7 +33,30 @@ export class TokenRequestError extends Error {
   }
 }
 
+/** 一个登录入口的端点与授权类型；默认是租户入口，运营后台用 `OPS_AUTH_ENDPOINTS`（ADR 0073 #2） */
+export interface AuthEndpoints {
+  tokenRoute: string
+  revocationRoute: string
+  /** 验证码登录的授权类型 */
+  smsCodeGrantType: string
+}
+
+export const TENANT_AUTH_ENDPOINTS: AuthEndpoints = {
+  tokenRoute: TOKEN_ROUTE,
+  revocationRoute: REVOCATION_ROUTE,
+  smsCodeGrantType: SMS_CODE_GRANT_TYPE,
+}
+
+/** 运营后台入口：与租户入口各自只处理自己的授权类型，串用返回 400 */
+export const OPS_AUTH_ENDPOINTS: AuthEndpoints = {
+  tokenRoute: '/ops-api/auth/token',
+  revocationRoute: '/ops-api/auth/revoke',
+  smsCodeGrantType: 'ops_sms_code',
+}
+
 export interface AuthSessionOptions {
+  /** 登录入口，默认租户入口 */
+  endpoints?: AuthEndpoints
   /** 接口根地址，默认同源 */
   baseUrl?: string
   /** 默认 `globalThis.fetch` */
@@ -75,6 +98,7 @@ function newRequestId(): string {
 
 export function createAuthSession(options: AuthSessionOptions = {}): AuthSession {
   const baseUrl = options.baseUrl ?? ''
+  const endpoints = options.endpoints ?? TENANT_AUTH_ENDPOINTS
   const baseFetch: FetchFn = options.fetch ?? ((input, init) => globalThis.fetch(input, init))
   const storage = options.storage ?? globalThis.localStorage
   const store = options.tokenStore ?? createStorageTokenStore(storage)
@@ -110,7 +134,7 @@ export function createAuthSession(options: AuthSessionOptions = {}): AuthSession
     form: Record<string, string>,
     previous?: SessionTokens,
   ): Promise<SessionTokens> {
-    const response = await postForm(TOKEN_ROUTE, form)
+    const response = await postForm(endpoints.tokenRoute, form)
     const body = await readJson(response)
     if (!response.ok) {
       if (isProblemDetails(body)) {
@@ -246,7 +270,7 @@ export function createAuthSession(options: AuthSessionOptions = {}): AuthSession
       return token
     },
     async signIn(phone, code) {
-      const tokens = await requestToken({ grant_type: SMS_CODE_GRANT_TYPE, phone, code })
+      const tokens = await requestToken({ grant_type: endpoints.smsCodeGrantType, phone, code })
       store.write(tokens)
     },
     async signOut() {
@@ -256,7 +280,7 @@ export function createAuthSession(options: AuthSessionOptions = {}): AuthSession
         return
       }
       try {
-        await postForm(REVOCATION_ROUTE, {
+        await postForm(endpoints.revocationRoute, {
           token: tokens.refreshToken,
           token_type_hint: 'refresh_token',
         })
