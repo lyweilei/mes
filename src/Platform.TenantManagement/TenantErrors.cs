@@ -14,6 +14,9 @@ public static class TenantErrors
     /// <summary>该租户正在开通中，请稍后查看进度，不要重复提交。</summary>
     public static readonly ErrorCode ProvisionRunning = new("ops.tenant.provision_running", ErrorKind.Conflict);
 
+    /// <summary>租户开通尚未完成：不能调整模块（开通失败请先重试开通）。</summary>
+    public static readonly ErrorCode NotReady = new("ops.tenant.not_ready", ErrorKind.BusinessRule);
+
     /// <summary>租户已过有效期与宽限期，不能直接开启：请先延期。</summary>
     public static readonly ErrorCode Expired = new("ops.tenant.expired", ErrorKind.BusinessRule);
 }

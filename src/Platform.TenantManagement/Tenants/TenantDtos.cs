@@ -54,6 +54,7 @@ public sealed record TenantProvisionStepDto(string Key, string Status, string? E
 /// <param name="GraceEndsAt">宽限期截止时间（有效期 + 宽限期）；开启的租户过此时间自动停用（PRD F-O04）。</param>
 /// <param name="DisabledAt">停用时间；开启状态为空。</param>
 /// <param name="DisabledReason">停用原因：<c>manual</c> 运营手工 / <c>expired</c> 到期自动；开启状态为空。</param>
+/// <param name="Features">已开启的功能开关键（BE-403）。</param>
 public sealed record TenantDto(
     Guid Id,
     string Name,
@@ -75,7 +76,8 @@ public sealed record TenantDto(
     IReadOnlyList<TenantProvisionStepDto> Steps,
     DateTimeOffset GraceEndsAt,
     DateTimeOffset? DisabledAt,
-    string? DisabledReason);
+    string? DisabledReason,
+    IReadOnlyList<string> Features);
 
 /// <summary>租户列表项（不含步骤）。</summary>
 /// <param name="Id">租户 ID。</param>
@@ -112,3 +114,11 @@ public sealed record ExtendTenantRequest(DateTimeOffset? ValidUntil);
 /// <param name="Code">模块代码。</param>
 /// <param name="Required">是否必选（自动开通）。</param>
 public sealed record AvailableModuleDto(string Code, bool Required);
+
+/// <summary>设置租户开通的模块（PRD F-O02）。整体替换：必选模块自动保留；去掉的模块数据保留，重新开通后可继续使用。</summary>
+/// <param name="Modules">开通的模块代码。</param>
+public sealed record UpdateTenantModulesRequest(IReadOnlyList<string>? Modules);
+
+/// <summary>设置租户的功能开关（PRD F-O02）。整体替换。</summary>
+/// <param name="Features">开启的功能开关键：小写字母开头，由小写字母、数字、下划线、点组成，最长 64 位。</param>
+public sealed record UpdateTenantFeaturesRequest(IReadOnlyList<string>? Features);

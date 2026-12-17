@@ -222,24 +222,30 @@ internal sealed partial class TenantService(
 
     private async Task ExecuteStepAsync(Tenant tenant, string key, CancellationToken cancellationToken)
     {
+        if (key != TenantProvisionStep.ConfigPackageKey)
+        {
+            await InitializeModuleAsync(tenant, key[TenantProvisionStep.ModulePrefix.Length..], cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         // 每一步一个独立作用域：租户上下文只能设一次，且各模块的 DbContext 互不牵连
         await using var scope = scopeFactory.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<ITenantContextInitializer>().Initialize(tenant.Id, null);
 
-        if (key == TenantProvisionStep.ConfigPackageKey)
+        var applier = scope.ServiceProvider.GetService<ITenantConfigPackageApplier>()
+            ?? throw new InvalidOperationException("配置包导入能力不可用");
+        var applied = await applier.ApplyAsync(tenant.Id, tenant.ConfigPackageCode!, cancellationToken).ConfigureAwait(false);
+        if (applied.IsFailure)
         {
-            var applier = scope.ServiceProvider.GetService<ITenantConfigPackageApplier>()
-                ?? throw new InvalidOperationException("配置包导入能力不可用");
-            var applied = await applier.ApplyAsync(tenant.Id, tenant.ConfigPackageCode!, cancellationToken).ConfigureAwait(false);
-            if (applied.IsFailure)
-            {
-                throw new InvalidOperationException($"导入配置包失败：{applied.Error.Code.Code}");
-            }
-
-            return;
+            throw new InvalidOperationException($"导入配置包失败：{applied.Error.Code.Code}");
         }
+    }
 
-        var code = key[TenantProvisionStep.ModulePrefix.Length..];
+    /// <summary>在租户上下文里执行模块的开通钩子（幂等）。开通时按步骤调用；运营加购模块时对新增的模块再调用一次（BE-403）。</summary>
+    internal async Task InitializeModuleAsync(Tenant tenant, string code, CancellationToken cancellationToken)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ITenantContextInitializer>().Initialize(tenant.Id, null);
         var module = catalog.Modules.SingleOrDefault(item => string.Equals(item.Code, code, StringComparison.Ordinal))
             ?? throw new InvalidOperationException($"模块 {code} 不存在");
         await module.OnTenantProvisionedAsync(new TenantProvisionContext(tenant.Id, scope.ServiceProvider, tenant.AdminPhone), cancellationToken).ConfigureAwait(false);
@@ -402,7 +408,7 @@ internal sealed partial class TenantService(
     }
 
     /// <summary>必选模块排在最前，其余按请求顺序去重；未知模块代码报校验错误。</summary>
-    private string[] ResolveModules(IReadOnlyList<string>? requested, List<FieldError> errors)
+    internal string[] ResolveModules(IReadOnlyList<string>? requested, List<FieldError> errors)
     {
         var known = catalog.Modules.Select(module => module.Code).ToHashSet(StringComparer.Ordinal);
         var result = new List<string>(RequiredModules().OrderBy(code => Array.IndexOf(options.Value.RequiredModules, code)));
@@ -448,7 +454,8 @@ internal sealed partial class TenantService(
             [.. steps.Select(step => new TenantProvisionStepDto(step.Key, step.Status, step.Error, step.FinishedAt))],
             tenant.ValidUntil.AddDays(options.Value.GraceDays),
             tenant.DisabledAt,
-            tenant.DisabledReason);
+            tenant.DisabledReason,
+            tenant.Features);
 
     private static FieldError MaxLength(string field, int max) =>
         FieldError.Validation(field, "validation.max_length", new Dictionary<string, object?>(StringComparer.Ordinal) { ["max"] = max });

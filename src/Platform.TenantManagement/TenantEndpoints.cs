@@ -80,9 +80,48 @@ public static class TenantEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
+        group.MapPut("/tenants/{id:guid}/modules", UpdateModulesAsync)
+            .WithName("UpdateTenantModules")
+            .WithSummary("设置租户开通的模块：整体替换，即时生效；新增的模块执行开通钩子，未开通的模块菜单隐藏、接口拒绝")
+            .Produces<TenantDto>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        group.MapPut("/tenants/{id:guid}/features", UpdateFeaturesAsync)
+            .WithName("UpdateTenantFeatures")
+            .WithSummary("设置租户的功能开关：整体替换，即时生效，用于灰度新功能，与收费无关")
+            .Produces<TenantDto>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         group.MapConfigPackages();
 
         return group;
+    }
+
+    private static async Task<IResult> UpdateModulesAsync(Guid id, UpdateTenantModulesRequest? request, HttpContext httpContext, TenantSubscriptionService subscriptions, CancellationToken cancellationToken)
+    {
+        if (ActorIdOf(httpContext) is not { } actorId)
+        {
+            return new AppError(AuthErrors.SessionExpired).ToHttpResult();
+        }
+
+        return request is null
+            ? new AppError(CommonErrors.RequestInvalid).ToHttpResult()
+            : (await subscriptions.UpdateModulesAsync(actorId, id, request, cancellationToken).ConfigureAwait(false)).ToHttpResult();
+    }
+
+    private static async Task<IResult> UpdateFeaturesAsync(Guid id, UpdateTenantFeaturesRequest? request, HttpContext httpContext, TenantSubscriptionService subscriptions, CancellationToken cancellationToken)
+    {
+        if (ActorIdOf(httpContext) is not { } actorId)
+        {
+            return new AppError(AuthErrors.SessionExpired).ToHttpResult();
+        }
+
+        return request is null
+            ? new AppError(CommonErrors.RequestInvalid).ToHttpResult()
+            : (await subscriptions.UpdateFeaturesAsync(actorId, id, request, cancellationToken).ConfigureAwait(false)).ToHttpResult();
     }
 
     private static async Task<IResult> ExtendAsync(Guid id, ExtendTenantRequest? request, HttpContext httpContext, TenantLifecycleService lifecycle, CancellationToken cancellationToken)

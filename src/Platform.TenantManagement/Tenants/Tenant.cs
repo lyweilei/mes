@@ -67,6 +67,9 @@ internal sealed class Tenant
     /// <summary>开通的模块代码（含必选模块）。</summary>
     public string[] Modules { get; set; } = [];
 
+    /// <summary>已开启的功能开关键（BE-403，按租户灰度新功能，与收费无关）。</summary>
+    public string[] Features { get; set; } = [];
+
     /// <summary>行业配置包代码（BE-406）；可空。</summary>
     public string? ConfigPackageCode { get; set; }
 
