@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope } from 'vue'
 
-import { useCountdown } from './useCountdown'
+import { useCountdown } from './countdown'
 
 describe('useCountdown', () => {
   beforeEach(() => {

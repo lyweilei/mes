@@ -50,6 +50,7 @@ dotnet run --project src/Platform.Gateway               # 网关 http://localhos
 pnpm install                      # 安装依赖（CI 用 --frozen-lockfile）
 pnpm dev                          # 启动后台端 http://localhost:5173，/api 代理到 localhost:5000
 pnpm dev:wechat                   # 启动微信端 http://localhost:5174（开发时放行非微信浏览器）
+pnpm dev:ops                      # 启动运营后台 http://localhost:5175，/ops-api 代理到 localhost:5000
 pnpm lint                         # ESLint（模块边界、禁中文字面量、资源键存在性），--max-warnings 0
 pnpm format:check                 # Prettier 检查；pnpm format 自动格式化
 pnpm typecheck                    # 各包 vue-tsc
@@ -67,16 +68,16 @@ CI：`.github/workflows/web-ci.yml`，先检查生成的 API 客户端与 OpenAP
 
 ## 文档地图
 
-| 文件 | 用途 |
-| --- | --- |
-| `docs/多租户_ERP_框架设计与生产管理模块方案.md` | 技术方案（架构、多租户、模块机制、内核能力、实施路径），引用时用章节号 § |
-| `docs/PRD_平台与基础资料_V0.1.md` | Phase 0/1 需求，编号 F-A（账号）/ F-K（内核）/ F-O（运营）/ F-B（基础资料）/ NF；第 10 节「已确认」是产品已拍板的决定 |
-| `task.md` | 开发任务计划：PRE / BE / FE / QA 编号、里程碑 M0–M4、依赖与验收；完成任务后更新状态勾选 |
-| `docs/contracts/schema-contract.md` | 表单 / 列表 Schema 契约（CO-001）：C# 类型在 `Platform.Kernel/Schemas`，TS 类型在 `packages/shared/src/schema`，样例在 `docs/contracts/samples/`（两端测试共用）；修改须前后端共同评审 |
-| `docs/standards/` | 工程规范（必读） |
-| `docs/adr/` | 架构决策记录 |
-| `deploy/README.md` | 本地开发环境：端口、账号、数据库角色 |
-| `docs/qa/` | 测试与验收记录（如 QA-003 性能基线） |
+| 文件                                            | 用途                                                                                                                                                                                   |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `docs/多租户_ERP_框架设计与生产管理模块方案.md` | 技术方案（架构、多租户、模块机制、内核能力、实施路径），引用时用章节号 §                                                                                                               |
+| `docs/PRD_平台与基础资料_V0.1.md`               | Phase 0/1 需求，编号 F-A（账号）/ F-K（内核）/ F-O（运营）/ F-B（基础资料）/ NF；第 10 节「已确认」是产品已拍板的决定                                                                  |
+| `task.md`                                       | 开发任务计划：PRE / BE / FE / QA 编号、里程碑 M0–M4、依赖与验收；完成任务后更新状态勾选                                                                                                |
+| `docs/contracts/schema-contract.md`             | 表单 / 列表 Schema 契约（CO-001）：C# 类型在 `Platform.Kernel/Schemas`，TS 类型在 `packages/shared/src/schema`，样例在 `docs/contracts/samples/`（两端测试共用）；修改须前后端共同评审 |
+| `docs/standards/`                               | 工程规范（必读）                                                                                                                                                                       |
+| `docs/adr/`                                     | 架构决策记录                                                                                                                                                                           |
+| `deploy/README.md`                              | 本地开发环境：端口、账号、数据库角色                                                                                                                                                   |
+| `docs/qa/`                                      | 测试与验收记录（如 QA-003 性能基线）                                                                                                                                                   |
 
 做需求时以 PRD 为准；分支名、提交信息引用 `task.md` 的任务编号（如 `feature/BE-104-user-limit`、`Refs: BE-104`）。
 
