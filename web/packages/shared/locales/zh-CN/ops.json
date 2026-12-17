@@ -27,5 +27,6 @@
   "ui.ops.home.hint_operator": "租户管理等功能将陆续开放。",
   "ui.ops.home.hint_super_admin": "可在「账号管理」中新增、启用、停用运营账号。",
   "ui.ops.home.welcome": "欢迎使用运营后台",
-  "ui.ops.nav.accounts": "账号管理"
+  "ui.ops.nav.accounts": "账号管理",
+  "ui.ops.shell.load_failed": "账号信息加载失败，部分功能暂不可用"
 }

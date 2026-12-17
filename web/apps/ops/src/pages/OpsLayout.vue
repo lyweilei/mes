@@ -31,6 +31,10 @@ async function logout(): Promise<void> {
   await router.replace({ name: LOGIN_ROUTE_NAME })
 }
 
+async function retry(): Promise<void> {
+  await shell.load(api)
+}
+
 // 守卫只为超级管理员页面加载账号；其余页面进来后在此加载
 onMounted(() => {
   if (shell.status === 'idle') {
@@ -76,6 +80,18 @@ onMounted(() => {
         </el-dropdown>
       </el-header>
       <el-main>
+        <el-alert
+          v-if="shell.status === 'error'"
+          class="ops-layout__load-error"
+          type="warning"
+          :title="t('ui.ops.shell.load_failed')"
+          :closable="false"
+          show-icon
+        >
+          <el-button class="ops-layout__retry" link type="primary" @click="retry">
+            {{ t('common.action.retry') }}
+          </el-button>
+        </el-alert>
         <router-view />
       </el-main>
     </el-container>
@@ -116,6 +132,10 @@ onMounted(() => {
   justify-content: flex-end;
   border-bottom: 1px solid var(--el-border-color-light);
   background-color: var(--el-bg-color);
+}
+
+.ops-layout__load-error {
+  margin-bottom: 16px;
 }
 
 .ops-layout__user {
