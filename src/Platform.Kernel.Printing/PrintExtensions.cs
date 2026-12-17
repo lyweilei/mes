@@ -38,6 +38,7 @@ public static class PrintExtensions
         services.TryAddSingleton<PrintPdfRenderer>();
         services.TryAddScoped<PrintAccess>();
         services.TryAddScoped<PrintTemplateService>();
+        services.TryAddScoped<IPrintTemplateProvisioning, PrintTemplateProvisioning>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IConfigPackageSection, PrintConfigSection>());
         services.TryAddScoped<PrintService>();
         services.AddJobHandler<PrintJobHandler>();

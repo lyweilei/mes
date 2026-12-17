@@ -3,6 +3,7 @@ using BaseData.Api.DefectItems;
 using BaseData.Api.Departments;
 using BaseData.Api.MaterialCategories;
 using BaseData.Api.Materials;
+using BaseData.Api.Printing;
 using BaseData.Api.Processes;
 using BaseData.Api.Routings;
 using BaseData.Api.Units;
@@ -40,6 +41,7 @@ using Platform.Kernel.Importing;
 using Platform.Kernel.Modularity;
 using Platform.Kernel.Numbering;
 using Platform.Kernel.Permissions;
+using Platform.Kernel.Printing;
 using Platform.Kernel.Schemas;
 using Platform.Kernel.Workflow;
 
@@ -143,6 +145,17 @@ public sealed class BaseDataModule : IAppModule
     [
         new(MaterialObject.Code) { ImportPermission = BaseDataPermissions.MaterialCreate },
         new(BomObject.Code) { ImportPermission = BaseDataPermissions.BomCreate, KeyField = BomFields.Code },
+    ];
+
+    /// <summary>可打印的对象（FE-306）：物料（二维码标签）与工艺路线（路线卡，明细表为工序行）；打印随各自的查看权限。</summary>
+    public IEnumerable<PrintObjectDefinition> PrintObjects =>
+    [
+        new(MaterialObject.Code) { PrintPermission = BaseDataPermissions.MaterialView },
+        new(RoutingObject.Code)
+        {
+            PrintPermission = BaseDataPermissions.RoutingView,
+            Details = [new PrintDetailDefinition(RoutingFields.Steps, RoutingStepObject.Code)],
+        },
     ];
 
     public IEnumerable<BusinessObjectDefinition> BusinessObjects =>
@@ -460,6 +473,9 @@ public sealed class BaseDataModule : IAppModule
     {
         services.AddBaseDataInfrastructure();
         services.AddScoped<MaterialService>();
+        services.AddScoped<PrintValueFilter>();
+        services.AddPrintDataSource<MaterialPrintDataSource>();
+        services.AddPrintDataSource<RoutingPrintDataSource>();
         services.AddImportHandler<MaterialImportHandler>();
         services.AddImportHandler<BomImportHandler>();
         services.AddScoped<BomService>();
@@ -499,6 +515,7 @@ public sealed class BaseDataModule : IAppModule
         }
 
         await context.Services.GetRequiredService<UnitService>().EnsureDefaultUnitsAsync(cancellationToken).ConfigureAwait(false);
+        await context.Services.GetRequiredService<IPrintTemplateProvisioning>().EnsureAsync(BaseDataPrintLayouts.Presets, admin.Value, cancellationToken).ConfigureAwait(false);
 
         var roles = context.Services.GetRequiredService<IRoleProvisioning>();
         await roles.EnsurePresetRolesAsync(cancellationToken).ConfigureAwait(false);

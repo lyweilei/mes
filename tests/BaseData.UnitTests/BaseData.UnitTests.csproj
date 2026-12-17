@@ -6,5 +6,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Modules\BaseData\BaseData.Application\BaseData.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\BaseData\BaseData.Api\BaseData.Api.csproj" />
+    <ProjectReference Include="..\..\src\Platform.Kernel.Printing\Platform.Kernel.Printing.csproj" />
   </ItemGroup>
 </Project>
