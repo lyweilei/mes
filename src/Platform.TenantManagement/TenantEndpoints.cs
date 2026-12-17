@@ -59,7 +59,59 @@ public static class TenantEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
+        group.MapPost("/tenants/{id:guid}/extend", ExtendAsync)
+            .WithName("ExtendTenant")
+            .WithSummary("延期：把有效期改成更晚的时间（已停用的租户延期后仍需重新开启）")
+            .Produces<TenantDto>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        group.MapPost("/tenants/{id:guid}/disable", DisableAsync)
+            .WithName("DisableTenant")
+            .WithSummary("停用租户：所有用户无法登录，已登录的会话立即失效，数据保留")
+            .Produces<TenantDto>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        group.MapPost("/tenants/{id:guid}/enable", EnableAsync)
+            .WithName("EnableTenant")
+            .WithSummary("重新开启租户：恢复后数据与配置不变；已过有效期与宽限期的须先延期")
+            .Produces<TenantDto>()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
         return group;
+    }
+
+    private static async Task<IResult> ExtendAsync(Guid id, ExtendTenantRequest? request, HttpContext httpContext, TenantLifecycleService lifecycle, CancellationToken cancellationToken)
+    {
+        if (ActorIdOf(httpContext) is not { } actorId)
+        {
+            return new AppError(AuthErrors.SessionExpired).ToHttpResult();
+        }
+
+        return request is null
+            ? new AppError(CommonErrors.RequestInvalid).ToHttpResult()
+            : (await lifecycle.ExtendAsync(actorId, id, request, cancellationToken).ConfigureAwait(false)).ToHttpResult();
+    }
+
+    private static async Task<IResult> DisableAsync(Guid id, HttpContext httpContext, TenantLifecycleService lifecycle, CancellationToken cancellationToken)
+    {
+        if (ActorIdOf(httpContext) is not { } actorId)
+        {
+            return new AppError(AuthErrors.SessionExpired).ToHttpResult();
+        }
+
+        return (await lifecycle.DisableAsync(actorId, id, cancellationToken).ConfigureAwait(false)).ToHttpResult();
+    }
+
+    private static async Task<IResult> EnableAsync(Guid id, HttpContext httpContext, TenantLifecycleService lifecycle, CancellationToken cancellationToken)
+    {
+        if (ActorIdOf(httpContext) is not { } actorId)
+        {
+            return new AppError(AuthErrors.SessionExpired).ToHttpResult();
+        }
+
+        return (await lifecycle.EnableAsync(actorId, id, cancellationToken).ConfigureAwait(false)).ToHttpResult();
     }
 
     private static async Task<IResult> ListAsync(string? keyword, string? status, int? page, int? pageSize, TenantService tenants, CancellationToken cancellationToken) =>

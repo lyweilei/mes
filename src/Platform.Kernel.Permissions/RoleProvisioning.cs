@@ -55,6 +55,19 @@ internal sealed class RoleProvisioning(PermissionsDbContext db, PermissionCatalo
             cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Guid>> GetPresetRoleUserIdsAsync(string presetKey, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(presetKey);
+        RequireTenant();
+        return await db.ExecuteInTransactionAsync<IReadOnlyList<Guid>>(
+            async token =>
+            {
+                var role = await db.Roles.AsNoTracking().Include(item => item.Users).SingleOrDefaultAsync(item => item.PresetKey == presetKey, token).ConfigureAwait(false);
+                return role is null ? [] : [.. role.Users.Select(user => user.UserId).Distinct()];
+            },
+            cancellationToken).ConfigureAwait(false);
+    }
+
     private void RequireTenant()
     {
         if (!tenantContext.IsResolved)

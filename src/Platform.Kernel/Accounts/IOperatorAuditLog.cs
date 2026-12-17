@@ -23,6 +23,18 @@ public static class OperatorAuditActions
 
     /// <summary>重试租户开通。</summary>
     public const string TenantProvisionRetry = "tenant.provision_retry";
+
+    /// <summary>延长租户有效期（BE-404）。</summary>
+    public const string TenantExtend = "tenant.extend";
+
+    /// <summary>运营手工停用租户（BE-404）。</summary>
+    public const string TenantDisable = "tenant.disable";
+
+    /// <summary>运营重新开启租户（BE-404）。</summary>
+    public const string TenantEnable = "tenant.enable";
+
+    /// <summary>宽限期满，系统自动停用租户（BE-404，操作人为空）。</summary>
+    public const string TenantAutoDisable = "tenant.auto_disable";
 }
 
 /// <summary>

@@ -133,6 +133,7 @@ public sealed class IdentityHostFixture : IAsyncLifetime
             builder.UseEnvironment("Testing");
             builder.UseSetting("ConnectionStrings:App", fixture.Database.AppConnectionString);
             builder.UseSetting("ConnectionStrings:Platform", fixture.Database.PlatformConnectionString);
+            builder.UseSetting("Tenancy:LifecycleSweepInterval", "00:00:00");
             builder.UseSetting("Identity:Sms:DeviceDailyLimit", DeviceDailyLimit.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
             builder.ConfigureTestServices(services =>

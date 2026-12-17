@@ -72,4 +72,7 @@ public interface IRoleProvisioning
 
     /// <summary>把用户加入预置角色，幂等。</summary>
     Task AddUserToPresetRoleAsync(string presetKey, Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>预置角色下的全部用户 ID（如到期提醒发给「租户管理员」角色的成员，BE-404）；角色尚未创建返回空。需要租户上下文。</summary>
+    Task<IReadOnlyList<Guid>> GetPresetRoleUserIdsAsync(string presetKey, CancellationToken cancellationToken);
 }

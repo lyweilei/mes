@@ -172,7 +172,8 @@ internal sealed partial class TenantService(
 
         return new TenantPage<TenantListItemDto>(
             [.. rows.Select(tenant => new TenantListItemDto(
-                tenant.Id, tenant.Name, tenant.AdminPhone, tenant.Kind, tenant.UserLimit, tenant.Modules, tenant.ValidUntil, tenant.Status, tenant.ProvisionStatus, tenant.CreatedAt))],
+                tenant.Id, tenant.Name, tenant.AdminPhone, tenant.Kind, tenant.UserLimit, tenant.Modules, tenant.ValidUntil, tenant.Status, tenant.ProvisionStatus, tenant.CreatedAt,
+                tenant.ValidUntil.AddDays(options.Value.GraceDays), tenant.DisabledReason))],
             total,
             current,
             size);
@@ -425,7 +426,7 @@ internal sealed partial class TenantService(
     private static TenantProvisionStep NewStep(Guid tenantId, string key, int sequence) =>
         new() { Id = Guid.CreateVersion7(), TenantId = tenantId, Key = key, Sequence = sequence, Status = StepStatuses.Pending };
 
-    private static TenantDto ToDto(Tenant tenant, IReadOnlyList<TenantProvisionStep> steps) =>
+    private TenantDto ToDto(Tenant tenant, IReadOnlyList<TenantProvisionStep> steps) =>
         new(
             tenant.Id,
             tenant.Name,
@@ -444,7 +445,10 @@ internal sealed partial class TenantService(
             tenant.ProvisionError,
             tenant.ProvisionedAt,
             tenant.CreatedAt,
-            [.. steps.Select(step => new TenantProvisionStepDto(step.Key, step.Status, step.Error, step.FinishedAt))]);
+            [.. steps.Select(step => new TenantProvisionStepDto(step.Key, step.Status, step.Error, step.FinishedAt))],
+            tenant.ValidUntil.AddDays(options.Value.GraceDays),
+            tenant.DisabledAt,
+            tenant.DisabledReason);
 
     private static FieldError MaxLength(string field, int max) =>
         FieldError.Validation(field, "validation.max_length", new Dictionary<string, object?>(StringComparer.Ordinal) { ["max"] = max });

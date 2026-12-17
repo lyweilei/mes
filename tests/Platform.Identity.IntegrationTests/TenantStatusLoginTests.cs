@@ -1,0 +1,155 @@
+using System.Net;
+using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Platform.Identity.Accounts;
+using Platform.Identity.Operators;
+using Platform.Kernel.Data;
+
+namespace Platform.Identity.IntegrationTests;
+
+/// <summary>租户停用对登录的影响（BE-404，PRD F-O07）：停用后所有用户无法登录、已登录的会话立即失效；重新开启后可再次登录，数据不变。</summary>
+public class TenantStatusLoginTests(IdentityHostFixture fixture)
+{
+    private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
+
+    /// <summary>在平台层写入一条已开通的租户记录，并为其登记两个用户账号。</summary>
+    private async Task<(Guid TenantId, string PhoneA, string PhoneB)> CreateTenantWithUsersAsync()
+    {
+        var tenantId = Guid.CreateVersion7();
+        var phoneA = AuthApi.NewPhone();
+        var phoneB = AuthApi.NewPhone();
+        var now = fixture.Time.GetUtcNow();
+        await using (var scope = fixture.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SystemDbContext>();
+            string[] modules = ["basedata"];
+            await db.Database.ExecuteSqlAsync(
+                $"""
+                INSERT INTO platform.tenant (id, name, admin_phone, kind, user_limit, modules, valid_from, valid_until, status, provision_status, created_at, updated_at)
+                VALUES ({tenantId}, {"停用测试工厂"}, {phoneA}, {"formal"}, {10}, {modules}, {now}, {now.AddYears(1)}, {"active"}, {"succeeded"}, {now}, {now})
+                """,
+                CancellationToken);
+
+            var registry = scope.ServiceProvider.GetRequiredService<Platform.Kernel.Accounts.ITenantUserAccountRegistry>();
+            (await registry.RegisterAsync(tenantId, Guid.CreateVersion7(), phoneA, CancellationToken)).IsSuccess.ShouldBeTrue();
+            (await registry.RegisterAsync(tenantId, Guid.CreateVersion7(), phoneB, CancellationToken)).IsSuccess.ShouldBeTrue();
+        }
+
+        return (tenantId, phoneA, phoneB);
+    }
+
+    private async Task<HttpClient> OperatorClientAsync()
+    {
+        var phone = AuthApi.NewPhone();
+        await fixture.RegisterOperatorAsync(phone);
+        using var anonymous = fixture.CreateClient();
+        using (var sent = await anonymous.PostAsJsonAsync(new Uri(OperatorEndpoints.SmsCodesRoute, UriKind.Relative), new { phone }, CancellationToken))
+        {
+            sent.StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        using var content = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = OperatorEndpoints.SmsCodeGrantType,
+            ["phone"] = phone,
+            ["code"] = fixture.Sms.LastCodeSentTo(phone),
+        });
+        using var login = await anonymous.PostAsync(new Uri(OperatorEndpoints.TokenRoute, UriKind.Relative), content, CancellationToken);
+        login.StatusCode.ShouldBe(HttpStatusCode.OK, await login.Content.ReadAsStringAsync(CancellationToken));
+        return fixture.CreateClient((await AuthApi.ReadTokenAsync(login)).AccessToken);
+    }
+
+    [Fact]
+    public async Task DisableTenant_RevokesAllSessions_AndBlocksLoginAndRefresh_UntilEnabledAgain()
+    {
+        var (tenantId, phoneA, phoneB) = await CreateTenantWithUsersAsync();
+        using var anonymous = fixture.CreateClient();
+        var tokenA = await AuthApi.SignInAsync(fixture, anonymous, phoneA);
+        var tokenB = await AuthApi.SignInAsync(fixture, anonymous, phoneB);
+        using (var me = fixture.CreateClient(tokenA.AccessToken))
+        {
+            (await me.GetAsync(new Uri(IdentityEndpoints.CurrentUserRoute, UriKind.Relative), CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        using var ops = await OperatorClientAsync();
+        using var disabled = await ops.PostAsync(new Uri($"/ops-api/tenants/{tenantId}/disable", UriKind.Relative), content: null, CancellationToken);
+        disabled.StatusCode.ShouldBe(HttpStatusCode.OK, await disabled.Content.ReadAsStringAsync(CancellationToken));
+
+        // 已登录的会话立即失效：访问令牌被拒，刷新令牌不能续期
+        foreach (var token in new[] { tokenA, tokenB })
+        {
+            using var stale = fixture.CreateClient(token.AccessToken);
+            (await stale.GetAsync(new Uri(IdentityEndpoints.CurrentUserRoute, UriKind.Relative), CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+            using var refresh = await AuthApi.RefreshAsync(anonymous, token.RefreshToken!);
+            refresh.StatusCode.ShouldNotBe(HttpStatusCode.OK);
+        }
+
+        // 无法再登录：不发验证码，也不暴露「租户已停用」，与账号停用同一个错误
+        fixture.Time.Advance(TimeSpan.FromMinutes(2));
+        var sentBefore = fixture.Sms.CodesSentTo(phoneA).Count;
+        using (var send = await AuthApi.SendCodeAsync(anonymous, phoneA))
+        {
+            send.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+            (await AuthApi.ReadProblemAsync(send)).Code.ShouldBe("auth.login.unavailable");
+        }
+
+        fixture.Sms.CodesSentTo(phoneA).Count.ShouldBe(sentBefore);
+
+        // 重新开启：账号与数据原样，重新登录即可
+        using var enabled = await ops.PostAsync(new Uri($"/ops-api/tenants/{tenantId}/enable", UriKind.Relative), content: null, CancellationToken);
+        enabled.StatusCode.ShouldBe(HttpStatusCode.OK);
+        fixture.Time.Advance(TimeSpan.FromMinutes(2));
+        var again = await AuthApi.SignInAsync(fixture, anonymous, phoneA);
+        using var client = fixture.CreateClient(again.AccessToken);
+        (await client.GetAsync(new Uri(IdentityEndpoints.CurrentUserRoute, UriKind.Relative), CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task CodeIssuedBeforeDisable_CannotLogIn_AfterTenantDisabled()
+    {
+        var (tenantId, phoneA, _) = await CreateTenantWithUsersAsync();
+        using var anonymous = fixture.CreateClient();
+        using (var sent = await AuthApi.SendCodeAsync(anonymous, phoneA))
+        {
+            sent.StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        using var ops = await OperatorClientAsync();
+        (await ops.PostAsync(new Uri($"/ops-api/tenants/{tenantId}/disable", UriKind.Relative), content: null, CancellationToken)).EnsureSuccessStatusCode();
+
+        using var login = await AuthApi.LoginAsync(anonymous, phoneA, fixture.Sms.LastCodeSentTo(phoneA));
+
+        login.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await AuthApi.ReadProblemAsync(login)).Code.ShouldBe("auth.login.unavailable");
+    }
+
+    [Fact]
+    public async Task TenantWithUnfinishedProvisioning_CannotLogIn()
+    {
+        var (tenantId, phoneA, _) = await CreateTenantWithUsersAsync();
+        await using (var scope = fixture.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<SystemDbContext>().Database
+                .ExecuteSqlAsync($"UPDATE platform.tenant SET provision_status = {"failed"} WHERE id = {tenantId}", CancellationToken);
+        }
+
+        using var anonymous = fixture.CreateClient();
+        using var send = await AuthApi.SendCodeAsync(anonymous, phoneA);
+
+        send.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await AuthApi.ReadProblemAsync(send)).Code.ShouldBe("auth.login.unavailable");
+    }
+
+    [Fact]
+    public async Task AccountsOfTenantsWithoutRecord_StillLogIn()
+    {
+        var phone = AuthApi.NewPhone();
+        await fixture.RegisterAccountAsync(phone);
+        using var anonymous = fixture.CreateClient();
+
+        var token = await AuthApi.SignInAsync(fixture, anonymous, phone);
+
+        token.AccessToken.ShouldNotBeNullOrEmpty();
+    }
+}

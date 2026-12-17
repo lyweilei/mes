@@ -56,11 +56,11 @@ public sealed class TenantHostFixture : IAsyncLifetime
         return client;
     }
 
-    public HttpClient CreateTenantClient(Guid tenantId)
+    public HttpClient CreateTenantClient(Guid tenantId, Guid? userId = null)
     {
         var client = (_factory ?? throw new InvalidOperationException("夹具尚未初始化。")).CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.TenantHeader, tenantId.ToString());
-        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, Guid.CreateVersion7().ToString());
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, (userId ?? Guid.CreateVersion7()).ToString());
         return client;
     }
 

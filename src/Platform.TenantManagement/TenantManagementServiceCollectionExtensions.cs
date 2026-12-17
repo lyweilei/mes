@@ -19,6 +19,9 @@ public static class TenantManagementServiceCollectionExtensions
         services.Configure<TenantManagementOptions>(configuration.GetSection(TenantManagementOptions.SectionName));
         services.AddSingleton(new SystemModelConfiguration(TenantManagementModel.Configure));
         services.TryAddScoped<TenantService>();
+        services.TryAddScoped<TenantLifecycleService>();
+        services.AddHostedService<TenantLifecycleWorker>();
+        services.Replace(ServiceDescriptor.Scoped<ITenantAccessPolicy, TenantAccessPolicy>());
         services.Replace(ServiceDescriptor.Scoped<ITenantEntitlements, TenantEntitlements>());
         return services;
     }

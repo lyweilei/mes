@@ -12,6 +12,7 @@ using Platform.Identity.Sms;
 using Platform.Kernel.Accounts;
 using Platform.Kernel.Data;
 using Platform.Kernel.Messaging;
+using Platform.Kernel.MultiTenancy;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace Platform.Identity;
@@ -36,6 +37,7 @@ public static class IdentityServiceCollectionExtensions
         services.AddSingleton(new SystemModelConfiguration(IdentityModel.Configure));
         services.TryAddScoped<TenantUserAccountStore>();
         services.TryAddScoped<ITenantUserAccountRegistry>(provider => provider.GetRequiredService<TenantUserAccountStore>());
+        services.TryAddScoped<ITenantSessionRevoker>(provider => provider.GetRequiredService<TenantUserAccountStore>());
         services.TryAddScoped<SessionService>();
         services.AddHttpContextAccessor();
         services.TryAddScoped<OperatorAuditLogger>();
