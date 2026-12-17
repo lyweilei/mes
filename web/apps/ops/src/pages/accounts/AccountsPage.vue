@@ -25,18 +25,30 @@ const loadFailed = ref(false)
 const createVisible = ref(false)
 const busyId = ref<string | null>(null)
 
+/** 请求序号：连续翻页时只采用最新一次请求的结果，较早发出的请求后返回也不覆盖 */
+let latestRequest = 0
+
 async function load(): Promise<void> {
+  const request = ++latestRequest
   loading.value = true
   loadFailed.value = false
   try {
     const result = await api.accounts.listOperatorAccounts(page.value, PAGE_SIZE)
+    if (request !== latestRequest) {
+      return
+    }
     items.value = result.items
     total.value = result.total
   } catch (error) {
+    if (request !== latestRequest) {
+      return
+    }
     loadFailed.value = true
     ElMessage.error(errorText(error, t))
   } finally {
-    loading.value = false
+    if (request === latestRequest) {
+      loading.value = false
+    }
   }
 }
 

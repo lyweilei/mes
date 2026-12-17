@@ -125,4 +125,39 @@ describe('AccountsPage', () => {
     expect(wrapper.find('.accounts-page__retry').exists()).toBe(false)
     expect(wrapper.text()).toContain('账号a')
   })
+
+  it('连续翻页时较早发出的请求后返回，不覆盖最新结果', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const resolvers = new Map<number, (v: unknown) => void>()
+    const accounts = {
+      listOperatorAccounts: vi.fn(
+        (p: number) => new Promise((resolve) => resolvers.set(p, resolve)),
+      ),
+    }
+    const wrapper = mount(AccountsPage, {
+      global: {
+        plugins: [ElementPlus, i18n, pinia],
+        provide: { [API_CLIENTS]: { accounts } as unknown as OpsApiClients },
+      },
+    })
+    const reply = (p: number, name: string) =>
+      resolvers.get(p)?.({ items: [account(name)], total: 60, page: p, pageSize: 20 })
+    // 首次加载（第 1 页）完成，总数 60 让分页出现
+    reply(1, 'p1')
+    await flushPromises()
+
+    const pager = wrapper.findComponent({ name: 'ElPagination' })
+    pager.vm.$emit('current-change', 2)
+    pager.vm.$emit('current-change', 3)
+    await flushPromises()
+    // 第 3 页先返回，第 2 页后返回
+    reply(3, 'p3')
+    await flushPromises()
+    reply(2, 'p2')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('账号p3')
+    expect(wrapper.text()).not.toContain('账号p2')
+  })
 })
