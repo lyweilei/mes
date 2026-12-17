@@ -188,13 +188,16 @@ const { snapshot, applyView, onColumnResize } = useTableViewActions(
   load,
 )
 
-/** 勾选变化：reserve 让翻页后之前页的勾选仍在，isFull 取回含其他页的全部选中行 */
+/**
+ * 勾选变化：当前页的勾选（getCheckboxRecords）与 reserve 保留的其他页勾选合并后按 ID 去重给出。
+ * getCheckboxRecords(true) 只含当前已加载的数据，翻页前的勾选在 getCheckboxReserveRecords 里。
+ */
 function onSelectionChange() {
-  const records = (grid.value?.getCheckboxRecords(true) ?? []) as RecordData[]
-  emit(
-    'selectionChange',
-    records.map((record) => record.id),
-  )
+  const records = [
+    ...(grid.value?.getCheckboxReserveRecords(true) ?? []),
+    ...(grid.value?.getCheckboxRecords(true) ?? []),
+  ] as RecordData[]
+  emit('selectionChange', [...new Set(records.map((record) => record.id))])
 }
 
 function clearSelection() {
@@ -203,6 +206,9 @@ function clearSelection() {
 }
 
 defineExpose({ reload: load, search, clearSelection })
+
+// 表格重建（换 Schema、应用视图）时勾选随之丢失，通知使用方
+watch(tableKey, () => emit('selectionChange', []))
 
 // Schema 变化（换了对象或 revision 变了）时恢复默认视图并重新查询
 watch(
@@ -217,8 +223,6 @@ watch(
     appliedPageSize = schema.defaultPageSize
     columnSettings.value = defaultColumns(schema)
     tableKey.value++
-    // 换了 Schema 表格重建，勾选随之丢失
-    emit('selectionChange', [])
     warnSchemaProblems(schema)
     if (isSupportedSchemaVersion(schema.schemaVersion)) void load()
   },

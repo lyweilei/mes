@@ -338,4 +338,39 @@ describe('SfTable 勾选', () => {
     await settle()
     expect(wrapper.emitted('selectionChange')?.at(-1)?.[0]).toEqual([])
   })
+
+  it('翻页后勾选其他页的记录，给出的 ID 含之前页的勾选', async () => {
+    const other = { ...response.items[0]!, id: 'page-2-row' }
+    const query = (request: ListQueryRequest) =>
+      Promise.resolve({
+        ...response,
+        total: 40,
+        items: request.page === 1 ? response.items : [other],
+      })
+    const { wrapper } = mountTable({ selectable: true, query })
+    await settle()
+    await wrapper.findAll('.vxe-body--row .vxe-cell--checkbox')[0]!.trigger('click')
+    await settle()
+
+    const pagination = wrapper.findComponent(ElPagination)
+    pagination.vm.$emit('update:current-page', 2)
+    pagination.vm.$emit('change', 2, 20)
+    await settle()
+    await wrapper.findAll('.vxe-body--row .vxe-cell--checkbox')[0]!.trigger('click')
+    await settle()
+    expect(wrapper.emitted('selectionChange')?.at(-1)?.[0]).toEqual([
+      response.items[0]!.id,
+      'page-2-row',
+    ])
+  })
+
+  it('应用视图重建表格时通知清空勾选', async () => {
+    const { wrapper } = mountTable({ selectable: true })
+    await settle()
+    await wrapper.findAll('.vxe-body--row .vxe-cell--checkbox')[0]!.trigger('click')
+    await settle()
+    await wrapper.setProps({ schema: { ...schema, revision: 'r-3' } })
+    await settle()
+    expect(wrapper.emitted('selectionChange')?.at(-1)?.[0]).toEqual([])
+  })
 })
