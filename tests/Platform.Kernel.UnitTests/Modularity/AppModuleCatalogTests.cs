@@ -148,6 +148,69 @@ public class AppModuleCatalogTests
         catalog.Modules.ShouldHaveSingleItem();
     }
 
+    private static FakeModule ImportModule(Platform.Kernel.Importing.ImportObjectDefinition import, bool withDetails = false) => new("basedata")
+    {
+        Permissions = [new PermissionDefinition("basedata.material.import")],
+        BusinessObjects =
+        [
+            new BusinessObjectDefinition("basedata.material", "basedata.material")
+            {
+                SystemFields = [new SystemFieldDefinition("code", Platform.Kernel.Schemas.FieldType.Text)],
+                Details = withDetails ? [new DetailDefinition("lines", "basedata.material_line", "ui.basedata.material.tab.lines")] : [],
+            },
+            .. withDetails ? new[] { new BusinessObjectDefinition("basedata.material_line", "basedata.material_line") } : [],
+        ],
+        ImportObjects = [import],
+    };
+
+    [Fact]
+    public void FromModules_WithValidImportObject_Succeeds()
+    {
+        var module = ImportModule(new Platform.Kernel.Importing.ImportObjectDefinition("basedata.material") { ImportPermission = "basedata.material.import", KeyField = "code" });
+
+        AppModuleCatalog.FromModules([module]).Modules.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void FromModules_WithImportObjectUsingUndeclaredPermission_Throws()
+    {
+        var module = ImportModule(new Platform.Kernel.Importing.ImportObjectDefinition("basedata.material") { ImportPermission = "basedata.material.nope" });
+
+        Should.Throw<InvalidOperationException>(() => AppModuleCatalog.FromModules([module])).Message.ShouldContain("未声明的权限项");
+    }
+
+    [Fact]
+    public void FromModules_WithImportObjectThatIsNotABusinessObject_Throws()
+    {
+        var module = ImportModule(new Platform.Kernel.Importing.ImportObjectDefinition("basedata.ghost"));
+
+        Should.Throw<InvalidOperationException>(() => AppModuleCatalog.FromModules([module])).Message.ShouldContain("basedata.ghost");
+    }
+
+    [Fact]
+    public void FromModules_WithImportObjectOfOtherModulePrefix_Throws()
+    {
+        var module = ImportModule(new Platform.Kernel.Importing.ImportObjectDefinition("production.order"));
+
+        Should.Throw<InvalidOperationException>(() => AppModuleCatalog.FromModules([module])).Message.ShouldContain("production.order");
+    }
+
+    [Fact]
+    public void FromModules_WithImportKeyFieldThatIsNotASystemField_Throws()
+    {
+        var module = ImportModule(new Platform.Kernel.Importing.ImportObjectDefinition("basedata.material") { KeyField = "ghost" });
+
+        Should.Throw<InvalidOperationException>(() => AppModuleCatalog.FromModules([module])).Message.ShouldContain("ghost");
+    }
+
+    [Fact]
+    public void FromModules_WithDetailsButNoImportKeyField_Throws()
+    {
+        var module = ImportModule(new Platform.Kernel.Importing.ImportObjectDefinition("basedata.material"), withDetails: true);
+
+        Should.Throw<InvalidOperationException>(() => AppModuleCatalog.FromModules([module])).Message.ShouldContain("KeyField");
+    }
+
     [Fact]
     public void FromModules_WithValidStateMachine_Succeeds()
     {
@@ -293,6 +356,8 @@ public class AppModuleCatalogTests
         public IEnumerable<BusinessObjectDefinition> BusinessObjects { get; init; } = [];
 
         public IEnumerable<StateMachineDefinition> StateMachines { get; init; } = [];
+
+        public IEnumerable<Platform.Kernel.Importing.ImportObjectDefinition> ImportObjects { get; init; } = [];
 
         public IEnumerable<NotificationEventDefinition> NotificationEvents { get; init; } = [];
 

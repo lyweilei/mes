@@ -66,6 +66,9 @@ public interface IObjectStorage
     /// <summary>服务端写入对象（后台任务生成的结果文件，如导出的 xlsx）；已存在则覆盖。</summary>
     Task PutAsync(string key, Stream content, string contentType, CancellationToken cancellationToken);
 
+    /// <summary>服务端读取对象（后台任务读上传的导入文件）；调用方负责释放返回的流。对象不存在时抛出 <see cref="FileNotFoundException"/>。</summary>
+    Task<Stream> OpenReadAsync(string key, CancellationToken cancellationToken);
+
     /// <summary>删除对象，不存在不报错。</summary>
     Task DeleteAsync(string key, CancellationToken cancellationToken);
 }

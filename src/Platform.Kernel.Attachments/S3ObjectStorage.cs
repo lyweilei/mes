@@ -78,6 +78,23 @@ internal sealed class S3ObjectStorage(IOptions<StorageOptions> options, TimeProv
             new PutObjectRequest { BucketName = options.Value.Bucket, Key = key, InputStream = content, ContentType = contentType, AutoCloseStream = false },
             cancellationToken).ConfigureAwait(false);
 
+    public async Task<Stream> OpenReadAsync(string key, CancellationToken cancellationToken)
+    {
+        try
+        {
+            // 先读进内存再返回：避免把网络流的生命周期交给调用方（导入文件有大小上限）
+            using var response = await _internal.Value.GetObjectAsync(options.Value.Bucket, key, cancellationToken).ConfigureAwait(false);
+            var buffer = new MemoryStream();
+            await response.ResponseStream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
+            buffer.Position = 0;
+            return buffer;
+        }
+        catch (AmazonS3Exception exception) when (exception.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            throw new FileNotFoundException($"对象不存在：{key}", exception);
+        }
+    }
+
     public async Task DeleteAsync(string key, CancellationToken cancellationToken) =>
         await _internal.Value.DeleteObjectAsync(options.Value.Bucket, key, cancellationToken).ConfigureAwait(false);
 
