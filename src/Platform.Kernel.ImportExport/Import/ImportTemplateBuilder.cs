@@ -52,7 +52,7 @@ internal static class ImportTemplateBuilder
             }
         }
 
-        var sheetName = ListExcelWriterName(messages.Format("ui.kernel.import.template.instructions"));
+        var sheetName = ImportPlanner.UniqueSheetName(messages.Format("ui.kernel.import.template.instructions"), plan.Sheets.Select(sheet => sheet.Name).ToHashSet(StringComparer.Ordinal));
         return new WorkbookSheet(
             sheetName,
             [
@@ -63,8 +63,6 @@ internal static class ImportTemplateBuilder
             ],
             rows);
     }
-
-    private static string ListExcelWriterName(string title) => Export.ListExcelWriter.SheetName(title);
 
     private static string Hint(FormFieldSchema field, ImportMessages messages, LocaleResources texts)
     {

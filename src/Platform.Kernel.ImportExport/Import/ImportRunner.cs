@@ -169,22 +169,34 @@ internal sealed partial class ImportRunner(
             throw new JobFailedException($"error.{ImportErrors.FileInvalid.Code}");
         }
 
-        var result = new List<SheetData>();
-        var used = new HashSet<string>(StringComparer.Ordinal);
-        for (var index = 0; index < plan.Sheets.Count(); index++)
+        // 先按名称认领明细工作表，再把没认领到的按声明顺序分配给剩下的工作表，避免位置回退抢走别的明细表的工作表
+        var planSheets = plan.Sheets.ToList();
+        var assigned = new string?[planSheets.Count];
+        assigned[0] = names[0];
+        var used = new HashSet<string>(StringComparer.Ordinal) { names[0] };
+        for (var index = 1; index < planSheets.Count; index++)
         {
-            var sheet = plan.Sheets.ElementAt(index);
-            // 主表取第一个工作表；明细按工作表名找，找不到（被改名）时按声明顺序取主表之后的工作表
-            var name = index == 0
-                ? names[0]
-                : names.FirstOrDefault(candidate => candidate == sheet.Name) ?? (index < names.Count ? names[index] : null);
-            if (name is null || !used.Add(name))
+            if (names.Contains(planSheets[index].Name) && used.Add(planSheets[index].Name))
             {
-                if (index == 0)
-                {
-                    throw new JobFailedException($"error.{ImportErrors.FileInvalid.Code}");
-                }
+                assigned[index] = planSheets[index].Name;
+            }
+        }
 
+        for (var index = 1; index < planSheets.Count; index++)
+        {
+            if (assigned[index] is null && index < names.Count && used.Add(names[index]))
+            {
+                assigned[index] = names[index];
+            }
+        }
+
+        var result = new List<SheetData>();
+        for (var index = 0; index < planSheets.Count; index++)
+        {
+            var sheet = planSheets[index];
+            var name = assigned[index];
+            if (name is null)
+            {
                 continue;
             }
 

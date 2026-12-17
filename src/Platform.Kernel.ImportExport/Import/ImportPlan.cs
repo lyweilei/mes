@@ -97,7 +97,7 @@ internal static class ImportPlanner
         return columns;
     }
 
-    private static string UniqueSheetName(string title, HashSet<string> used)
+    internal static string UniqueSheetName(string title, HashSet<string> used)
     {
         var baseName = Export.ListExcelWriter.SheetName(title);
         var name = baseName;
