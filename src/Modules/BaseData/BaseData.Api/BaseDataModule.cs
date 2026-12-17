@@ -10,6 +10,7 @@ using BaseData.Api.Users;
 using BaseData.Application.Boms;
 using BaseData.Application.DefectItems;
 using BaseData.Application.Departments;
+using BaseData.Application.Import;
 using BaseData.Application.MaterialCategories;
 using BaseData.Application.Materials;
 using BaseData.Application.Processes;
@@ -35,6 +36,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.Kernel.Approval;
 using Platform.Kernel.Attachments;
+using Platform.Kernel.Importing;
 using Platform.Kernel.Modularity;
 using Platform.Kernel.Numbering;
 using Platform.Kernel.Permissions;
@@ -134,6 +136,13 @@ public sealed class BaseDataModule : IAppModule
         new(ProcessObject.Code, BaseDataPermissions.ProcessView, BaseDataPermissions.ProcessUpdate),
         new(ProcessReportUserObject.Code, BaseDataPermissions.ProcessView, BaseDataPermissions.ProcessUpdate),
         new(ProcessDefectItemObject.Code, BaseDataPermissions.ProcessView, BaseDataPermissions.ProcessUpdate),
+    ];
+
+    /// <summary>可导入的对象（BE-304）：物料；BOM 表头 + 明细（用 BOM 编码关联，明细行靠它找到所属表头）。</summary>
+    public IEnumerable<ImportObjectDefinition> ImportObjects =>
+    [
+        new(MaterialObject.Code) { ImportPermission = BaseDataPermissions.MaterialCreate },
+        new(BomObject.Code) { ImportPermission = BaseDataPermissions.BomCreate, KeyField = BomFields.Code },
     ];
 
     public IEnumerable<BusinessObjectDefinition> BusinessObjects =>
@@ -451,6 +460,8 @@ public sealed class BaseDataModule : IAppModule
     {
         services.AddBaseDataInfrastructure();
         services.AddScoped<MaterialService>();
+        services.AddImportHandler<MaterialImportHandler>();
+        services.AddImportHandler<BomImportHandler>();
         services.AddScoped<BomService>();
         services.AddScoped<RoutingService>();
         services.AddScoped<DefectItemService>();

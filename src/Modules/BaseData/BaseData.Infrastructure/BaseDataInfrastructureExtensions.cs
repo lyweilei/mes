@@ -1,6 +1,7 @@
 using BaseData.Application.Boms;
 using BaseData.Application.DefectItems;
 using BaseData.Application.Departments;
+using BaseData.Application.Import;
 using BaseData.Application.MaterialCategories;
 using BaseData.Application.Materials;
 using BaseData.Application.Processes;
@@ -30,6 +31,7 @@ public static class BaseDataInfrastructureExtensions
         services.AddScoped<IUnitUsage, UnitUsage>();
         services.AddScoped<IMaterialReferences, MaterialReferences>();
         services.AddScoped<IBomRepository, BomRepository>();
+        services.AddScoped<IImportLookup, ImportLookup>();
         services.AddScoped<IRoutingRepository, RoutingRepository>();
         services.AddScoped<IDefectItemRepository, DefectItemRepository>();
         services.AddScoped<IDefectItemReferences, DefectItemReferences>();
