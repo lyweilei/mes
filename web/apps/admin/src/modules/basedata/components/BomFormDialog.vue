@@ -16,8 +16,9 @@ import { useApi } from '@/platform/api/api-clients'
 import { errorText, notifyError } from '@/platform/api/errors'
 import { fetchFormSchema } from '@/platform/api/schemas'
 import SfForm from '@/platform/schema-form/SfForm.vue'
+import SfStatusActions from '@/platform/workflow/SfStatusActions.vue'
 
-import { BOM_CIRCULAR_REFERENCE, BOM_OBJECT, referenceLookup } from '../pages/bom-api'
+import { BOM_CIRCULAR_REFERENCE, BOM_OBJECT } from '../pages/bom-api'
 import { circularPathOf } from '../pages/bom-tree'
 
 /** 乐观并发冲突（BE-014）：别人已改过这条记录 */
@@ -33,11 +34,14 @@ const props = defineProps<{
   mode: FormMode
 }>()
 const open = defineModel<boolean>('open', { required: true })
-const emit = defineEmits<{ saved: [record: RecordData] }>()
+const emit = defineEmits<{
+  saved: [record: RecordData]
+  /** 详情里点了状态动作（FE-201）：弹窗先关闭，确认与调接口由列表页处理 */
+  action: [action: string, record: RecordData]
+}>()
 
 const { t } = useI18n()
 const api = useApi()
-const lookup = referenceLookup(api)
 const form = useTemplateRef<InstanceType<typeof SfForm>>('form')
 
 const schema = shallowRef<FormSchema | null>(null)
@@ -56,6 +60,7 @@ async function load(): Promise<void> {
   const current = ++sequence
   const id = props.recordId
   schema.value = null
+  record.value = null
   circularPath.value = null
   loading.value = true
   try {
@@ -78,6 +83,14 @@ async function load(): Promise<void> {
     if (current === sequence) {
       loading.value = false
     }
+  }
+}
+
+function runAction(action: string): void {
+  if (record.value) {
+    const current = record.value
+    open.value = false
+    emit('action', action, current)
   }
 }
 
@@ -166,10 +179,19 @@ watch(
         :detail-display="record?.detailDisplay"
         :attrs="record?.attrs"
         :detail-attrs="record?.detailAttrs"
-        :lookup="lookup"
       />
     </div>
     <template #footer>
+      <SfStatusActions
+        v-if="readonly && record"
+        :object-code="BOM_OBJECT"
+        :state="String(record.values.status ?? '')"
+        :load="() => api.basedata.getBomActions(record!.id)"
+        :handled="['submit', 'deactivate']"
+        :dangerous="['deactivate']"
+        button-type="default"
+        @run="runAction"
+      />
       <el-button @click="open = false">
         {{ t(readonly ? 'common.action.close' : 'common.action.cancel') }}
       </el-button>

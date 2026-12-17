@@ -53,6 +53,28 @@ function fakeApi(rows: RecordData[]) {
       ),
       getBom: vi.fn(() => Promise.resolve(recordSample as unknown as RecordData)),
       deleteBom: vi.fn(() => Promise.resolve()),
+      getBomActionsByStatus: vi.fn((status: string) =>
+        Promise.resolve(
+          status === 'draft'
+            ? [{ action: 'submit', to: 'in_review', permissionCode: 'basedata.bom.submit' }]
+            : status === 'active'
+              ? [
+                  {
+                    action: 'deactivate',
+                    to: 'inactive',
+                    permissionCode: 'basedata.bom.deactivate',
+                  },
+                ]
+              : [],
+        ),
+      ),
+      getBomActions: vi.fn((id: string) =>
+        Promise.resolve(
+          id.startsWith('d')
+            ? [{ action: 'submit', to: 'in_review', permissionCode: 'basedata.bom.submit' }]
+            : [{ action: 'deactivate', to: 'inactive', permissionCode: 'basedata.bom.deactivate' }],
+        ),
+      ),
       submitBom: vi.fn(() => Promise.resolve({ status: 'in_review' })),
       deactivateBom: vi.fn(() => Promise.resolve(row('x', 'inactive'))),
       createBomVersion: vi.fn(() => Promise.resolve(row('y', 'draft'))),
@@ -139,6 +161,15 @@ describe('BomListPage', () => {
     expect(count(t('ui.basedata.bom.action.expand'))).toBe(2)
   })
 
+  it('同状态的多行只按状态取一次动作，不依赖具体记录', async () => {
+    const api = fakeApi([row('d1', 'draft'), row('d2', 'draft'), row('a1', 'active')])
+    mountPage(api)
+    await settle()
+    const calls = api.basedata.getBomActionsByStatus.mock.calls.map((call) => call[0]).sort()
+    expect(calls).toEqual(['active', 'draft'])
+    expect(api.basedata.getBomActions).not.toHaveBeenCalled()
+  })
+
   it('没有写权限时隐藏新增与写操作，查看与展开仍可用', async () => {
     mountPage(fakeApi([row('d1', 'draft')]), ['basedata.bom.view'])
     await settle()
@@ -169,6 +200,21 @@ describe('BomListPage', () => {
     mountPage(api)
     await settle()
     click(t('action.basedata.bom.submit'))
+    await settle()
+    click(t('common.action.confirm'), document.body.querySelector('.el-message-box')!)
+    await settle()
+    expect(api.basedata.submitBom).toHaveBeenCalledWith('d1')
+  })
+
+  it('详情弹窗里显示状态动作，点击后关闭弹窗并走确认与提交', async () => {
+    const api = fakeApi([row('d1', 'draft')])
+    api.basedata.getBom.mockResolvedValue(row('d1', 'draft'))
+    mountPage(api)
+    await settle()
+    click(t('common.action.view'))
+    await settle()
+    const dialog = document.body.querySelector('.el-dialog')!
+    click(t('action.basedata.bom.submit'), dialog)
     await settle()
     click(t('common.action.confirm'), document.body.querySelector('.el-message-box')!)
     await settle()

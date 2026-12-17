@@ -39,6 +39,12 @@ public sealed record BusinessObjectDefinition(string Code, string TableName)
     /// </summary>
     public IReadOnlyList<DetailDefinition> Details { get; init; } = [];
 
+    /// <summary>
+    /// 是否开放自定义字段，默认开放。选择器子表的行对象不开放（契约 §4.4，ADR 0064 #2）：
+    /// 创建自定义字段被拒绝（<c>kernel.field.custom_disabled</c>）；业务对象清单仍列出它，因为角色的字段权限（隐藏 / 只读）要按它配置。
+    /// </summary>
+    public bool CustomFieldsEnabled { get; init; } = true;
+
     /// <summary>预置字段的显示名资源键：<c>field.{对象代码}.{字段键的蛇形}</c>（docs/standards/05 §2）。</summary>
     public string FieldLabelKey(SystemFieldDefinition field)
     {
@@ -76,6 +82,12 @@ public sealed record DetailDefinition(string Key, string ObjectCode, string Titl
 
     /// <summary>最多行数；省略即不限。</summary>
     public int? MaxRows { get; init; }
+
+    /// <summary>
+    /// 选择器子表的选择列（契约 §4.4，1.2，ADR 0064）：多选引用用只有一个引用列的子表表达，表单渲染为多选控件。
+    /// 行对象必须只有这一个预置引用列，且不开放自定义字段（<see cref="BusinessObjectDefinition.CustomFieldsEnabled"/> 为 false）。省略即普通表格。
+    /// </summary>
+    public string? PickerColumn { get; init; }
 }
 
 /// <summary>

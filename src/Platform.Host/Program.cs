@@ -8,12 +8,14 @@ using Platform.Kernel.Events;
 using Platform.Kernel.Formula;
 using Platform.Kernel.Idempotency;
 using Platform.Kernel.ImportExport;
+using Platform.Kernel.Jobs;
 using Platform.Kernel.Metadata;
 using Platform.Kernel.Modularity;
 using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Notifications;
 using Platform.Kernel.Numbering;
 using Platform.Kernel.Permissions;
+using Platform.Kernel.Printing;
 using Platform.Kernel.Web;
 using Platform.Kernel.Workflow;
 using Platform.Observability;
@@ -48,6 +50,8 @@ builder.Services.AddKernelAttachments(builder.Configuration);
 builder.Services.AddKernelAuditLog();
 builder.Services.AddKernelIdempotency();
 builder.Services.AddKernelListExport(builder.Configuration);
+builder.Services.AddKernelJobs(builder.Configuration, builder.Environment);
+builder.Services.AddKernelPrinting(builder.Configuration);
 
 var app = builder.Build();
 
@@ -71,6 +75,8 @@ app.MapKernelNotifications();
 app.MapKernelApproval();
 app.MapKernelAttachments();
 app.MapKernelAuditLog();
+app.MapKernelJobs();
+app.MapKernelPrinting();
 app.MapAppModules();
 
 await app.RunAsync();

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   createAuthSession,
   DEVICE_ID_HEADER,
+  REFRESH_SKEW_MS,
   REQUEST_ID_HEADER,
   REVOCATION_ROUTE,
   TOKEN_ROUTE,
@@ -154,6 +155,28 @@ describe('http', () => {
     const { session, calls } = setup({ '/api/auth/sms-codes': () => json(200, {}) })
     await session.http.fetch('/api/auth/sms-codes', { method: 'POST' })
     expect(calls[0]?.headers.has('Authorization')).toBe(false)
+  })
+
+  it('getAccessToken：未登录为 null；已登录返回当前令牌，临近过期先续期', async () => {
+    const anon = setup({})
+    expect(await anon.session.getAccessToken()).toBeNull()
+
+    const ctx = await signedIn({})
+    expect(await ctx.session.getAccessToken()).toBe('a1')
+    ctx.responders[TOKEN_ROUTE] = () => json(200, tokenBody('a2', 'r2'))
+    ctx.advance(REFRESH_SKEW_MS + 3_600_000)
+    expect(await ctx.session.getAccessToken()).toBe('a2')
+  })
+
+  it('getAccessToken：续期被拒时通知会话失效', async () => {
+    const ctx = await signedIn({})
+    const expired = vi.fn()
+    ctx.session.onExpired(expired)
+    ctx.responders[TOKEN_ROUTE] = () => json(400, { error: 'invalid_grant' })
+    ctx.advance(REFRESH_SKEW_MS + 3_600_000)
+
+    expect(await ctx.session.getAccessToken()).toBeNull()
+    expect(expired).toHaveBeenCalledTimes(1)
   })
 
   it('访问令牌临近过期时先续期，并发请求只续期一次', async () => {

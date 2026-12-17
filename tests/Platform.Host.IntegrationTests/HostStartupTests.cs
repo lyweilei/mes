@@ -5,7 +5,7 @@ using Platform.Kernel.Modularity;
 
 namespace Platform.Host.IntegrationTests;
 
-public class HostStartupTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+public class HostStartupTests(HostFactory factory) : IClassFixture<HostFactory>
 {
     [Fact]
     public async Task Health_WhenHostStarts_ReturnsOk()

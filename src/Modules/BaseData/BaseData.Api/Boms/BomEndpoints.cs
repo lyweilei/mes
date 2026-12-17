@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Platform.Kernel.Idempotency;
+using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Schemas;
 using Platform.Kernel.Web;
 using Platform.Kernel.Workflow;
@@ -38,6 +39,14 @@ internal static class BomEndpoints
             .WithSummary("BOM 列表查询（只含表头；筛选、排序、分页；列表 Schema 见 GET /api/kernel/list-schemas/basedata.bom）")
             .Produces<ListQueryResponse>()
             .WithoutIdempotency("列表查询只读，重复请求应返回当前数据（ADR 0018）");
+
+        endpoints.MapGet(Resource + "/actions", async (string? status, BomService service, CancellationToken cancellationToken) =>
+            (await service.GetActionsByStatusAsync(status, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(BaseDataPermissions.BomView)
+            .WithName("GetBomActionsByStatus")
+            .WithSummary("当前用户在指定 BOM 状态下可执行的动作（按状态而非按记录；status 必填，未知状态返回空列表）")
+            .Produces<IReadOnlyList<AvailableAction>>()
+            .ExemptFromTenantIsolation("只按状态与当前用户权限返回状态机动作，不读取任何租户数据");
 
         endpoints.MapGet(Item + "/actions", async (Guid id, BomService service, CancellationToken cancellationToken) =>
             (await service.GetActionsAsync(id, cancellationToken).ConfigureAwait(false)).ToHttpResult())

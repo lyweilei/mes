@@ -71,6 +71,35 @@ public sealed class RoutingService(
             cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>同一版本链的全部版本（新版本在前）；任一版本的 ID 都可以作入口，不存在或属于其他租户返回 404（F-B05 版本列表）。</summary>
+    public async Task<Result<IReadOnlyList<RecordData>>> GetVersionsAsync(Guid id, CancellationToken cancellationToken)
+    {
+        if (!tenantContext.IsResolved)
+        {
+            return AuthErrors.SessionExpired;
+        }
+
+        var fields = await GetFieldsAsync(cancellationToken).ConfigureAwait(false);
+        return await repository.ExecuteInTransactionAsync<Result<IReadOnlyList<RecordData>>>(
+            async token =>
+            {
+                if (await repository.FindAsync(id, token).ConfigureAwait(false) is not { } routing)
+                {
+                    return AppError.NotFound();
+                }
+
+                var versions = await repository.FindByLineageAsync(routing.LineageId, token).ConfigureAwait(false);
+                var records = new List<RecordData>(versions.Count);
+                foreach (var version in versions)
+                {
+                    records.Add(await ToRecordAsync(version, fields, token).ConfigureAwait(false));
+                }
+
+                return records;
+            },
+            cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>某物料当前生效的工艺路线（F-B05 规则 2：同一物料同一时间只有一个）；物料不存在或没有生效路线时返回 404。</summary>
     public async Task<Result<RecordData>> GetActiveByMaterialAsync(Guid materialId, CancellationToken cancellationToken)
     {
@@ -107,6 +136,24 @@ public sealed class RoutingService(
     }
 
     /// <summary>当前用户在该工艺路线当前状态下可执行的动作（详情页按钮据此显示，FE-201）。</summary>
+    /// <summary>
+    /// 当前用户在指定状态下可执行的动作（列表页按行状态取，不依赖具体记录；状态未知返回空列表）。
+    /// </summary>
+    public async Task<Result<IReadOnlyList<AvailableAction>>> GetActionsByStatusAsync(string? status, CancellationToken cancellationToken)
+    {
+        if (!tenantContext.IsResolved)
+        {
+            return AuthErrors.SessionExpired;
+        }
+
+        if (string.IsNullOrWhiteSpace(status))
+        {
+            return AppError.Validation(FieldError.Validation("status", "validation.required"));
+        }
+
+        return await stateMachine.GetAvailableActionsAsync(RoutingObject.Code, status, cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<Result<IReadOnlyList<AvailableAction>>> GetActionsAsync(Guid id, CancellationToken cancellationToken)
     {
         if (!tenantContext.IsResolved)

@@ -48,6 +48,52 @@ public class AppModuleCatalogTests
         exception.Message.ShouldContain("production.order.create");
     }
 
+    private static readonly SystemFieldDefinition _userRef = new("userId", Platform.Kernel.Schemas.FieldType.Reference)
+    {
+        Reference = new Platform.Kernel.Schemas.ReferenceOptions { ObjectCode = "basedata.user", LookupUrl = "/api/basedata/users/lookup" },
+    };
+
+    private static FakeModule PickerModule(bool customFields, params SystemFieldDefinition[] rowFields) => new("basedata")
+    {
+        BusinessObjects =
+        [
+            new BusinessObjectDefinition("basedata.process", "basedata.process")
+            {
+                Details = [new DetailDefinition("users", "basedata.process_user", "ui.process.users") { PickerColumn = "userId" }],
+            },
+            new BusinessObjectDefinition("basedata.process_user", "basedata.process_user")
+            {
+                SystemFields = rowFields,
+                CustomFieldsEnabled = customFields,
+            },
+        ],
+    };
+
+    [Fact]
+    public void FromModules_WithValidPickerDetail_Passes() =>
+        Should.NotThrow(() => AppModuleCatalog.FromModules([PickerModule(false, _userRef)]));
+
+    [Fact]
+    public void FromModules_WithPickerRowObjectOpeningCustomFields_Throws() =>
+        Should.Throw<InvalidOperationException>(
+            () => AppModuleCatalog.FromModules([PickerModule(true, _userRef)]))
+            .Message.ShouldContain("CustomFieldsEnabled");
+
+    [Fact]
+    public void FromModules_WithPickerColumnNotReference_Throws() =>
+        Should.Throw<InvalidOperationException>(
+            () => AppModuleCatalog.FromModules([PickerModule(false, new SystemFieldDefinition("userId", Platform.Kernel.Schemas.FieldType.Text))]))
+            .Message.ShouldContain("选择列");
+
+    [Fact]
+    public void FromModules_WithPickerRowObjectHavingExtraSystemField_Throws() =>
+        Should.Throw<InvalidOperationException>(
+            () => AppModuleCatalog.FromModules([PickerModule(
+                false,
+                _userRef,
+                new SystemFieldDefinition("note", Platform.Kernel.Schemas.FieldType.Text))]))
+            .Message.ShouldContain("只能有选择列");
+
     [Fact]
     public void FromModules_WithDuplicatePermission_Throws()
     {

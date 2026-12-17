@@ -50,6 +50,7 @@ public static class ObjectFormSchema
                 Fields = rowFields.Apply(await fieldAccess.GetAsync(detail.ObjectCode, cancellationToken).ConfigureAwait(false)),
                 MinRows = detail.MinRows,
                 MaxRows = detail.MaxRows,
+                PickerColumn = detail.PickerColumn,
             });
         }
 

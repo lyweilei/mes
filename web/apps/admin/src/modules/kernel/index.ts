@@ -9,6 +9,16 @@ export default defineModule({
     'kernel.audit.list': () => import('./pages/AuditLogPage.vue'),
     // 编码规则配置（FE-105）：菜单路由 /kernel/numbering，由后端 KernelMenus 声明
     'kernel.numbering.list': () => import('./pages/NumberingRulePage.vue'),
+    // 审批流配置（FE-205）：菜单路由 /kernel/approval，由后端 KernelMenus 声明
+    'kernel.approval.list': () => import('./pages/ApprovalFlowPage.vue'),
+    // 审批办理（FE-206）：菜单路由 /kernel/approval-center
+    'kernel.approval_center.list': () => import('./pages/ApprovalCenterPage.vue'),
+    // 异常流程处理（FE-207）：菜单路由 /kernel/approval-exception，需 kernel.approval.manage
+    'kernel.approval_exception.list': () => import('./pages/ApprovalExceptionPage.vue'),
+    // 通知规则配置（FE-204）：菜单路由 /kernel/notification-rule，需 kernel.notification_rule.view
+    'kernel.notification_rule.list': () => import('./pages/NotificationRulePage.vue'),
+    // 打印模板设计（FE-301）：菜单路由 /kernel/print-template，需 kernel.print_template.manage
+    'kernel.print_template.list': () => import('./pages/PrintTemplatePage.vue'),
     'kernel.workbench.home': () => import('./pages/WorkbenchHomePage.vue'),
     // 字段管理（FE-008、FE-108）：菜单路由 /kernel/field
     'kernel.field.list': () => import('./pages/FieldManagePage.vue'),
@@ -19,6 +29,7 @@ export default defineModule({
       ? {
           'kernel.dev.schema_form': () => import('./pages/SchemaFormDemoPage.vue'),
           'kernel.dev.schema_table': () => import('./pages/SchemaTableDemoPage.vue'),
+          'kernel.dev.formula_editor': () => import('./pages/FormulaEditorDemoPage.vue'),
         }
       : {}),
   },

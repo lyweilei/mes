@@ -161,7 +161,14 @@ export interface FormDetail {
   minRows?: number | null
   maxRows?: number | null
   readonly?: boolean | null
+  /** 展示方式（契约 1.2）：缺省 / `table` 为行内编辑表格，`picker` 为多选引用选择器 */
+  layout?: DetailLayout | null
+  /** `layout = picker` 时必填：本子表唯一的引用列 */
+  pickerColumn?: string | null
 }
+
+/** 明细子表的展示方式（契约 §4.4） */
+export type DetailLayout = 'table' | 'picker'
 
 /** 表单 Schema（契约 §4） */
 export interface FormSchema {

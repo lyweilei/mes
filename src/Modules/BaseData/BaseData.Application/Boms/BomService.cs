@@ -74,6 +74,24 @@ public sealed class BomService(
     }
 
     /// <summary>当前用户在该 BOM 当前状态下可执行的动作（详情页按钮据此显示，FE-201）。</summary>
+    /// <summary>
+    /// 当前用户在指定状态下可执行的动作（列表页按行状态取，不依赖具体记录；状态未知返回空列表）。
+    /// </summary>
+    public async Task<Result<IReadOnlyList<AvailableAction>>> GetActionsByStatusAsync(string? status, CancellationToken cancellationToken)
+    {
+        if (!tenantContext.IsResolved)
+        {
+            return AuthErrors.SessionExpired;
+        }
+
+        if (string.IsNullOrWhiteSpace(status))
+        {
+            return AppError.Validation(FieldError.Validation("status", "validation.required"));
+        }
+
+        return await stateMachine.GetAvailableActionsAsync(BomObject.Code, status, cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<Result<IReadOnlyList<AvailableAction>>> GetActionsAsync(Guid id, CancellationToken cancellationToken)
     {
         if (!tenantContext.IsResolved)

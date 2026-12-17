@@ -1,9 +1,11 @@
+using System.Text.Json;
 using BaseData.Contracts.Users;
 using BaseData.Domain.Users;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Errors;
 using Platform.Kernel.Accounts;
 using Platform.Kernel.Errors;
+using Platform.Kernel.Lists;
 using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Permissions;
 
@@ -41,6 +43,61 @@ public sealed class UserService(
         var (items, total) = await repository.ExecuteInTransactionAsync(
             token => repository.QueryAsync(query, scope, tenantContext.UserId, token), cancellationToken).ConfigureAwait(false);
         return new UserListResponse { Items = [.. items.Select(ToDto)], Total = total, Page = query.Page, PageSize = query.PageSize };
+    }
+
+    /// <summary>
+    /// 用户候选（只要登录，ADR 0066）：只含启用的用户，标签为姓名，<c>attrs.account</c> 带出账号以区分重名；不受用户数据范围限制，
+    /// 也不返回手机号、部门等其他字段。供审批转交等「选一个同事」场景，这类场景的操作人通常没有查看用户的权限。
+    /// </summary>
+    public async Task<Result<LookupResponse>> LookupAsync(string? keyword, int? page, int? pageSize, CancellationToken cancellationToken)
+    {
+        if (!tenantContext.IsResolved)
+        {
+            return AuthErrors.SessionExpired;
+        }
+
+        var (currentPage, size) = Paging.Normalize(page, pageSize);
+        var (items, total) = await repository.ExecuteInTransactionAsync(
+            token => repository.LookupAsync(keyword, currentPage, size, token), cancellationToken).ConfigureAwait(false);
+        return new LookupResponse
+        {
+            Items = [.. items.Select(user => new LookupItem
+            {
+                Id = user.Id,
+                Label = user.Name,
+                Attrs = new Dictionary<string, JsonElement> { ["account"] = JsonSerializer.SerializeToElement(user.Account) },
+            })],
+            Total = total,
+            Page = currentPage,
+            PageSize = size,
+        };
+    }
+
+    /// <summary>
+    /// 按 ID 批量解析姓名（只要登录，ADR 0067）：历史审批 / 日志里的人可能已停用，所以不限启用状态；不受数据范围限制，
+    /// 只返回 ID 与姓名。不存在或不属于本租户的 ID 不出现在结果里（不区分，避免探测）。
+    /// </summary>
+    public async Task<Result<UserNamesResponse>> GetNamesAsync(IReadOnlyCollection<Guid>? ids, CancellationToken cancellationToken)
+    {
+        if (!tenantContext.IsResolved)
+        {
+            return AuthErrors.SessionExpired;
+        }
+
+        var distinct = ids is null ? [] : ids.Distinct().ToList();
+        if (distinct.Count > UserNamesResponse.MaxIds)
+        {
+            return new AppError(CommonErrors.RequestInvalid, detail: $"ids 一次最多 {UserNamesResponse.MaxIds} 个");
+        }
+
+        if (distinct.Count == 0)
+        {
+            return new UserNamesResponse { Items = [] };
+        }
+
+        var found = await repository.ExecuteInTransactionAsync(
+            token => repository.FindNamesAsync(distinct, token), cancellationToken).ConfigureAwait(false);
+        return new UserNamesResponse { Items = [.. found.Select(user => new UserNameDto { Id = user.Id, Name = user.Name })] };
     }
 
     public async Task<Result<UserDto>> GetAsync(Guid id, CancellationToken cancellationToken)

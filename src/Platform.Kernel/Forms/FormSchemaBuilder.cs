@@ -50,7 +50,7 @@ public static class FormSchemaBuilder
 
         return schema with
         {
-            Details = [.. details.Select(declaration => BuildDetail(declaration, mode, layout?.Details?.FirstOrDefault(item => item.Key == declaration.Key)))],
+            Details = [.. details.Select(declaration => BuildDetail(declaration, mode, layout?.Details?.FirstOrDefault(item => item.Key == declaration.Key))).OfType<FormDetail>()],
             Revision = schema.Revision + string.Concat(details.Select(declaration => "." + declaration.Fields.Revision)),
         };
     }
@@ -59,9 +59,15 @@ public static class FormSchemaBuilder
     /// 子表：按设计排列列、隐藏、只读、列宽与新行默认值；设计没有放置的列追加到最后，设计里已不存在或被字段权限移除的列忽略。
     /// 子表只读或表单为 <c>view</c> 时所有列只读；行内新增的行不受「创建后不可改」限制，所以编辑表单里列不因 <c>Immutable</c> 只读。
     /// </summary>
-    private static FormDetail BuildDetail(DetailDeclaration declaration, FormMode mode, FormLayoutDetail? design)
+    private static FormDetail? BuildDetail(DetailDeclaration declaration, FormMode mode, FormLayoutDetail? design)
     {
         var known = declaration.Fields.Fields.ToDictionary(field => field.Key, StringComparer.Ordinal);
+        if (declaration.PickerColumn is { } pickerColumn && !known.ContainsKey(pickerColumn))
+        {
+            // 选择列被字段权限移除：整个选择器子表不下发（契约 §4.4），前端不渲染也不提交，服务端视为未修改
+            return null;
+        }
+
         var placed = new HashSet<string>(StringComparer.Ordinal);
         var columns = new List<FormFieldSchema>();
         foreach (var item in design?.Columns ?? [])
@@ -82,6 +88,8 @@ public static class FormSchemaBuilder
             MinRows = declaration.MinRows,
             MaxRows = declaration.MaxRows,
             Readonly = declaration.Readonly || mode == FormMode.View ? true : null,
+            Layout = declaration.PickerColumn is null ? null : DetailLayout.Picker,
+            PickerColumn = declaration.PickerColumn,
         };
     }
 

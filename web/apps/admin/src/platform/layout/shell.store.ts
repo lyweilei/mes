@@ -15,6 +15,8 @@ export const useShellStore = defineStore('shell', () => {
   const user = ref<CurrentUser | null>(null)
   const menus = ref<MenuNode[]>([])
   const status = ref<ShellStatus>('idle')
+  /** 内容区的重载序号：已经在目标页时点消息跳转，路由不变、页面不会刷新，靠它让内容区重新挂载 */
+  const viewNonce = ref(0)
   const permissions = usePermissionStore()
 
   async function load(api: Pick<ApiClients, 'auth' | 'kernel'>): Promise<void> {
@@ -35,6 +37,10 @@ export const useShellStore = defineStore('shell', () => {
     }
   }
 
+  function reloadView(): void {
+    viewNonce.value++
+  }
+
   function reset(): void {
     user.value = null
     menus.value = []
@@ -42,5 +48,5 @@ export const useShellStore = defineStore('shell', () => {
     status.value = 'idle'
   }
 
-  return { user, menus, status, load, reset }
+  return { user, menus, status, viewNonce, load, reloadView, reset }
 })

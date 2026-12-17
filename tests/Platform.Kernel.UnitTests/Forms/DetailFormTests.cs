@@ -74,6 +74,50 @@ public class DetailFormTests
         schema.Revision.ShouldBe("r-h.r-l");
     }
 
+    private static readonly ObjectFieldSet _pickerFields = new(
+        "basedata.process_user", "r-p",
+        [new ObjectField { Key = "userId", Source = FieldSource.System, Type = FieldType.Reference, LabelKey = "f.user", Reference = new ReferenceOptions { ObjectCode = "basedata.user", LookupUrl = "/api/basedata/users/lookup" } }]);
+
+    private static DetailDeclaration Picker(string? pickerColumn = "userId") => new()
+    {
+        Key = "users",
+        ObjectCode = "basedata.process_user",
+        TitleKey = "ui.process.users",
+        Fields = _pickerFields,
+        PickerColumn = pickerColumn,
+    };
+
+    [Fact]
+    public void Build_WithPickerDeclaration_EmitsPickerLayout()
+    {
+        var schema = FormSchemaBuilder.Build(_header, FormMode.Edit, null, [Picker()]);
+
+        var detail = schema.Details.ShouldHaveSingleItem();
+        detail.Layout.ShouldBe(DetailLayout.Picker);
+        detail.PickerColumn.ShouldBe("userId");
+        SchemaChecker.CheckFormSchema(schema).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Build_WithoutPickerDeclaration_LeavesLayoutUnset()
+    {
+        var detail = Build(FormMode.Edit).Details.ShouldHaveSingleItem();
+
+        detail.Layout.ShouldBeNull();
+        detail.PickerColumn.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Build_WhenPickerColumnRemovedByFieldPermission_OmitsDetail()
+    {
+        var noColumn = new ObjectFieldSet("basedata.process_user", "r-p", []);
+        var declaration = Picker() with { Fields = noColumn };
+
+        var schema = FormSchemaBuilder.Build(_header, FormMode.Edit, null, [declaration]);
+
+        (schema.Details ?? []).ShouldBeEmpty();
+    }
+
     [Fact]
     public void Build_WithDetailLayout_OrdersHidesAndAppliesDefaults()
     {

@@ -93,6 +93,13 @@ public sealed partial class AppModuleCatalog
                 .Where(item => !item.HasOwner && item.DefaultRecipients.Any(recipient => recipient.Kind == Messaging.NotificationRecipientKind.Owner))
                 .Select(item => $"模块 '{module.Code}' 的通知事件 '{item.EventCode}' 没有单据负责人，默认接收人不能是「单据负责人」。"));
             errors.AddRange(CheckCodes(module, "审批对象", module.ApprovalObjects.Select(item => item.ObjectCode), prefix));
+            errors.AddRange(CheckCodes(module, "打印对象", module.PrintObjects.Select(item => item.ObjectCode), prefix));
+            errors.AddRange(module.PrintObjects
+                .Where(item => item.PrintPermission is not null && !permissionCodes.Contains(item.PrintPermission))
+                .Select(item => $"模块 '{module.Code}' 的打印对象 '{item.ObjectCode}' 使用了未声明的权限项 '{item.PrintPermission}'。"));
+            errors.AddRange(module.PrintObjects
+                .SelectMany(item => item.Details.GroupBy(detail => detail.Key, StringComparer.Ordinal).Where(group => group.Count() > 1)
+                    .Select(group => $"模块 '{module.Code}' 的打印对象 '{item.ObjectCode}' 的明细表 '{group.Key}' 重复声明。")));
             errors.AddRange(CheckCodes(module, "状态机对象", module.StateMachines.Select(machine => machine.ObjectCode), prefix));
             errors.AddRange(module.StateMachines.SelectMany(machine => CheckStateMachine(module, machine, permissionCodes)));
             var menuCodes = module.Menus.Select(menu => menu.Code).ToHashSet(StringComparer.Ordinal);
@@ -189,6 +196,36 @@ public sealed partial class AppModuleCatalog
         }
     }
 
+    /// <summary>
+    /// 选择器子表声明（契约 §4.4，1.2）：行对象只有选择列这一个预置引用列，且不开放自定义字段，
+    /// 这样选择器子表不会有「额外列」（ADR 0064 #2）。
+    /// </summary>
+    private static IEnumerable<string> CheckPicker(IAppModule module, string name, DetailDefinition detail)
+    {
+        var row = module.BusinessObjects.FirstOrDefault(item => item.Code == detail.ObjectCode);
+        if (row is null)
+        {
+            yield break; // 行对象不存在已由上面的检查报告
+        }
+
+        var fields = row.SystemFields ?? [];
+        var column = fields.FirstOrDefault(field => field.Key == detail.PickerColumn);
+        if (column is null || column.Type != Schemas.FieldType.Reference)
+        {
+            yield return $"{name} 的选择器子表 '{detail.Key}' 的选择列 '{detail.PickerColumn}' 必须是行对象 '{row.Code}' 的预置引用字段。";
+        }
+
+        if (fields.Count != 1)
+        {
+            yield return $"{name} 的选择器子表 '{detail.Key}' 的行对象 '{row.Code}' 只能有选择列这一个预置字段。";
+        }
+
+        if (row.CustomFieldsEnabled)
+        {
+            yield return $"{name} 的选择器子表 '{detail.Key}' 的行对象 '{row.Code}' 不能开放自定义字段（CustomFieldsEnabled = false）。";
+        }
+    }
+
     /// <summary>明细子表声明：键合法且不与表头字段 / 其他子表重名，行对象是本模块登记的另一个对象，行数限制合理（契约 §4.4）。</summary>
     private static IEnumerable<string> CheckDetails(IAppModule module, BusinessObjectDefinition businessObject)
     {
@@ -221,6 +258,14 @@ public sealed partial class AppModuleCatalog
             if (string.IsNullOrWhiteSpace(detail.TitleKey))
             {
                 yield return $"{name} 的明细子表 '{detail.Key}' 必须给出标题资源键。";
+            }
+
+            if (detail.PickerColumn is not null)
+            {
+                foreach (var problem in CheckPicker(module, name, detail))
+                {
+                    yield return problem;
+                }
             }
 
             if (detail.MinRows is < 0 || detail.MaxRows is < 1 || detail.MinRows is { } min && detail.MaxRows is { } max && min > max)

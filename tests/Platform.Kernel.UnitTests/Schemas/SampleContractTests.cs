@@ -11,6 +11,7 @@ public class SampleContractTests
     [InlineData("material.form.json", typeof(FormSchema))]
     [InlineData("bom.form.json", typeof(FormSchema))]
     [InlineData("routing.form.json", typeof(FormSchema))]
+    [InlineData("process.form.json", typeof(FormSchema))]
     [InlineData("bom.record.json", typeof(RecordData))]
     [InlineData("bom.save-request.json", typeof(SaveRecordRequest))]
     [InlineData("material.list.json", typeof(ListSchema))]
@@ -57,6 +58,7 @@ public class SampleContractTests
     [InlineData("material.form.json")]
     [InlineData("bom.form.json")]
     [InlineData("routing.form.json")]
+    [InlineData("process.form.json")]
     public void FormSample_PassesChecker(string fileName) =>
         SchemaChecker.CheckFormSchema(ContractSamples.Read<FormSchema>(fileName)).ShouldBeEmpty();
 

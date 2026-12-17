@@ -4,7 +4,7 @@ namespace Platform.Kernel.Schemas;
 public static class SchemaContract
 {
     /// <summary>当前契约版本，后端产出的 Schema 一律使用它。</summary>
-    public const string Version = "1.1";
+    public const string Version = "1.2";
 
     /// <summary>当前支持的主版本。</summary>
     public const int MajorVersion = 1;

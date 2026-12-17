@@ -30,11 +30,14 @@ public static class KernelPermissions
     /// <summary>配置通知规则。</summary>
     public const string NotificationRuleManage = "kernel.notification_rule.manage";
 
-    /// <summary>查看全部审批流程与进度（办理人与发起人不需要此权限就能看自己的）。</summary>
+    /// <summary>查看全部审批流程与进度（办理人与发起人不需要此权限就能看自己的；持有 manage 的人同样可看全部）。</summary>
     public const string ApprovalView = "kernel.approval.view";
 
     /// <summary>配置审批流与租户开关；处理异常挂起的流程（BE-207）。</summary>
     public const string ApprovalManage = "kernel.approval.manage";
+
+    /// <summary>设计打印模板（版面、默认模板、预览，F-K08）；打印本身由各对象声明的打印权限控制。</summary>
+    public const string PrintTemplateManage = "kernel.print_template.manage";
 
     /// <summary>权限变更即时生效，本项只给租户管理员（预置角色 admin 隐含全部权限）。</summary>
     public static IReadOnlyList<PermissionDefinition> All { get; } =
@@ -51,5 +54,6 @@ public static class KernelPermissions
         new(NotificationRuleManage),
         new(ApprovalView),
         new(ApprovalManage),
+        new(PrintTemplateManage),
     ];
 }

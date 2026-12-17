@@ -209,11 +209,17 @@ public partial class PermissionMatrixTests(BaseDataHostFixture fixture)
         "/api/kernel/reference-targets",
         "/api/kernel/attachments",
         "/api/kernel/messages", // 消息中心：只读写自己的消息；含实时连接（BE-203）
+        "/api/kernel/jobs", // 任务中心：只读写自己提交的任务，别人的任务 ID 按不存在处理（BE-301，ADR 0068 #11）
+        "GET /api/kernel/print/objects/{objectCode}/templates", // 选模板：权限随对象在用例里判定（对象声明的打印权限），模板设计接口另有 kernel.print_template.manage（BE-302）
+        "/api/kernel/print/render", // 打印与后台打印（render、render-jobs）：同上，打印权限由对象声明，数据范围由数据源过滤（BE-302）
         "/api/kernel/approval/tasks", // 审批办理：待办必须属于当前用户，办理不看功能权限（BE-206）
         "/api/kernel/approval/instances", // 发起人 / 经手人 / 有 kernel.approval.view 者可看进度，撤回只限发起人
         "/api/basedata/material-categories/lookup",
         "/api/basedata/units/lookup",
         "/api/basedata/users/quota",
+        "/api/basedata/users/lookup", // 启用用户的 ID / 姓名 / 账号候选，供审批转交等选同事；转交接口本身只要求任务属于自己，不应再要求用户查看权限（ADR 0066）
+        "/api/basedata/users/names", // 按 ID 解析姓名（含已停用用户），供审批 / 日志页显示发起人、经手人；只返回 ID 与姓名，审批人通常没有用户查看权限（ADR 0067）
+        "/api/basedata/me/departments", // 当前用户自己所属的启用部门，供提交审批选部门；只读自己的归属，不要求部门查看权限（ADR 0065）
     ];
 
     private sealed record GuardedEndpoint(string Code, HttpMethod Method, string Path)
