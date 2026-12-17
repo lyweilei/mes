@@ -1,5 +1,8 @@
 {
   "error.ops.account.last_super_admin": "不能停用最后一个启用的超级管理员",
   "error.ops.account.phone_duplicated": "该手机号已是运营账号",
-  "error.ops.account.self_disable": "不能停用自己的账号"
+  "error.ops.account.self_disable": "不能停用自己的账号",
+  "error.ops.tenant.config_package_unavailable": "所选配置包不存在或暂不可用",
+  "error.ops.tenant.credit_code_duplicated": "该统一社会信用代码已有租户使用",
+  "error.ops.tenant.provision_running": "该租户正在开通中，请稍后查看进度"
 }

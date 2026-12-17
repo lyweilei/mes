@@ -21,6 +21,7 @@ using Platform.Kernel.Printing;
 using Platform.Kernel.Web;
 using Platform.Kernel.Workflow;
 using Platform.Observability;
+using Platform.TenantManagement;
 
 // 构建时生成 OpenAPI 文档（FE-003）：dotnet-getdocument 只构建主机、不启动、不处理请求。
 // 它默认按生产环境构建，会触发生产环境的启动检查（如短信发送器），因此改用专门的环境名
@@ -40,6 +41,7 @@ builder.Services.AddIntegrationEvents();
 builder.Services.AddGatewayForwardedHeaders(builder.Configuration);
 builder.Services.AddKernelData(builder.Configuration);
 builder.Services.AddPlatformIdentity(builder.Configuration, builder.Environment);
+builder.Services.AddTenantManagement(builder.Configuration);
 builder.Services.AddAppModules(builder.Configuration, modules);
 builder.Services.AddKernelMetadata();
 builder.Services.AddKernelPermissions();
@@ -74,6 +76,7 @@ app.MapHealthChecks("/health").ExemptFromTenantIsolation("健康检查不访问�
 app.MapKernelOpenApi();
 app.MapPlatformIdentity();
 app.MapPlatformOperators();
+app.MapTenantManagement();
 app.MapKernelMetadata();
 app.MapKernelPermissions();
 app.MapKernelNumbering();

@@ -17,6 +17,12 @@ public static class OperatorAuditActions
     public const string AccountCreate = "account.create";
     public const string AccountEnable = "account.enable";
     public const string AccountDisable = "account.disable";
+
+    /// <summary>新建租户（开通）。</summary>
+    public const string TenantCreate = "tenant.create";
+
+    /// <summary>重试租户开通。</summary>
+    public const string TenantProvisionRetry = "tenant.provision_retry";
 }
 
 /// <summary>

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 租户开通（BE-402）：真实宿主 + PostgreSQL（Testcontainers），运营账号调用 /ops-api/tenants -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Platform.Host\Platform.Host.csproj" />
+    <ProjectReference Include="..\Platform.Testing\Platform.Testing.csproj" />
+  </ItemGroup>
+</Project>

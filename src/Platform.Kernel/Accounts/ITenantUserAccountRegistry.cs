@@ -16,4 +16,7 @@ public interface ITenantUserAccountRegistry
 
     /// <summary>撤销刚登记的账号（释放手机号）。只用于用户保存失败后的补偿；账号不存在视为成功。</summary>
     Task<Result> UnregisterAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>手机号是否已被任何账号（含已停用的）占用。租户开通在建租户记录之前用它预检管理员手机号；默认视为未占用，登录实现覆盖。</summary>
+    Task<bool> IsPhoneOccupiedAsync(string phone, CancellationToken cancellationToken) => Task.FromResult(false);
 }

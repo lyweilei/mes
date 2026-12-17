@@ -1,0 +1,71 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Platform.TenantManagement.Tenants;
+
+namespace Platform.TenantManagement;
+
+/// <summary>租户管理的平台层表（<c>platform</c> schema，经 <c>SystemDbContext</c> 访问）。</summary>
+internal static class TenantManagementModel
+{
+    public const int MaxNameLength = 100;
+    public const int MaxContactNameLength = 50;
+    public const int MaxContactPhoneLength = 20;
+    public const int CreditCodeLength = 18;
+
+    public static void Configure(ModelBuilder modelBuilder)
+    {
+        modelBuilder.ApplyConfiguration(new TenantConfiguration());
+        modelBuilder.ApplyConfiguration(new TenantProvisionStepConfiguration());
+    }
+
+    private sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
+    {
+        public void Configure(EntityTypeBuilder<Tenant> builder)
+        {
+            builder.ToTable("tenant", table =>
+            {
+                table.HasCheckConstraint("ck_tenant_kind", $"kind IN ('{TenantKinds.Trial}', '{TenantKinds.Formal}')");
+                table.HasCheckConstraint("ck_tenant_status", $"status IN ('{Tenant.ActiveStatus}', '{Tenant.DisabledStatus}')");
+                table.HasCheckConstraint(
+                    "ck_tenant_provision_status",
+                    $"provision_status IN ('{ProvisionStatuses.Pending}', '{ProvisionStatuses.Running}', '{ProvisionStatuses.Succeeded}', '{ProvisionStatuses.Failed}')");
+                table.HasCheckConstraint("ck_tenant_user_limit", "user_limit >= 0");
+            });
+            builder.HasKey(tenant => tenant.Id).HasName("pk_tenant");
+            builder.Property(tenant => tenant.Id).ValueGeneratedNever();
+            builder.Property(tenant => tenant.Name).IsRequired().HasMaxLength(MaxNameLength);
+            builder.Property(tenant => tenant.CreditCode).HasMaxLength(CreditCodeLength);
+            builder.Property(tenant => tenant.ContactName).HasMaxLength(MaxContactNameLength);
+            builder.Property(tenant => tenant.ContactPhone).HasMaxLength(MaxContactPhoneLength);
+            builder.Property(tenant => tenant.AdminPhone).IsRequired();
+            builder.Property(tenant => tenant.Kind).IsRequired();
+            builder.Property(tenant => tenant.Status).IsRequired();
+            builder.Property(tenant => tenant.ProvisionStatus).IsRequired();
+            builder.Property(tenant => tenant.ProvisionError).HasMaxLength(500);
+            builder.Property(tenant => tenant.ConfigPackageCode).HasMaxLength(64);
+            builder.Property(tenant => tenant.Modules).IsRequired();
+
+            builder.HasIndex(tenant => tenant.AdminPhone).IsUnique().HasDatabaseName("ux_tenant_admin_phone");
+            builder.HasIndex(tenant => tenant.CreditCode).IsUnique().HasFilter("credit_code IS NOT NULL").HasDatabaseName("ux_tenant_credit_code");
+            builder.HasIndex(tenant => tenant.CreatedAt).HasDatabaseName("ix_tenant_created_at");
+        }
+    }
+
+    private sealed class TenantProvisionStepConfiguration : IEntityTypeConfiguration<TenantProvisionStep>
+    {
+        public void Configure(EntityTypeBuilder<TenantProvisionStep> builder)
+        {
+            builder.ToTable("tenant_provision_step", table => table.HasCheckConstraint(
+                "ck_tenant_provision_step_status",
+                $"status IN ('{StepStatuses.Pending}', '{StepStatuses.Running}', '{StepStatuses.Succeeded}', '{StepStatuses.Failed}')"));
+            builder.HasKey(step => step.Id).HasName("pk_tenant_provision_step");
+            builder.Property(step => step.Id).ValueGeneratedNever();
+            builder.Property(step => step.Key).IsRequired().HasMaxLength(100);
+            builder.Property(step => step.Status).IsRequired();
+            builder.Property(step => step.Error).HasMaxLength(500);
+
+            builder.HasIndex(step => new { step.TenantId, step.Key }).IsUnique().HasDatabaseName("ux_tenant_provision_step_tenant_id_key");
+            builder.HasOne<Tenant>().WithMany().HasForeignKey(step => step.TenantId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_tenant_provision_step_tenant_id");
+        }
+    }
+}
