@@ -168,7 +168,12 @@ public static class OperatorEndpoints
             }
 
             var account = verified.Value;
-            var sessionId = await sessions.StartAsync(account.Id, IdentityEndpoints.OriginOf(httpContext), cancellationToken).ConfigureAwait(false);
+            var sessionId = await accounts.StartSessionAsync(account.Id, IdentityEndpoints.OriginOf(httpContext), cancellationToken).ConfigureAwait(false);
+            if (sessionId is null)
+            {
+                // 验证码通过后、开会话前账号被停用
+                return new AppError(AuthErrors.LoginUnavailable).ToHttpResult();
+            }
 
             // 登录记入平台操作日志（F-A08）
             var device = IdentityEndpoints.ReadDeviceId(httpContext);
@@ -202,7 +207,11 @@ public static class OperatorEndpoints
             var origin = IdentityEndpoints.OriginOf(httpContext);
             if (sessionId is null)
             {
-                sessionId = await sessions.StartAsync(account.Id, origin, cancellationToken).ConfigureAwait(false);
+                sessionId = await accounts.StartSessionAsync(account.Id, origin, cancellationToken).ConfigureAwait(false);
+                if (sessionId is null)
+                {
+                    return new AppError(AuthErrors.SessionExpired).ToHttpResult();
+                }
             }
             else
             {

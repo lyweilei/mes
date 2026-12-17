@@ -118,7 +118,7 @@ internal sealed class OperatorAccountStore(SystemDbContext db, SessionService se
         OperatorAccount account;
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
         {
-            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended('ops_account:status', 0))", cancellationToken).ConfigureAwait(false);
+            await LockStatusAsync(cancellationToken).ConfigureAwait(false);
 
             var found = await db.Set<OperatorAccount>().SingleOrDefaultAsync(item => item.Id == id, cancellationToken).ConfigureAwait(false);
             if (found is null)
@@ -155,6 +155,28 @@ internal sealed class OperatorAccountStore(SystemDbContext db, SessionService se
 
         return ToDto(account);
     }
+
+    /// <summary>
+    /// 登录成功后为运营账号开会话。与停用共用同一把锁，并在锁内复查账号仍启用：
+    /// 停用先提交则这里返回 <see langword="null"/>（不开会话）；登录先开成则随后的停用会把它一并下线。所以不会出现「下线之后又建出新会话」。
+    /// </summary>
+    internal async Task<string?> StartSessionAsync(Guid accountId, SessionOrigin origin, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await LockStatusAsync(cancellationToken).ConfigureAwait(false);
+
+        if (!await db.Set<OperatorAccount>().AnyAsync(item => item.Id == accountId && item.Status == OperatorAccount.ActiveStatus, cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        var sessionId = await sessions.StartAsync(accountId, origin, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return sessionId;
+    }
+
+    private Task<int> LockStatusAsync(CancellationToken cancellationToken) =>
+        db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended('ops_account:status', 0))", cancellationToken);
 
     /// <summary>
     /// 部署时初始化首个超级管理员：已有任何超级管理员（含已停用的）则什么也不做，所以重复启动不会重复创建，
