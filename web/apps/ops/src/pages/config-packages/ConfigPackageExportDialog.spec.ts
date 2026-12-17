@@ -70,4 +70,30 @@ describe('ConfigPackageExportDialog', () => {
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
     expect(wrapper.emitted('done')).toEqual([['p1', false]])
   })
+
+  it('连续选择文件时，较早的读取晚完成也不覆盖后选的文件', async () => {
+    const wrapper = mountDialog(vi.fn())
+    await flushPromises()
+    ;(wrapper.vm as unknown as { $: { setupState: { mode: string } } }).$.setupState.mode = 'upload'
+    await flushPromises()
+    const input = document.body.querySelector('.config-export__file') as HTMLInputElement
+
+    let resolveA: (v: string) => void = () => {}
+    const fileA = { name: 'a.json', text: () => new Promise<string>((r) => (resolveA = r)) }
+    const fileB = { name: 'b.json', text: () => Promise.resolve('{"who":"b"}') }
+    const pick = async (file: unknown) => {
+      Object.defineProperty(input, 'files', { value: [file], configurable: true })
+      input.dispatchEvent(new Event('change'))
+      await flushPromises()
+    }
+    await pick(fileA)
+    await pick(fileB)
+    resolveA('{"who":"a"}')
+    await flushPromises()
+
+    const state = (
+      wrapper.vm as unknown as { $: { setupState: { uploaded: Record<string, unknown> | null } } }
+    ).$.setupState
+    expect(state.uploaded).toEqual({ who: 'b' })
+  })
 })

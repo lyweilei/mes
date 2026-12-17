@@ -25,9 +25,12 @@ const submitting = ref(false)
 
 /** 对话框会话序号：关闭 / 重开后，较早发出的请求结果不得改动新会话 */
 let generation = 0
+/** 文件读取序号：连续选择文件或对话框会话变化后，较早发出的读取结果作废 */
+let fileRead = 0
 
 watch(visible, (open) => {
   generation++
+  fileRead++
   if (open) {
     mode.value = 'export'
     Object.assign(form, { tenantId: '', code: '', name: '', description: '', note: '' })
@@ -52,6 +55,7 @@ async function searchTenants(keyword: string): Promise<void> {
 }
 
 async function onFile(event: Event): Promise<void> {
+  const read = ++fileRead
   const file = (event.target as HTMLInputElement).files?.[0]
   uploaded.value = null
   fileName.value = ''
@@ -62,12 +66,17 @@ async function onFile(event: Event): Promise<void> {
   fileName.value = file.name
   try {
     const parsed: unknown = JSON.parse(await file.text())
+    if (read !== fileRead) {
+      return
+    }
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
       throw new Error('not an object')
     }
     uploaded.value = parsed as Record<string, unknown>
   } catch {
-    fieldErrors.value.content = t('ui.ops.config_package.upload.invalid_file')
+    if (read === fileRead) {
+      fieldErrors.value.content = t('ui.ops.config_package.upload.invalid_file')
+    }
   }
 }
 
