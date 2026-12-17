@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Platform.Identity.Accounts;
+using Platform.Identity.Operators;
 using Platform.Kernel;
 using Platform.Kernel.Data;
 using Platform.Kernel.Errors;
@@ -29,6 +30,7 @@ public sealed record SmsCodeSent(int ResendAfterSeconds, int ExpiresInSeconds);
 internal sealed partial class SmsVerificationService(
     SystemDbContext db,
     TenantUserAccountStore accounts,
+    OperatorAccountStore operators,
     ISmsSender smsSender,
     IOptionsMonitor<PlatformIdentityOptions> options,
     TimeProvider timeProvider,
@@ -36,16 +38,23 @@ internal sealed partial class SmsVerificationService(
 {
     /// <summary>发送验证码。手机号不存在或账号已停用时返回 <c>auth.login.unavailable</c>，不发短信，但同样计入限流。</summary>
     public Task<Result<SmsCodeSent>> SendAsync(SmsCodeRequest request, CancellationToken cancellationToken) =>
-        SendCoreAsync(request, changeForTenant: null, cancellationToken);
+        SendCoreAsync(request, changeForTenant: null, operatorLogin: false, cancellationToken);
+
+    /// <summary>
+    /// 向运营账号发送登录验证码（BE-401）：手机号不是启用的运营账号返回 <c>auth.login.unavailable</c>，不发短信，但同样计入限流。
+    /// 验证码不记租户（不计入任何租户的短信用量），也只能用于运营登录，不能拿去登录租户。
+    /// </summary>
+    public Task<Result<SmsCodeSent>> SendOperatorLoginAsync(SmsCodeRequest request, CancellationToken cancellationToken) =>
+        SendCoreAsync(request, changeForTenant: null, operatorLogin: true, cancellationToken);
 
     /// <summary>
     /// 向换绑的新手机号发送验证码（BE-103）：新号码不是已有账号，所以不要求账号存在，反而要求它<b>没有被占用</b>（含已停用的账号）；
     /// 被占用返回 <c>auth.phone.occupied</c>，同样计入限流。验证码记在 <paramref name="tenantId"/> 名下（短信用量按租户统计）。
     /// </summary>
     public Task<Result<SmsCodeSent>> SendPhoneChangeAsync(Guid tenantId, SmsCodeRequest request, CancellationToken cancellationToken) =>
-        SendCoreAsync(request, tenantId, cancellationToken);
+        SendCoreAsync(request, tenantId, operatorLogin: false, cancellationToken);
 
-    private async Task<Result<SmsCodeSent>> SendCoreAsync(SmsCodeRequest request, Guid? changeForTenant, CancellationToken cancellationToken)
+    private async Task<Result<SmsCodeSent>> SendCoreAsync(SmsCodeRequest request, Guid? changeForTenant, bool operatorLogin, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         var settings = options.CurrentValue.Sms;
@@ -69,8 +78,19 @@ internal sealed partial class SmsVerificationService(
         };
         db.Add(verification);
 
-        Guid tenantId;
-        if (changeForTenant is { } changing)
+        Guid? tenantId;
+        if (operatorLogin)
+        {
+            if (await operators.FindActiveByPhoneAsync(request.Phone, cancellationToken).ConfigureAwait(false) is null)
+            {
+                await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                return AuthErrors.LoginUnavailable;
+            }
+
+            tenantId = null;
+        }
+        else if (changeForTenant is { } changing)
         {
             tenantId = changing;
             if (await accounts.PhoneExistsAsync(request.Phone, cancellationToken).ConfigureAwait(false))
@@ -127,7 +147,7 @@ internal sealed partial class SmsVerificationService(
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await LockPhoneAsync(phone, cancellationToken).ConfigureAwait(false);
 
-        if (await ConsumeAsync(phone, code, settings, now, transaction, cancellationToken).ConfigureAwait(false) is { } failure)
+        if (await ConsumeAsync(phone, code, operatorLogin: false, settings, now, transaction, cancellationToken).ConfigureAwait(false) is { } failure)
         {
             return failure;
         }
@@ -149,7 +169,7 @@ internal sealed partial class SmsVerificationService(
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await LockPhoneAsync(phone, cancellationToken).ConfigureAwait(false);
 
-        if (await ConsumeAsync(phone, code, settings, now, transaction, cancellationToken).ConfigureAwait(false) is { } failure)
+        if (await ConsumeAsync(phone, code, operatorLogin: false, settings, now, transaction, cancellationToken).ConfigureAwait(false) is { } failure)
         {
             return failure;
         }
@@ -158,15 +178,38 @@ internal sealed partial class SmsVerificationService(
         return Result.Ok();
     }
 
+    /// <summary>校验运营登录验证码并消费它，成功时返回启用的运营账号；发码之后账号被停用则验证码照样消费、但不放行。</summary>
+    internal async Task<Result<OperatorAccount>> VerifyOperatorAsync(string phone, string code, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(phone);
+        ArgumentNullException.ThrowIfNull(code);
+        var settings = options.CurrentValue.Sms;
+        var now = timeProvider.GetUtcNow();
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await LockPhoneAsync(phone, cancellationToken).ConfigureAwait(false);
+
+        if (await ConsumeAsync(phone, code, operatorLogin: true, settings, now, transaction, cancellationToken).ConfigureAwait(false) is { } failure)
+        {
+            return failure;
+        }
+
+        var account = await operators.FindActiveByPhoneAsync(phone, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return account is null ? AuthErrors.LoginUnavailable : account;
+    }
+
     /// <summary>
     /// 在已加锁的事务里校验验证码：成功返回 <see langword="null"/>（已标记消费，由调用方提交）；失败返回错误
     /// （错误次数的累加在这里先行提交，其余失败不改任何数据）。
     /// </summary>
     private async Task<AppError?> ConsumeAsync(
-        string phone, string code, SmsCodeOptions settings, DateTimeOffset now, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction, CancellationToken cancellationToken)
+        string phone, string code, bool operatorLogin, SmsCodeOptions settings, DateTimeOffset now, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction, CancellationToken cancellationToken)
     {
+        // 运营登录与租户登录的验证码互不通用：运营验证码不记租户（TenantId 为空），租户的（含换绑）都记租户。
+        // 同一手机号既是运营账号又是租户用户时，一边获取的验证码不能拿去登录另一边
         var verification = await db.Set<SmsVerification>()
-            .Where(item => item.Phone == phone && item.CodeHash != null)
+            .Where(item => item.Phone == phone && item.CodeHash != null && (item.TenantId == null) == operatorLogin)
             .OrderByDescending(item => item.RequestedAt)
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);

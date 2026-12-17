@@ -1,0 +1,4 @@
+{
+  "error.ops.account.phone_duplicated": "该手机号已是运营账号",
+  "error.ops.account.self_disable": "不能停用自己的账号"
+}
