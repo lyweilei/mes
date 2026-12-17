@@ -1,0 +1,5 @@
+{
+  "error.ops.account.last_super_admin": "不能停用最后一个启用的超级管理员",
+  "error.ops.account.phone_duplicated": "该手机号已是运营账号",
+  "error.ops.account.self_disable": "不能停用自己的账号"
+}

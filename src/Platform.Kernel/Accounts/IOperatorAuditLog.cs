@@ -1,0 +1,30 @@
+namespace Platform.Kernel.Accounts;
+
+/// <summary>
+/// 一条平台操作日志（PRD F-A08：运营后台的登录与所有操作永久保留）。不记手机号、验证码等敏感信息；
+/// <see cref="Detail"/> 只放给人看的简要说明（如停用原因、延期天数）。
+/// </summary>
+/// <param name="Action">动作代码，如 <see cref="OperatorAuditActions.Login"/>。</param>
+/// <param name="TargetType">操作对象类型，如 <c>operator_account</c>、<c>tenant</c>；登录等没有对象的为空。</param>
+/// <param name="TargetId">操作对象标识（文本，兼容各类对象）。</param>
+/// <param name="Detail">补充说明。</param>
+public sealed record OperatorAuditEntry(string Action, string? TargetType = null, string? TargetId = null, string? Detail = null);
+
+/// <summary>平台操作日志的动作代码。租户开通、延期、停用等动作由各自任务追加。</summary>
+public static class OperatorAuditActions
+{
+    public const string Login = "login";
+    public const string AccountCreate = "account.create";
+    public const string AccountEnable = "account.enable";
+    public const string AccountDisable = "account.disable";
+}
+
+/// <summary>
+/// 平台操作日志的写入入口（实现在 <c>Platform.Identity</c>）。运营后台的所有写操作（租户开通、延期、停用、配置包发布……）都应经由它留痕；
+/// 日志表只追加、不提供修改与删除。放在内核，运营侧各任务只依赖抽象。
+/// </summary>
+public interface IOperatorAuditLog
+{
+    /// <summary>以指定运营账号的名义写一条日志，独立事务。<paramref name="operatorId"/> 为空表示系统动作。客户端地址取自当前请求。</summary>
+    Task WriteAsync(Guid? operatorId, OperatorAuditEntry entry, CancellationToken cancellationToken);
+}

@@ -26,6 +26,19 @@ public sealed class PlatformIdentityOptions
 
     /// <summary>短信验证码与发送限流。</summary>
     public SmsCodeOptions Sms { get; set; } = new();
+
+    /// <summary>运营后台账号（BE-401）。</summary>
+    public OperatorOptions Operators { get; set; } = new();
+}
+
+/// <summary>运营后台账号的部署初始化（配置节 <c>Identity:Operators</c>）。</summary>
+public sealed class OperatorOptions
+{
+    /// <summary>首个超级管理员的手机号。部署时配置，启动时若还没有任何超级管理员就创建一个；之后的运营账号由超级管理员在运营后台新增。</summary>
+    public string? InitialSuperAdminPhone { get; set; }
+
+    /// <summary>首个超级管理员的姓名，默认 admin。</summary>
+    public string? InitialSuperAdminName { get; set; }
 }
 
 /// <summary>证书文件。</summary>

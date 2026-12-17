@@ -1,5 +1,6 @@
 using System.Reflection;
 using Platform.Identity;
+using Platform.Identity.Operators;
 using Platform.Kernel.Approval;
 using Platform.Kernel.Attachments;
 using Platform.Kernel.AuditLog;
@@ -63,6 +64,8 @@ app.UsePlatformRequestLogging();
 app.UseKernelWeb();
 // 认证在租户上下文之前：租户只来自应用层校验过的令牌（方案 §3.2）
 app.UseAuthentication();
+// 运营令牌只能访问 /ops-api（PRD F-A08：运营账号无权访问租户业务数据）
+app.UseOperatorBoundary();
 app.UseTenantContext();
 app.UseAuthorization();
 // 幂等在租户上下文之后：幂等键按租户 + 用户隔离（ADR 0018）
@@ -70,6 +73,7 @@ app.UseKernelIdempotency();
 app.MapHealthChecks("/health").ExemptFromTenantIsolation("健康检查不访问租户数据");
 app.MapKernelOpenApi();
 app.MapPlatformIdentity();
+app.MapPlatformOperators();
 app.MapKernelMetadata();
 app.MapKernelPermissions();
 app.MapKernelNumbering();

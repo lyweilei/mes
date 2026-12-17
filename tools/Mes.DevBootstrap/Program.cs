@@ -53,8 +53,14 @@ internal static class DevBootstrapProgram
             return 1;
         }
 
+        Console.WriteLine("运营后台账号：");
+        if (!await new DevAccountSeeder(services, ownerConnectionString).EnsureOperatorAsync(phone, cancellation.Token))
+        {
+            return 1;
+        }
+
         Console.WriteLine();
-        Console.WriteLine($"完成。启动宿主与网关后用手机号 {phone} 登录；开发环境的验证码打印在宿主日志里。");
+        Console.WriteLine($"完成。启动宿主与网关后用手机号 {phone} 登录；开发环境的验证码打印在宿主日志里。运营后台入口 /ops-api 同一手机号也可登录。");
         return 0;
     }
 
@@ -107,6 +113,7 @@ internal static class DevBootstrapProgram
          仅用于本地开发库（appsettings.Development.json 中的连接串，可用环境变量 ConnectionStrings__* 覆盖）：
            1. 以 erp_owner 为宿主中的全部 DbContext 建表（已存在则跳过）
            2. 登记开发账号，默认手机号 {DefaultPhone}、开发租户 {DevAccountSeeder.DefaultTenantId}
+           3. 同一手机号登记为运营后台的超级管理员（平台层账号，与租户用户互不影响；已有超级管理员则跳过）
          """);
 
     private static string FindRepositoryRoot()

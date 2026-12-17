@@ -158,7 +158,7 @@ public static class IdentityEndpoints
         return Results.Ok(new RevokedSessions(count));
     }
 
-    private static SessionOrigin OriginOf(HttpContext httpContext) =>
+    internal static SessionOrigin OriginOf(HttpContext httpContext) =>
         new(ReadDeviceId(httpContext), httpContext.Connection.RemoteIpAddress?.ToString(), httpContext.Request.Headers.UserAgent.ToString());
 
     private static async Task<IResult> GetCurrentUserAsync(
@@ -284,8 +284,8 @@ public static class IdentityEndpoints
             return SignIn(new TenantUserIdentity(account.TenantId, account.UserId), sessionId);
         }
 
-        // OpenIddict 只放行已启用的授权类型，走到这里说明装配有误
-        throw new InvalidOperationException($"未处理的授权类型 {request.GrantType}。");
+        // 运营后台的授权类型（ops_sms_code）只能走运营入口（/ops-api/auth/token）
+        return new AppError(CommonErrors.RequestInvalid, detail: $"不支持的授权类型 {request.GrantType}").ToHttpResult();
     }
 
     /// <summary>签发访问令牌（15 分钟）与刷新令牌（会话，固定 7 天、续期不延长）。</summary>
@@ -310,7 +310,7 @@ public static class IdentityEndpoints
         return Results.SignIn(new ClaimsPrincipal(identity), properties: null, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }
 
-    private static string? ReadDeviceId(HttpContext httpContext)
+    internal static string? ReadDeviceId(HttpContext httpContext)
     {
         var value = httpContext.Request.Headers[DeviceIdHeader].ToString().Trim();
         return value.Length == 0 ? null : value.Length > MaxDeviceIdLength ? value[..MaxDeviceIdLength] : value;
