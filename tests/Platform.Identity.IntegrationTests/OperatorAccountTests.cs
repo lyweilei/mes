@@ -285,6 +285,55 @@ public class OperatorAccountTests(IdentityHostFixture fixture)
     }
 
     [Fact]
+    public async Task Disable_LastActiveSuperAdmin_Returns422()
+    {
+        // 库里可能还有别的测试建的超级管理员：先把除这两个之外的全部停用，只剩 A、B
+        var admin = await SignInAdminAsync();
+        var other = await fixture.RegisterOperatorAsync(AuthApi.NewPhone(), OperatorRoles.SuperAdmin);
+        await using (var scope = fixture.Services.CreateAsyncScope())
+        {
+            var store = scope.ServiceProvider.GetRequiredService<OperatorAccountStore>();
+            var page = await store.ListAsync(1, 200, CancellationToken);
+            foreach (var item in page.Items.Where(item => item.Role == OperatorRoles.SuperAdmin && item.IsEnabled && item.Id != admin.Id && item.Id != other))
+            {
+                (await store.SetEnabledAsync(admin.Id, item.Id, enabled: false, CancellationToken)).IsSuccess.ShouldBeTrue();
+            }
+        }
+
+        using var client = fixture.CreateClient(admin.Token.AccessToken);
+        using var first = await client.PostAsync(new Uri($"{OperatorEndpoints.AccountsRoute}/{other}/disable", UriKind.Relative), content: null, CancellationToken);
+        first.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        // 此时 other 已停用，admin 是最后一个：另一个超管（模拟并发里后到的请求）也不能把它停掉
+        await using var scope2 = fixture.Services.CreateAsyncScope();
+        var result = await scope2.ServiceProvider.GetRequiredService<OperatorAccountStore>().SetEnabledAsync(other, admin.Id, enabled: false, CancellationToken);
+        result.IsFailure.ShouldBeTrue();
+        result.Error.Code.Code.ShouldBe("ops.account.last_super_admin");
+    }
+
+    [Fact]
+    public async Task Disable_AlreadyDisabledAccount_RevokesRemainingSessionsAgain()
+    {
+        var admin = await SignInAdminAsync();
+        using var adminClient = fixture.CreateClient(admin.Token.AccessToken);
+        var id = await fixture.RegisterOperatorAsync(AuthApi.NewPhone());
+        (await adminClient.PostAsync(new Uri($"{OperatorEndpoints.AccountsRoute}/{id}/disable", UriKind.Relative), content: null, CancellationToken)).Dispose();
+
+        // 模拟上次下线会话中途失败：停用状态已落库，却还留着一个有效会话
+        await using var scope = fixture.Services.CreateAsyncScope();
+        var sessions = scope.ServiceProvider.GetRequiredService<Sessions.SessionService>();
+        await sessions.StartAsync(id, new Sessions.SessionOrigin(null, null, null), CancellationToken);
+        (await sessions.ListAsync(id, currentId: null, CancellationToken)).Count.ShouldBe(1);
+
+        using var again = await adminClient.PostAsync(new Uri($"{OperatorEndpoints.AccountsRoute}/{id}/disable", UriKind.Relative), content: null, CancellationToken);
+
+        again.StatusCode.ShouldBe(HttpStatusCode.OK);
+        // 换一个作用域再查：上面的作用域里 EF 已缓存了该会话的旧状态
+        await using var fresh = fixture.Services.CreateAsyncScope();
+        (await fresh.ServiceProvider.GetRequiredService<Sessions.SessionService>().ListAsync(id, currentId: null, CancellationToken)).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task Refresh_RenewsOperatorToken_AndKeepsItTenantFree()
     {
         var phone = AuthApi.NewPhone();

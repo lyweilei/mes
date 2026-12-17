@@ -103,8 +103,10 @@ internal sealed class OperatorAccountStore(SystemDbContext db, SessionService se
     }
 
     /// <summary>
-    /// 启用或停用。不能停用自己（这样启用的超级管理员永远至少剩一个：停用别人的人自己必然仍启用）。
-    /// 停用后该账号的全部会话立即失效；重新启用不恢复，需重新登录。账号不存在返回 404。
+    /// 启用或停用。不能停用自己；停用最后一个启用的超级管理员也不行（<c>ops.account.last_super_admin</c>）：
+    /// 停用操作以咨询锁串行化，并在同一事务里核对「除目标外仍有启用的超级管理员」，所以两个超级管理员同时互相停用时，后到的一个会被拒绝。
+    /// 停用后该账号的全部会话立即失效，<b>对已停用的账号重复停用也会再次下线其会话</b>（上次下线中途失败时可以靠重试补上）；
+    /// 重新启用不恢复会话，需重新登录。账号不存在返回 404。
     /// </summary>
     public async Task<Result<OperatorAccountDto>> SetEnabledAsync(Guid actorId, Guid id, bool enabled, CancellationToken cancellationToken)
     {
@@ -113,24 +115,42 @@ internal sealed class OperatorAccountStore(SystemDbContext db, SessionService se
             return OperatorErrors.SelfDisable;
         }
 
-        var account = await db.Set<OperatorAccount>().SingleOrDefaultAsync(item => item.Id == id, cancellationToken).ConfigureAwait(false);
-        if (account is null)
+        OperatorAccount account;
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
         {
-            return AppError.NotFound();
+            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended('ops_account:status', 0))", cancellationToken).ConfigureAwait(false);
+
+            var found = await db.Set<OperatorAccount>().SingleOrDefaultAsync(item => item.Id == id, cancellationToken).ConfigureAwait(false);
+            if (found is null)
+            {
+                return AppError.NotFound();
+            }
+
+            account = found;
+            var targetStatus = enabled ? OperatorAccount.ActiveStatus : OperatorAccount.DisabledStatus;
+            if (account.Status != targetStatus)
+            {
+                if (!enabled
+                    && account.Role == OperatorRoles.SuperAdmin
+                    && !await db.Set<OperatorAccount>().AnyAsync(
+                        item => item.Id != id && item.Role == OperatorRoles.SuperAdmin && item.Status == OperatorAccount.ActiveStatus,
+                        cancellationToken).ConfigureAwait(false))
+                {
+                    return OperatorErrors.LastSuperAdmin;
+                }
+
+                account.Status = targetStatus;
+                account.UpdatedAt = timeProvider.GetUtcNow();
+                audit.Stage(actorId, new OperatorAuditEntry(enabled ? OperatorAuditActions.AccountEnable : OperatorAuditActions.AccountDisable, AccountTargetType, account.Id.ToString()));
+                await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        var targetStatus = enabled ? OperatorAccount.ActiveStatus : OperatorAccount.DisabledStatus;
-        if (account.Status != targetStatus)
+        if (!enabled)
         {
-            account.Status = targetStatus;
-            account.UpdatedAt = timeProvider.GetUtcNow();
-            audit.Stage(actorId, new OperatorAuditEntry(enabled ? OperatorAuditActions.AccountEnable : OperatorAuditActions.AccountDisable, AccountTargetType, account.Id.ToString()));
-            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-
-            if (!enabled)
-            {
-                await sessions.RevokeAllAsync(account.Id, cancellationToken).ConfigureAwait(false);
-            }
+            await sessions.RevokeAllAsync(account.Id, cancellationToken).ConfigureAwait(false);
         }
 
         return ToDto(account);
