@@ -333,7 +333,6 @@ describe('SfTable 勾选', () => {
     await wrapper.find('.vxe-header--row .vxe-cell--checkbox').trigger('click')
     await settle()
     expect(wrapper.emitted('selectionChange')?.at(-1)?.[0]).toEqual(response.items.map((r) => r.id))
-
     ;(wrapper.vm as unknown as { clearSelection: () => void }).clearSelection()
     await settle()
     expect(wrapper.emitted('selectionChange')?.at(-1)?.[0]).toEqual([])
@@ -362,7 +361,6 @@ describe('SfTable 勾选', () => {
       response.items[0]!.id,
       'page-2-row',
     ])
-
     ;(wrapper.vm as unknown as { clearSelection: () => void }).clearSelection()
     await settle()
     expect(wrapper.emitted('selectionChange')?.at(-1)?.[0]).toEqual([])

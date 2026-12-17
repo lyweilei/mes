@@ -6,7 +6,12 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { useApi, useAuthSession } from '@/platform/context'
 import { useShellStore } from '@/platform/shell.store'
-import { ACCOUNTS_ROUTE_NAME, HOME_ROUTE_NAME, LOGIN_ROUTE_NAME } from '@/router'
+import {
+  ACCOUNTS_ROUTE_NAME,
+  HOME_ROUTE_NAME,
+  LOGIN_ROUTE_NAME,
+  TENANTS_ROUTE_NAME,
+} from '@/router'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -52,6 +57,9 @@ onMounted(() => {
       <el-menu class="ops-layout__menu" :default-active="activeMenu" router>
         <el-menu-item :index="HOME_ROUTE_NAME" :route="{ name: HOME_ROUTE_NAME }">
           {{ t('common.nav.home') }}
+        </el-menu-item>
+        <el-menu-item :index="TENANTS_ROUTE_NAME" :route="{ name: TENANTS_ROUTE_NAME }">
+          {{ t('ui.ops.nav.tenants') }}
         </el-menu-item>
         <el-menu-item
           v-if="shell.isSuperAdmin"

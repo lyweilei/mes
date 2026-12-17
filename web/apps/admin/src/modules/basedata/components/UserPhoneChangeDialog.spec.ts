@@ -178,7 +178,6 @@ describe('UserPhoneChangeDialog', () => {
     type(inputs()[1], '123456')
     button(confirmLabel())?.click()
     await flushPromises()
-
     ;(
       document.body.querySelector('.el-message-box__btns .el-button--primary') as HTMLElement
     ).click()

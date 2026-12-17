@@ -10,6 +10,8 @@ import {
   OpsAccountsClient,
   OpsAuthClient,
   OpsAuditLogsClient,
+  OpsTenantsClient,
+  type IOpsTenantsClient,
   type IOpsAccountsClient,
   type IOpsAuthClient,
   type IOpsAuditLogsClient,
@@ -40,6 +42,7 @@ export interface OpsApiClients {
   auth: IOpsAuthClient
   accounts: IOpsAccountsClient
   auditLogs: IOpsAuditLogsClient
+  tenants: IOpsTenantsClient
 }
 
 export function createOpsApiClients(http: HttpFetch, baseUrl = ''): OpsApiClients {
@@ -47,5 +50,6 @@ export function createOpsApiClients(http: HttpFetch, baseUrl = ''): OpsApiClient
     auth: new OpsAuthClient(baseUrl, http),
     accounts: new OpsAccountsClient(baseUrl, http),
     auditLogs: new OpsAuditLogsClient(baseUrl, http),
+    tenants: new OpsTenantsClient(baseUrl, http),
   }
 }

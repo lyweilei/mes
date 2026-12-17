@@ -1,0 +1,184 @@
+<script setup lang="ts">
+import type { TenantDto } from '@mes/api-client'
+import { ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+import { useApi } from '@/platform/context'
+import { errorText } from '@/platform/errors'
+
+import { formatDateTime, moduleLabel, stepModuleCode } from './tenant-display'
+
+const props = defineProps<{ tenantId: string | null }>()
+const visible = defineModel<boolean>({ required: true })
+const emit = defineEmits<{ changed: [] }>()
+
+const { t, te } = useI18n()
+const api = useApi()
+
+const tenant = ref<TenantDto | null>(null)
+const loading = ref(false)
+const failed = ref<string | null>(null)
+const retrying = ref(false)
+
+async function load(): Promise<void> {
+  if (!props.tenantId) {
+    return
+  }
+  loading.value = true
+  failed.value = null
+  try {
+    tenant.value = await api.tenants.getTenant(props.tenantId)
+  } catch (error) {
+    failed.value = errorText(error, t)
+  } finally {
+    loading.value = false
+  }
+}
+
+watch(
+  () => [visible.value, props.tenantId] as const,
+  ([open]) => {
+    if (open) {
+      tenant.value = null
+      void load()
+    }
+  },
+)
+
+async function retry(): Promise<void> {
+  if (!tenant.value || retrying.value) {
+    return
+  }
+  retrying.value = true
+  try {
+    tenant.value = await api.tenants.retryTenantProvision(tenant.value.id)
+    emit('changed')
+  } catch (error) {
+    failed.value = errorText(error, t)
+  } finally {
+    retrying.value = false
+  }
+}
+
+function stepLabel(key: string): string {
+  const code = stepModuleCode(key)
+  return code
+    ? t('ui.ops.tenant.step.module', { module: moduleLabel(code, t, te) })
+    : t('ui.ops.tenant.step.config_package')
+}
+
+function stepType(status: string): 'success' | 'danger' | 'primary' | 'info' {
+  switch (status) {
+    case 'succeeded':
+      return 'success'
+    case 'failed':
+      return 'danger'
+    case 'running':
+      return 'primary'
+    default:
+      return 'info'
+  }
+}
+</script>
+
+<template>
+  <el-drawer v-model="visible" :title="t('ui.ops.tenant.detail.title')" size="520px">
+    <div v-loading="loading" class="tenant-detail">
+      <el-alert v-if="failed" type="error" :title="failed" :closable="false" show-icon />
+      <template v-if="tenant">
+        <el-descriptions :column="1" border>
+          <el-descriptions-item :label="t('ui.ops.tenant.column.name')">
+            {{ tenant.name }}
+          </el-descriptions-item>
+          <el-descriptions-item :label="t('ui.ops.tenant.field.credit_code')">
+            {{ tenant.creditCode ?? '-' }}
+          </el-descriptions-item>
+          <el-descriptions-item :label="t('ui.ops.tenant.field.contact_name')">
+            {{ tenant.contactName ?? '-' }}
+          </el-descriptions-item>
+          <el-descriptions-item :label="t('ui.ops.tenant.field.contact_phone')">
+            {{ tenant.contactPhone ?? '-' }}
+          </el-descriptions-item>
+          <el-descriptions-item :label="t('ui.ops.tenant.column.admin_phone')">
+            {{ tenant.adminPhone }}
+          </el-descriptions-item>
+          <el-descriptions-item :label="t('ui.ops.tenant.column.kind')">
+            {{ t(`ui.ops.tenant.kind.${tenant.kind}`) }}
+          </el-descriptions-item>
+          <el-descriptions-item :label="t('ui.ops.tenant.column.user_limit')">
+            {{ tenant.userLimit }}
+          </el-descriptions-item>
+          <el-descriptions-item :label="t('ui.ops.tenant.column.modules')">
+            {{ tenant.modules.map((m) => moduleLabel(m, t, te)).join('、') }}
+          </el-descriptions-item>
+          <el-descriptions-item :label="t('ui.ops.tenant.field.config_package')">
+            {{ tenant.configPackageCode ?? '-' }}
+          </el-descriptions-item>
+          <el-descriptions-item :label="t('ui.ops.tenant.field.valid_from')">
+            {{ formatDateTime(tenant.validFrom) }}
+          </el-descriptions-item>
+          <el-descriptions-item :label="t('ui.ops.tenant.column.valid_until')">
+            {{ formatDateTime(tenant.validUntil) }}
+          </el-descriptions-item>
+          <el-descriptions-item :label="t('ui.ops.tenant.field.grace_ends_at')">
+            {{ formatDateTime(tenant.graceEndsAt) }}
+          </el-descriptions-item>
+          <el-descriptions-item v-if="tenant.disabledAt" :label="t('ui.ops.tenant.field.disabled')">
+            {{ formatDateTime(tenant.disabledAt) }}
+            <template v-if="tenant.disabledReason">
+              {{ t(`ui.ops.tenant.disabled_reason.${tenant.disabledReason}`) }}
+            </template>
+          </el-descriptions-item>
+        </el-descriptions>
+
+        <h4 class="tenant-detail__section">{{ t('ui.ops.tenant.detail.provision') }}</h4>
+        <el-alert
+          v-if="tenant.provisionError"
+          class="tenant-detail__error"
+          type="error"
+          :title="tenant.provisionError"
+          :closable="false"
+        />
+        <el-timeline>
+          <el-timeline-item
+            v-for="step in tenant.steps"
+            :key="step.key"
+            :type="stepType(step.status)"
+          >
+            {{
+              t('ui.ops.tenant.step.line', {
+                step: stepLabel(step.key),
+                status: t(`ui.ops.tenant.provision.${step.status}`),
+              })
+            }}
+            <div v-if="step.error" class="tenant-detail__step-error">{{ step.error }}</div>
+          </el-timeline-item>
+        </el-timeline>
+        <el-button
+          v-if="tenant.provisionStatus === 'failed'"
+          class="tenant-detail__retry"
+          type="primary"
+          :loading="retrying"
+          @click="retry"
+        >
+          {{ t('ui.ops.tenant.action.retry_provision') }}
+        </el-button>
+      </template>
+    </div>
+  </el-drawer>
+</template>
+
+<style scoped>
+.tenant-detail__section {
+  margin: 20px 0 8px;
+}
+
+.tenant-detail__error {
+  margin-bottom: 12px;
+}
+
+.tenant-detail__step-error {
+  color: var(--el-color-danger);
+  font-size: var(--el-font-size-small);
+}
+</style>

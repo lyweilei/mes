@@ -9,6 +9,7 @@ import {
 export const LOGIN_ROUTE_NAME = 'login'
 export const HOME_ROUTE_NAME = 'home'
 export const ACCOUNTS_ROUTE_NAME = 'accounts'
+export const TENANTS_ROUTE_NAME = 'tenants'
 
 /** 路由守卫需要的会话能力 */
 export interface AuthState {
@@ -56,6 +57,11 @@ export function createAppRouter(
         component: () => import('@/pages/OpsLayout.vue'),
         children: [
           { path: '', name: HOME_ROUTE_NAME, component: () => import('@/pages/HomePage.vue') },
+          {
+            path: 'tenants',
+            name: TENANTS_ROUTE_NAME,
+            component: () => import('@/pages/tenants/TenantsPage.vue'),
+          },
           {
             path: 'accounts',
             name: ACCOUNTS_ROUTE_NAME,
