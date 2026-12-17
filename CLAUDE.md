@@ -50,6 +50,7 @@ dotnet run --project src/Platform.Gateway               # 网关 http://localhos
 pnpm install                      # 安装依赖（CI 用 --frozen-lockfile）
 pnpm dev                          # 启动后台端 http://localhost:5173，/api 代理到 localhost:5000
 pnpm dev:wechat                   # 启动微信端 http://localhost:5174（开发时放行非微信浏览器）
+pnpm dev:ops                      # 启动运营后台 http://localhost:5175，/ops-api 代理到 localhost:5000
 pnpm lint                         # ESLint（模块边界、禁中文字面量、资源键存在性），--max-warnings 0
 pnpm format:check                 # Prettier 检查；pnpm format 自动格式化
 pnpm typecheck                    # 各包 vue-tsc
