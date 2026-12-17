@@ -16,6 +16,7 @@ public static class TenantContextExtensions
         // 最小容器（单元 / 集成测试）里可能没有 IConfiguration：此时视为没有任何额度配置，即不限制
         services.TryAddSingleton<ITenantEntitlements>(provider =>
             new ConfiguredTenantEntitlements(provider.GetService<IConfiguration>() ?? new ConfigurationBuilder().Build()));
+        services.TryAddSingleton<ITenantAccessPolicy, AllowAllTenantAccessPolicy>();
         services.TryAddScoped<TenantContext>();
         services.TryAddScoped<ITenantContext>(provider => provider.GetRequiredService<TenantContext>());
         services.TryAddScoped<ITenantContextInitializer>(provider => provider.GetRequiredService<TenantContext>());

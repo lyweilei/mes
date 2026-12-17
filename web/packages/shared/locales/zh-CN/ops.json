@@ -4,6 +4,7 @@
   "error.ops.account.self_disable": "不能停用自己的账号",
   "error.ops.tenant.config_package_unavailable": "所选配置包不存在或暂不可用",
   "error.ops.tenant.credit_code_duplicated": "该统一社会信用代码已有租户使用",
+  "error.ops.tenant.expired": "租户已超过有效期与宽限期，请先延期再开启",
   "error.ops.tenant.provision_running": "该租户正在开通中，请稍后查看进度",
   "ui.ops.account.action.disable": "停用",
   "ui.ops.account.action.enable": "启用",

@@ -51,6 +51,9 @@ public sealed record TenantProvisionStepDto(string Key, string Status, string? E
 /// <param name="ProvisionedAt">开通完成时间。</param>
 /// <param name="CreatedAt">创建时间。</param>
 /// <param name="Steps">开通进度（按执行顺序）。</param>
+/// <param name="GraceEndsAt">宽限期截止时间（有效期 + 宽限期）；开启的租户过此时间自动停用（PRD F-O04）。</param>
+/// <param name="DisabledAt">停用时间；开启状态为空。</param>
+/// <param name="DisabledReason">停用原因：<c>manual</c> 运营手工 / <c>expired</c> 到期自动；开启状态为空。</param>
 public sealed record TenantDto(
     Guid Id,
     string Name,
@@ -69,7 +72,10 @@ public sealed record TenantDto(
     string? ProvisionError,
     DateTimeOffset? ProvisionedAt,
     DateTimeOffset CreatedAt,
-    IReadOnlyList<TenantProvisionStepDto> Steps);
+    IReadOnlyList<TenantProvisionStepDto> Steps,
+    DateTimeOffset GraceEndsAt,
+    DateTimeOffset? DisabledAt,
+    string? DisabledReason);
 
 /// <summary>租户列表项（不含步骤）。</summary>
 /// <param name="Id">租户 ID。</param>
@@ -82,6 +88,8 @@ public sealed record TenantDto(
 /// <param name="Status">开启 / 停用。</param>
 /// <param name="ProvisionStatus">开通状态。</param>
 /// <param name="CreatedAt">创建时间。</param>
+/// <param name="GraceEndsAt">宽限期截止时间。</param>
+/// <param name="DisabledReason">停用原因；开启状态为空。</param>
 public sealed record TenantListItemDto(
     Guid Id,
     string Name,
@@ -92,7 +100,13 @@ public sealed record TenantListItemDto(
     DateTimeOffset ValidUntil,
     string Status,
     string ProvisionStatus,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    DateTimeOffset GraceEndsAt,
+    string? DisabledReason);
+
+/// <summary>延期请求（PRD F-O04：运营可手工延期）。</summary>
+/// <param name="ValidUntil">新的有效期结束时间，必须晚于当前有效期。</param>
+public sealed record ExtendTenantRequest(DateTimeOffset? ValidUntil);
 
 /// <summary>可开通的模块。</summary>
 /// <param name="Code">模块代码。</param>

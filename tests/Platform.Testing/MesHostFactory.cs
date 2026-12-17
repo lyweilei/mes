@@ -101,6 +101,9 @@ public sealed class MesHostFactory<TEntryPoint>(MesPostgresDatabase database) : 
         builder.UseSetting("ConnectionStrings:App", database.AppConnectionString);
         builder.UseSetting("ConnectionStrings:Platform", database.PlatformConnectionString);
 
+        // 租户到期扫描（BE-404）不在测试宿主里后台运行：用例直接调用扫描，避免与用例改动的数据互相干扰
+        builder.UseSetting("Tenancy:LifecycleSweepInterval", "00:00:00");
+
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<Platform.Kernel.MultiTenancy.ITenantEntitlements>(Entitlements);

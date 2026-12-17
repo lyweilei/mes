@@ -97,6 +97,10 @@ public sealed class IdentityHostFixture : IAsyncLifetime
         return client;
     }
 
+    /// <summary>用额外的服务替换创建客户端（同一数据库与配置），用于演练并发时序。</summary>
+    public HttpClient CreateClient(Action<IServiceCollection> configureServices) =>
+        Factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(configureServices)).CreateClient();
+
     /// <summary>登记一个启用的账号，返回其租户与用户。</summary>
     public async Task<TenantUserIdentity> RegisterAccountAsync(string phone)
     {
@@ -133,6 +137,7 @@ public sealed class IdentityHostFixture : IAsyncLifetime
             builder.UseEnvironment("Testing");
             builder.UseSetting("ConnectionStrings:App", fixture.Database.AppConnectionString);
             builder.UseSetting("ConnectionStrings:Platform", fixture.Database.PlatformConnectionString);
+            builder.UseSetting("Tenancy:LifecycleSweepInterval", "00:00:00");
             builder.UseSetting("Identity:Sms:DeviceDailyLimit", DeviceDailyLimit.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
             builder.ConfigureTestServices(services =>

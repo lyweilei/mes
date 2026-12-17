@@ -12,6 +12,9 @@ internal static class TenantManagementModel
     public const int MaxContactPhoneLength = 20;
     public const int CreditCodeLength = 18;
 
+    /// <summary>有效期的上限（含宽限期的日期运算不会溢出，且远超任何合理的合同期）。</summary>
+    public static readonly DateTimeOffset MaxValidUntil = new(2200, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
     public static void Configure(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfiguration(new TenantConfiguration());
@@ -30,6 +33,9 @@ internal static class TenantManagementModel
                     "ck_tenant_provision_status",
                     $"provision_status IN ('{ProvisionStatuses.Pending}', '{ProvisionStatuses.Running}', '{ProvisionStatuses.Succeeded}', '{ProvisionStatuses.Failed}')");
                 table.HasCheckConstraint("ck_tenant_user_limit", "user_limit >= 0");
+                table.HasCheckConstraint(
+                    "ck_tenant_disabled_reason",
+                    $"disabled_reason IS NULL OR disabled_reason IN ('{DisableReasons.Manual}', '{DisableReasons.Expired}')");
             });
             builder.HasKey(tenant => tenant.Id).HasName("pk_tenant");
             builder.Property(tenant => tenant.Id).ValueGeneratedNever();
@@ -42,11 +48,14 @@ internal static class TenantManagementModel
             builder.Property(tenant => tenant.Status).IsRequired();
             builder.Property(tenant => tenant.ProvisionStatus).IsRequired();
             builder.Property(tenant => tenant.ProvisionError).HasMaxLength(500);
+            builder.Property(tenant => tenant.DisabledReason).HasMaxLength(20);
             builder.Property(tenant => tenant.ConfigPackageCode).HasMaxLength(64);
             builder.Property(tenant => tenant.Modules).IsRequired();
 
             builder.HasIndex(tenant => tenant.AdminPhone).HasDatabaseName("ix_tenant_admin_phone");
             builder.HasIndex(tenant => tenant.CreditCode).IsUnique().HasFilter("credit_code IS NOT NULL").HasDatabaseName("ux_tenant_credit_code");
+            // 到期扫描：只看开启的租户，按有效期定位
+            builder.HasIndex(tenant => tenant.ValidUntil).HasFilter($"status = '{Tenant.ActiveStatus}'").HasDatabaseName("ix_tenant_valid_until_active");
             builder.HasIndex(tenant => tenant.CreatedAt).HasDatabaseName("ix_tenant_created_at");
         }
     }

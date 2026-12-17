@@ -462,6 +462,8 @@
   "ui.kernel.notification.approval_todo.title": "待您审批",
   "ui.kernel.notification.job_failed.title": "后台任务执行失败，请到任务中心查看",
   "ui.kernel.notification.job_succeeded.title": "后台任务已完成，请到任务中心查看",
+  "ui.kernel.notification.tenant_expiring.body": "您的服务将于 {validUntil} 到期，到期后有 {graceDays} 天宽限期（至 {graceEndsAt}），期满系统将自动停用，所有用户无法登录。请尽快联系平台续费或延期。",
+  "ui.kernel.notification.tenant_expiring.title": "服务即将到期",
   "ui.kernel.notification_rule.default": "默认规则",
   "ui.kernel.notification_rule.disabled": "已停用",
   "ui.kernel.notification_rule.empty": "暂无可配置通知规则的事件",
