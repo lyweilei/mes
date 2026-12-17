@@ -173,6 +173,12 @@ describe('RoutingListPage', () => {
     expect(texts).toContain(t('ui.basedata.routing.action.versions'))
   })
 
+  it('打印入口随查看权限显示（FE-306）', async () => {
+    mountPage(fakeApi([row('d1', 'draft')]), ['basedata.routing.view'])
+    await settle()
+    expect(actionTexts()).toContain(t('ui.kernel.print.entry'))
+  })
+
   it('删除草稿：确认后调用删除接口并刷新', async () => {
     const api = fakeApi([row('d1', 'draft')])
     mountPage(api)

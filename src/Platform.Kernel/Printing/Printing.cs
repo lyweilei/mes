@@ -49,6 +49,26 @@ public interface IPrintDataSource
     Task<IReadOnlyList<PrintRecord>> LoadAsync(IReadOnlyList<Guid> ids, CancellationToken cancellationToken);
 }
 
+/// <summary>模块随租户开通预置的打印模板（FE-306）：版面按模块自己声明的打印对象的字段键编写。</summary>
+/// <param name="ObjectCode">所属打印对象。</param>
+/// <param name="Name">模板名称（纸面之外的管理名称，对象内唯一）。</param>
+/// <param name="IsDefault">对象还没有默认模板时是否设为默认。</param>
+/// <param name="Layout">版面。</param>
+public sealed record PrintPresetTemplate(string ObjectCode, string Name, bool IsDefault, PrintLayout Layout);
+
+/// <summary>开通租户时由业务模块调用的打印模板初始化入口（需要租户上下文）。</summary>
+public interface IPrintTemplateProvisioning
+{
+    /// <summary>
+    /// 写入预置模板，幂等：对象内已有同名模板的不覆盖（租户可能已改过）；<see cref="PrintPresetTemplate.IsDefault"/> 只在该对象还没有默认模板时生效。
+    /// 版面未通过校验、或对象未声明为可打印，抛 <see cref="InvalidOperationException"/>（预置内容是代码，错误应在测试里暴露）。
+    /// </summary>
+    /// <param name="presets">要写入的模板。</param>
+    /// <param name="actorId">记为创建者的用户（租户管理员）。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    Task EnsureAsync(IReadOnlyList<PrintPresetTemplate> presets, Guid actorId, CancellationToken cancellationToken);
+}
+
 /// <summary>注册打印数据源。</summary>
 public static class PrintServiceCollectionExtensions
 {

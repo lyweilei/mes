@@ -11,6 +11,7 @@ import { notifyError } from '@/platform/api/errors'
 import { listViewSource } from '@/platform/api/list-views'
 import { fetchListSchema } from '@/platform/api/schemas'
 import RecordChangeDrawer from '@/platform/audit/RecordChangeDrawer.vue'
+import PrintButton from '@/platform/print/PrintButton.vue'
 import SfTable from '@/platform/schema-table/SfTable.vue'
 import { createActionsCache } from '@/platform/workflow/state-actions'
 import DepartmentPickDialog from '@/platform/workflow/DepartmentPickDialog.vue'
@@ -36,6 +37,7 @@ const schemaFailed = ref(false)
 const formOpen = ref(false)
 const formMode = ref<FormMode>('create')
 const editingId = ref<string | null>(null)
+const selectedIds = ref<string[]>([])
 const versionsOpen = ref(false)
 const versionsId = ref<string | null>(null)
 const versionsCode = ref('')
@@ -172,7 +174,15 @@ void loadSchema()
         <el-button type="primary" @click="loadSchema">{{ t('common.action.retry') }}</el-button>
       </template>
     </el-result>
-    <SfTable v-else-if="schema" ref="table" :schema="schema" :query="query" :views="views">
+    <SfTable
+      v-else-if="schema"
+      ref="table"
+      :schema="schema"
+      :query="query"
+      :views="views"
+      selectable
+      @selection-change="selectedIds = $event"
+    >
       <template #toolbar>
         <el-button
           v-permission="'basedata.routing.create'"
@@ -181,6 +191,12 @@ void loadSchema()
         >
           {{ t('common.action.create') }}
         </el-button>
+        <PrintButton
+          v-permission="'basedata.routing.view'"
+          :object-code="ROUTING_OBJECT"
+          :ids="selectedIds"
+          @queued="table?.clearSelection()"
+        />
       </template>
       <template #rowActions="{ row }">
         <el-button link type="primary" @click="openForm('view', row)">
