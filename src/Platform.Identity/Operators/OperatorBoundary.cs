@@ -69,7 +69,8 @@ internal sealed partial class OperatorSeedService(
             .EnsureInitialSuperAdminAsync(phone, name, cancellationToken).ConfigureAwait(false);
         if (created)
         {
-            LogCreated(logger, SensitiveData.MaskPhone(phone));
+            var masked = SensitiveData.MaskPhone(phone);
+            LogCreated(logger, masked);
         }
     }
 
