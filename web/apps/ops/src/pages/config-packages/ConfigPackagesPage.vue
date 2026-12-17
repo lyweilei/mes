@@ -52,10 +52,12 @@ function openDetail(id: string): void {
   detailVisible.value = true
 }
 
-async function onExported(id: string): Promise<void> {
+async function onExported(id: string, current: boolean): Promise<void> {
   ElMessage.success(t('ui.ops.config_package.exported_done'))
   await load()
-  openDetail(id)
+  if (current) {
+    openDetail(id)
+  }
 }
 
 onMounted(load)

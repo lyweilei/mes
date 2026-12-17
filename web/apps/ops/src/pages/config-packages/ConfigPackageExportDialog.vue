@@ -8,7 +8,7 @@ import { errorText } from '@/platform/errors'
 
 /** 导出：把某个租户当前配置导出为配置包的新版本（代码已存在则追加版本）；也可上传此前下载的包文件 */
 const visible = defineModel<boolean>({ required: true })
-const emit = defineEmits<{ done: [id: string] }>()
+const emit = defineEmits<{ done: [id: string, current: boolean] }>()
 
 const { t } = useI18n()
 const api = useApi()
@@ -23,7 +23,11 @@ const fieldErrors = ref<Record<string, string>>({})
 const notice = ref<string | null>(null)
 const submitting = ref(false)
 
+/** 对话框会话序号：关闭 / 重开后，较早发出的请求结果不得改动新会话 */
+let generation = 0
+
 watch(visible, (open) => {
+  generation++
   if (open) {
     mode.value = 'export'
     Object.assign(form, { tenantId: '', code: '', name: '', description: '', note: '' })
@@ -97,6 +101,7 @@ async function submit(): Promise<void> {
     description: form.description.trim() || null,
     note: form.note.trim() || null,
   }
+  const session = generation
   try {
     const result =
       mode.value === 'export'
@@ -105,9 +110,16 @@ async function submit(): Promise<void> {
             ...common,
             content: uploaded.value as never,
           })
-    visible.value = false
-    emit('done', result.id)
+    // 请求期间对话框已关闭 / 重开：导出已完成，只通知列表刷新，不关闭新会话
+    const current = session === generation
+    if (current) {
+      visible.value = false
+    }
+    emit('done', result.id, current)
   } catch (error) {
+    if (session !== generation) {
+      return
+    }
     const fields = isProblemDetails(error) ? (error.errors ?? []) : []
     if (fields.length > 0 && isProblemDetails(error)) {
       const next: Record<string, string> = {}
