@@ -362,6 +362,14 @@ describe('SfTable 勾选', () => {
       response.items[0]!.id,
       'page-2-row',
     ])
+
+    ;(wrapper.vm as unknown as { clearSelection: () => void }).clearSelection()
+    await settle()
+    expect(wrapper.emitted('selectionChange')?.at(-1)?.[0]).toEqual([])
+    // 清空后再勾选，不应带回之前页的勾选
+    await wrapper.findAll('.vxe-body--row .vxe-cell--checkbox')[0]!.trigger('click')
+    await settle()
+    expect(wrapper.emitted('selectionChange')?.at(-1)?.[0]).toEqual(['page-2-row'])
   })
 
   it('应用视图重建表格时通知清空勾选', async () => {

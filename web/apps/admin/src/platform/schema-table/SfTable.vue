@@ -201,7 +201,9 @@ function onSelectionChange() {
 }
 
 function clearSelection() {
+  // clearCheckboxRow 只清当前已加载的行，其他页保留的勾选要单独清
   void grid.value?.clearCheckboxRow()
+  void grid.value?.clearCheckboxReserve()
   emit('selectionChange', [])
 }
 
