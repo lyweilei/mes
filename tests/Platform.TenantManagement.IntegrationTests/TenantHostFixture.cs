@@ -29,7 +29,13 @@ public sealed class TenantHostFixture : IAsyncLifetime
         await Database.StartAsync(cancellationToken);
         _host = new MesHostFactory<Program>(Database);
         _factory = _host.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
-            services.AddSingleton<ITenantConfigPackageApplier>(Packages)));
+        {
+            // 假实现只接管演示包 demo-package；其余包代码交给真实实现（BE-406）
+            var real = services.Last(descriptor => descriptor.ServiceType == typeof(ITenantConfigPackageApplier)).ImplementationType
+                ?? throw new InvalidOperationException("真实的配置包导入实现未注册。");
+            services.AddScoped<ITenantConfigPackageApplier>(provider =>
+                new FakeConfigPackageApplier.Delegating(Packages, (ITenantConfigPackageApplier)ActivatorUtilities.CreateInstance(provider, real)));
+        }));
         await _host.CreateTenantTablesAsync(cancellationToken);
     }
 
@@ -77,6 +83,16 @@ public sealed class TenantHostFixture : IAsyncLifetime
 /// <summary>配置包导入的假实现：可设定「已存在的包」与「失败次数」。</summary>
 public sealed class FakeConfigPackageApplier : ITenantConfigPackageApplier
 {
+    /// <summary>演示包交给假实现，其余代码交给真实实现。</summary>
+    internal sealed class Delegating(FakeConfigPackageApplier fake, ITenantConfigPackageApplier real) : ITenantConfigPackageApplier
+    {
+        public Task<bool> ExistsAsync(string packageCode, CancellationToken cancellationToken) =>
+            packageCode == KnownPackage ? fake.ExistsAsync(packageCode, cancellationToken) : real.ExistsAsync(packageCode, cancellationToken);
+
+        public Task<BuildingBlocks.Errors.Result> ApplyAsync(Guid tenantId, string packageCode, CancellationToken cancellationToken) =>
+            packageCode == KnownPackage ? fake.ApplyAsync(tenantId, packageCode, cancellationToken) : real.ApplyAsync(tenantId, packageCode, cancellationToken);
+    }
+
     private int _failuresLeft;
 
     public const string KnownPackage = "demo-package";

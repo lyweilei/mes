@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Platform.Kernel.ConfigPackages;
 using Platform.Kernel.Data;
 using Platform.Kernel.Jobs;
 using Platform.Kernel.Modularity;
@@ -37,6 +38,7 @@ public static class PrintExtensions
         services.TryAddSingleton<PrintPdfRenderer>();
         services.TryAddScoped<PrintAccess>();
         services.TryAddScoped<PrintTemplateService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IConfigPackageSection, PrintConfigSection>());
         services.TryAddScoped<PrintService>();
         services.AddJobHandler<PrintJobHandler>();
         return services;

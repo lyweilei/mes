@@ -7,6 +7,7 @@ using Platform.Identity.Operators;
 using Platform.Kernel.Errors;
 using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Web;
+using Platform.TenantManagement.ConfigPackages;
 using Platform.TenantManagement.Tenants;
 
 namespace Platform.TenantManagement;
@@ -78,6 +79,8 @@ public static class TenantEndpoints
             .Produces<TenantDto>()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        group.MapConfigPackages();
 
         return group;
     }

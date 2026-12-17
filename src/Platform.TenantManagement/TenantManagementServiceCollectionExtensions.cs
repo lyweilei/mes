@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Platform.Kernel.Data;
 using Platform.Kernel.MultiTenancy;
+using Platform.TenantManagement.ConfigPackages;
 using Platform.TenantManagement.Tenants;
 
 namespace Platform.TenantManagement;
@@ -20,6 +21,8 @@ public static class TenantManagementServiceCollectionExtensions
         services.AddSingleton(new SystemModelConfiguration(TenantManagementModel.Configure));
         services.TryAddScoped<TenantService>();
         services.TryAddScoped<TenantLifecycleService>();
+        services.TryAddScoped<ConfigPackageService>();
+        services.TryAddScoped<ITenantConfigPackageApplier, ConfigPackageApplier>();
         services.AddHostedService<TenantLifecycleWorker>();
         services.Replace(ServiceDescriptor.Scoped<ITenantAccessPolicy, TenantAccessPolicy>());
         services.Replace(ServiceDescriptor.Scoped<ITenantEntitlements, TenantEntitlements>());

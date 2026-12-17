@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Platform.Kernel.ConfigPackages;
 using Platform.Kernel.Data;
 using Platform.Kernel.Modularity;
 using Platform.Kernel.Numbering.Persistence;
@@ -23,6 +24,7 @@ public static class NumberingExtensions
         services.TryAddScoped<NumberingService>();
         services.TryAddScoped<INumberingService>(provider => provider.GetRequiredService<NumberingService>());
         services.TryAddScoped<NumberingRuleService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IConfigPackageSection, NumberingConfigSection>());
         return services;
     }
 

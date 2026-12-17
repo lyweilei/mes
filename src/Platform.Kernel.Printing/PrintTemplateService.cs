@@ -180,7 +180,7 @@ internal sealed class PrintTemplateService(
                 .OrderBy(item => item.CreatedAt).ThenBy(item => item.Id).ToList(),
             cancellationToken);
 
-    private static AppError? Check(SavePrintTemplateRequest request, PrintObjectDefinition printObject)
+    internal static AppError? Check(SavePrintTemplateRequest request, PrintObjectDefinition printObject)
     {
         var errors = new List<FieldError>();
         if (string.IsNullOrWhiteSpace(request.Name))
