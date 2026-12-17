@@ -278,9 +278,16 @@ internal sealed class FormConfigSection(MetadataDbContext db, BusinessObjectRegi
 
                     if (request.IsDefault == true)
                     {
-                        foreach (var other in siblings.Where(form => form != current && form.IsDefault))
+                        // 先把原默认表单降级并落库，再设本套：EF 不知道唯一索引 ux_form_definition_default 的先后，同一次保存可能先执行升级而被拒
+                        var demoted = siblings.Where(form => form != current && form.IsDefault).ToList();
+                        foreach (var other in demoted)
                         {
                             other.ClearDefault(context.Now, context.ActorId);
+                        }
+
+                        if (demoted.Count > 0)
+                        {
+                            await db.SaveChangesAsync(token).ConfigureAwait(false);
                         }
                     }
 
@@ -369,12 +376,24 @@ internal sealed class ViewConfigSection(MetadataDbContext db, BusinessObjectRegi
                 errors.Add(FieldError.Validation($"{item.Key}.columns", "validation.option_invalid"));
             }
 
+            var filters = ConfigJson.Read<IReadOnlyList<FilterCondition>>(item.Content["filters"]);
+            if (filters is not null && filters.Any(filter => filter is null || string.IsNullOrEmpty(filter.Field)))
+            {
+                errors.Add(FieldError.Validation($"{item.Key}.filters", "validation.option_invalid"));
+            }
+
+            var sort = ConfigJson.Read<IReadOnlyList<SortSpec>>(item.Content["sort"]);
+            if (sort is not null && sort.Any(spec => spec is null || string.IsNullOrEmpty(spec.Field)))
+            {
+                errors.Add(FieldError.Validation($"{item.Key}.sort", "validation.option_invalid"));
+            }
+
             if (errors.Count > 0)
             {
                 return AppError.Validation(errors);
             }
 
-            prepared.Add((objectCode, name!, columns!, ConfigJson.Read<IReadOnlyList<FilterCondition>>(item.Content["filters"]), ConfigJson.Read<IReadOnlyList<SortSpec>>(item.Content["sort"])));
+            prepared.Add((objectCode, name!, columns!, filters, sort));
         }
 
         return await db.ExecuteInTransactionAsync(
