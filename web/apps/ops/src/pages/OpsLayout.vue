@@ -8,6 +8,7 @@ import { useApi, useAuthSession } from '@/platform/context'
 import { useShellStore } from '@/platform/shell.store'
 import {
   ACCOUNTS_ROUTE_NAME,
+  CONFIG_PACKAGES_ROUTE_NAME,
   HOME_ROUTE_NAME,
   LOGIN_ROUTE_NAME,
   TENANTS_ROUTE_NAME,
@@ -60,6 +61,12 @@ onMounted(() => {
         </el-menu-item>
         <el-menu-item :index="TENANTS_ROUTE_NAME" :route="{ name: TENANTS_ROUTE_NAME }">
           {{ t('ui.ops.nav.tenants') }}
+        </el-menu-item>
+        <el-menu-item
+          :index="CONFIG_PACKAGES_ROUTE_NAME"
+          :route="{ name: CONFIG_PACKAGES_ROUTE_NAME }"
+        >
+          {{ t('ui.ops.nav.config_packages') }}
         </el-menu-item>
         <el-menu-item
           v-if="shell.isSuperAdmin"

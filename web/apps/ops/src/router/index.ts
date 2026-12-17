@@ -10,6 +10,7 @@ export const LOGIN_ROUTE_NAME = 'login'
 export const HOME_ROUTE_NAME = 'home'
 export const ACCOUNTS_ROUTE_NAME = 'accounts'
 export const TENANTS_ROUTE_NAME = 'tenants'
+export const CONFIG_PACKAGES_ROUTE_NAME = 'config-packages'
 
 /** 路由守卫需要的会话能力 */
 export interface AuthState {
@@ -61,6 +62,11 @@ export function createAppRouter(
             path: 'tenants',
             name: TENANTS_ROUTE_NAME,
             component: () => import('@/pages/tenants/TenantsPage.vue'),
+          },
+          {
+            path: 'config-packages',
+            name: CONFIG_PACKAGES_ROUTE_NAME,
+            component: () => import('@/pages/config-packages/ConfigPackagesPage.vue'),
           },
           {
             path: 'accounts',
