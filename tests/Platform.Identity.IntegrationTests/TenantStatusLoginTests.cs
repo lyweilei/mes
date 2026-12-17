@@ -152,4 +152,36 @@ public class TenantStatusLoginTests(IdentityHostFixture fixture)
 
         token.AccessToken.ShouldNotBeNullOrEmpty();
     }
+
+    [Fact]
+    public async Task TenantDisabledBetweenCheckAndSessionStart_NewSessionIsRevoked_AndLoginFails()
+    {
+        var phone = AuthApi.NewPhone();
+        await fixture.RegisterAccountAsync(phone);
+        var policy = new FlipAfterPolicy(usableCalls: 2); // 发码、验证码校验两次通过，开会话后的复核不通过
+        using var client = fixture.CreateClient(services => services.AddSingleton<Platform.Kernel.MultiTenancy.ITenantAccessPolicy>(policy));
+        using (var sent = await AuthApi.SendCodeAsync(client, phone))
+        {
+            sent.StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        using var login = await AuthApi.LoginAsync(client, phone, fixture.Sms.LastCodeSentTo(phone));
+
+        login.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await AuthApi.ReadProblemAsync(login)).Code.ShouldBe("auth.login.unavailable");
+        await using var scope = fixture.Services.CreateAsyncScope();
+        var account = await scope.ServiceProvider.GetRequiredService<SystemDbContext>().Set<TenantUserAccount>().SingleAsync(item => item.Phone == phone, CancellationToken);
+        var authorizations = scope.ServiceProvider.GetRequiredService<OpenIddict.Abstractions.IOpenIddictAuthorizationManager>();
+        await foreach (var authorization in authorizations.FindBySubjectAsync(account.UserId.ToString(), CancellationToken))
+        {
+            (await authorizations.GetStatusAsync(authorization, CancellationToken)).ShouldNotBe(OpenIddict.Abstractions.OpenIddictConstants.Statuses.Valid, "刚开的会话已被撤销");
+        }
+    }
+
+    private sealed class FlipAfterPolicy(int usableCalls) : Platform.Kernel.MultiTenancy.ITenantAccessPolicy
+    {
+        private int _calls;
+
+        public Task<bool> IsUsableAsync(Guid tenantId, CancellationToken cancellationToken) => Task.FromResult(Interlocked.Increment(ref _calls) <= usableCalls);
+    }
 }
