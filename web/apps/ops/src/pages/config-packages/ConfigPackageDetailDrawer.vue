@@ -96,8 +96,13 @@ async function publish(version: number): Promise<void> {
     return
   }
   const id = pkg.value.id
+  const current = generation
   await run(async () => {
-    pkg.value = await api.tenants.publishConfigPackage(id, { version })
+    const updated = await api.tenants.publishConfigPackage(id, { version })
+    // 请求期间抽屉已关闭或切到别的包：只通知列表刷新，不覆盖当前内容
+    if (current === generation) {
+      pkg.value = updated
+    }
     emit('changed')
   }, 'ui.ops.config_package.published_done')
 }
@@ -116,8 +121,12 @@ async function unpublish(): Promise<void> {
     return
   }
   const id = pkg.value.id
+  const current = generation
   await run(async () => {
-    pkg.value = await api.tenants.unpublishConfigPackage(id)
+    const updated = await api.tenants.unpublishConfigPackage(id)
+    if (current === generation) {
+      pkg.value = updated
+    }
     emit('changed')
   }, 'ui.ops.config_package.unpublished_done')
 }

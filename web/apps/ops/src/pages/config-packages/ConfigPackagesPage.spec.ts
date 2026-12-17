@@ -50,7 +50,7 @@ function mountPage() {
     listConfigPackages: vi.fn(() => Promise.resolve([listItem])),
     getConfigPackage: vi.fn(() => Promise.resolve(detail)),
     listTenants: vi.fn(() => Promise.resolve({ items: [], total: 0, page: 1, pageSize: 20 })),
-    publishConfigPackage: vi.fn(() =>
+    publishConfigPackage: vi.fn((): Promise<ConfigPackageDto> =>
       Promise.resolve({ ...detail, publishedVersion: 2 } satisfies ConfigPackageDto),
     ),
     unpublishConfigPackage: vi.fn(() =>
@@ -128,5 +128,30 @@ describe('ConfigPackagesPage', () => {
 
     expect(ElMessageBox.confirm).toHaveBeenCalled()
     expect(tenants.unpublishConfigPackage).toHaveBeenCalledWith('p1')
+  })
+
+  it('发布请求期间关闭抽屉，迟到的响应不覆盖内容', async () => {
+    const { wrapper, tenants } = mountPage()
+    let resolvePublish: (value: ConfigPackageDto) => void = () => {}
+    tenants.publishConfigPackage.mockImplementation(
+      () => new Promise<ConfigPackageDto>((resolve) => (resolvePublish = resolve)),
+    )
+    await flushPromises()
+    await wrapper.find('.config-page__detail').trigger('click')
+    await flushPromises()
+
+    ;(document.body.querySelector('.config-detail__publish') as HTMLElement).click()
+    await flushPromises()
+    // 关闭抽屉（请求仍在途）后，响应才返回
+    ;(
+      wrapper.findComponent({ name: 'ConfigPackageDetailDrawer' }).vm as unknown as {
+        $emit: (e: string, v: boolean) => void
+      }
+    ).$emit('update:modelValue', false)
+    await flushPromises()
+    resolvePublish({ ...detail, name: '另一个包', publishedVersion: 2 })
+    await flushPromises()
+
+    expect(document.body.textContent).not.toContain('另一个包')
   })
 })
