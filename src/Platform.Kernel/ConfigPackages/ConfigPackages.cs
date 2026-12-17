@@ -42,6 +42,9 @@ public interface IConfigPackageSection
     /// <summary>导入顺序，小的先导入（角色先于引用角色的表单、审批流与通知规则）。</summary>
     int Order { get; }
 
+    /// <summary>配置项内容对应的自然键（与导出时的 <see cref="ConfigItem.Key"/> 同一规则）。导入以内容为准，所以键与内容不符的项（手工改过的上传包）会被拒绝，免得预览与实际覆盖的对象不一致。</summary>
+    string? IdentityOf(JsonObject content);
+
     /// <summary>导出当前租户的全部配置，按键排序。</summary>
     Task<IReadOnlyList<ConfigItem>> ExportAsync(CancellationToken cancellationToken);
 

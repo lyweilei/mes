@@ -182,6 +182,11 @@ internal sealed partial class ConfigPackageService(
 
         await using var scope = scopeFactory.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<ITenantContextInitializer>().Initialize(prepared.Value.Tenant.Id, null);
+        if (!ConfigPackageEngine.IsConsistent(scope.ServiceProvider, prepared.Value.Content))
+        {
+            return ConfigPackageErrors.VersionIncompatible;
+        }
+
         var (diff, _) = await ConfigPackageEngine.DiffAsync(scope.ServiceProvider, prepared.Value.Content, cancellationToken).ConfigureAwait(false);
         return diff;
     }
@@ -204,9 +209,15 @@ internal sealed partial class ConfigPackageService(
 
         var (tenant, content) = prepared.Value;
         Result<ConfigApplyDto> applied;
+        var completed = new List<ConfigSectionApplyDto>();
         await using (var scope = scopeFactory.CreateAsyncScope())
         {
             scope.ServiceProvider.GetRequiredService<ITenantContextInitializer>().Initialize(tenant.Id, null);
+            if (!ConfigPackageEngine.IsConsistent(scope.ServiceProvider, content))
+            {
+                return ConfigPackageErrors.VersionIncompatible;
+            }
+
             var (diff, toApply) = await ConfigPackageEngine.DiffAsync(scope.ServiceProvider, content, cancellationToken).ConfigureAwait(false);
             if (!string.Equals(diff.Digest, request.Digest.Trim(), StringComparison.Ordinal))
             {
@@ -214,11 +225,22 @@ internal sealed partial class ConfigPackageService(
             }
 
             applied = await ConfigPackageEngine.ApplyAsync(
-                scope.ServiceProvider, toApply, new ConfigApplyContext(actorId, timeProvider.GetUtcNow()), cancellationToken).ConfigureAwait(false);
+                scope.ServiceProvider, toApply, new ConfigApplyContext(actorId, timeProvider.GetUtcNow()), completed, cancellationToken).ConfigureAwait(false);
         }
 
         if (applied.IsFailure)
         {
+            // 之前已提交的分区不会回滚：照样留下导入记录与操作日志，才知道是谁改了什么
+            if (completed.Count > 0)
+            {
+                var partial = new ConfigApplyDto(completed.Sum(item => item.Created), completed.Sum(item => item.Updated), completed);
+                await RecordApplicationAsync(id, version, tenant.Id, actorId, ConfigPackageApplication.ViaManual, partial, cancellationToken).ConfigureAwait(false);
+            }
+
+            await audit.WriteAsync(
+                actorId,
+                new OperatorAuditEntry(OperatorAuditActions.ConfigPackageApply, TargetType, id.ToString(), $"version={version}; tenant={tenant.Id}; failed={applied.Error.Code.Code}; committed_sections={string.Join(',', completed.Select(item => item.Code))}"),
+                cancellationToken).ConfigureAwait(false);
             return applied.Error;
         }
 
@@ -295,9 +317,14 @@ internal sealed partial class ConfigPackageService(
             return ConfigPackageErrors.VersionIncompatible;
         }
 
+        if (!ConfigPackageEngine.IsConsistent(services, content))
+        {
+            return ConfigPackageErrors.VersionIncompatible;
+        }
+
         var (_, toApply) = await ConfigPackageEngine.DiffAsync(services, content, cancellationToken).ConfigureAwait(false);
         // 开通没有操作人：Guid.Empty 表示系统
-        var applied = await ConfigPackageEngine.ApplyAsync(services, toApply, new ConfigApplyContext(Guid.Empty, timeProvider.GetUtcNow()), cancellationToken).ConfigureAwait(false);
+        var applied = await ConfigPackageEngine.ApplyAsync(services, toApply, new ConfigApplyContext(Guid.Empty, timeProvider.GetUtcNow()), [], cancellationToken).ConfigureAwait(false);
         if (applied.IsFailure)
         {
             return applied.Error;

@@ -18,6 +18,8 @@ internal sealed class NotificationConfigSection(NotificationDbContext db, Notifi
 
     public int Order => 60;
 
+    public string? IdentityOf(JsonObject content) => content["eventCode"]?.GetValue<string>();
+
     public async Task<IReadOnlyList<ConfigItem>> ExportAsync(CancellationToken cancellationToken)
     {
         var rules = await db.ExecuteInTransactionAsync(token => db.Rules.AsNoTracking().ToListAsync(token), cancellationToken).ConfigureAwait(false);
@@ -123,12 +125,12 @@ internal sealed class NotificationConfigSection(NotificationDbContext db, Notifi
                 {
                     if (existing.Find(rule => rule.EventCode == eventCode) is { } rule)
                     {
-                        rule.Update(isEnabled, json, context.Now, null);
+                        rule.Update(isEnabled, json, context.Now, context.ActorId == Guid.Empty ? null : context.ActorId);
                         updated++;
                     }
                     else
                     {
-                        db.Rules.Add(NotificationRule.Create(eventCode, isEnabled, json, context.Now, null));
+                        db.Rules.Add(NotificationRule.Create(eventCode, isEnabled, json, context.Now, context.ActorId == Guid.Empty ? null : context.ActorId));
                         created++;
                     }
                 }

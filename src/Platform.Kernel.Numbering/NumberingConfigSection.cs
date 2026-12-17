@@ -15,6 +15,8 @@ internal sealed class NumberingConfigSection(NumberingDbContext db, NumberingCat
 
     public int Order => 40;
 
+    public string? IdentityOf(JsonObject content) => content["objectCode"]?.GetValue<string>();
+
     public async Task<IReadOnlyList<ConfigItem>> ExportAsync(CancellationToken cancellationToken)
     {
         var rules = await db.ExecuteInTransactionAsync(token => db.Rules.AsNoTracking().ToListAsync(token), cancellationToken).ConfigureAwait(false);
@@ -81,12 +83,12 @@ internal sealed class NumberingConfigSection(NumberingDbContext db, NumberingCat
                 {
                     if (existing.Find(rule => rule.ObjectCode == objectCode) is { } rule)
                     {
-                        rule.Update(mode, json, context.Now, null);
+                        rule.Update(mode, json, context.Now, context.ActorId == Guid.Empty ? null : context.ActorId);
                         updated++;
                     }
                     else
                     {
-                        db.Rules.Add(NumberingRule.Create(objectCode, mode, json, context.Now, null));
+                        db.Rules.Add(NumberingRule.Create(objectCode, mode, json, context.Now, context.ActorId == Guid.Empty ? null : context.ActorId));
                         created++;
                     }
                 }

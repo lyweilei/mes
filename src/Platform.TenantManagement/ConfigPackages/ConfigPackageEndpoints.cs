@@ -49,7 +49,7 @@ internal static class ConfigPackageEndpoints
         group.MapGet("/config-packages/{id:guid}/versions/{version:int}/content", GetContentAsync)
             .WithName("DownloadConfigPackageVersion")
             .WithSummary("下载某个版本的包内容（JSON 文件）")
-            .Produces(StatusCodes.Status200OK, contentType: "application/json")
+            .Produces<System.Text.Json.Nodes.JsonObject>()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         group.MapPost("/config-packages/{id:guid}/versions/{version:int}/diff", DiffAsync)

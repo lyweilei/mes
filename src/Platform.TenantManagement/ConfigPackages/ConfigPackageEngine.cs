@@ -168,9 +168,8 @@ internal static class ConfigPackageEngine
     /// 之前已完成的分区保留，重试时它们已无差异，只会继续剩下的。
     /// </summary>
     public static async Task<Result<ConfigApplyDto>> ApplyAsync(
-        IServiceProvider services, IReadOnlyDictionary<string, IReadOnlyList<ConfigItem>> toApply, ConfigApplyContext context, CancellationToken cancellationToken)
+        IServiceProvider services, IReadOnlyDictionary<string, IReadOnlyList<ConfigItem>> toApply, ConfigApplyContext context, List<ConfigSectionApplyDto> results, CancellationToken cancellationToken)
     {
-        var results = new List<ConfigSectionApplyDto>();
         foreach (var section in SectionsOf(services))
         {
             if (!toApply.TryGetValue(section.Code, out var items) || items.Count == 0)
@@ -191,6 +190,11 @@ internal static class ConfigPackageEngine
 
         return new ConfigApplyDto(results.Sum(item => item.Created), results.Sum(item => item.Updated), results);
     }
+
+    /// <summary>每一项的键与它内容的自然身份一致；不一致的包（手工改过的上传文件）不能预览或导入。</summary>
+    public static bool IsConsistent(IServiceProvider services, PackageContent package) =>
+        SectionsOf(services).All(section => !package.Sections.TryGetValue(section.Code, out var items)
+            || items.All(item => string.Equals(section.IdentityOf(item.Content), item.Key, StringComparison.Ordinal)));
 
     public static string Hash(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 

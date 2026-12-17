@@ -17,6 +17,8 @@ internal sealed class ApprovalConfigSection(ApprovalDbContext db, ApprovalCatalo
 
     public int Order => 50;
 
+    public string? IdentityOf(JsonObject content) => content["objectCode"]?.GetValue<string>();
+
     public async Task<IReadOnlyList<ConfigItem>> ExportAsync(CancellationToken cancellationToken)
     {
         var flows = await db.ExecuteInTransactionAsync(token => db.Flows.AsNoTracking().ToListAsync(token), cancellationToken).ConfigureAwait(false);
@@ -51,6 +53,8 @@ internal sealed class ApprovalConfigSection(ApprovalDbContext db, ApprovalCatalo
                         json["level"] = node.Level ?? 1;
                         break;
                     case ApprovalNodeKind.DepartmentLeader when node.DepartmentId is not null:
+                        // 保留「指定了具体部门」的标记：没有它，导入后会被当成「发起人所在部门」，悄悄改变审批路由
+                        json["departmentFixed"] = true;
                         warnings.Add("ui.ops.config_package.warning.department_not_portable");
                         break;
                 }
@@ -106,8 +110,8 @@ internal sealed class ApprovalConfigSection(ApprovalDbContext db, ApprovalCatalo
                     }
                 }
 
-                // 指定用户节点没有可用的审批人，只能整条跳过
-                portable &= kind != "user";
+                // 指定用户、指定具体部门的节点没有可用的审批人，只能整条跳过
+                portable &= kind != "user" && node?["departmentFixed"]?.GetValue<bool>() != true;
                 dtos.Add(new ApprovalNodeDto
                 {
                     Kind = kind,
@@ -147,12 +151,12 @@ internal sealed class ApprovalConfigSection(ApprovalDbContext db, ApprovalCatalo
                 {
                     if (existing.Find(flow => flow.ObjectCode == objectCode) is { } flow)
                     {
-                        flow.Update(isEnabled, json, context.Now, null);
+                        flow.Update(isEnabled, json, context.Now, context.ActorId == Guid.Empty ? null : context.ActorId);
                         updated++;
                     }
                     else
                     {
-                        db.Flows.Add(ApprovalFlow.Create(objectCode, isEnabled, json, context.Now, null));
+                        db.Flows.Add(ApprovalFlow.Create(objectCode, isEnabled, json, context.Now, context.ActorId == Guid.Empty ? null : context.ActorId));
                         created++;
                     }
                 }

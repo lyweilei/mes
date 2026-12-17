@@ -32,6 +32,8 @@ internal sealed class FieldConfigSection(MetadataDbContext db, BusinessObjectReg
 
     public int Order => 20;
 
+    public string? IdentityOf(JsonObject content) => content["objectCode"]?.GetValue<string>() is { } objectCode && content["code"]?.GetValue<string>() is { } code ? $"{objectCode}/{code}" : null;
+
     public async Task<IReadOnlyList<ConfigItem>> ExportAsync(CancellationToken cancellationToken)
     {
         var fields = await db.ExecuteInTransactionAsync(
@@ -107,7 +109,7 @@ internal sealed class FieldConfigSection(MetadataDbContext db, BusinessObjectReg
                         existing.Add(made.Value);
                         created++;
                     }
-                    else if (current.IsDeleted || current.Type != type)
+                    else if (current.IsDeleted || current.Type != type || current.ReferenceObject != content["referenceObject"]?.GetValue<string>())
                     {
                         warnings.Add(new ConfigApplyWarning(item.Key, current.IsDeleted ? "ui.ops.config_package.warning.field_deleted" : "ui.ops.config_package.warning.field_type_differs"));
                     }
@@ -170,6 +172,8 @@ internal sealed class FormConfigSection(MetadataDbContext db, BusinessObjectRegi
     public string Code => ConfigSections.Forms;
 
     public int Order => 30;
+
+    public string? IdentityOf(JsonObject content) => content["objectCode"]?.GetValue<string>() is { } objectCode && content["name"]?.GetValue<string>() is { } name ? $"{objectCode}/{name}" : null;
 
     public async Task<IReadOnlyList<ConfigItem>> ExportAsync(CancellationToken cancellationToken)
     {
@@ -246,6 +250,18 @@ internal sealed class FormConfigSection(MetadataDbContext db, BusinessObjectRegi
             async token =>
             {
                 int created = 0, updated = 0;
+
+                // 先放开将被替换的表单的适用角色：角色在表单之间对调（A↔B）时，按最终结果校验才不会被旧分配误判冲突
+                foreach (var (objectCode, request) in prepared)
+                {
+                    var replaced = await db.FormDefinitions.Where(form => form.BusinessObjectCode == objectCode && form.Name == request.Name!.Trim() && form.RoleIds.Count > 0).ToListAsync(token).ConfigureAwait(false);
+                    foreach (var form in replaced)
+                    {
+                        form.Update(form.Name, form.IsDefault, [], form.Columns, form.Groups, form.Details, context.Now, context.ActorId);
+                    }
+                }
+
+                await db.SaveChangesAsync(token).ConfigureAwait(false);
                 foreach (var (objectCode, request) in prepared)
                 {
                     var siblings = await db.FormDefinitions.Where(form => form.BusinessObjectCode == objectCode).ToListAsync(token).ConfigureAwait(false);
@@ -302,6 +318,8 @@ internal sealed class ViewConfigSection(MetadataDbContext db, BusinessObjectRegi
     public string Code => ConfigSections.Views;
 
     public int Order => 35;
+
+    public string? IdentityOf(JsonObject content) => content["objectCode"]?.GetValue<string>() is { } objectCode && content["name"]?.GetValue<string>() is { } name ? $"{objectCode}/{name}" : null;
 
     public async Task<IReadOnlyList<ConfigItem>> ExportAsync(CancellationToken cancellationToken)
     {

@@ -20,6 +20,8 @@ internal sealed class RoleConfigSection(PermissionsDbContext db, PermissionCatal
 
     public int Order => 10;
 
+    public string? IdentityOf(JsonObject content) => content["name"]?.GetValue<string>() is { } name ? RolePrefix + name : null;
+
     public async Task<IReadOnlyList<ConfigItem>> ExportAsync(CancellationToken cancellationToken)
     {
         var roles = await db.ExecuteInTransactionAsync(
@@ -71,7 +73,7 @@ internal sealed class RoleConfigSection(PermissionsDbContext db, PermissionCatal
                         .SingleOrDefaultAsync(role => role.Name == name, token).ConfigureAwait(false);
                     if (existing is null)
                     {
-                        var role = Role.Create(spec.Value, context.Now, null);
+                        var role = Role.Create(spec.Value, context.Now, Actor(context));
                         if (role.IsFailure)
                         {
                             return Result.Fail<ConfigApplyOutcome>(role.Error);
@@ -83,7 +85,7 @@ internal sealed class RoleConfigSection(PermissionsDbContext db, PermissionCatal
                     else
                     {
                         // 与预置角色同名的自定义角色不可能存在（预置角色名是资源键）；万一撞上则整批失败，不改预置角色
-                        var result = existing.Update(spec.Value, context.Now, null);
+                        var result = existing.Update(spec.Value, context.Now, Actor(context));
                         if (result.IsFailure)
                         {
                             return Result.Fail<ConfigApplyOutcome>(result.Error);
@@ -132,6 +134,8 @@ internal sealed class RoleConfigSection(PermissionsDbContext db, PermissionCatal
             cancellationToken).ConfigureAwait(false);
         return rows.ToDictionary(row => row.PresetKey is { } key ? PresetPrefix + key : RolePrefix + row.Name, row => row.Id, StringComparer.Ordinal);
     }
+
+    private static Guid? Actor(ConfigApplyContext context) => context.ActorId == Guid.Empty ? null : context.ActorId;
 
     private Result<RoleSpec> ParseSpec(ConfigItem item, List<ConfigApplyWarning> warnings)
     {

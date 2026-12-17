@@ -20,6 +20,8 @@ internal sealed class PrintConfigSection(PrintDbContext db, PrintCatalog catalog
 
     public int Order => 70;
 
+    public string? IdentityOf(JsonObject content) => content["objectCode"]?.GetValue<string>() is { } objectCode && content["name"]?.GetValue<string>() is { } name ? $"{objectCode}/{name}" : null;
+
     public async Task<IReadOnlyList<ConfigItem>> ExportAsync(CancellationToken cancellationToken)
     {
         var templates = await db.ExecuteInTransactionAsync(token => db.Templates.AsNoTracking().ToListAsync(token), cancellationToken).ConfigureAwait(false);

@@ -1266,7 +1266,7 @@ export interface IOpsTenantsClient {
      * 下载某个版本的包内容（JSON 文件）
      * @return OK
      */
-    downloadConfigPackageVersion(id: string, version: number, signal?: AbortSignal): Promise<void>;
+    downloadConfigPackageVersion(id: string, version: number, signal?: AbortSignal): Promise<JsonObject>;
 
     /**
      * 导入前的差异对比：逐项列出对目标租户是新建、覆盖还是相同；不修改任何数据
@@ -2333,7 +2333,7 @@ export class OpsTenantsClient implements IOpsTenantsClient {
      * 下载某个版本的包内容（JSON 文件）
      * @return OK
      */
-    downloadConfigPackageVersion(id: string, version: number, signal?: AbortSignal): Promise<void> {
+    downloadConfigPackageVersion(id: string, version: number, signal?: AbortSignal): Promise<JsonObject> {
         let url_ = this.baseUrl + "/ops-api/config-packages/{id}/versions/{version}/content";
         if (id === undefined || id === null)
             throw new globalThis.Error("The parameter 'id' must be defined.");
@@ -2347,6 +2347,7 @@ export class OpsTenantsClient implements IOpsTenantsClient {
             method: "GET",
             signal,
             headers: {
+                "Accept": "application/json"
             }
         };
 
@@ -2355,12 +2356,14 @@ export class OpsTenantsClient implements IOpsTenantsClient {
         });
     }
 
-    protected processDownloadConfigPackageVersion(response: Response): Promise<void> {
+    protected processDownloadConfigPackageVersion(response: Response): Promise<JsonObject> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 200) {
             return response.text().then((_responseText) => {
-            return;
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as JsonObject;
+            return result200;
             });
         } else if (status === 400) {
             return response.text().then((_responseText) => {
@@ -2409,7 +2412,7 @@ export class OpsTenantsClient implements IOpsTenantsClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<void>(null as any);
+        return Promise.resolve<JsonObject>(null as any);
     }
 
     /**

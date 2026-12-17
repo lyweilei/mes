@@ -317,6 +317,25 @@ public sealed class ConfigPackageTests(TenantHostFixture fixture)
     }
 
     [Fact]
+    public async Task Diff_OfUploadedPackageWhoseKeyDisagreesWithContent_IsRejected()
+    {
+        var source = await NewTenantAsync();
+        await SeedConfigAsync(source.Id);
+        var package = await ExportAsync(source.Id, NextCode());
+        using var ops = fixture.CreateOperatorClient();
+        var content = JsonNode.Parse(await ops.GetStringAsync($"/ops-api/config-packages/{package.Id}/versions/1/content", CancellationToken))!.AsObject();
+        content["sections"]!["numbering"]![0]!["key"] = "basedata.unused_key";
+        var uploaded = await ops.PostAsJsonAsync("/ops-api/config-packages/upload", new UploadConfigPackageRequest(NextCode(), "改过键", null, null, content), _json, CancellationToken);
+        var tampered = (await uploaded.Content.ReadFromJsonAsync<ConfigPackageDto>(_json, CancellationToken))!;
+        var target = await NewTenantAsync();
+
+        var response = await ops.PostAsJsonAsync($"/ops-api/config-packages/{tampered.Id}/versions/1/diff", new ConfigDiffRequest(target.Id), _json, CancellationToken);
+
+        response.StatusCode.ShouldBe((HttpStatusCode)422);
+        (await response.Content.ReadAsStringAsync(CancellationToken)).ShouldContain("ops.config_package.version_incompatible");
+    }
+
+    [Fact]
     public async Task Export_WithInvalidCodeOrUnknownTenant_IsRejected()
     {
         using var ops = fixture.CreateOperatorClient();

@@ -31,7 +31,7 @@
   "ui.ops.account.title": "运营账号",
   "ui.ops.config_package.warning.approval_skipped": "审批流含指定用户的节点，无法移植，已跳过",
   "ui.ops.config_package.warning.approval_users_not_portable": "审批流含指定用户的节点：用户属于具体租户，不进配置包，导入时该审批流会被跳过",
-  "ui.ops.config_package.warning.department_not_portable": "审批节点指定了具体部门：部门属于具体租户，导入后按发起人所在部门处理",
+  "ui.ops.config_package.warning.department_not_portable": "审批节点指定了具体部门：部门属于具体租户，不进配置包，导入时该审批流会被跳过",
   "ui.ops.config_package.warning.field_deleted": "目标租户里该字段编码已被删除，编码不复用，已跳过",
   "ui.ops.config_package.warning.field_type_differs": "目标租户已有同编码但类型不同的字段，类型创建后不可改，已跳过",
   "ui.ops.config_package.warning.object_unknown": "目标系统没有这个业务对象或事件（对应模块未装配），已跳过",
