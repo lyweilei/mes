@@ -15,6 +15,9 @@ internal sealed record PackageContent(int FormatVersion, IReadOnlyDictionary<str
     public const string Changed = "changed";
     public const string Unchanged = "unchanged";
 
+    /// <summary>目标里原来的默认项，因包里的新默认项而被降级（不在包里，只作提示）。</summary>
+    public const string Demoted = "demoted";
+
     public int ItemCount => Sections.Values.Sum(items => items.Count);
 
     public int WarningCount => Sections.Values.Sum(items => items.Count(item => item.Warnings is { Count: > 0 }));
@@ -145,11 +148,26 @@ internal static class ConfigPackageEngine
                 digest.Append(section.Code).Append('|').Append(item.Key).Append('|').Append(status).Append('|').Append(Hash(item.Content.ToJsonString())).Append('|').Append(currentHash).Append('\n');
             }
 
+            // 导入默认表单 / 默认模板会把同对象下原来的默认降级：这是对目标的改动，要让运营在预览里看到，
+            // 且目标上这些项在预览之后变了也要使确认失效
+            var incomingKeys = items.Select(item => item.Key).ToHashSet(StringComparer.Ordinal);
+            foreach (var item in items.Where(item => IsDefault(item.Content) && item.Content["objectCode"] is not null))
+            {
+                foreach (var other in current.Values.Where(other => !incomingKeys.Contains(other.Key) && IsDefault(other.Content)
+                    && other.Content["objectCode"]?.ToJsonString() == item.Content["objectCode"]?.ToJsonString()))
+                {
+                    diffs.Add(new ConfigItemDiffDto(other.Key, other.Label, PackageContent.Demoted, []));
+                }
+            }
+
+            // 摘要覆盖目标该分区的整体状态：目标上任何一项在预览之后变了，确认都会失效
+            digest.Append(section.Code).Append("|state|").Append(Hash(string.Join('\n', current.Values.OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => item.Key + item.Content.ToJsonString())))).Append('\n');
+
             toApply[section.Code] = pending;
             sectionDiffs.Add(new ConfigSectionDiffDto(
                 section.Code,
                 diffs.Count(item => item.Status == PackageContent.Added),
-                diffs.Count(item => item.Status == PackageContent.Changed),
+                diffs.Count(item => item.Status is PackageContent.Changed or PackageContent.Demoted),
                 diffs.Count(item => item.Status == PackageContent.Unchanged),
                 diffs));
         }
@@ -190,6 +208,8 @@ internal static class ConfigPackageEngine
 
         return new ConfigApplyDto(results.Sum(item => item.Created), results.Sum(item => item.Updated), results);
     }
+
+    private static bool IsDefault(JsonObject content) => content["isDefault"] is JsonValue value && value.TryGetValue<bool>(out var flag) && flag;
 
     /// <summary>每一项的键与它内容的自然身份一致；不一致的包（手工改过的上传文件）不能预览或导入。</summary>
     public static bool IsConsistent(IServiceProvider services, PackageContent package) =>

@@ -88,7 +88,7 @@ public sealed record ConfigDiffRequest(Guid? TenantId);
 /// <summary>一项配置与目标租户的差异。</summary>
 /// <param name="Key">配置项键。</param>
 /// <param name="Label">名称。</param>
-/// <param name="Status"><c>added</c> 目标没有，将新建 / <c>changed</c> 与目标不同，将覆盖 / <c>unchanged</c> 相同，不处理。</param>
+/// <param name="Status"><c>added</c> 目标没有，将新建 / <c>changed</c> 与目标不同，将覆盖 / <c>unchanged</c> 相同，不处理 / <c>demoted</c> 目标里原来的默认项，因包里的新默认项而被降级。</param>
 /// <param name="Warnings">提示（资源键）。</param>
 public sealed record ConfigItemDiffDto(string Key, string Label, string Status, IReadOnlyList<string> Warnings);
 
