@@ -202,6 +202,7 @@ public partial class PermissionMatrixTests(BaseDataHostFixture fixture)
         "/api/auth/",
         "GET /api/kernel/business-objects", // 字段清单（只读元数据，渲染表单 / 列表 / 日志字段名都要用）；增删改字段另有 kernel.field.manage
         "/api/kernel/menus",
+        "GET /api/kernel/features", // 当前租户已开启的功能开关键，只读，前端据此显示灰度功能入口（BE-403）
         "/api/kernel/permissions/me",
         "/api/kernel/form-schemas",
         "/api/kernel/list-schemas",
