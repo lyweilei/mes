@@ -11,6 +11,7 @@ import { notifyError } from '@/platform/api/errors'
 import { listViewSource } from '@/platform/api/list-views'
 import RecordChangeDrawer from '@/platform/audit/RecordChangeDrawer.vue'
 import { fetchListSchema } from '@/platform/api/schemas'
+import ImportButton from '@/platform/import-wizard/ImportButton.vue'
 import SfTable from '@/platform/schema-table/SfTable.vue'
 
 import MaterialFormDialog from './MaterialFormDialog.vue'
@@ -100,6 +101,11 @@ void loadSchema()
         <el-button v-permission="'basedata.material.create'" type="primary" @click="openCreate">{{
           t('common.action.create')
         }}</el-button>
+        <ImportButton
+          v-permission="'basedata.material.create'"
+          :object-code="MATERIAL_OBJECT"
+          @imported="table?.reload()"
+        />
       </template>
       <template #rowActions="{ row }">
         <el-button

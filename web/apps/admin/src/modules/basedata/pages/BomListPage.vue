@@ -11,6 +11,7 @@ import { notifyError } from '@/platform/api/errors'
 import { listViewSource } from '@/platform/api/list-views'
 import { fetchListSchema } from '@/platform/api/schemas'
 import RecordChangeDrawer from '@/platform/audit/RecordChangeDrawer.vue'
+import ImportButton from '@/platform/import-wizard/ImportButton.vue'
 import SfTable from '@/platform/schema-table/SfTable.vue'
 import { createActionsCache } from '@/platform/workflow/state-actions'
 import DepartmentPickDialog from '@/platform/workflow/DepartmentPickDialog.vue'
@@ -184,6 +185,11 @@ void loadSchema()
         <el-button v-permission="'basedata.bom.create'" type="primary" @click="openForm('create')">
           {{ t('common.action.create') }}
         </el-button>
+        <ImportButton
+          v-permission="'basedata.bom.create'"
+          :object-code="BOM_OBJECT"
+          @imported="table?.reload()"
+        />
         <el-button @click="openWhereUsed()">{{ t('ui.basedata.bom.action.where_used') }}</el-button>
       </template>
       <template #rowActions="{ row }">
