@@ -8436,10 +8436,12 @@
                     "format": "binary"
                   },
                   "mode": {
-                    "type": "string"
+                    "type": "string",
+                    "nullable": true
                   },
                   "dryRun": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "nullable": true
                   }
                 }
               }

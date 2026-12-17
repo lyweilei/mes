@@ -32,8 +32,11 @@ internal sealed class ImportJobHandler(IServiceProvider services) : IJobHandler
         }
         finally
         {
-            // 无论成功、失败还是被取消，上传的源文件都不再需要
-            await storage.DeleteAsync(payload.SourceKey, CancellationToken.None).ConfigureAwait(false);
+            // 成功、失败或用户取消后源文件都不再需要；但宿主关闭打断时任务会在重启后重新投递，源文件要留着
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                await storage.DeleteAsync(payload.SourceKey, CancellationToken.None).ConfigureAwait(false);
+            }
         }
     }
 

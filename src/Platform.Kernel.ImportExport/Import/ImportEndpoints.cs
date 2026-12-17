@@ -69,8 +69,8 @@ internal static class ImportEndpoints
                 Properties = new Dictionary<string, IOpenApiSchema>(StringComparer.Ordinal)
                 {
                     ["file"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "binary" },
-                    ["mode"] = new OpenApiSchema { Type = JsonSchemaType.String },
-                    ["dryRun"] = new OpenApiSchema { Type = JsonSchemaType.Boolean },
+                    ["mode"] = new OpenApiSchema { Type = JsonSchemaType.String | JsonSchemaType.Null },
+                    ["dryRun"] = new OpenApiSchema { Type = JsonSchemaType.Boolean | JsonSchemaType.Null },
                 },
             };
         }

@@ -43,8 +43,8 @@ internal sealed class ImportCellParser(LocaleResources texts, TimeZoneInfo timeZ
             : date.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
         DateTimeOffset date => date.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
         bool flag => flag ? "TRUE" : "FALSE",
-        double number => NumberText((decimal)number),
-        float number => NumberText((decimal)number),
+        double number => DoubleText(number),
+        float number => DoubleText(number),
         decimal number => NumberText(number),
         IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
         _ => Convert.ToString(cell, CultureInfo.InvariantCulture) is { Length: > 0 } other ? other.Trim() : null,
@@ -122,6 +122,10 @@ internal sealed class ImportCellParser(LocaleResources texts, TimeZoneInfo timeZ
 
         return new ParsedRow(values, references, errors);
     }
+
+    /// <summary>浮点数转文本：在 decimal 范围内按 decimal 输出（避免 1E-05 之类的科学计数法），超出范围（或 NaN / 无穷）时用往返格式，交给字段校验报错而不是抛异常。</summary>
+    private static string DoubleText(double number) =>
+        Math.Abs(number) < 7.9e28 ? NumberText((decimal)number) : number.ToString("R", CultureInfo.InvariantCulture);
 
     private static string NumberText(decimal number) => number.ToString(CultureInfo.InvariantCulture);
 

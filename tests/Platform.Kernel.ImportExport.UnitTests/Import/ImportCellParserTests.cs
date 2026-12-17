@@ -130,6 +130,8 @@ public sealed class ImportCellParserTests
         ImportCellParser.CellText("  ").ShouldBeNull();
         ImportCellParser.CellText(" 法兰盘 ").ShouldBe("法兰盘");
         ImportCellParser.CellText(12.5d).ShouldBe("12.5");
+        ImportCellParser.CellText(1e30d).ShouldNotBeNull(); // 超出 decimal 范围也不抛异常
+        ImportCellParser.CellText(double.NaN).ShouldNotBeNull();
         ImportCellParser.CellText(30d).ShouldBe("30");
         ImportCellParser.CellText(7).ShouldBe("7");
         ImportCellParser.CellText(new DateTime(2026, 3, 5)).ShouldBe("2026-03-05");

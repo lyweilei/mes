@@ -46,7 +46,7 @@ internal static class ImportPlanner
         var usedNames = new HashSet<string>(StringComparer.Ordinal);
         var mainName = UniqueSheetName(title, usedNames);
         var excluded = definition.ExcludedFields.ToHashSet(StringComparer.Ordinal);
-        var mainColumns = Columns(schema.Fields, excluded, definition.KeyField, texts);
+        var mainColumns = Columns(schema.Fields, excluded, definition.KeyField, texts, null);
         var main = new ImportSheet(null, mainName, null, mainColumns, null);
 
         // 关联键列：有明细时它必须出现在主表（即使字段本身在新建表单里只读或被排除）
@@ -60,7 +60,7 @@ internal static class ImportPlanner
             }
 
             var name = UniqueSheetName(detail.Title ?? (detail.TitleKey is null ? detail.Key : texts.Text(detail.TitleKey)), usedNames);
-            var columns = Columns(detail.Fields, excluded, null, texts);
+            var columns = Columns(detail.Fields, excluded, null, texts, keyColumn.Header);
             details.Add(new ImportSheet(detail.Key, name, keyColumn.Header, columns, detail));
         }
 
@@ -77,7 +77,7 @@ internal static class ImportPlanner
     /// <summary>模板与回执里写出的表头：必填列带「*」。</summary>
     public static string DisplayHeader(ImportColumn column) => column.Required ? column.Header + "*" : column.Header;
 
-    private static List<ImportColumn> Columns(IReadOnlyList<FormFieldSchema> fields, HashSet<string> excluded, string? keyField, LocaleResources texts)
+    private static List<ImportColumn> Columns(IReadOnlyList<FormFieldSchema> fields, HashSet<string> excluded, string? keyField, LocaleResources texts, string? reservedHeader)
     {
         var chosen = fields
             .Where(field => field.Key == keyField || (field.Readonly != true && !excluded.Contains(field.Key)))
@@ -90,7 +90,7 @@ internal static class ImportPlanner
         for (var index = 0; index < chosen.Count; index++)
         {
             var field = chosen[index];
-            var header = duplicated.Contains(labels[index]) ? $"{labels[index]}({field.Key})" : labels[index];
+            var header = duplicated.Contains(labels[index]) || labels[index] == reservedHeader ? $"{labels[index]}({field.Key})" : labels[index];
             columns.Add(new ImportColumn(field, header, field.Required == true || field.Key == keyField));
         }
 

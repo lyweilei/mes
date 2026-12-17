@@ -961,7 +961,7 @@ export interface IKernelClient {
      * @param dryRun (optional) 
      * @return Accepted
      */
-    importObject(objectCode: string, file?: FileParameter | undefined, mode?: string | undefined, dryRun?: boolean | undefined, signal?: AbortSignal): Promise<ImportJobDto>;
+    importObject(objectCode: string, file?: FileParameter | undefined, mode?: string | null | undefined, dryRun?: boolean | null | undefined, signal?: AbortSignal): Promise<ImportJobDto>;
 }
 
 export class KernelClient implements IKernelClient {
@@ -7444,7 +7444,7 @@ export class KernelClient implements IKernelClient {
      * @param dryRun (optional) 
      * @return Accepted
      */
-    importObject(objectCode: string, file?: FileParameter | undefined, mode?: string | undefined, dryRun?: boolean | undefined, signal?: AbortSignal): Promise<ImportJobDto> {
+    importObject(objectCode: string, file?: FileParameter | undefined, mode?: string | null | undefined, dryRun?: boolean | null | undefined, signal?: AbortSignal): Promise<ImportJobDto> {
         let url_ = this.baseUrl + "/api/kernel/imports/objects/{objectCode}";
         if (objectCode === undefined || objectCode === null)
             throw new globalThis.Error("The parameter 'objectCode' must be defined.");
@@ -7456,13 +7456,9 @@ export class KernelClient implements IKernelClient {
             throw new globalThis.Error("The parameter 'file' cannot be null.");
         else
             content_.append("file", file.data, file.fileName ? file.fileName : "file");
-        if (mode === null || mode === undefined)
-            throw new globalThis.Error("The parameter 'mode' cannot be null.");
-        else
+        if (mode !== null && mode !== undefined)
             content_.append("mode", mode.toString());
-        if (dryRun === null || dryRun === undefined)
-            throw new globalThis.Error("The parameter 'dryRun' cannot be null.");
-        else
+        if (dryRun !== null && dryRun !== undefined)
             content_.append("dryRun", dryRun.toString());
 
         let options_: RequestInit = {

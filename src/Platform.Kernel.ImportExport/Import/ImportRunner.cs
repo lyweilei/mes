@@ -517,12 +517,8 @@ internal sealed partial class ImportRunner(
             var entries = data.Sheet.Key is null
                 ? groups.Select(group => group.Main).ToList()
                 : [.. groups.SelectMany(group => group.Details.GetValueOrDefault(data.Sheet.Key) ?? []), .. orphans.Where(orphan => orphan.Sheet.Key == data.Sheet.Key).Select(orphan => orphan.Entry)];
-            if (entries.Count == 0)
-            {
-                continue;
-            }
-
-            var width = Math.Max(data.Headers.Length, entries.Max(entry => entry.Original.Length));
+            // 没有失败行的工作表也保留表头：重新上传时读取按位置对应工作表，缺了会错位
+            var width = entries.Count == 0 ? data.Headers.Length : Math.Max(data.Headers.Length, entries.Max(entry => entry.Original.Length));
             var headers = Enumerable.Range(0, width).Select(index => index < data.Headers.Length ? data.Headers[index] ?? string.Empty : string.Empty).ToList();
             while (headers.Count > 0 && headers[^1].Length == 0 && entries.All(entry => entry.Original.Length < headers.Count || entry.Original[headers.Count - 1] is null))
             {
