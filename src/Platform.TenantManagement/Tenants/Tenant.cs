@@ -45,7 +45,7 @@ internal sealed class Tenant
 
     public string? ContactPhone { get; set; }
 
-    /// <summary>租户管理员的手机号；全平台唯一（也是登录账号的唯一键）。</summary>
+    /// <summary>开通时填写的管理员手机号（历史记录，换绑后不更新、不占号；唯一性由登录账号表保证）。</summary>
     public string AdminPhone { get; set; } = string.Empty;
 
     /// <summary><see cref="TenantKinds"/>。</summary>

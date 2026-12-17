@@ -62,8 +62,8 @@ internal sealed partial class TenantService(
         }
 
         var tenant = validated.Value;
-        if (await accounts.IsPhoneOccupiedAsync(tenant.AdminPhone, cancellationToken).ConfigureAwait(false)
-            || await db.Set<Tenant>().AnyAsync(item => item.AdminPhone == tenant.AdminPhone, cancellationToken).ConfigureAwait(false))
+        // 只看登录账号表：管理员换绑手机号后旧号码即释放，租户记录里的开通手机号只是历史，不占号
+        if (await accounts.IsPhoneOccupiedAsync(tenant.AdminPhone, cancellationToken).ConfigureAwait(false))
         {
             return AuthErrors.PhoneOccupied;
         }
@@ -103,7 +103,7 @@ internal sealed partial class TenantService(
         }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: UniqueViolation } postgres)
         {
-            // 并发创建同一管理员 / 信用代码：唯一索引兜底
+            // 并发创建同一信用代码：唯一索引兜底
             db.ChangeTracker.Clear();
             return postgres.ConstraintName == "ux_tenant_credit_code" ? TenantErrors.CreditCodeDuplicated : AuthErrors.PhoneOccupied;
         }
@@ -248,7 +248,8 @@ internal sealed partial class TenantService(
     private async Task<bool> ClaimAsync(Guid tenantId, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
-        var staleBefore = now - options.Value.ProvisionStaleAfter;
+        // 接管阈值不得短于一次开通的总时限：否则存活的请求可能被误接管
+        var staleBefore = now - TimeSpan.FromTicks(Math.Max(options.Value.ProvisionStaleAfter.Ticks, (options.Value.ProvisionTimeout + TimeSpan.FromMinutes(1)).Ticks));
         var claimed = await db.Set<Tenant>()
             .Where(tenant => tenant.Id == tenantId
                 && (tenant.ProvisionStatus == ProvisionStatuses.Pending
@@ -361,12 +362,12 @@ internal sealed partial class TenantService(
 
         var modules = ResolveModules(request.Modules, errors);
 
-        var validFrom = request.ValidFrom ?? timeProvider.GetUtcNow();
+        var validFrom = (request.ValidFrom ?? timeProvider.GetUtcNow()).ToUniversalTime();
         if (request.ValidUntil is null)
         {
             errors.Add(FieldError.Validation("validUntil", "validation.required"));
         }
-        else if (request.ValidUntil <= validFrom)
+        else if (request.ValidUntil.Value.ToUniversalTime() <= validFrom)
         {
             errors.Add(FieldError.Validation("validUntil", "validation.date"));
         }
@@ -395,7 +396,7 @@ internal sealed partial class TenantService(
             Modules = modules,
             ConfigPackageCode = packageCode,
             ValidFrom = validFrom,
-            ValidUntil = request.ValidUntil!.Value,
+            ValidUntil = request.ValidUntil!.Value.ToUniversalTime(),
         };
     }
 

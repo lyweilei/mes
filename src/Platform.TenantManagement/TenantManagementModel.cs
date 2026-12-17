@@ -45,7 +45,7 @@ internal static class TenantManagementModel
             builder.Property(tenant => tenant.ConfigPackageCode).HasMaxLength(64);
             builder.Property(tenant => tenant.Modules).IsRequired();
 
-            builder.HasIndex(tenant => tenant.AdminPhone).IsUnique().HasDatabaseName("ux_tenant_admin_phone");
+            builder.HasIndex(tenant => tenant.AdminPhone).HasDatabaseName("ix_tenant_admin_phone");
             builder.HasIndex(tenant => tenant.CreditCode).IsUnique().HasFilter("credit_code IS NOT NULL").HasDatabaseName("ux_tenant_credit_code");
             builder.HasIndex(tenant => tenant.CreatedAt).HasDatabaseName("ix_tenant_created_at");
         }

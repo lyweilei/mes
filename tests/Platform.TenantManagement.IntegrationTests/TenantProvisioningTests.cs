@@ -53,6 +53,18 @@ public sealed class TenantProvisioningTests(TenantHostFixture fixture)
     }
 
     [Fact]
+    public async Task Create_WithNonUtcValidity_NormalizesToUtc()
+    {
+        var request = NewRequest() with { ValidUntil = new DateTimeOffset(2099, 12, 17, 0, 0, 0, TimeSpan.FromHours(8)) };
+
+        var (response, tenant) = await CreateAsync(request);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        tenant!.ValidUntil.ShouldBe(new DateTimeOffset(2099, 12, 16, 16, 0, 0, TimeSpan.Zero));
+        tenant.ValidUntil.Offset.ShouldBe(TimeSpan.Zero);
+    }
+
+    [Fact]
     public async Task Create_RecordsPurchasedUserLimit_AsTenantEntitlement()
     {
         var (_, tenant) = await CreateAsync(NewRequest());
