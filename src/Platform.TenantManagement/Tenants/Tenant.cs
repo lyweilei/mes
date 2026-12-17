@@ -86,8 +86,11 @@ internal sealed class Tenant
     /// <summary>停用后全部会话下线完成的时间；停用时置空、下线成功后写入，空表示还要（重新）下线（BE-404，下线失败可由扫描补做）。</summary>
     public DateTimeOffset? SessionsRevokedAt { get; set; }
 
-    /// <summary>已为这个有效期发过到期提醒：记下发提醒时的有效期。延期后有效期变了，下一轮到期前会再提醒一次（BE-404）。</summary>
+    /// <summary>已为这个有效期发过到期提醒：消息发出之后才记下当时的有效期。延期后有效期变了，下一轮到期前会再提醒一次（BE-404）。</summary>
     public DateTimeOffset? ExpiryRemindedFor { get; set; }
+
+    /// <summary>某个实例正在发送到期提醒的认领时间；超过认领时限仍未完成（进程中断）则视为失效，可被重新认领。发送完成或失败后清空（BE-404）。</summary>
+    public DateTimeOffset? ExpiryReminderClaimedAt { get; set; }
 
     /// <summary><see cref="ProvisionStatuses"/>。</summary>
     public string ProvisionStatus { get; set; } = ProvisionStatuses.Pending;

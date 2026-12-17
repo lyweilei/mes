@@ -42,6 +42,9 @@ internal sealed partial class TenantLifecycleService(
     /// <summary>每个租户在一轮扫描里的失败互不影响，一轮最多处理的租户数（防止异常数据拖垮一轮）。</summary>
     private const int MaxPerSweep = 500;
 
+    /// <summary>发送提醒的认领时限：超过它仍未完成视为实例中断，可被重新认领。</summary>
+    private static readonly TimeSpan _reminderClaimTimeout = TimeSpan.FromMinutes(10);
+
     /// <summary>延期：把有效期改成更晚的时间。租户不存在返回 404；新有效期不晚于当前返回 400（<c>validUntil</c> 字段错误）。延期不会自动开启已停用的租户。</summary>
     public async Task<Result<TenantDto>> ExtendAsync(Guid actorId, Guid tenantId, ExtendTenantRequest request, CancellationToken cancellationToken)
     {
@@ -52,6 +55,11 @@ internal sealed partial class TenantLifecycleService(
         }
 
         var until = request.ValidUntil.Value.ToUniversalTime();
+        if (until > TenantManagementModel.MaxValidUntil)
+        {
+            return AppError.Validation(FieldError.Validation("validUntil", "validation.date"));
+        }
+
         var current = await db.Set<Tenant>().AsNoTracking().Where(tenant => tenant.Id == tenantId).Select(tenant => (DateTimeOffset?)tenant.ValidUntil)
             .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         if (current is null)
@@ -102,17 +110,24 @@ internal sealed partial class TenantLifecycleService(
     /// </summary>
     public async Task<Result<TenantDto>> EnableAsync(Guid actorId, Guid tenantId, CancellationToken cancellationToken)
     {
-        var validUntil = await db.Set<Tenant>().AsNoTracking().Where(tenant => tenant.Id == tenantId).Select(tenant => (DateTimeOffset?)tenant.ValidUntil)
+        var state = await db.Set<Tenant>().AsNoTracking().Where(tenant => tenant.Id == tenantId)
+            .Select(tenant => new { tenant.ValidUntil, tenant.Status, tenant.SessionsRevokedAt })
             .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-        if (validUntil is null)
+        if (state is null)
         {
             return AppError.NotFound();
         }
 
         var now = timeProvider.GetUtcNow();
-        if (validUntil.Value.AddDays(options.Value.GraceDays) <= now)
+        if (state.ValidUntil.AddDays(options.Value.GraceDays) <= now)
         {
             return TenantErrors.Expired;
+        }
+
+        // 停用时的会话下线若还没做完，先做完再开启：否则开启后补偿不再处理它，停用前的会话会重新可用
+        if (state.Status == Tenant.DisabledStatus && state.SessionsRevokedAt is null)
+        {
+            await RevokeSessionsAsync(tenantId, cancellationToken).ConfigureAwait(false);
         }
 
         var changed = await db.Set<Tenant>().Where(tenant => tenant.Id == tenantId && tenant.Status == Tenant.DisabledStatus)
@@ -201,11 +216,13 @@ internal sealed partial class TenantLifecycleService(
     {
         var now = timeProvider.GetUtcNow();
         var horizon = now.AddDays(options.Value.ReminderDays);
+        var claimExpiredBefore = now - _reminderClaimTimeout;
         var due = await db.Set<Tenant>().AsNoTracking()
             .Where(tenant => tenant.Status == Tenant.ActiveStatus
                 && tenant.ProvisionStatus == ProvisionStatuses.Succeeded
                 && tenant.ValidUntil <= horizon
-                && (tenant.ExpiryRemindedFor == null || tenant.ExpiryRemindedFor != tenant.ValidUntil))
+                && (tenant.ExpiryRemindedFor == null || tenant.ExpiryRemindedFor != tenant.ValidUntil)
+                && (tenant.ExpiryReminderClaimedAt == null || tenant.ExpiryReminderClaimedAt < claimExpiredBefore))
             .OrderBy(tenant => tenant.ValidUntil).Take(MaxPerSweep)
             .Select(tenant => new { tenant.Id, tenant.ValidUntil })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -215,11 +232,12 @@ internal sealed partial class TenantLifecycleService(
         {
             try
             {
-                // 先认领再发送：多实例同时扫描只有一个能发；发送失败则撤销认领，下一轮重试
+                // 先认领（带时间）再发送：多实例同时扫描只有一个能发；认领超时（进程中断）后可被重新认领，不会漏发
                 var claimed = await db.Set<Tenant>()
                     .Where(tenant => tenant.Id == item.Id && tenant.ValidUntil == item.ValidUntil && tenant.Status == Tenant.ActiveStatus
-                        && (tenant.ExpiryRemindedFor == null || tenant.ExpiryRemindedFor != item.ValidUntil))
-                    .ExecuteUpdateAsync(setters => setters.SetProperty(tenant => tenant.ExpiryRemindedFor, item.ValidUntil), cancellationToken)
+                        && (tenant.ExpiryRemindedFor == null || tenant.ExpiryRemindedFor != item.ValidUntil)
+                        && (tenant.ExpiryReminderClaimedAt == null || tenant.ExpiryReminderClaimedAt < claimExpiredBefore))
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(tenant => tenant.ExpiryReminderClaimedAt, now), cancellationToken)
                     .ConfigureAwait(false);
                 if (claimed == 0)
                 {
@@ -229,15 +247,16 @@ internal sealed partial class TenantLifecycleService(
                 try
                 {
                     await SendReminderAsync(item.Id, item.ValidUntil, cancellationToken).ConfigureAwait(false);
-                    count++;
                 }
                 catch
                 {
-                    await db.Set<Tenant>().Where(tenant => tenant.Id == item.Id && tenant.ExpiryRemindedFor == item.ValidUntil)
-                        .ExecuteUpdateAsync(setters => setters.SetProperty(tenant => tenant.ExpiryRemindedFor, (DateTimeOffset?)null), CancellationToken.None)
-                        .ConfigureAwait(false);
+                    await ReleaseClaimAsync(item.Id, remindedFor: null).ConfigureAwait(false);
                     throw;
                 }
+
+                // 发送成功才记为已提醒；这一步之前进程中断，认领超时后会重发（至少一次，不会漏）
+                await ReleaseClaimAsync(item.Id, item.ValidUntil).ConfigureAwait(false);
+                count++;
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -246,6 +265,21 @@ internal sealed partial class TenantLifecycleService(
         }
 
         return count;
+    }
+
+    private async Task ReleaseClaimAsync(Guid tenantId, DateTimeOffset? remindedFor)
+    {
+        var tenants = db.Set<Tenant>().Where(tenant => tenant.Id == tenantId);
+        if (remindedFor is { } validUntil)
+        {
+            await tenants.ExecuteUpdateAsync(
+                setters => setters.SetProperty(tenant => tenant.ExpiryReminderClaimedAt, (DateTimeOffset?)null).SetProperty(tenant => tenant.ExpiryRemindedFor, validUntil),
+                CancellationToken.None).ConfigureAwait(false);
+        }
+        else
+        {
+            await tenants.ExecuteUpdateAsync(setters => setters.SetProperty(tenant => tenant.ExpiryReminderClaimedAt, (DateTimeOffset?)null), CancellationToken.None).ConfigureAwait(false);
+        }
     }
 
     private async Task SendReminderAsync(Guid tenantId, DateTimeOffset validUntil, CancellationToken cancellationToken)

@@ -368,7 +368,7 @@ internal sealed partial class TenantService(
         {
             errors.Add(FieldError.Validation("validUntil", "validation.required"));
         }
-        else if (request.ValidUntil.Value.ToUniversalTime() <= validFrom)
+        else if (request.ValidUntil.Value.ToUniversalTime() <= validFrom || request.ValidUntil.Value.ToUniversalTime() > TenantManagementModel.MaxValidUntil)
         {
             errors.Add(FieldError.Validation("validUntil", "validation.date"));
         }

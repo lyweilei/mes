@@ -12,6 +12,9 @@ internal static class TenantManagementModel
     public const int MaxContactPhoneLength = 20;
     public const int CreditCodeLength = 18;
 
+    /// <summary>有效期的上限（含宽限期的日期运算不会溢出，且远超任何合理的合同期）。</summary>
+    public static readonly DateTimeOffset MaxValidUntil = new(2200, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
     public static void Configure(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfiguration(new TenantConfiguration());

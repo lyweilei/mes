@@ -283,4 +283,60 @@ public sealed class TenantLifecycleTests(TenantHostFixture fixture)
         var messages = await client.GetFromJsonAsync<List<JsonElement>>("/api/kernel/messages?limit=50", _json, CancellationToken);
         return messages!;
     }
+
+    [Fact]
+    public async Task ValidityBeyondUpperBound_IsRejected_OnCreateAndExtend()
+    {
+        using var client = fixture.CreateOperatorClient();
+        var far = new DateTimeOffset(9999, 12, 31, 0, 0, 0, TimeSpan.Zero);
+        var create = new CreateTenantRequest("超长有效期", null, null, null, NextPhone(), [], 10, null, "formal", null, far);
+
+        var created = await client.PostAsJsonAsync("/ops-api/tenants", create, _json, CancellationToken);
+        created.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await created.Content.ReadAsStringAsync(CancellationToken)).ShouldContain("validUntil");
+
+        var tenant = await CreateTenantAsync();
+        var extended = await client.PostAsJsonAsync($"/ops-api/tenants/{tenant.Id}/extend", new ExtendTenantRequest(far), _json, CancellationToken);
+        extended.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await GetAsync(tenant.Id)).ValidUntil.ShouldBe(tenant.ValidUntil);
+    }
+
+    [Fact]
+    public async Task Enable_CompletesPendingSessionRevocation_Before_Reactivating()
+    {
+        var tenant = await CreateTenantAsync();
+        using var client = fixture.CreateOperatorClient();
+        (await client.PostAsync($"/ops-api/tenants/{tenant.Id}/disable", content: null, CancellationToken)).EnsureSuccessStatusCode();
+        await fixture.WithSystemAsync(db => db.Set<Tenant>().Where(item => item.Id == tenant.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.SessionsRevokedAt, (DateTimeOffset?)null), CancellationToken));
+
+        (await client.PostAsync($"/ops-api/tenants/{tenant.Id}/enable", content: null, CancellationToken)).EnsureSuccessStatusCode();
+
+        var marked = await fixture.WithSystemAsync(db => db.Set<Tenant>().Where(item => item.Id == tenant.Id).Select(item => item.SessionsRevokedAt).SingleAsync(CancellationToken));
+        marked.ShouldNotBeNull("开启前先补做了未完成的会话下线");
+        (await GetAsync(tenant.Id)).Status.ShouldBe(Tenant.ActiveStatus);
+    }
+
+    [Fact]
+    public async Task Reminder_ClaimLostToInterruptedWorker_IsRetriedAfterClaimTimeout()
+    {
+        var tenant = await CreateTenantAsync();
+        var adminId = await AdminUserIdAsync(tenant.Id);
+        await SetValidUntilAsync(tenant.Id, Now.AddDays(10));
+
+        // 另一个实例刚认领、尚未完成：本实例不重复发送
+        await fixture.WithSystemAsync(db => db.Set<Tenant>().Where(item => item.Id == tenant.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.ExpiryReminderClaimedAt, Now), CancellationToken));
+        await SweepAsync();
+        (await MessagesOfAsync(tenant.Id, adminId)).ShouldBeEmpty();
+
+        // 认领已超时（那个实例中断了）：重新认领并发送，完成后清除认领
+        await fixture.WithSystemAsync(db => db.Set<Tenant>().Where(item => item.Id == tenant.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.ExpiryReminderClaimedAt, Now.AddHours(-1)), CancellationToken));
+        await SweepAsync();
+        (await MessagesOfAsync(tenant.Id, adminId)).Count.ShouldBe(1);
+        var state = await fixture.WithSystemAsync(db => db.Set<Tenant>().Where(item => item.Id == tenant.Id).Select(item => new { item.ExpiryReminderClaimedAt, item.ExpiryRemindedFor }).SingleAsync(CancellationToken));
+        state.ExpiryReminderClaimedAt.ShouldBeNull();
+        state.ExpiryRemindedFor.ShouldNotBeNull();
+    }
 }
