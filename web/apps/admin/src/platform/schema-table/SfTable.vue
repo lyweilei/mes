@@ -15,7 +15,8 @@ import {
   type SortSpec,
 } from '@mes/shared'
 import { ElMessage } from 'element-plus'
-import { computed, inject, provide, ref, shallowRef, watch } from 'vue'
+import type { VxeTableInstance } from 'vxe-table'
+import { computed, inject, provide, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { notifyError } from '@/platform/api/errors'
@@ -54,7 +55,10 @@ const props = defineProps<{
   lookup?: ReferenceLookup
   /** 提供视图接口时显示视图选择与保存（个人 / 公共视图，F-K03） */
   views?: TableViews
+  /** 显示勾选列（批量打印等批量操作，FE-302）；勾选跨页保留，变化时通过 selectionChange 给出选中记录的 ID */
+  selectable?: boolean
 }>()
+const emit = defineEmits<{ selectionChange: [ids: string[]] }>()
 defineSlots<{
   toolbar?: () => unknown
   rowActions?: (props: { row: RecordData }) => unknown
@@ -80,6 +84,7 @@ const loading = ref(false)
 const exporting = ref(false)
 const columnSettings = ref<ListColumn[]>([])
 const tableKey = ref(0)
+const grid = useTemplateRef<VxeTableInstance>('grid')
 
 const columns = computed(() => buildColumns(props.schema, columnSettings.value, t))
 const initialSort = computed(() => toTableSort(sort.value))
@@ -183,7 +188,29 @@ const { snapshot, applyView, onColumnResize } = useTableViewActions(
   load,
 )
 
-defineExpose({ reload: load, search })
+/**
+ * 勾选变化：当前页的勾选（getCheckboxRecords）与 reserve 保留的其他页勾选合并后按 ID 去重给出。
+ * getCheckboxRecords(true) 只含当前已加载的数据，翻页前的勾选在 getCheckboxReserveRecords 里。
+ */
+function onSelectionChange() {
+  const records = [
+    ...(grid.value?.getCheckboxReserveRecords(true) ?? []),
+    ...(grid.value?.getCheckboxRecords(true) ?? []),
+  ] as RecordData[]
+  emit('selectionChange', [...new Set(records.map((record) => record.id))])
+}
+
+function clearSelection() {
+  // clearCheckboxRow 只清当前已加载的行，其他页保留的勾选要单独清
+  void grid.value?.clearCheckboxRow()
+  void grid.value?.clearCheckboxReserve()
+  emit('selectionChange', [])
+}
+
+defineExpose({ reload: load, search, clearSelection })
+
+// 表格重建（换 Schema、应用视图）时勾选随之丢失，通知使用方
+watch(tableKey, () => emit('selectionChange', []))
 
 // Schema 变化（换了对象或 revision 变了）时恢复默认视图并重新查询
 watch(
@@ -228,10 +255,12 @@ watch(
       <SfColumnPicker v-model="columnSettings" :schema="schema" />
     </div>
     <vxe-table
+      ref="grid"
       :key="`${schema.listCode}:${schema.revision}:${tableKey}`"
       :data="rows"
       :loading="loading"
       :row-config="{ keyField: 'id', isHover: true }"
+      :checkbox-config="{ reserve: true }"
       :column-config="{ resizable: true }"
       :sort-config="{ remote: true, trigger: 'default', defaultSort: initialSort }"
       :empty-text="t('common.state.empty')"
@@ -239,8 +268,11 @@ watch(
       show-overflow
       class="sf-table__grid"
       @sort-change="onSortChange"
+      @checkbox-change="onSelectionChange"
+      @checkbox-all="onSelectionChange"
       @column-resizable-change="onColumnResize"
     >
+      <vxe-column v-if="selectable" type="checkbox" width="48" fixed="left" />
       <vxe-column
         v-for="column in columns"
         :key="column.key"
