@@ -180,7 +180,7 @@ async function submit(): Promise<void> {
         :error="fieldErrors.code ?? ''"
         required
       >
-        <el-input v-model="form.code" class="config-export__code" maxlength="50" />
+        <el-input v-model="form.code" class="config-export__code" maxlength="64" />
       </el-form-item>
       <el-form-item
         :label="t('ui.ops.config_package.field.name')"

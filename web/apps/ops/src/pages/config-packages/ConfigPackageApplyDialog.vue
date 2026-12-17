@@ -91,16 +91,23 @@ async function apply(): Promise<void> {
   }
   applying.value = true
   notice.value = null
+  const current = generation
   try {
-    result.value = await api.tenants.applyConfigPackage(props.pkg.id, props.version, {
+    const applied = await api.tenants.applyConfigPackage(props.pkg.id, props.version, {
       tenantId: tenantId.value,
       digest: diff.value.digest,
     })
+    // 请求期间对话框已关闭 / 重开：导入已完成，只通知刷新，不改动新会话的界面
+    if (current === generation) {
+      result.value = applied
+    }
     emit('applied')
   } catch (error) {
-    // 预览之后目标或包变了（diff_stale）：作废旧预览，要求重新预览
-    diff.value = null
-    notice.value = errorText(error, t)
+    if (current === generation) {
+      // 预览之后目标或包变了（diff_stale）：作废旧预览，要求重新预览
+      diff.value = null
+      notice.value = errorText(error, t)
+    }
   } finally {
     applying.value = false
   }

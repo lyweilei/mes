@@ -126,4 +126,27 @@ describe('ConfigPackageApplyDialog', () => {
       (document.body.querySelector('.config-apply__confirm') as HTMLButtonElement).disabled,
     ).toBe(true)
   })
+
+  it('导入请求期间关闭并重开对话框，迟到的结果不显示在新会话里', async () => {
+    let resolveApply: (v: unknown) => void = () => {}
+    const apply = vi.fn(() => new Promise((resolve) => (resolveApply = resolve)))
+    const { wrapper } = mountDialog(apply)
+    await flushPromises()
+    ;(wrapper.vm as unknown as { $: { setupState: { tenantId: string } } }).$.setupState.tenantId =
+      't1'
+    await flushPromises()
+    ;(document.body.querySelector('.config-apply__preview') as HTMLElement).click()
+    await flushPromises()
+    ;(document.body.querySelector('.config-apply__confirm') as HTMLElement).click()
+    await flushPromises()
+
+    await wrapper.setProps({ modelValue: false })
+    await wrapper.setProps({ modelValue: true })
+    await flushPromises()
+    resolveApply({ created: 1, updated: 0, sections: [] })
+    await flushPromises()
+
+    expect(document.body.textContent).not.toContain('新建 1 项，覆盖 0 项')
+    expect(wrapper.emitted('applied')).toHaveLength(1)
+  })
 })
