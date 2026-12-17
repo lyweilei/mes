@@ -3,6 +3,7 @@ using BaseData.Contracts.Materials;
 using BaseData.Domain.Materials;
 using BuildingBlocks.Errors;
 using Platform.Kernel.Importing;
+using Platform.Kernel.Metadata;
 using Platform.Kernel.Numbering;
 using Platform.Kernel.Schemas;
 using FieldError = BuildingBlocks.Errors.FieldError;
@@ -17,9 +18,10 @@ public sealed class MaterialImportHandler(
     MaterialService materials,
     IMaterialRepository repository,
     IImportLookup lookup,
-    INumberingService numbering) : IImportHandler
+    INumberingService numbering,
+    IObjectFieldProvider fieldProvider) : IImportHandler
 {
-    private readonly ImportReferenceResolver _resolver = new(lookup);
+    private readonly ImportReferenceResolver _resolver = new(lookup, fieldProvider);
     private NumberingMode? _numberingMode;
 
     public string ObjectCode => MaterialObject.Code;
@@ -75,6 +77,7 @@ public sealed class MaterialImportHandler(
 
                 return Result.Ok();
             },
+            result => result.IsSuccess,
             cancellationToken);
     }
 
@@ -120,11 +123,17 @@ public sealed class MaterialImportHandler(
             }
         }
 
+        var withExt = await _resolver.ApplyExtReferencesAsync(MaterialObject.Code, values, record.References, string.Empty, cancellationToken).ConfigureAwait(false);
+        if (withExt.IsFailure)
+        {
+            errors.AddRange(withExt.Error.FieldErrors);
+        }
+
         if (errors.Count > 0)
         {
             return AppError.Validation(errors);
         }
 
-        return new SaveRecordRequest { Values = values };
+        return new SaveRecordRequest { Values = withExt.Value };
     }
 }

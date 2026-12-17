@@ -5,6 +5,7 @@ using BaseData.Contracts.Boms;
 using BaseData.Domain.Boms;
 using BuildingBlocks.Errors;
 using Platform.Kernel.Importing;
+using Platform.Kernel.Metadata;
 using Platform.Kernel.Numbering;
 using Platform.Kernel.Schemas;
 using FieldError = BuildingBlocks.Errors.FieldError;
@@ -19,9 +20,10 @@ public sealed class BomImportHandler(
     BomService boms,
     IBomRepository repository,
     IImportLookup lookup,
-    INumberingService numbering) : IImportHandler
+    INumberingService numbering,
+    IObjectFieldProvider fieldProvider) : IImportHandler
 {
-    private readonly ImportReferenceResolver _resolver = new(lookup);
+    private readonly ImportReferenceResolver _resolver = new(lookup, fieldProvider);
     private NumberingMode? _numberingMode;
 
     public string ObjectCode => BomObject.Code;
@@ -119,11 +121,28 @@ public sealed class BomImportHandler(
             }
         }
 
+        var headerExt = await _resolver.ApplyExtReferencesAsync(BomObject.Code, values, record.References, string.Empty, cancellationToken).ConfigureAwait(false);
+        if (headerExt.IsSuccess)
+        {
+            values = headerExt.Value;
+        }
+        else
+        {
+            errors.AddRange(headerExt.Error.FieldErrors);
+        }
+
         var array = new JsonArray();
         foreach (var line in lines)
         {
             var row = new JsonObject();
-            foreach (var (key, value) in line.Values)
+            var lineValues = await _resolver.ApplyExtReferencesAsync(BomLineObject.Code, line.Values, line.References, $"{BomFields.Lines}.", cancellationToken).ConfigureAwait(false);
+            if (lineValues.IsFailure)
+            {
+                errors.AddRange(lineValues.Error.FieldErrors);
+                continue;
+            }
+
+            foreach (var (key, value) in lineValues.Value)
             {
                 row[key] = JsonNode.Parse(value.GetRawText());
             }

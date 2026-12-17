@@ -14,6 +14,9 @@ internal sealed class MaterialRepository(BaseDataDbContext db) : IMaterialReposi
     public Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken) =>
         db.ExecuteInTransactionAsync(action, cancellationToken);
 
+    public Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, Func<T, bool> commitWhen, CancellationToken cancellationToken) =>
+        db.ExecuteInTransactionAsync(action, commitWhen, cancellationToken);
+
     public Task<Material?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         db.Materials.SingleOrDefaultAsync(material => material.Id == id, cancellationToken);
 
