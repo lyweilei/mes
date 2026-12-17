@@ -20,18 +20,29 @@ const loading = ref(false)
 const failed = ref<string | null>(null)
 const retrying = ref(false)
 
+/** 请求序号：抽屉切换租户或关闭后，较早发出的响应不得覆盖当前内容 */
+let generation = 0
+
 async function load(): Promise<void> {
   if (!props.tenantId) {
     return
   }
+  const current = ++generation
   loading.value = true
   failed.value = null
   try {
-    tenant.value = await api.tenants.getTenant(props.tenantId)
+    const result = await api.tenants.getTenant(props.tenantId)
+    if (current === generation) {
+      tenant.value = result
+    }
   } catch (error) {
-    failed.value = errorText(error, t)
+    if (current === generation) {
+      failed.value = errorText(error, t)
+    }
   } finally {
-    loading.value = false
+    if (current === generation) {
+      loading.value = false
+    }
   }
 }
 
@@ -40,23 +51,36 @@ watch(
   ([open]) => {
     if (open) {
       tenant.value = null
+      retrying.value = false
       void load()
+    } else {
+      generation++
     }
   },
+  { immediate: true },
 )
 
 async function retry(): Promise<void> {
   if (!tenant.value || retrying.value) {
     return
   }
+  const current = generation
+  const id = tenant.value.id
   retrying.value = true
   try {
-    tenant.value = await api.tenants.retryTenantProvision(tenant.value.id)
+    const result = await api.tenants.retryTenantProvision(id)
     emit('changed')
+    if (current === generation) {
+      tenant.value = result
+    }
   } catch (error) {
-    failed.value = errorText(error, t)
+    if (current === generation) {
+      failed.value = errorText(error, t)
+    }
   } finally {
-    retrying.value = false
+    if (current === generation) {
+      retrying.value = false
+    }
   }
 }
 
@@ -155,7 +179,7 @@ function stepType(status: string): 'success' | 'danger' | 'primary' | 'info' {
           </el-timeline-item>
         </el-timeline>
         <el-button
-          v-if="tenant.provisionStatus === 'failed'"
+          v-if="tenant.provisionStatus !== 'succeeded'"
           class="tenant-detail__retry"
           type="primary"
           :loading="retrying"

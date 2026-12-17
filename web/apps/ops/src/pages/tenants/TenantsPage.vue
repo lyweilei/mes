@@ -55,6 +55,14 @@ async function load(): Promise<void> {
     if (request !== latestRequest) {
       return
     }
+    // 当前页超出新的最后一页（如删光末页最后一行）：回到最后一页重取
+    const lastPage = Math.max(1, Math.ceil(result.total / PAGE_SIZE))
+    if (result.items.length === 0 && page.value > lastPage) {
+      page.value = lastPage
+      loading.value = false
+      await load()
+      return
+    }
     items.value = result.items
     total.value = result.total
   } catch (error) {

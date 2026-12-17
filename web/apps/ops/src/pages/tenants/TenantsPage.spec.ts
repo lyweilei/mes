@@ -114,4 +114,18 @@ describe('TenantsPage', () => {
 
     expect(tenants.disableTenant).not.toHaveBeenCalled()
   })
+
+  it('当前页被删空时回到最后一页重取', async () => {
+    const { wrapper, tenants } = mountPage([tenant('a')])
+    await flushPromises()
+    tenants.listTenants
+      .mockResolvedValueOnce({ items: [], total: 20, page: 2, pageSize: 20 })
+      .mockResolvedValueOnce({ items: [tenant('z')], total: 20, page: 1, pageSize: 20 })
+    ;(wrapper.vm as unknown as { page: number }).page = 2
+    await wrapper.find('.tenants-page__toggle').trigger('click')
+    await flushPromises()
+
+    expect(tenants.listTenants).toHaveBeenLastCalledWith(undefined, undefined, 1, 20)
+    expect(wrapper.text()).toContain('企业z')
+  })
 })
