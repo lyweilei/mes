@@ -102,8 +102,7 @@ public sealed partial class ListExportService
     /// <summary>下载文件名：<c>{显示名}_{yyyyMMddHHmmss}.xlsx</c>，时间按 <see cref="ImportExportOptions.TimeZone"/>。</summary>
     internal string FileName(string title, DateTimeOffset now)
     {
-        var invalid = Path.GetInvalidFileNameChars().Concat(['"', '<', '>', '|', ':', '*', '?', '\\', '/']).ToHashSet();
-        var safe = new string([.. title.Select(character => invalid.Contains(character) ? '_' : character)]);
+        var safe = ExportFileNames.Safe(title);
         var local = TimeZoneInfo.ConvertTime(now, _formatter.TimeZone);
         return $"{safe}_{local.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture)}.xlsx";
     }

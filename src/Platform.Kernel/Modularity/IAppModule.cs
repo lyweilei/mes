@@ -53,6 +53,12 @@ public interface IAppModule
     /// <summary>可打印的业务对象（BE-302，F-K08）。代码以 <c>{Code}.</c> 开头；模块须同时注册同代码的 <c>IPrintDataSource</c>，打印权限项必须是本模块声明过的。</summary>
     IEnumerable<Printing.PrintObjectDefinition> PrintObjects => [];
 
+    /// <summary>
+    /// 可导入的业务对象（BE-303，F-K09）。代码以 <c>{Code}.</c> 开头，须是本模块已登记的业务对象；模块须同时注册同代码的 <c>IImportHandler</c>，
+    /// 导入权限项必须是本模块声明过的。
+    /// </summary>
+    IEnumerable<Importing.ImportObjectDefinition> ImportObjects => [];
+
     /// <summary>注册本模块的服务。</summary>
     void RegisterServices(IServiceCollection services, IConfiguration configuration);
 
