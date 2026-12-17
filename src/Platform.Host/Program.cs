@@ -87,7 +87,7 @@ app.MapKernelAuditLog();
 app.MapKernelJobs();
 app.MapKernelPrinting();
 app.MapKernelImport();
-app.MapAppModules();
+app.MapAppModules((group, module) => group.RequireModuleEnabled(module.Code));
 
 await app.RunAsync();
 

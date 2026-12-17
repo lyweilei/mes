@@ -34,6 +34,7 @@ const dto = (id: string, over: Partial<TenantDto> = {}): TenantDto => ({
   graceEndsAt: '2099-01-16T00:00:00Z',
   disabledAt: null,
   disabledReason: null,
+  features: [],
   ...over,
 })
 

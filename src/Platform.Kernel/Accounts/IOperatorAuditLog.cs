@@ -36,6 +36,12 @@ public static class OperatorAuditActions
     /// <summary>宽限期满，系统自动停用租户（BE-404，操作人为空）。</summary>
     public const string TenantAutoDisable = "tenant.auto_disable";
 
+    /// <summary>调整租户开通的模块（BE-403）。</summary>
+    public const string TenantModulesUpdate = "tenant.modules_update";
+
+    /// <summary>调整租户的功能开关（BE-403）。</summary>
+    public const string TenantFeaturesUpdate = "tenant.features_update";
+
     /// <summary>把租户当前配置导出为配置包的一个版本（BE-406）。</summary>
     public const string ConfigPackageExport = "config_package.export";
 

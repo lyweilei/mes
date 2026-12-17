@@ -21,11 +21,15 @@ public static class TenantManagementServiceCollectionExtensions
         services.AddSingleton(new SystemModelConfiguration(TenantManagementModel.Configure));
         services.TryAddScoped<TenantService>();
         services.TryAddScoped<TenantLifecycleService>();
+        services.TryAddScoped<TenantSubscriptionService>();
         services.TryAddScoped<ConfigPackageService>();
         services.TryAddScoped<ITenantConfigPackageApplier, ConfigPackageApplier>();
         services.AddHostedService<TenantLifecycleWorker>();
         services.Replace(ServiceDescriptor.Scoped<ITenantAccessPolicy, TenantAccessPolicy>());
         services.Replace(ServiceDescriptor.Scoped<ITenantEntitlements, TenantEntitlements>());
+        services.TryAddScoped<TenantModulesAndFeatures>();
+        services.Replace(ServiceDescriptor.Scoped<ITenantModules>(provider => provider.GetRequiredService<TenantModulesAndFeatures>()));
+        services.Replace(ServiceDescriptor.Scoped<ITenantFeatures>(provider => provider.GetRequiredService<TenantModulesAndFeatures>()));
         return services;
     }
 }

@@ -17,6 +17,8 @@ public static class TenantContextExtensions
         services.TryAddSingleton<ITenantEntitlements>(provider =>
             new ConfiguredTenantEntitlements(provider.GetService<IConfiguration>() ?? new ConfigurationBuilder().Build()));
         services.TryAddSingleton<ITenantAccessPolicy, AllowAllTenantAccessPolicy>();
+        services.TryAddSingleton<ITenantModules, AllModulesEnabled>();
+        services.TryAddSingleton<ITenantFeatures, NoFeaturesEnabled>();
         services.TryAddScoped<TenantContext>();
         services.TryAddScoped<ITenantContext>(provider => provider.GetRequiredService<TenantContext>());
         services.TryAddScoped<ITenantContextInitializer>(provider => provider.GetRequiredService<TenantContext>());

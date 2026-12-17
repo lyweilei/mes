@@ -25,8 +25,11 @@ public static class AppModuleExtensions
         return services;
     }
 
-    /// <summary>为每个模块建立 <c>/api/{Code}</c> 路由组，并调用其 <see cref="IAppModule.RegisterEndpoints"/>。</summary>
-    public static IEndpointRouteBuilder MapAppModules(this IEndpointRouteBuilder endpoints)
+    /// <summary>
+    /// 为每个模块建立 <c>/api/{Code}</c> 路由组，并调用其 <see cref="IAppModule.RegisterEndpoints"/>。
+    /// <paramref name="configureGroup"/> 在模块注册端点之前作用于路由组，宿主用它给全部模块统一加上约定（如按租户开通的模块拦截，BE-403）。
+    /// </summary>
+    public static IEndpointRouteBuilder MapAppModules(this IEndpointRouteBuilder endpoints, Action<RouteGroupBuilder, IAppModule>? configureGroup = null)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
 
@@ -34,6 +37,7 @@ public static class AppModuleExtensions
         foreach (var module in catalog.Modules)
         {
             var group = endpoints.MapGroup($"/api/{module.Code}").WithTags(module.Code);
+            configureGroup?.Invoke(group, module);
             module.RegisterEndpoints(group);
         }
 
