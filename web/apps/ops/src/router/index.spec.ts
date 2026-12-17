@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 
+// 守卫测试不关心页面内容；真实页面会拉进整个 Element Plus，冷启动时可能超过用例超时
+vi.mock('@/pages/LoginPage.vue', () => ({ default: { render: () => null } }))
+vi.mock('@/pages/OpsLayout.vue', () => ({ default: { render: () => null } }))
+vi.mock('@/pages/HomePage.vue', () => ({ default: { render: () => null } }))
+vi.mock('@/pages/accounts/AccountsPage.vue', () => ({ default: { render: () => null } }))
+
 import { createAppRouter, safeRedirect } from './index'
 
 function setup(options: { authenticated?: boolean; superAdmin?: boolean | null } = {}) {
