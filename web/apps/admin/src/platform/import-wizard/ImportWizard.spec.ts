@@ -142,4 +142,16 @@ describe('ImportWizard', () => {
     await flushPromises()
     expect(button('试导入')).toBeTruthy()
   })
+
+  it('关闭后重新打开可再次选择文件', async () => {
+    const { wrapper } = await setup([job({})])
+    await pickFile(wrapper)
+    expect(button('试导入')!.disabled).toBe(false)
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+    expect(button('试导入')!.disabled).toBe(true)
+    await pickFile(wrapper)
+    expect(button('试导入')!.disabled).toBe(false)
+  })
 })

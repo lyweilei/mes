@@ -22,3 +22,14 @@ export function saveFile(file: FileResponse, fallbackName: string): void {
     setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS)
   }
 }
+
+/** 打开短时效下载地址（由存储服务直接响应下载） */
+export function openDownloadUrl(url: string, fileName: string): void {
+  const link = document.createElement('a')
+  link.href = url
+  link.download = fileName
+  link.style.display = 'none'
+  document.body.append(link)
+  link.click()
+  link.remove()
+}

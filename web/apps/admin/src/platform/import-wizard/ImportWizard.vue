@@ -3,13 +3,13 @@
 // 导入本身是后台任务：提交后轮询任务详情；有失败行时结果文件是错误回执。
 import { UploadFilled } from '@element-plus/icons-vue'
 import type { JobTaskDto } from '@mes/api-client'
-import type { UploadFile } from 'element-plus'
+import type { UploadFile, UploadInstance } from 'element-plus'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import ImportResultPanel from './ImportResultPanel.vue'
 import { useApi } from '@/platform/api/api-clients'
-import { saveFile } from '@/platform/api/download'
+import { openDownloadUrl, saveFile } from '@/platform/api/download'
 import { notifyError } from '@/platform/api/errors'
 
 import {
@@ -30,6 +30,7 @@ const { t, te } = useI18n()
 const api = useApi()
 
 const file = ref<File | null>(null)
+const upload = ref<UploadInstance>()
 const mode = ref<ImportMode>('partial')
 const submitting = ref(false)
 const job = ref<JobTaskDto | null>(null)
@@ -55,7 +56,6 @@ const step = computed(() => {
   }
   return committed.value ? 4 : 3
 })
-const title = computed(() => t(`ui.${props.objectCode}.title`))
 const showCommit = computed(
   () =>
     !!result.value?.dryRun &&
@@ -169,14 +169,7 @@ async function downloadReceipt(): Promise<void> {
   downloading.value = true
   try {
     const target = await api.kernel.getJobDownload(job.value.id)
-    // 短时效地址，由存储服务直接响应下载（同任务中心）
-    const link = document.createElement('a')
-    link.href = target.url
-    link.download = target.fileName
-    link.style.display = 'none'
-    document.body.append(link)
-    link.click()
-    link.remove()
+    openDownloadUrl(target.url, target.fileName)
   } catch (error) {
     notifyError(error, t)
   } finally {
@@ -185,6 +178,9 @@ async function downloadReceipt(): Promise<void> {
 }
 
 function pick(uploaded: UploadFile): void {
+  if (submitting.value) {
+    return
+  }
   file.value = uploaded.raw ?? null
 }
 
@@ -199,6 +195,8 @@ function restart(): void {
   job.value = null
   dryRunDone.value = false
   file.value = null
+  // 上传组件自己也记着已选文件（计入 limit），重置时一并清掉，否则重新打开后选不了新文件
+  upload.value?.clearFiles()
 }
 
 watch(open, (value) => {
@@ -216,7 +214,7 @@ onBeforeUnmount(() => {
 <template>
   <el-dialog
     v-model="open"
-    :title="t('ui.kernel.import.wizard.title', { object: title })"
+    :title="t('ui.kernel.import.wizard.title', { object: t(`ui.${objectCode}.title`) })"
     width="640px"
     append-to-body
   >
@@ -233,6 +231,8 @@ onBeforeUnmount(() => {
         {{ t('ui.kernel.import.wizard.download_template') }}
       </el-button>
       <el-upload
+        ref="upload"
+        :disabled="submitting"
         drag
         :auto-upload="false"
         :limit="1"
