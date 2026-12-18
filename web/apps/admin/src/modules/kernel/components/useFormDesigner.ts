@@ -110,6 +110,7 @@ export function useFormDesigner() {
             titleKey: null,
             title: null,
             columnKeys: [],
+            pickerColumn: null,
           }
           for (const column of detail.columns) {
             if (!item.columnKeys.includes(column.key)) {

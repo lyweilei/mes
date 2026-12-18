@@ -40,6 +40,8 @@ export interface DetailDeclared {
   title: string | null
   /** 声明的列键，按声明顺序 */
   columnKeys: string[]
+  /** 选择器子表（`layout = picker`）的选择列键；其余子表为 `null` */
+  pickerColumn: string | null
 }
 
 /** 未声明的已保存列及其在已保存设计里的位置（保存时放回原位） */
@@ -57,6 +59,8 @@ export interface DetailDraft {
    */
   preserved?: PreservedColumn[]
   // 用宽松类型：`FormLayoutDetailColumn` 含递归的 JsonElement，放进 ref 会触发 TS2589
+  /** 选择器子表的选择列：该列隐藏或只读时整张子表不随表单提交，不需要默认值（`isSubmittable`） */
+  pickerColumn?: string | null
   /** 整张子表在当前声明里没有（同上原因）：设计页不显示，原样带回 */
   undeclared?: boolean
 }
@@ -78,6 +82,8 @@ export function declaredFromSchema(
     titleKey: detail.titleKey ?? null,
     title: detail.title ?? null,
     columnKeys: detail.fields.map((field) => field.key),
+    // 生成客户端把 `layout` 误生成为宽松对象类型（NSwag），按值比较，口径同 `isPickerDetail`
+    pickerColumn: (detail.layout as unknown) === 'picker' ? (detail.pickerColumn ?? null) : null,
   }))
 }
 
@@ -117,6 +123,7 @@ export function mergeDetails(
     return {
       key: detail.key,
       columns: [...placed.values()],
+      ...(detail.pickerColumn ? { pickerColumn: detail.pickerColumn } : {}),
       ...(preserved.length > 0 ? { preserved } : {}),
     }
   })
@@ -209,6 +216,7 @@ export function validateDetails(
       if (
         field?.required &&
         field.type !== 'formula' &&
+        column.key !== detail.pickerColumn &&
         (column.hidden || column.readonly) &&
         column.defaultValue === null
       ) {

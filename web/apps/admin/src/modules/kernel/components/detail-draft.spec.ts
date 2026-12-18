@@ -1,4 +1,4 @@
-import type { FieldDefinitionDto, FormLayoutDetail } from '@mes/api-client'
+import type { FieldDefinitionDto, FormLayoutDetail, Layout } from '@mes/api-client'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -18,6 +18,7 @@ const declared: DetailDeclared[] = [
     titleKey: 'x',
     title: null,
     columnKeys: ['materialId', 'qty', 'remark'],
+    pickerColumn: null,
   },
 ]
 const lineFields: FieldDefinitionDto[] = [
@@ -101,6 +102,17 @@ describe('detail-draft', () => {
     expect(keys.sort()).toEqual(['materialId', 'qty', 'remark', 'secret'])
   })
 
+  it('选择器子表的选择列隐藏或只读不需要默认值', () => {
+    const picker = [{ ...declared[0]!, pickerColumn: 'materialId' }]
+    const [lines] = mergeDetails(undefined, picker)
+    lines!.columns[0]!.hidden = true
+    lines!.columns[0]!.readonly = true
+    lines!.columns[1]!.hidden = true
+    expect(validateDetails([lines!], fieldMap).map((error) => error.field)).toEqual([
+      'details[0].columns[1].defaultValue',
+    ])
+  })
+
   it('列宽必须是整数', () => {
     const [lines] = mergeDetails(undefined, declared)
     lines!.columns[2]!.width = 120.5
@@ -131,12 +143,22 @@ describe('detail-draft', () => {
         titleKey: 't',
         fields: [{ key: 'qty', type: 'decimal', source: 'system' }],
       },
+      {
+        key: 'users',
+        objectCode: 'x.user_line',
+        layout: 'picker' as unknown as Layout,
+        pickerColumn: 'userId',
+        fields: [{ key: 'userId', type: 'reference', source: 'system' }],
+      },
     ])
+    expect(list[1]!.pickerColumn).toBe('userId')
+    list.pop()
     expect(list).toEqual([
       {
         key: 'lines',
         objectCode: 'basedata.bom_line',
         titleKey: 't',
+        pickerColumn: null,
         title: null,
         columnKeys: ['qty'],
       },
