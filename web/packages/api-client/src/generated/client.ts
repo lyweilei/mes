@@ -19638,7 +19638,7 @@ export interface UpdateTenantModulesRequest {
 }
 
 export interface UpdateTenantUserLimitRequest {
-    userLimit: number | null;
+    userLimit?: number | null;
 }
 
 export interface UploadConfigPackageRequest {
