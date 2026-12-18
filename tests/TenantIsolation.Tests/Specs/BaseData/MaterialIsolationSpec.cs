@@ -79,7 +79,7 @@ public sealed class MaterialIsolationSpec : TenantIsolationSpec
     private static async Task<CreatedMaterial> CreateAsync(TenantClient owner, string code, CancellationToken cancellationToken)
     {
         var unit = await owner.PostAsync<JsonElement>(
-            Units, new { code = "U" + code[^8..], name = "个", scale = 0, rounding = "half_up" }, cancellationToken);
+            Units, new { values = new { code = "U" + code[^8..], name = "个", scale = 0, rounding = "half_up" } }, cancellationToken);
         var record = await owner.PostAsync<JsonElement>(
             Materials,
             new { values = new { code, name = "物料-" + code, materialType = "self_made", uomId = unit.GetProperty("id").GetGuid() } },

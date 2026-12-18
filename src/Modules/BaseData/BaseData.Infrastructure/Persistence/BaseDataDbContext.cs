@@ -454,6 +454,8 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
             entity.Property(unit => unit.Id).ValueGeneratedNever();
             entity.Property(unit => unit.Code).IsRequired();
             entity.Property(unit => unit.Name).IsRequired();
+            entity.Property(unit => unit.Status).IsRequired();
+            entity.Ignore(unit => unit.IsEnabled);
             entity.Property(unit => unit.Rounding).HasConversion(
                 rule => QuantityRounding.ToWire(rule),
                 value => QuantityRounding.FromWire(value)!.Value).IsRequired();

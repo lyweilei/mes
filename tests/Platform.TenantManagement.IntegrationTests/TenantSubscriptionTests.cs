@@ -50,10 +50,10 @@ public sealed class TenantSubscriptionTests(TenantHostFixture fixture)
         using var client = fixture.CreateTenantClient(tenant.Id, admin);
 
         // 开通了基础资料：租户管理员可以访问
-        (await client.GetAsync("/api/basedata/units", CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await client.GetAsync("/api/basedata/units/lookup", CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         await SetModulesAsync(tenant.Id, []);
-        var denied = await client.GetAsync("/api/basedata/units", CancellationToken);
+        var denied = await client.GetAsync("/api/basedata/units/lookup", CancellationToken);
         denied.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await ErrorCodeAsync(denied)).ShouldBe("tenant.module.not_enabled");
 
@@ -61,7 +61,7 @@ public sealed class TenantSubscriptionTests(TenantHostFixture fixture)
         using var ops = fixture.CreateOperatorClient();
         var response = await ops.PutAsJsonAsync($"/ops-api/tenants/{tenant.Id}/modules", new UpdateTenantModulesRequest(["basedata"]), _json, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        (await client.GetAsync("/api/basedata/units", CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await client.GetAsync("/api/basedata/units/lookup", CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public sealed class TenantSubscriptionTests(TenantHostFixture fixture)
         await SetModulesAsync(closed.Id, []);
 
         using var openClient = fixture.CreateTenantClient(open.Id, await AdminUserIdAsync(open.Id));
-        (await openClient.GetAsync("/api/basedata/units", CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await openClient.GetAsync("/api/basedata/units/lookup", CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Fact]

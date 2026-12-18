@@ -13,12 +13,9 @@ internal sealed class UnitRepository(BaseDataDbContext db) : IUnitRepository
     public Task<Unit?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         db.Units.SingleOrDefaultAsync(unit => unit.Id == id, cancellationToken);
 
-    public async Task<IReadOnlyList<Unit>> ListAsync(CancellationToken cancellationToken) =>
-        await db.Units.AsNoTracking().OrderBy(unit => unit.Code).ToListAsync(cancellationToken).ConfigureAwait(false);
-
     public async Task<(IReadOnlyList<Unit> Items, long Total)> LookupAsync(string? keyword, int page, int pageSize, CancellationToken cancellationToken)
     {
-        var query = db.Units.AsNoTracking().Where(unit => unit.IsEnabled);
+        var query = db.Units.AsNoTracking().Where(unit => unit.Status == UnitStatuses.Active);
         if (LikePattern.For(keyword) is { } pattern)
         {
             query = query.Where(unit => EF.Functions.ILike(unit.Code, pattern, LikePattern.Escape) || EF.Functions.ILike(unit.Name, pattern, LikePattern.Escape));

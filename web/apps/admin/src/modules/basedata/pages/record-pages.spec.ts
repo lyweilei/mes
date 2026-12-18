@@ -1,7 +1,13 @@
 import type { ApiClients } from '@/platform/api/api-clients'
 import { describe, expect, it, vi } from 'vitest'
 
-import { defectItemPage, equipmentPage, equipmentTypePage, processPage } from './record-pages'
+import {
+  defectItemPage,
+  equipmentPage,
+  equipmentTypePage,
+  processPage,
+  unitPage,
+} from './record-pages'
 
 /** 每个配置必须把通用记录页的 get / create / update / remove / query 对到各自的生成客户端方法 */
 const cases = [
@@ -19,6 +25,7 @@ const cases = [
     plural: 'DefectItems',
   },
   { page: processPage, object: 'basedata.process', name: 'Process', plural: 'Processes' },
+  { page: unitPage, object: 'basedata.unit', name: 'Unit', plural: 'Units' },
 ] as const
 
 describe.each(cases)('$object 记录页配置', ({ page, object, name, plural }) => {

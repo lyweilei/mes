@@ -149,7 +149,7 @@ public class BomApiTests(BaseDataHostFixture fixture)
         var scene = await SceneAsync(client);
         using var field = await client.PostAsJsonAsync("/api/kernel/business-objects/basedata.bom_line/fields", new { code = "aux_unit", type = "reference", referenceObject = "basedata.unit", name = "辅助单位" }, CancellationToken);
         field.StatusCode.ShouldBe(HttpStatusCode.Created, await field.Content.ReadAsStringAsync(CancellationToken));
-        var kg = (await client.GetFromJsonAsync<JsonObject>("/api/basedata/units", CancellationToken))!["items"]!.AsArray().Single(item => item!["code"]!.GetValue<string>() == "KG")!["id"]!.GetValue<Guid>();
+        var kg = await MaterialTestData.UnitAsync(client, CancellationToken, "KG", "千克", 3);
         var line = Line(scene.ChildA, "1");
         line["ext"] = new JsonObject { ["aux_unit"] = kg };
 

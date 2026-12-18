@@ -4,11 +4,12 @@ using Platform.Kernel.Errors;
 
 namespace Platform.Kernel.Records;
 
-/// <summary>预置字段的取值类型：文本（含 <c>yyyy-MM-dd</c> 日期）为字符串，引用为 UUID 字符串。</summary>
+/// <summary>预置字段的取值类型：文本（含 <c>yyyy-MM-dd</c> 日期、选项值）为字符串，引用为 UUID 字符串，整数为 JSON 整数。</summary>
 public enum RecordInputKind
 {
     Text,
     Reference,
+    WholeNumber,
 }
 
 /// <summary>预置字段声明：键与取值类型。</summary>
@@ -27,13 +28,17 @@ public sealed class RecordValues
         _raw = raw;
         foreach (var field in fields)
         {
-            if (field.Kind == RecordInputKind.Text)
+            switch (field.Kind)
             {
-                _ = Text(field.Key);
-            }
-            else
-            {
-                _ = Reference(field.Key);
+                case RecordInputKind.Text:
+                    _ = Text(field.Key);
+                    break;
+                case RecordInputKind.WholeNumber:
+                    _ = WholeNumber(field.Key);
+                    break;
+                default:
+                    _ = Reference(field.Key);
+                    break;
             }
         }
     }
@@ -56,6 +61,23 @@ public sealed class RecordValues
         }
 
         Problem ??= new AppError(CommonErrors.RequestInvalid, detail: $"{key} 必须是字符串");
+        return null;
+    }
+
+    /// <summary>整数字段：JSON 整数或 <c>null</c>；其他类型记入 <see cref="Problem"/>。取值范围由表单 Schema 规则校验。</summary>
+    public int? WholeNumber(string key)
+    {
+        if (!_raw.TryGetValue(key, out var value) || value.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number))
+        {
+            return number;
+        }
+
+        Problem ??= new AppError(CommonErrors.RequestInvalid, detail: $"{key} 必须是整数");
         return null;
     }
 

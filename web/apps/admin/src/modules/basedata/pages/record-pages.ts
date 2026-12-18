@@ -38,6 +38,22 @@ export const equipmentTypePage: RecordPageConfig = {
   }),
 }
 
+/** 计量单位（F-B01）：精度位数、取舍规则、状态由 Schema 表单渲染 */
+export const unitPage: RecordPageConfig = {
+  objectCode: 'basedata.unit',
+  permission: 'basedata.unit',
+  source: (api) => ({
+    query: (request) => api.basedata.queryUnits(request),
+    exportData: async (request) => {
+      saveFile(await api.basedata.exportUnits(request), 'units.xlsx')
+    },
+    get: (id) => api.basedata.getUnit(id),
+    create: (request) => api.basedata.createUnit(request),
+    update: (id, request) => api.basedata.updateUnit(id, request),
+    remove: (id) => api.basedata.deleteUnit(id),
+  }),
+}
+
 /** 不良品项（F-B11） */
 export const defectItemPage: RecordPageConfig = {
   objectCode: 'basedata.defect_item',

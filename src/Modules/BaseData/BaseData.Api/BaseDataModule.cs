@@ -36,6 +36,7 @@ using BaseData.Domain.Boms;
 using BaseData.Domain.DefectItems;
 using BaseData.Domain.Equipments;
 using BaseData.Domain.EquipmentTypes;
+using BaseData.Domain.Units;
 using BaseData.Domain.Materials;
 using BaseData.Domain.Processes;
 using BaseData.Domain.Routings;
@@ -98,6 +99,7 @@ public sealed class BaseDataModule : IAppModule
     [
         new(MaterialObject.Code) { CategoryKeys = ["category"] },
         new(MaterialCategoryObject.Code),
+        new(UnitObject.Code),
         new(BomObject.Code),
         new(DefectItemObject.Code),
         new(EquipmentTypeObject.Code),
@@ -146,6 +148,7 @@ public sealed class BaseDataModule : IAppModule
     [
         new(MaterialObject.Code, BaseDataPermissions.MaterialView, BaseDataPermissions.MaterialUpdate),
         new(DefectItemObject.Code, BaseDataPermissions.DefectItemView, BaseDataPermissions.DefectItemUpdate),
+        new(UnitObject.Code, BaseDataPermissions.UnitView, BaseDataPermissions.UnitUpdate),
         new(EquipmentTypeObject.Code, BaseDataPermissions.EquipmentTypeView, BaseDataPermissions.EquipmentTypeUpdate),
 
         // 设备档案的附件：说明书、照片（F-B08）
@@ -246,6 +249,43 @@ public sealed class BaseDataModule : IAppModule
                 {
                     Filterable = true,
                     Options = [.. DefectItemStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.defect_item_status.{value}" })],
+                },
+            ],
+        },
+
+        // 计量单位（F-B01）：精度位数 0–6 为整数，取舍规则三选一，状态启用 / 停用（表里存布尔列）
+        new BusinessObjectDefinition(UnitObject.Code, UnitObject.TableName)
+        {
+            SystemFields =
+            [
+                new SystemFieldDefinition(UnitFields.Code, FieldType.Text)
+                {
+                    Immutable = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = Unit.CodeMaxLength },
+                },
+                new SystemFieldDefinition(UnitFields.Name, FieldType.Text)
+                {
+                    Required = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = Unit.NameMaxLength },
+                },
+                new SystemFieldDefinition(UnitFields.Scale, FieldType.Integer)
+                {
+                    Required = true,
+                    Filterable = true,
+                    Rules = new FieldRules { Min = "0", Max = "6" },
+                },
+                new SystemFieldDefinition(UnitFields.Rounding, FieldType.Select)
+                {
+                    Required = true,
+                    Filterable = true,
+                    Options = [.. UnitRoundings.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.unit_rounding.{value}" })],
+                },
+                new SystemFieldDefinition(UnitFields.Status, FieldType.Select)
+                {
+                    Filterable = true,
+                    Options = [.. UnitStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.unit_status.{value}" })],
                 },
             ],
         },

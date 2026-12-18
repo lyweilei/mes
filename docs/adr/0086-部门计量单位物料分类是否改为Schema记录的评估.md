@@ -1,6 +1,6 @@
 # ADR 0086：部门、计量单位、物料分类是否改为 Schema 记录的评估
 
-- 状态：评估结论（未实施）
+- 状态：评估结论；计量单位已按 §3.1 迁移（见 §6），物料分类、部门未实施
 - 日期：2026-12-18
 - 关联：ADR 0025（部门）、0084、0085（§1 把这三者判为「不适用，是另一种契约」，本文重新评估）；PRD §F-B 通用规则、F-B01 / F-B02 / F-B07
 
@@ -73,3 +73,13 @@ PRD §F-B 通用规则：「所有基础资料对象统一具备：自定义字�
 - 需要产品确认：单位 / 分类的全量列表接口改成分页 `query` 是否可接受（树必须能一次取全）。
 - 是否把「部门可按编码规则生成」「部门自定义字段 / 导入导出」排进 M1，由产品定；它们是 PRD 缺口，与是否迁移无关。
 - ADR 0025 的 #1 理由已过时（预置引用字段现已支持）；它的其余决定（树形全量列表、循环判定加锁、停用不级联等）仍有效，迁移时要整体保留。
+
+## 6. 计量单位迁移结果（已实施）
+
+- **后端**：`UnitService` 248 → 约 165 行（含开通租户预置单位与候选项），继承 `RecordService<Unit>`；`Unit` 实体加 `Ext`（自定义字段）。接口改为 `query` / `export` / `GET|POST|PUT|DELETE` 记录形态，**删除了 `GET /units` 全量列表与 `UnitDto`**；已登记业务对象（精度位数整数 0–6、取舍规则三选一、状态）、编码规则（缺省手工）、附件对象与导出权限 `basedata.unit.export`。
+- **内核**：`RecordInputKind` 新增 `WholeNumber`、`RecordValues.WholeNumber()`（JSON 整数；非整数 → 400 `common.request.invalid`，范围由 Schema 规则 0–6 校验）。
+- **与评估的偏差（物理表变化，需要注意）**：评估时设想「状态映射到布尔列、存储不变」，实施时发现内核动态列表按预置字段名直接查同名列（`status`），没有「字段 → 列」的映射，所以改成与设备类型一致的 `status` 文本列（`active` / `disabled`），**`basedata.unit` 表的 `is_enabled` 列改为 `status` 并新增 `ext jsonb`**。仓库目前没有迁移执行器（开发库由 `./deploy/dev.sh bootstrap` 建表，数据卷需 `reset`），生产环境上线前要补迁移：`ALTER TABLE basedata.unit ADD COLUMN status text, ADD COLUMN ext jsonb ...; UPDATE ... SET status = CASE WHEN is_enabled THEN 'active' ELSE 'disabled' END; DROP COLUMN is_enabled;` 以及 GIN 索引 `gx_unit_ext`。
+- **前端**：`UnitListPage`（181 行）、`UnitFormDialog` 及其规格删除，改为 `recordPage(unitPage)` 配置；API 客户端重新生成。
+- **受影响的其他测试**：凡是通过接口造单位的测试（物料 / BOM / 工艺路线 / 导入 / 跨租户 / 幂等 / 租户订阅）都改为新契约；直接 `INSERT INTO basedata.unit` 的 RLS 与性能测试改写了列。`GET /units` 作为「模块是否启用」探针的租户订阅测试改用 `/units/lookup`。
+- **回归**：`BaseData.IntegrationTests` 308 通过 / 1 跳过、`TenantIsolation.Tests` 262、`Sample.IntegrationTests` 12、`Platform.TenantManagement.IntegrationTests` 53、架构 33、`BaseData.UnitTests` 118、`Platform.Kernel.UnitTests` 384、前端 admin 534 / shared 341 / ops 69 / wechat 8 / api-client 21，lint / typecheck / build 通过（集成测试用本机 PostgreSQL 代替 Docker）。
+- **没有验证**：没在浏览器里看过迁移后的单位页；导入（单位没有导入对象，本次也没加）；`status` 之外的取舍规则标签在 UI 中的呈现靠 Schema 选项资源键，未目测。

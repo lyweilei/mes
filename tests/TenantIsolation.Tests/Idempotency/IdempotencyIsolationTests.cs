@@ -43,7 +43,7 @@ public class IdempotencyIsolationTests(IsolationHostFixture fixture)
     /// <summary>物料引用租户自己的计量单位：每个租户先建一个单位，再构造请求体。</summary>
     private static async Task<object> BodyAsync(HttpClient client, string code)
     {
-        using var unit = await client.PostAsJsonAsync("/api/basedata/units", new { code = "PCS", name = "个", scale = 0, rounding = "half_up" }, CancellationToken);
+        using var unit = await client.PostAsJsonAsync("/api/basedata/units", new { values = new { code = "PCS", name = "个", scale = 0, rounding = "half_up" } }, CancellationToken);
         unit.EnsureSuccessStatusCode();
         var uomId = (await unit.Content.ReadFromJsonAsync<JsonElement>(CancellationToken)).GetProperty("id").GetGuid();
         return new { values = new { code, name = "物料-" + code, materialType = "self_made", uomId } };

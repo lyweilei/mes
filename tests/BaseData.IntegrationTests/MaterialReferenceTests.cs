@@ -239,7 +239,11 @@ public class MaterialReferenceTests(BaseDataHostFixture fixture)
         var unit = await client.GetFromJsonAsync<JsonObject>($"{Units}/{unitId}", CancellationToken);
         using var response = await client.PutAsJsonAsync(
             $"{Units}/{unitId}",
-            new { code = unit!["code"], name = unit["name"], scale = unit["scale"], rounding = unit["rounding"], isEnabled = enabled, version = unit["version"] },
+            new
+            {
+                version = unit!["version"],
+                values = new { code = unit["values"]!["code"], name = unit["values"]!["name"], scale = unit["values"]!["scale"], rounding = unit["values"]!["rounding"], status = enabled ? "active" : "disabled" },
+            },
             CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(CancellationToken));
     }
