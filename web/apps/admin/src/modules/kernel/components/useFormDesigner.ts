@@ -14,6 +14,12 @@ import { useApi } from '@/platform/api/api-clients'
 import { errorText, notifyError } from '@/platform/api/errors'
 
 import {
+  declaredFromSchema,
+  mergeDetails,
+  validateDetails,
+  type DetailDeclared,
+} from './detail-draft'
+import {
   clampSpans,
   draftFromDefinition,
   emptyFormDraft,
@@ -37,6 +43,10 @@ export function useFormDesigner() {
   const fields = shallowRef<FieldDefinitionDto[]>([])
   const forms = shallowRef<FormDefinitionDto[]>([])
   const roles = shallowRef<RoleSummaryDto[]>([])
+  /** 业务模块声明的明细子表（来自编辑模式的表单 Schema）；没有子表的对象为空 */
+  const declared = shallowRef<DetailDeclared[]>([])
+  /** 子表键 → 行对象的字段清单（列名、是否必填、默认值控件） */
+  const detailFields = shallowRef<ReadonlyMap<string, FieldDefinitionDto[]>>(new Map())
   /** 选中的表单；`null` 表示正在新建 */
   const selectedId = ref<string | null>(null)
   const draft = ref<FormDraft>(emptyFormDraft([], ''))
@@ -65,6 +75,7 @@ export function useFormDesigner() {
   function apply(dto: FormDefinitionDto): void {
     selectedId.value = dto.id
     draft.value = draftFromDefinition(dto)
+    draft.value.details = mergeDetails(dto.details, declared.value)
     errorList.value = []
   }
 
@@ -74,7 +85,55 @@ export function useFormDesigner() {
       fields.value.map((field) => field.key),
       t('ui.kernel.form_design.group_default_title', { n: 1 }),
     )
+    draft.value.details = mergeDetails([], declared.value)
     errorList.value = []
+  }
+
+  /**
+   * 取对象声明的子表与行对象字段。取不到表单 Schema 时不阻断设计页：
+   * 退回到已保存设计里的子表与列键，保存时原样带回，不会丢掉已有的子表设计。
+   */
+  async function loadDeclared(
+    code: string,
+    formList: readonly FormDefinitionDto[],
+  ): Promise<{ declared: DetailDeclared[]; fields: Map<string, FieldDefinitionDto[]> }> {
+    let list: DetailDeclared[]
+    try {
+      list = declaredFromSchema((await api.kernel.getFormSchema(code, 'edit')).details)
+    } catch {
+      const saved = new Map<string, DetailDeclared>()
+      for (const form of formList) {
+        for (const detail of form.details) {
+          const item = saved.get(detail.key) ?? {
+            key: detail.key,
+            objectCode: '',
+            titleKey: null,
+            title: null,
+            columnKeys: [],
+          }
+          for (const column of detail.columns) {
+            if (!item.columnKeys.includes(column.key)) {
+              item.columnKeys.push(column.key)
+            }
+          }
+          saved.set(detail.key, item)
+        }
+      }
+      list = [...saved.values()]
+    }
+    const fields = new Map<string, FieldDefinitionDto[]>()
+    await Promise.all(
+      list
+        .filter((detail) => detail.objectCode !== '')
+        .map(async (detail) => {
+          try {
+            fields.set(detail.key, await api.kernel.listFields(detail.objectCode))
+          } catch {
+            // 行对象字段取不到：列名退回键、默认值不可设，不阻断
+          }
+        }),
+    )
+    return { declared: list, fields }
   }
 
   async function loadObject(keep: string | null = null): Promise<void> {
@@ -90,9 +149,12 @@ export function useFormDesigner() {
         api.kernel.listFields(code),
         api.kernel.listFormDefinitions(code),
       ])
+      const subtables = await loadDeclared(code, formList)
       if (current !== sequence) {
         return
       }
+      declared.value = subtables.declared
+      detailFields.value = subtables.fields
       fields.value = fieldList
       forms.value = formList
       const target = formList.find((form) => form.id === keep) ?? formList[0]
@@ -150,7 +212,10 @@ export function useFormDesigner() {
     if (code === null) {
       return
     }
-    errorList.value = validateFormDraft(draft.value, fields.value)
+    errorList.value = [
+      ...validateFormDraft(draft.value, fields.value),
+      ...validateDetails(draft.value.details, detailFields.value),
+    ]
     if (errorList.value.length > 0) {
       return
     }
@@ -227,6 +292,8 @@ export function useFormDesigner() {
     fields,
     forms,
     roles,
+    declared,
+    detailFields,
     selectedId,
     draft,
     loading,
