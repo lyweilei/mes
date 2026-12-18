@@ -202,6 +202,7 @@
   "perm.kernel.print_template.manage": "设计打印模板",
   "perm.kernel.role.manage": "管理角色与权限",
   "perm.kernel.role.view": "查看角色与权限",
+  "perm.kernel.tenant_export.manage": "申请租户全量数据导出",
   "ui.kernel.approval.add_node": "添加节点",
   "ui.kernel.approval.center.action.approve": "同意",
   "ui.kernel.approval.center.action.reject": "驳回",
@@ -664,5 +665,6 @@
   "ui.kernel.schema_table_demo.async_export": "模拟异步导出",
   "ui.kernel.schema_table_demo.payload": "最近一次请求",
   "ui.kernel.schema_table_demo.title": "Schema 表格渲染器（契约样例）",
+  "ui.kernel.tenant_export.job.title": "租户全量数据导出",
   "ui.kernel.workbench.welcome": "欢迎使用制造管理平台"
 }

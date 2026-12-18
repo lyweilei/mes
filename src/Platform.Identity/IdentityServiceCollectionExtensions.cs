@@ -46,6 +46,7 @@ public static class IdentityServiceCollectionExtensions
         services.AddHostedService<OperatorSeedService>();
         services.TryAddScoped<SmsVerificationService>();
         services.TryAddScoped<IAccountPhoneChanger, AccountPhoneChanger>();
+        services.TryAddScoped<IAccountReverifier, AccountReverifier>();
         AddSmsSender(services, settings.Sms, environment);
 
         services.AddOpenIddict()

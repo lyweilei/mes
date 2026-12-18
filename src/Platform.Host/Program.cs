@@ -18,6 +18,7 @@ using Platform.Kernel.Notifications;
 using Platform.Kernel.Numbering;
 using Platform.Kernel.Permissions;
 using Platform.Kernel.Printing;
+using Platform.Kernel.TenantExport;
 using Platform.Kernel.Web;
 using Platform.Kernel.Workflow;
 using Platform.Observability;
@@ -57,6 +58,7 @@ builder.Services.AddKernelListExport(builder.Configuration);
 builder.Services.AddKernelJobs(builder.Configuration, builder.Environment);
 builder.Services.AddKernelPrinting(builder.Configuration);
 builder.Services.AddKernelImport(builder.Configuration);
+builder.Services.AddKernelTenantExport();
 // 记录服务的内核依赖横跨编号、字段权限、附件、动态列表等多个内核能力，只在全部装配完的宿主里注册（元数据内核单独装配时没有这些依赖）
 builder.Services.AddScoped<Platform.Kernel.Records.RecordServiceDependencies>();
 
@@ -89,6 +91,7 @@ app.MapKernelAuditLog();
 app.MapKernelJobs();
 app.MapKernelPrinting();
 app.MapKernelImport();
+app.MapKernelTenantExport();
 app.MapAppModules((group, module) => group.RequireModuleEnabled(module.Code));
 
 await app.RunAsync();
