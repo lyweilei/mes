@@ -34,8 +34,8 @@ public sealed class TenantUsageTests(TenantHostFixture fixture)
     private async Task InsertSmsAsync(Guid? tenantId, DateTimeOffset at, bool sent) =>
         await fixture.WithSystemAsync(async db => await db.Database.ExecuteSqlAsync(
             $"""
-            INSERT INTO platform.sms_verification (id, phone, tenant_id, code_hash, requested_at)
-            VALUES ({Guid.CreateVersion7()}, {NextPhone()}, {tenantId}, {(sent ? new byte[] { 1, 2, 3 } : null)}, {at.ToUniversalTime()})
+            INSERT INTO platform.sms_verification (id, phone, tenant_id, code_hash, requested_at, failed_attempts)
+            VALUES ({Guid.CreateVersion7()}, {NextPhone()}, {tenantId}, {(sent ? new byte[] { 1, 2, 3 } : null)}, {at.ToUniversalTime()}, 0)
             """,
             CancellationToken));
 
