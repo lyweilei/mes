@@ -300,6 +300,7 @@ public abstract class RecordService<TEntity>(IRecordStore<TEntity> store, Record
                     var before = await BeforeSaveAsync(item, true, token).ConfigureAwait(false);
                     if (before.IsFailure)
                     {
+                        store.DiscardPending();
                         return before.Error;
                     }
 
@@ -321,17 +322,20 @@ public abstract class RecordService<TEntity>(IRecordStore<TEntity> store, Record
         }
         catch (RecordCodeDuplicatedException)
         {
+            store.DiscardPending();
             // 并发新增同一编码：唯一索引兜底
             await CompensateAsync(compensation).ConfigureAwait(false);
             return CodeDuplicated(itemCode);
         }
         catch (Exception exception) when (TranslateSaveFailure(exception) is not null)
         {
+            store.DiscardPending();
             await CompensateAsync(compensation).ConfigureAwait(false);
             return TranslateSaveFailure(exception)!;
         }
         catch (Exception)
         {
+            store.DiscardPending();
             await CompensateAsync(compensation).ConfigureAwait(false);
             throw;
         }

@@ -137,6 +137,28 @@ public class ImportApiTests(BaseDataHostFixture fixture)
     }
 
     [Fact]
+    public async Task ImportUsers_PartialMode_RejectedRowIsNotSavedWithALaterRow()
+    {
+        var tenantId = Guid.CreateVersion7();
+        using var client = fixture.CreateClient(tenantId);
+        fixture.SetUserLimit(tenantId, 1);
+        await UserTestApi.CreateAsync(client, "q-seat", "占名额", UniquePhone(), CancellationToken);
+
+        // 名额已满：启用的行被拒绝；紧随其后的停用行不占名额，保存时不能把被拒绝的行一并写入
+        var file = Workbook(
+            ("用户", ["账号*", "姓名*", "手机号*", "所属部门", "状态"], [
+                ["q-full", "被拒", UniquePhone(), null, "启用"],
+                ["q-off", "停用", UniquePhone(), null, "停用"],
+            ]));
+
+        var result = await RunAsync(client, "basedata.user", file, "partial", dryRun: false);
+
+        result.GetProperty("succeeded").GetInt32().ShouldBe(1);
+        (await UserTestApi.QueryAsync(client, CancellationToken, UserTestApi.Filter("account", "eq", "q-off"))).ShouldHaveSingleItem();
+        (await UserTestApi.QueryAsync(client, CancellationToken, UserTestApi.Filter("account", "eq", "q-full"))).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task ImportUsers_AllMode_RollsBackBatch_AndReleasesThePhoneNumbers()
     {
         using var client = fixture.CreateClient();

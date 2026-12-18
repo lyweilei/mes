@@ -56,6 +56,8 @@ internal sealed class DepartmentRepository(BaseDataDbContext db, ITenantContext 
 
     public void Add(Department department) => db.Departments.Add(department);
 
+    public void DiscardPending() => db.ChangeTracker.Clear();
+
     public void Remove(Department department) => db.Departments.Remove(department);
 
     public void ExpectVersion(Department department, long version) => db.ExpectVersion(department, version);

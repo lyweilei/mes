@@ -16,6 +16,9 @@ public interface IRecordStore<TEntity>
 
     void Remove(TEntity item);
 
+    /// <summary>丢弃尚未保存的跟踪变更（新增被拒绝或保存失败后调用）：同一上下文还会处理后续记录（如批量导入逐行保存），不能把失败的那一条带进下一次保存。</summary>
+    void DiscardPending();
+
     /// <summary>以客户端带回的版本作为并发检查的原值（docs/standards/01 §6）。</summary>
     void ExpectVersion(TEntity item, long version);
 

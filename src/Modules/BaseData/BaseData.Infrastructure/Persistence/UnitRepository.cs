@@ -31,6 +31,8 @@ internal sealed class UnitRepository(BaseDataDbContext db) : IUnitRepository
 
     public void Add(Unit unit) => db.Units.Add(unit);
 
+    public void DiscardPending() => db.ChangeTracker.Clear();
+
     public void Remove(Unit unit) => db.Units.Remove(unit);
 
     public void ExpectVersion(Unit unit, long version) => db.ExpectVersion(unit, version);

@@ -25,6 +25,12 @@ public interface IUserRepository : IRecordStore<AppUser>
     /// <summary>按 ID 取部门的启用状态与名称（只含存在的）。</summary>
     Task<IReadOnlyList<DepartmentRef>> FindDepartmentsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// 对这些部门加共享行锁（<c>FOR SHARE</c>，事务结束释放）并返回仍存在的个数。保存用户前调用：与删除部门的排他锁互斥，
+    /// 保证「部门被删除」与「用户被分配到该部门」不会同时成功（原外键约束的替代，见迁移 20261218000000）。
+    /// </summary>
+    Task<int> LockDepartmentsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
     /// <summary>候选查询：只含启用的用户，keyword 匹配姓名 / 账号，按账号排序；不做数据范围过滤。</summary>
     Task<(IReadOnlyList<UserLookupRef> Items, long Total)> LookupAsync(string? keyword, int page, int pageSize, CancellationToken cancellationToken);
 

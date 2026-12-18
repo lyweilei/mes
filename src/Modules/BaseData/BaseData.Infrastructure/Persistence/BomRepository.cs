@@ -145,6 +145,8 @@ internal sealed class BomRepository(BaseDataDbContext db) : IBomRepository
 
     public void Add(Bom bom) => db.Boms.Add(bom);
 
+    public void DiscardPending() => db.ChangeTracker.Clear();
+
     public void Remove(Bom bom) => db.Boms.Remove(bom);
 
     public void AddLine(BomLine line) => db.BomLines.Add(line);

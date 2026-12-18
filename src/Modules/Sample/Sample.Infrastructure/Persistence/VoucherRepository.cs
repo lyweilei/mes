@@ -21,6 +21,8 @@ internal sealed class VoucherRepository(SampleDbContext db) : IVoucherRepository
 
     public void Add(Voucher item) => db.Vouchers.Add(item);
 
+    public void DiscardPending() => db.ChangeTracker.Clear();
+
     public void Remove(Voucher item) => db.Vouchers.Remove(item);
 
     public void ExpectVersion(Voucher item, long version) => db.ExpectVersion(item, version);

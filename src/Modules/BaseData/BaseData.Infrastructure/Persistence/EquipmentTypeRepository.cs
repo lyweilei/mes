@@ -35,6 +35,8 @@ internal sealed class EquipmentTypeRepository(BaseDataDbContext db) : IEquipment
 
     public void Add(EquipmentType item) => db.EquipmentTypes.Add(item);
 
+    public void DiscardPending() => db.ChangeTracker.Clear();
+
     public void Remove(EquipmentType item) => db.EquipmentTypes.Remove(item);
 
     public void ExpectVersion(EquipmentType item, long version) => db.ExpectVersion(item, version);

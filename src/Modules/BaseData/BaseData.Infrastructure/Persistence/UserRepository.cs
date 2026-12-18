@@ -69,7 +69,15 @@ internal sealed class UserRepository(BaseDataDbContext db, ITenantContext tenant
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
+    public async Task<int> LockDepartmentsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        var array = ids.ToArray();
+        return (await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM basedata.department WHERE id = ANY({array}) ORDER BY id FOR SHARE").ToListAsync(cancellationToken).ConfigureAwait(false)).Count;
+    }
+
     public void Add(AppUser user) => db.Users.Add(user);
+
+    public void DiscardPending() => db.ChangeTracker.Clear();
 
     public void Remove(AppUser user) => db.Users.Remove(user);
 

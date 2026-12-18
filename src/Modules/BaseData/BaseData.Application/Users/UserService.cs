@@ -223,6 +223,16 @@ public sealed class UserService(
     /// </summary>
     protected override async Task<Result<Func<CancellationToken, Task>>> BeforeSaveAsync(AppUser item, bool isNew, CancellationToken cancellationToken)
     {
+        // 引用检查在另一个事务里，部门可能在这之后被删除：在保存事务内锁住部门行并再确认一次存在
+        if (item.DepartmentIds.Length > 0)
+        {
+            var distinct = item.DepartmentIds.Distinct().ToList();
+            if (await repository.LockDepartmentsAsync(distinct, cancellationToken).ConfigureAwait(false) != distinct.Count)
+            {
+                return DepartmentInvalid();
+            }
+        }
+
         if ((isNew || !_wasEnabled) && item.IsEnabled && await CheckQuotaAsync(cancellationToken).ConfigureAwait(false) is { } full)
         {
             return full;

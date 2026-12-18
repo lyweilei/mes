@@ -47,6 +47,8 @@ internal sealed class MaterialCategoryRepository(BaseDataDbContext db, ITenantCo
 
     public void Add(MaterialCategory category) => db.MaterialCategories.Add(category);
 
+    public void DiscardPending() => db.ChangeTracker.Clear();
+
     public void Remove(MaterialCategory category) => db.MaterialCategories.Remove(category);
 
     public void ExpectVersion(MaterialCategory category, long version) => db.ExpectVersion(category, version);

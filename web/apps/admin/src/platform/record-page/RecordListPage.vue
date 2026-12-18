@@ -127,7 +127,9 @@ async function runAction(row: RecordData, action: string): Promise<void> {
     return
   }
   try {
-    await fire(row.id, action, row.version ?? 0)
+    // 列表行不带版本号：流转前重读最新记录，用它的版本做并发检查
+    const current = await source.value.get(row.id)
+    await fire(row.id, action, current.version ?? 0)
     ElMessage.success(t('common.message.saved'))
     await table.value?.reload()
   } catch (error) {

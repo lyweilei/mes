@@ -65,6 +65,8 @@ internal sealed class ProcessRepository(BaseDataDbContext db) : IProcessReposito
 
     public void Add(Process process) => db.Processes.Add(process);
 
+    public void DiscardPending() => db.ChangeTracker.Clear();
+
     public void Remove(Process process) => db.Processes.Remove(process);
 
     public void AddReportUser(ProcessReportUser row) => db.ProcessReportUsers.Add(row);
