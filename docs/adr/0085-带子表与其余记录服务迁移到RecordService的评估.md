@@ -41,3 +41,16 @@
 - 人天为粗估，未经计时。
 - 物料已迁移（见 ADR 0084 #5）：只需要一个钩子（编码上下文），记录 attrs 钩子不需要；分类段在取号前由子类自行开读事务查询。
 - 工序已迁移（见 ADR 0084 #6）：按 §2 先做内核 `PickerRows`，再加缺省空操作的子表接缝。接缝只有工序一个消费者，将来有第二个带子表的 Schema 记录时再检验抽象。
+
+## 5. 已实施：BOM 迁移到 `RecordService`（BE-408 收尾）
+
+§3 第 3 项原定「BOM 不迁移」，后来改变决定：内核的子表接缝（`ReadDetailsAsync` / `CheckDetailsAsync` / `ApplyDetails` / `PreviousDetailsAsync` / `WriteDetailsAsync`，工序已用）加上 `BeforeSaveAsync`（ADR 0087）足以承载 BOM 的整单保存，不需要再改内核。
+
+- **迁移的部分**：`Get` / `Query` / `Create` / `Update` / `Delete` 与记录输出由基类承担（`BomService` 从 1282 行降到约 1030 行）。BOM 只声明差异：
+  - 字段映射与版本号：新增未填时在事务内自动生成（`V1`、`V2`…），同一父项下不重复（`CheckReferencesAsync`，并发时由唯一索引兜底，`TranslateSaveFailure`）。
+  - 明细行：`ReadDetailsAsync` 读行并合并自定义字段，`CheckDetailsAsync` 做父项类型、子项启用、用量按子项单位舍入、循环引用检测（原 `PrepareAsync`），舍入后的行暂存在草稿里交给 `ApplyDetails`；行号按提交顺序重排，`lines` 未提交视为未修改。
+  - 只有草稿可改 / 可删：`CheckEditableAsync`（`basedata.bom.version_locked`）与 `CheckDeletableAsync`（`basedata.bom.not_deletable`）。
+- **保留的部分**：提交审核、失效、新建版本、审批回调、多级展开、反查、状态动作查询仍是 `BomService` 自己的方法（状态机 + 审批 + 结构锁，不属于记录通用流程）。
+- **接口与前端不变**：路由、请求 / 响应形态、错误码、权限都没改，不需要重新生成 API 客户端。
+- **行为差异**：修改时版本号重复的并发兜底原先返回 `common.code_duplicated`，现在与新增一致，返回 `basedata.bom.version_duplicated`；版本号重复与明细校验的先后顺序有变（先查版本号，再做明细业务校验），同时出现两类错误时先报版本号重复。
+- **仍未迁移**：工艺路线（`RoutingService`，同样的子表接缝可承载，另行评估）。

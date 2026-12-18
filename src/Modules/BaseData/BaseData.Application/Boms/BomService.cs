@@ -16,10 +16,12 @@ using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Numbering;
 using Platform.Kernel.Permissions;
 using Platform.Kernel.Quantities;
+using Platform.Kernel.Records;
 using Platform.Kernel.Schemas;
 using Platform.Kernel.Workflow;
 
 using FieldError = BuildingBlocks.Errors.FieldError;
+using RecordValues = Platform.Kernel.Records.RecordValues;
 
 namespace BaseData.Application.Boms;
 
@@ -32,46 +34,212 @@ namespace BaseData.Application.Boms;
 /// </summary>
 public sealed class BomService(
     IBomRepository repository,
-    INumberingService numbering,
     IBusinessObjectRegistry registry,
-    IObjectFieldProvider fieldProvider,
-    IFieldAccessProvider fieldAccess,
-    IFormLayoutProvider formLayouts,
-    IEnumerable<IReferenceDisplayResolver> referenceResolvers,
-    IDynamicListService listService,
     IStateMachineService stateMachine,
     IApprovalService approval,
-    ITenantContext tenantContext,
-    TimeProvider timeProvider)
+    RecordServiceDependencies dependencies)
+    : RecordService<Bom>(repository, dependencies)
 {
     /// <summary>多级展开的层级上限（含）；默认 10 层。</summary>
     public const int MaxLevels = 20;
 
     public const int DefaultLevels = 10;
 
-    public async Task<Result<RecordData>> GetAsync(Guid id, CancellationToken cancellationToken)
+    /// <summary>本次请求新增时自动生成的版本号（提交时未填）；由 <see cref="CheckReferencesAsync"/> 在事务内生成，<see cref="CreateEntity"/> 使用。</summary>
+    private string? _autoVersionNo;
+
+    /// <summary>本次请求要保存的版本号，供并发冲突（唯一索引）时给出提示。</summary>
+    private string? _pendingVersionNo;
+
+    protected override string ObjectCode => BomObject.Code;
+
+    protected override IReadOnlyList<RecordInputField> InputFields { get; } =
+    [
+        new(BomFields.Code),
+        new(BomFields.ParentMaterialId, RecordInputKind.Reference),
+        new(BomFields.VersionNo),
+        new(BomFields.EffectiveDate),
+        new(BomFields.Remark),
+    ];
+
+    protected override RecordAccessors<Bom> Accessors { get; } = new(item => item.Id, item => item.Code, item => item.Version, item => item.Ext);
+
+    protected override bool ChecksReferences => true;
+
+    protected override bool ChecksDetails => true;
+
+    protected override Result<Bom> CreateEntity(RecordValues input, string? code, JsonObject ext, DateTimeOffset now, Guid userId) =>
+        Bom.Create(
+            code, input.Reference(BomFields.ParentMaterialId), _autoVersionNo ?? input.Text(BomFields.VersionNo), ParseDate(input.Text(BomFields.EffectiveDate)),
+            input.Text(BomFields.Remark), ext, null, now, userId);
+
+    protected override Result UpdateEntity(Bom item, RecordValues input, JsonObject ext, DateTimeOffset now, Guid userId) =>
+        item.Update(
+            input.Has(BomFields.ParentMaterialId) ? input.Reference(BomFields.ParentMaterialId) : item.ParentMaterialId,
+            input.Has(BomFields.VersionNo) ? input.Text(BomFields.VersionNo) : item.VersionNo,
+            input.Has(BomFields.EffectiveDate) ? ParseDate(input.Text(BomFields.EffectiveDate)) : item.EffectiveDate,
+            input.Has(BomFields.Remark) ? input.Text(BomFields.Remark) : item.Remark,
+            ext,
+            now,
+            userId);
+
+    protected override void WriteValues(Bom item, RecordValueWriter writer)
     {
-        if (!tenantContext.IsResolved)
+        writer.Add(BomFields.Code, item.Code);
+        writer.Add(BomFields.ParentMaterialId, item.ParentMaterialId);
+        writer.Add(BomFields.VersionNo, item.VersionNo);
+        writer.Add(BomFields.EffectiveDate, item.EffectiveDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        writer.Add(BomFields.Status, item.Status);
+        writer.Add(BomFields.Remark, item.Remark);
+    }
+
+    /// <summary>只有草稿可改，其余返回 <see cref="BomErrors.VersionLocked"/>。</summary>
+    protected override Task<Result> CheckEditableAsync(Bom item, CancellationToken cancellationToken) =>
+        Task.FromResult<Result>(item.Status == BomStatuses.Draft ? Result.Ok() : new AppError(BomErrors.VersionLocked));
+
+    /// <summary>只有草稿可删（连同明细）；其余状态走失效，留下历史。</summary>
+    protected override Task<Result> CheckDeletableAsync(Bom item, CancellationToken cancellationToken) =>
+        Task.FromResult<Result>(item.Status == BomStatuses.Draft ? Result.Ok() : new AppError(BomErrors.NotDeletable));
+
+    /// <summary>版本号：新增未填则自动生成（V1、V2…）；同一父项下不能重复。</summary>
+    protected override async Task<Result> CheckReferencesAsync(RecordValues input, Bom? existing, CancellationToken cancellationToken)
+    {
+        var parentId = existing is null || input.Has(BomFields.ParentMaterialId) ? input.Reference(BomFields.ParentMaterialId) : existing.ParentMaterialId;
+        var versionNo = existing is null || input.Has(BomFields.VersionNo) ? input.Text(BomFields.VersionNo) : existing.VersionNo;
+        _autoVersionNo = null;
+        if (existing is null && string.IsNullOrWhiteSpace(versionNo))
         {
-            return AuthErrors.SessionExpired;
+            versionNo = _autoVersionNo = await NextVersionNoAsync(parentId ?? Guid.Empty, cancellationToken).ConfigureAwait(false);
         }
 
-        var fields = await GetFieldsAsync(cancellationToken).ConfigureAwait(false);
-        return await repository.ExecuteInTransactionAsync<Result<RecordData>>(
-            async token =>
-            {
-                var bom = await repository.FindAsync(id, token).ConfigureAwait(false);
-                return bom is null ? AppError.NotFound() : await ToRecordAsync(bom, fields, token).ConfigureAwait(false);
-            },
-            cancellationToken).ConfigureAwait(false);
+        _pendingVersionNo = versionNo;
+        return versionNo is not null && parentId is { } parent && await repository.VersionExistsAsync(parent, versionNo.Trim(), existing?.Id, cancellationToken).ConfigureAwait(false)
+            ? VersionDuplicated(versionNo)
+            : Result.Ok();
     }
 
-    /// <summary>列表查询：只针对表头（契约 §4.4），筛选、排序、分页交给内核动态列表。</summary>
-    public Task<Result<ListQueryResponse>> QueryAsync(ListQueryRequest request, CancellationToken cancellationToken)
+    /// <summary>校验用的表单 Schema 带上明细行子表。</summary>
+    protected override async Task<FormSchema> BuildSchemaAsync(ObjectFieldSet fields, FormMode mode, CancellationToken cancellationToken) =>
+        await ObjectFormSchema.BuildAsync(ObjectCode, mode, registry, Dependencies.FieldProvider, Dependencies.FieldAccess, Dependencies.FormLayouts, cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidOperationException($"业务对象 {ObjectCode} 未登记到元数据内核。");
+
+    /// <summary>读出明细行；<c>lines</c> 未提交视为未修改，提交了就按 <c>id</c> 对比。父项取提交值（修改时缺省沿用原值）。</summary>
+    protected override async Task<Result<object?>> ReadDetailsAsync(IReadOnlyDictionary<string, JsonElement> values, Bom? existing, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        return listService.QueryAsync(BomObject.Code, request, cancellationToken);
+        var parentId = existing is null || values.ContainsKey(BomFields.ParentMaterialId)
+            ? values.TryGetValue(BomFields.ParentMaterialId, out var parent) && parent.ValueKind == JsonValueKind.String && Guid.TryParse(parent.GetString(), out var parsed) ? parsed : Guid.Empty
+            : existing.ParentMaterialId;
+        var lineFields = await GetFieldsAsync(BomLineObject.Code, cancellationToken).ConfigureAwait(false);
+        var current = existing?.Lines.ToDictionary(line => line.Id) ?? [];
+        var submitted = values.TryGetValue(BomFields.Lines, out var lines) && lines.ValueKind != JsonValueKind.Null;
+        var drafts = submitted
+            ? await ReadLinesAsync(values, current, lineFields, cancellationToken).ConfigureAwait(false)
+            : Result.Ok<IReadOnlyList<LineDraft>>([.. (existing?.Lines ?? []).Select((line, index) => LineDraft.From(index, line))]);
+        return drafts.IsFailure ? drafts.Error : Result.Ok<object?>(new BomDetails(parentId, drafts.Value, submitted));
     }
+
+    /// <summary>业务校验（父项类型、子项启用、用量舍入、循环引用）；舍入后的行留给 <see cref="ApplyDetails"/>。</summary>
+    protected override async Task<Result> CheckDetailsAsync(object? details, Bom? existing, CancellationToken cancellationToken)
+    {
+        var draft = (BomDetails)details!;
+        var prepared = await PrepareAsync(draft.ParentId, draft.Drafts, cancellationToken).ConfigureAwait(false);
+        if (prepared.IsFailure)
+        {
+            return prepared.Error;
+        }
+
+        draft.Prepared = prepared.Value;
+        return Result.Ok();
+    }
+
+    protected override void ApplyDetails(Bom item, object? details, bool isNew)
+    {
+        var draft = (BomDetails)details!;
+        if (isNew)
+        {
+            AddLines(item, draft.Prepared);
+        }
+        else if (draft.Submitted)
+        {
+            ApplyLines(item, draft.Prepared, item.Lines.ToDictionary(line => line.Id));
+        }
+    }
+
+    protected override async Task<IReadOnlyDictionary<string, IReadOnlyList<KeyValuePair<Guid, IReadOnlyDictionary<string, JsonElement>>>>?> PreviousDetailsAsync(Bom item, CancellationToken cancellationToken) =>
+        PreviousLines(item, await GetFieldsAsync(BomLineObject.Code, cancellationToken).ConfigureAwait(false));
+
+    /// <summary>父项显示名：「编码 名称」。</summary>
+    protected override async Task AddDisplayAsync(Bom item, ObjectFieldSet fields, IDictionary<string, JsonElement> display, CancellationToken cancellationToken)
+    {
+        if (!fields.Fields.Any(field => field.Key == BomFields.ParentMaterialId))
+        {
+            return;
+        }
+
+        var materials = await repository.FindMaterialsAsync([item.ParentMaterialId], cancellationToken).ConfigureAwait(false);
+        if (materials.TryGetValue(item.ParentMaterialId, out var parent))
+        {
+            display[BomFields.ParentMaterialId] = JsonSerializer.SerializeToElement(MaterialLabel(parent));
+        }
+    }
+
+    /// <summary>明细行的值、子项显示名与带出的单位属性（数量精度，前端按它限制输入）。</summary>
+    protected override async Task WriteDetailsAsync(Bom item, RecordDetailOutput output, CancellationToken cancellationToken)
+    {
+        var lineFields = await GetFieldsAsync(BomLineObject.Code, cancellationToken).ConfigureAwait(false);
+        var materials = await repository.FindMaterialsAsync([.. item.Lines.Select(line => line.ChildMaterialId).Distinct()], cancellationToken).ConfigureAwait(false);
+        var units = await repository.FindUnitsAsync([.. materials.Values.Select(material => material.UomId).Distinct()], cancellationToken).ConfigureAwait(false);
+
+        var rows = new List<Dictionary<string, JsonElement>>();
+        var rowDisplay = new Dictionary<string, IReadOnlyDictionary<string, JsonElement>>(StringComparer.Ordinal);
+        var rowAttrs = new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, JsonElement>>>(StringComparer.Ordinal);
+        foreach (var line in item.Lines.OrderBy(line => line.LineNo))
+        {
+            var row = LineValues(line, lineFields);
+            row["id"] = JsonSerializer.SerializeToElement(line.Id);
+            rows.Add(row);
+
+            var key = line.Id.ToString("D");
+            var labels = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            foreach (var (extKey, name) in await ReferenceExistence.DisplayAsync(Dependencies.ReferenceResolvers, lineFields, line.Ext, cancellationToken).ConfigureAwait(false))
+            {
+                labels[extKey] = name;
+            }
+
+            if (materials.TryGetValue(line.ChildMaterialId, out var child) && lineFields.Fields.Any(field => field.Key == BomLineFields.ChildMaterialId))
+            {
+                labels[BomLineFields.ChildMaterialId] = JsonSerializer.SerializeToElement(MaterialLabel(child));
+                if (units.TryGetValue(child.UomId, out var unit))
+                {
+                    rowAttrs[key] = new Dictionary<string, IReadOnlyDictionary<string, JsonElement>>(StringComparer.Ordinal) { [BomLineFields.ChildMaterialId] = UnitAttrs(unit) };
+                }
+            }
+
+            if (labels.Count > 0)
+            {
+                rowDisplay[key] = labels;
+            }
+        }
+
+        output.Values[BomFields.Lines] = JsonSerializer.SerializeToElement(rows);
+        if (rowDisplay.Count > 0)
+        {
+            output.Display[BomFields.Lines] = rowDisplay;
+        }
+
+        if (rowAttrs.Count > 0)
+        {
+            output.Attrs[BomFields.Lines] = rowAttrs;
+        }
+    }
+
+    /// <summary>并发保存时被唯一索引 / 外键拦下的情况（校验之后才发生的冲突）。</summary>
+    protected override AppError? TranslateSaveFailure(Exception exception) => exception switch
+    {
+        BomVersionDuplicatedException => VersionDuplicated(_pendingVersionNo ?? string.Empty),
+        BomRelationViolatedException => ReferenceInvalid(),
+        _ => null,
+    };
 
     /// <summary>当前用户在该 BOM 当前状态下可执行的动作（详情页按钮据此显示，FE-201）。</summary>
     /// <summary>
@@ -79,7 +247,7 @@ public sealed class BomService(
     /// </summary>
     public async Task<Result<IReadOnlyList<AvailableAction>>> GetActionsByStatusAsync(string? status, CancellationToken cancellationToken)
     {
-        if (!tenantContext.IsResolved)
+        if (!Dependencies.TenantContext.IsResolved)
         {
             return AuthErrors.SessionExpired;
         }
@@ -94,319 +262,13 @@ public sealed class BomService(
 
     public async Task<Result<IReadOnlyList<AvailableAction>>> GetActionsAsync(Guid id, CancellationToken cancellationToken)
     {
-        if (!tenantContext.IsResolved)
+        if (!Dependencies.TenantContext.IsResolved)
         {
             return AuthErrors.SessionExpired;
         }
 
         var status = await repository.ExecuteInTransactionAsync(async token => (await repository.FindAsync(id, token).ConfigureAwait(false))?.Status, cancellationToken).ConfigureAwait(false);
         return status is null ? AppError.NotFound() : await stateMachine.GetAvailableActionsAsync(BomObject.Code, status, cancellationToken).ConfigureAwait(false);
-    }
-
-    public async Task<Result<RecordData>> CreateAsync(SaveRecordRequest request, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        if (RequireUser() is { } unauthorized)
-        {
-            return unauthorized;
-        }
-
-        var fields = await GetFieldsAsync(cancellationToken).ConfigureAwait(false);
-        var input = ReadHeader(request, out var invalid);
-        if (invalid is not null)
-        {
-            return invalid;
-        }
-
-        var mode = await numbering.GetModeAsync(BomObject.Code, cancellationToken).ConfigureAwait(false);
-        if (mode.IsFailure)
-        {
-            return mode.Error;
-        }
-
-        var schema = await BuildSchemaAsync(FormMode.Create, cancellationToken).ConfigureAwait(false);
-        var validated = FormSubmission.Validate(schema, request.Values);
-        if (validated.IsFailure)
-        {
-            var error = validated.Error;
-            if (mode.Value == NumberingMode.Manual && string.IsNullOrWhiteSpace(input.Code) && error.Code == CommonErrors.ValidationFailed)
-            {
-                return AppError.Validation([FieldError.Validation(BomFields.Code, "validation.required"), .. error.FieldErrors]);
-            }
-
-            return error;
-        }
-
-        var headerExt = request.Values.TryGetValue(ExtensionValues.ValuesKey, out var submittedExt)
-            ? ExtensionValues.Merge([], submittedExt, fields.Header)
-            : Result.Ok(new JsonObject());
-        if (headerExt.IsFailure)
-        {
-            return headerExt.Error;
-        }
-
-        var extReferences = await ReferenceExistence.CheckAsync(referenceResolvers, fields.Header, headerExt.Value, null, cancellationToken).ConfigureAwait(false);
-        if (extReferences.IsFailure)
-        {
-            return extReferences.Error;
-        }
-
-        var drafts = await ReadLinesAsync(request.Values, new Dictionary<Guid, BomLine>(), fields.Line, cancellationToken).ConfigureAwait(false);
-        if (drafts.IsFailure)
-        {
-            return drafts.Error;
-        }
-
-        var parentId = input.ParentMaterialId ?? Guid.Empty;
-        var prepared = await repository.ExecuteInTransactionAsync(token => PrepareAsync(parentId, drafts.Value, token), cancellationToken).ConfigureAwait(false);
-        if (prepared.IsFailure)
-        {
-            return prepared.Error;
-        }
-
-        var now = timeProvider.GetUtcNow();
-        var userId = tenantContext.UserId!.Value; // RequireUser 已确认
-
-        var versionNo = string.IsNullOrWhiteSpace(input.VersionNo)
-            ? await NextVersionNoAsync(parentId, cancellationToken).ConfigureAwait(false)
-            : input.VersionNo;
-
-        var code = input.Code;
-        if (mode.Value != NumberingMode.Manual)
-        {
-            var dryRun = Bom.Create("-", input.ParentMaterialId, versionNo, input.EffectiveDate, input.Remark, headerExt.Value, null, now, userId);
-            if (dryRun.IsFailure)
-            {
-                return dryRun.Error;
-            }
-
-            var resolved = await numbering.ResolveCodeAsync(BomObject.Code, input.Code, null, cancellationToken).ConfigureAwait(false);
-            if (resolved.IsFailure)
-            {
-                return resolved.Error;
-            }
-
-            code = resolved.Value;
-        }
-
-        var created = Bom.Create(code, input.ParentMaterialId, versionNo, input.EffectiveDate, input.Remark, headerExt.Value, null, now, userId);
-        if (created.IsFailure)
-        {
-            return created.Error;
-        }
-
-        var bom = created.Value;
-        AddLines(bom, prepared.Value);
-        try
-        {
-            var conflict = await repository.ExecuteInTransactionAsync<AppError?>(
-                async token =>
-                {
-                    if (await repository.CodeExistsAsync(bom.Code, token).ConfigureAwait(false))
-                    {
-                        return CodeDuplicated(bom.Code);
-                    }
-
-                    if (await repository.VersionExistsAsync(bom.ParentMaterialId, bom.VersionNo, null, token).ConfigureAwait(false))
-                    {
-                        return VersionDuplicated(bom.VersionNo);
-                    }
-
-                    repository.Add(bom);
-                    foreach (var line in bom.Lines)
-                    {
-                        repository.AddLine(line);
-                    }
-
-                    await repository.SaveChangesAsync(token).ConfigureAwait(false);
-                    return null;
-                },
-                cancellationToken).ConfigureAwait(false);
-            if (conflict is not null)
-            {
-                return conflict;
-            }
-        }
-        catch (BomCodeDuplicatedException)
-        {
-            return CodeDuplicated(bom.Code);
-        }
-        catch (BomVersionDuplicatedException)
-        {
-            return VersionDuplicated(bom.VersionNo);
-        }
-        catch (BomRelationViolatedException)
-        {
-            return ReferenceInvalid();
-        }
-
-        return await repository.ExecuteInTransactionAsync<Result<RecordData>>(
-            async token => await ToRecordAsync(bom, fields, token).ConfigureAwait(false),
-            cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// 修改（整单提交）：只有草稿可改，其余返回 <see cref="BomErrors.VersionLocked"/>。未提交的表头字段保持原值；明细 <c>lines</c> 未提交视为未修改，
-    /// 提交了就按 <c>id</c> 对比（新增 / 修改 / 删除），行号按提交顺序重排。
-    /// </summary>
-    public async Task<Result<RecordData>> UpdateAsync(Guid id, SaveRecordRequest request, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        if (RequireUser() is { } unauthorized)
-        {
-            return unauthorized;
-        }
-
-        var fields = await GetFieldsAsync(cancellationToken).ConfigureAwait(false);
-        var schema = await BuildSchemaAsync(FormMode.Edit, cancellationToken).ConfigureAwait(false);
-        var input = ReadHeader(request, out var invalid);
-        if (invalid is not null)
-        {
-            return invalid;
-        }
-
-        try
-        {
-            return await repository.ExecuteInTransactionAsync<Result<RecordData>>(
-                async token =>
-                {
-                    if (await repository.FindAsync(id, token).ConfigureAwait(false) is not { } bom)
-                    {
-                        return AppError.NotFound();
-                    }
-
-                    if (request.Version is not { } version)
-                    {
-                        return AppError.Validation(FieldError.Validation("version", "validation.required"));
-                    }
-
-                    if (bom.Status != BomStatuses.Draft)
-                    {
-                        return new AppError(BomErrors.VersionLocked);
-                    }
-
-                    var current = await ToRecordAsync(bom, fields, token).ConfigureAwait(false);
-                    var validated = FormSubmission.Validate(schema, request.Values, current.Values, PreviousLines(bom, fields.Line));
-                    if (validated.IsFailure)
-                    {
-                        return validated.Error;
-                    }
-
-                    var headerExt = request.Values.TryGetValue(ExtensionValues.ValuesKey, out var submittedExt)
-                        ? ExtensionValues.Merge(bom.Ext, submittedExt, fields.Header)
-                        : Result.Ok(bom.Ext);
-                    if (headerExt.IsFailure)
-                    {
-                        return headerExt.Error;
-                    }
-
-                    var extReferences = await ReferenceExistence.CheckAsync(referenceResolvers, fields.Header, headerExt.Value, bom.Ext, token).ConfigureAwait(false);
-                    if (extReferences.IsFailure)
-                    {
-                        return extReferences.Error;
-                    }
-
-                    var has = request.Values;
-                    var parentId = has.ContainsKey(BomFields.ParentMaterialId) ? input.ParentMaterialId : bom.ParentMaterialId;
-                    var versionNo = has.ContainsKey(BomFields.VersionNo) ? input.VersionNo : bom.VersionNo;
-
-                    var existing = bom.Lines.ToDictionary(line => line.Id);
-                    var linesSubmitted = has.TryGetValue(BomFields.Lines, out var lines) && lines.ValueKind != JsonValueKind.Null;
-                    var drafts = linesSubmitted
-                        ? await ReadLinesAsync(has, existing, fields.Line, token).ConfigureAwait(false)
-                        : Result.Ok<IReadOnlyList<LineDraft>>([.. bom.Lines.Select((line, index) => LineDraft.From(index, line))]);
-                    if (drafts.IsFailure)
-                    {
-                        return drafts.Error;
-                    }
-
-                    var prepared = await PrepareAsync(parentId ?? Guid.Empty, drafts.Value, token).ConfigureAwait(false);
-                    if (prepared.IsFailure)
-                    {
-                        return prepared.Error;
-                    }
-
-                    if (versionNo is not null
-                        && await repository.VersionExistsAsync(parentId!.Value, versionNo.Trim(), bom.Id, token).ConfigureAwait(false))
-                    {
-                        return VersionDuplicated(versionNo);
-                    }
-
-                    var now = timeProvider.GetUtcNow();
-                    var userId = tenantContext.UserId!.Value; // RequireUser 已确认
-                    var updated = bom.Update(
-                        parentId,
-                        versionNo,
-                        has.ContainsKey(BomFields.EffectiveDate) ? input.EffectiveDate : bom.EffectiveDate,
-                        has.ContainsKey(BomFields.Remark) ? input.Remark : bom.Remark,
-                        headerExt.Value,
-                        now,
-                        userId);
-                    if (updated.IsFailure)
-                    {
-                        return updated.Error;
-                    }
-
-                    if (linesSubmitted)
-                    {
-                        ApplyLines(bom, prepared.Value, existing);
-                    }
-
-                    repository.ExpectVersion(bom, version);
-                    await repository.SaveChangesAsync(token).ConfigureAwait(false);
-                    return await ToRecordAsync(bom, fields, token).ConfigureAwait(false);
-                },
-                result => result.IsSuccess,
-                cancellationToken).ConfigureAwait(false);
-        }
-        catch (ConcurrencyConflictException)
-        {
-            return CommonErrors.ConcurrencyConflict;
-        }
-        catch (BomVersionDuplicatedException)
-        {
-            return CommonErrors.CodeDuplicated;
-        }
-        catch (BomRelationViolatedException)
-        {
-            return ReferenceInvalid();
-        }
-    }
-
-    /// <summary>删除：只有草稿可删（连同明细）；其余状态走失效，留下历史。</summary>
-    public async Task<Result> DeleteAsync(Guid id, CancellationToken cancellationToken)
-    {
-        if (RequireUser() is { } unauthorized)
-        {
-            return unauthorized;
-        }
-
-        try
-        {
-            return await repository.ExecuteInTransactionAsync<Result>(
-                async token =>
-                {
-                    if (await repository.FindAsync(id, token).ConfigureAwait(false) is not { } bom)
-                    {
-                        return AppError.NotFound();
-                    }
-
-                    if (bom.Status != BomStatuses.Draft)
-                    {
-                        return new AppError(BomErrors.NotDeletable);
-                    }
-
-                    repository.Remove(bom);
-                    await repository.SaveChangesAsync(token).ConfigureAwait(false);
-                    return Result.Ok();
-                },
-                result => result.IsSuccess,
-                cancellationToken).ConfigureAwait(false);
-        }
-        catch (ConcurrencyConflictException)
-        {
-            return AppError.NotFound();
-        }
     }
 
     /// <summary>
@@ -443,8 +305,8 @@ public sealed class BomService(
                         return checkedStructure.Error;
                     }
 
-                    var now = timeProvider.GetUtcNow();
-                    var userId = tenantContext.UserId!.Value;
+                    var now = Dependencies.Time.GetUtcNow();
+                    var userId = Dependencies.TenantContext.UserId!.Value;
                     bom.SetStatus(submitted.Value.To, now, userId);
 
                     if (await approval.IsEnabledAsync(BomObject.Code, token).ConfigureAwait(false))
@@ -505,7 +367,7 @@ public sealed class BomService(
                         return fired.Error;
                     }
 
-                    bom.SetStatus(fired.Value.To, timeProvider.GetUtcNow(), tenantContext.UserId!.Value);
+                    bom.SetStatus(fired.Value.To, Dependencies.Time.GetUtcNow(), Dependencies.TenantContext.UserId!.Value);
                     await repository.SaveChangesAsync(token).ConfigureAwait(false);
                     return await ToRecordAsync(bom, fields, token).ConfigureAwait(false);
                 },
@@ -545,7 +407,7 @@ public sealed class BomService(
             ? await NextVersionNoAsync(source.ParentMaterialId, cancellationToken).ConfigureAwait(false)
             : request.VersionNo.Trim();
 
-        var mode = await numbering.GetModeAsync(BomObject.Code, cancellationToken).ConfigureAwait(false);
+        var mode = await Dependencies.Numbering.GetModeAsync(BomObject.Code, cancellationToken).ConfigureAwait(false);
         if (mode.IsFailure)
         {
             return mode.Error;
@@ -553,9 +415,9 @@ public sealed class BomService(
 
         // 手工编码方式没有可复制的编码：新版本沿用「原编码-版本号」避免与原件冲突（用户可在草稿期间之外不再改编码，故按规则自动生成时才由规则决定）
         var requested = mode.Value == NumberingMode.Manual ? VersionCode(source.Code, source.VersionNo, versionNo) : null;
-        var now = timeProvider.GetUtcNow();
-        var userId = tenantContext.UserId!.Value;
-        var resolved = await numbering.ResolveCodeAsync(BomObject.Code, requested, null, cancellationToken).ConfigureAwait(false);
+        var now = Dependencies.Time.GetUtcNow();
+        var userId = Dependencies.TenantContext.UserId!.Value;
+        var resolved = await Dependencies.Numbering.ResolveCodeAsync(BomObject.Code, requested, null, cancellationToken).ConfigureAwait(false);
         if (resolved.IsFailure)
         {
             return resolved.Error;
@@ -657,7 +519,7 @@ public sealed class BomService(
                     }
                     else
                     {
-                        bom.SetStatus(fired.Value.To, timeProvider.GetUtcNow(), tenantContext.UserId ?? bom.UpdatedBy);
+                        bom.SetStatus(fired.Value.To, Dependencies.Time.GetUtcNow(), Dependencies.TenantContext.UserId ?? bom.UpdatedBy);
                     }
 
                     await repository.SaveChangesAsync(token).ConfigureAwait(false);
@@ -679,7 +541,7 @@ public sealed class BomService(
     /// <summary>多级展开：从该 BOM 起向下，子项沿各自生效的 BOM 继续（递归 CTE）；<paramref name="quantity"/> 为根的数量基数（默认 1）。</summary>
     public async Task<Result<BomExpandResponse>> ExpandAsync(Guid id, int? levels, string? quantity, CancellationToken cancellationToken)
     {
-        if (!tenantContext.IsResolved)
+        if (!Dependencies.TenantContext.IsResolved)
         {
             return AuthErrors.SessionExpired;
         }
@@ -697,7 +559,7 @@ public sealed class BomService(
             return AppError.Validation(FieldError.Validation("quantity", "validation.invalid"));
         }
 
-        var fields = await GetFieldsAsync(cancellationToken).ConfigureAwait(false);
+        var fields = await GetBomFieldsAsync(cancellationToken).ConfigureAwait(false);
         if (!fields.Line.Fields.Any(field => field.Key == BomLineFields.ChildMaterialId))
         {
             return new AppError(PermErrors.FunctionDenied);
@@ -773,7 +635,7 @@ public sealed class BomService(
     /// <summary>反查：某物料被哪些 BOM 使用（<paramref name="levels"/> &gt; 1 时继续向上找使用了这些父项的 BOM，向上只沿生效 BOM）。</summary>
     public async Task<Result<BomWhereUsedResponse>> WhereUsedAsync(Guid materialId, int? levels, string? status, int? page, int? pageSize, CancellationToken cancellationToken)
     {
-        if (!tenantContext.IsResolved)
+        if (!Dependencies.TenantContext.IsResolved)
         {
             return AuthErrors.SessionExpired;
         }
@@ -789,7 +651,7 @@ public sealed class BomService(
             return AppError.Validation(FieldError.Validation("status", "validation.option_invalid"));
         }
 
-        var fields = await GetFieldsAsync(cancellationToken).ConfigureAwait(false);
+        var fields = await GetBomFieldsAsync(cancellationToken).ConfigureAwait(false);
         if (!fields.Header.Fields.Any(field => field.Key == BomFields.ParentMaterialId))
         {
             return new AppError(PermErrors.FunctionDenied);
@@ -840,8 +702,8 @@ public sealed class BomService(
     /// <summary>生效：写入状态，同一父项原来生效的版本自动失效（F-B06 规则 3、4；新版生效、旧版失效）。</summary>
     private async Task ActivateAsync(Bom bom, string newStatus, CancellationToken cancellationToken)
     {
-        var now = timeProvider.GetUtcNow();
-        var userId = tenantContext.UserId ?? bom.UpdatedBy;
+        var now = Dependencies.Time.GetUtcNow();
+        var userId = Dependencies.TenantContext.UserId ?? bom.UpdatedBy;
         var previousActive = await repository.FindActiveByParentAsync(bom.ParentMaterialId, bom.Id, cancellationToken).ConfigureAwait(false);
         foreach (var previous in previousActive)
         {
@@ -861,7 +723,7 @@ public sealed class BomService(
     private async Task<Result> CheckForReleaseAsync(Bom bom, CancellationToken cancellationToken)
     {
         // 先取结构锁再读生效图：与另一个并发的生效串行，后者读到前者已提交的结果，环才查得出来
-        await repository.LockStructureAsync(tenantContext.TenantId!.Value, cancellationToken).ConfigureAwait(false);
+        await repository.LockStructureAsync(Dependencies.TenantContext.TenantId!.Value, cancellationToken).ConfigureAwait(false);
 
         if (bom.Lines.Count == 0)
         {
@@ -945,13 +807,14 @@ public sealed class BomService(
         return prepared;
     }
 
-    private static void AddLines(Bom bom, IReadOnlyList<PreparedLine> prepared)
+    private void AddLines(Bom bom, IReadOnlyList<PreparedLine> prepared)
     {
         var created = new List<BomLine>(prepared.Count);
         foreach (var line in prepared)
         {
             var entity = BomLine.Create(line.Draft.ChildMaterialId, line.Qty, line.Draft.LossRate, line.Draft.IsKeyPart, line.Draft.Remark, line.Draft.Ext);
             bom.AddLine(entity);
+            repository.AddLine(entity);
             created.Add(entity);
         }
 
@@ -1014,7 +877,7 @@ public sealed class BomService(
                 return ext.Error;
             }
 
-            var extReferences = await ReferenceExistence.CheckAsync(referenceResolvers, lineFields, ext.Value, original?.Ext, cancellationToken).ConfigureAwait(false);
+            var extReferences = await ReferenceExistence.CheckAsync(Dependencies.ReferenceResolvers, lineFields, ext.Value, original?.Ext, cancellationToken).ConfigureAwait(false);
             if (extReferences.IsFailure)
             {
                 return extReferences.Error;
@@ -1046,35 +909,12 @@ public sealed class BomService(
                 : null;
     }
 
-    /// <summary>表头预置字段：文本为字符串或 <c>null</c>，引用为 UUID 字符串或 <c>null</c>，日期为 <c>yyyy-MM-dd</c>。类型不符返回请求无效。</summary>
-    private static HeaderInput ReadHeader(SaveRecordRequest request, out AppError? invalid)
-    {
-        AppError? problem = null;
-        var input = new HeaderInput(
-            Text(BomFields.Code),
-            Text(BomFields.ParentMaterialId) is { } parent && Guid.TryParse(parent, out var parentId) ? parentId : null,
-            Text(BomFields.VersionNo),
-            Text(BomFields.EffectiveDate) is { } date && DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var effective) ? effective : null,
-            Text(BomFields.Remark));
-        invalid = problem;
-        return input;
+    private static DateOnly? ParseDate(string? text) =>
+        text is not null && DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
 
-        string? Text(string key)
-        {
-            if (!request.Values.TryGetValue(key, out var value) || value.ValueKind == JsonValueKind.Null)
-            {
-                return null;
-            }
-
-            if (value.ValueKind == JsonValueKind.String)
-            {
-                return value.GetString();
-            }
-
-            problem ??= new AppError(CommonErrors.RequestInvalid, detail: $"{key} 必须是字符串");
-            return null;
-        }
-    }
+    /// <summary>表头与明细行的字段清单（展开 / 反查按字段权限决定输出哪些列）。</summary>
+    private async Task<BomFieldSets> GetBomFieldsAsync(CancellationToken cancellationToken) =>
+        new(await GetFieldsAsync(cancellationToken).ConfigureAwait(false), await GetFieldsAsync(BomLineObject.Code, cancellationToken).ConfigureAwait(false));
 
     private async Task<string> NextVersionNoAsync(Guid parentMaterialId, CancellationToken cancellationToken)
     {
@@ -1086,88 +926,6 @@ public sealed class BomService(
             if (!taken.Contains(candidate))
             {
                 return candidate;
-            }
-        }
-    }
-
-    private async Task<RecordData> ToRecordAsync(Bom bom, BomFieldSets fields, CancellationToken cancellationToken)
-    {
-        var ids = bom.Lines.Select(line => line.ChildMaterialId).Append(bom.ParentMaterialId).Distinct().ToList();
-        var materials = await repository.FindMaterialsAsync(ids, cancellationToken).ConfigureAwait(false);
-        var units = await repository.FindUnitsAsync([.. materials.Values.Select(material => material.UomId).Distinct()], cancellationToken).ConfigureAwait(false);
-
-        var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-        AddIfVisible(BomFields.Code, bom.Code);
-        AddIfVisible(BomFields.ParentMaterialId, bom.ParentMaterialId);
-        AddIfVisible(BomFields.VersionNo, bom.VersionNo);
-        AddIfVisible(BomFields.EffectiveDate, bom.EffectiveDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-        AddIfVisible(BomFields.Status, bom.Status);
-        AddIfVisible(BomFields.Remark, bom.Remark);
-        values[ExtensionValues.ValuesKey] = JsonSerializer.SerializeToElement(ExtensionValues.Visible(bom.Ext, fields.Header));
-
-        var rows = new List<Dictionary<string, JsonElement>>();
-        var rowDisplay = new Dictionary<string, IReadOnlyDictionary<string, JsonElement>>(StringComparer.Ordinal);
-        var rowAttrs = new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, JsonElement>>>(StringComparer.Ordinal);
-        foreach (var line in bom.Lines.OrderBy(line => line.LineNo))
-        {
-            var row = LineValues(line, fields.Line);
-            row["id"] = JsonSerializer.SerializeToElement(line.Id);
-            rows.Add(row);
-
-            var key = line.Id.ToString("D");
-            var labels = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-            foreach (var (extKey, name) in await ReferenceExistence.DisplayAsync(referenceResolvers, fields.Line, line.Ext, cancellationToken).ConfigureAwait(false))
-            {
-                labels[extKey] = name;
-            }
-
-            if (materials.TryGetValue(line.ChildMaterialId, out var child) && fields.Line.Fields.Any(field => field.Key == BomLineFields.ChildMaterialId))
-            {
-                labels[BomLineFields.ChildMaterialId] = JsonSerializer.SerializeToElement(MaterialLabel(child));
-                if (units.TryGetValue(child.UomId, out var unit))
-                {
-                    rowAttrs[key] = new Dictionary<string, IReadOnlyDictionary<string, JsonElement>>(StringComparer.Ordinal) { [BomLineFields.ChildMaterialId] = UnitAttrs(unit) };
-                }
-            }
-
-            if (labels.Count > 0)
-            {
-                rowDisplay[key] = labels;
-            }
-        }
-
-        values[BomFields.Lines] = JsonSerializer.SerializeToElement(rows);
-
-        var display = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-        if (materials.TryGetValue(bom.ParentMaterialId, out var parent) && fields.Header.Fields.Any(field => field.Key == BomFields.ParentMaterialId))
-        {
-            display[BomFields.ParentMaterialId] = JsonSerializer.SerializeToElement(MaterialLabel(parent));
-        }
-
-        foreach (var (key, name) in await ReferenceExistence.DisplayAsync(referenceResolvers, fields.Header, bom.Ext, cancellationToken).ConfigureAwait(false))
-        {
-            display[key] = name;
-        }
-
-        return new RecordData
-        {
-            Id = bom.Id,
-            Version = bom.Version,
-            Values = values,
-            Display = display.Count == 0 ? null : display,
-            DetailDisplay = rowDisplay.Count == 0
-                ? null
-                : new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, JsonElement>>>(StringComparer.Ordinal) { [BomFields.Lines] = rowDisplay },
-            DetailAttrs = rowAttrs.Count == 0
-                ? null
-                : new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, JsonElement>>>>(StringComparer.Ordinal) { [BomFields.Lines] = rowAttrs },
-        };
-
-        void AddIfVisible(string key, object? value)
-        {
-            if (fields.Header.Fields.Any(field => field.Key == key))
-            {
-                values[key] = JsonSerializer.SerializeToElement(value);
             }
         }
     }
@@ -1226,28 +984,6 @@ public sealed class BomService(
     /// <summary>数量的接口表示：去掉多余尾零的十进制字符串（与 <see cref="QuantityRounding"/> 一致）。</summary>
     public static string Wire(decimal value) => (value / 1.0000000000000000000000000000m).ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>表头与明细行的字段清单，已按当前用户的字段权限处理（F-K07）。</summary>
-    private async Task<BomFieldSets> GetFieldsAsync(CancellationToken cancellationToken)
-    {
-        var header = await GetObjectFieldsAsync(BomObject.Code, cancellationToken).ConfigureAwait(false);
-        var line = await GetObjectFieldsAsync(BomLineObject.Code, cancellationToken).ConfigureAwait(false);
-        return new BomFieldSets(header, line);
-    }
-
-    private async Task<ObjectFieldSet> GetObjectFieldsAsync(string objectCode, CancellationToken cancellationToken)
-    {
-        var fields = await fieldProvider.GetAsync(objectCode, cancellationToken).ConfigureAwait(false)
-            ?? throw new InvalidOperationException($"业务对象 {objectCode} 未登记到元数据内核。");
-        return fields.Apply(await fieldAccess.GetAsync(objectCode, cancellationToken).ConfigureAwait(false));
-    }
-
-    private async Task<FormSchema> BuildSchemaAsync(FormMode mode, CancellationToken cancellationToken) =>
-        await ObjectFormSchema.BuildAsync(BomObject.Code, mode, registry, fieldProvider, fieldAccess, formLayouts, cancellationToken).ConfigureAwait(false)
-            ?? throw new InvalidOperationException($"业务对象 {BomObject.Code} 未登记到元数据内核。");
-
-    private AppError? RequireUser() =>
-        tenantContext.IsResolved && tenantContext.UserId is not null ? null : new AppError(AuthErrors.SessionExpired);
-
     private static AppError CodeDuplicated(string code) =>
         new(CommonErrors.CodeDuplicated, new Dictionary<string, object?>(StringComparer.Ordinal) { ["code"] = code });
 
@@ -1257,9 +993,18 @@ public sealed class BomService(
     private static AppError ReferenceInvalid() =>
         AppError.Validation(FieldError.Validation(BomFields.ParentMaterialId, "validation.reference_invalid"));
 
-    private sealed record HeaderInput(string? Code, Guid? ParentMaterialId, string? VersionNo, DateOnly? EffectiveDate, string? Remark);
-
     private sealed record BomFieldSets(ObjectFieldSet Header, ObjectFieldSet Line);
+
+    private sealed class BomDetails(Guid parentId, IReadOnlyList<LineDraft> drafts, bool submitted)
+    {
+        public Guid ParentId { get; } = parentId;
+
+        public IReadOnlyList<LineDraft> Drafts { get; } = drafts;
+
+        public bool Submitted { get; } = submitted;
+
+        public IReadOnlyList<PreparedLine> Prepared { get; set; } = [];
+    }
 
     private sealed record PreparedLine(LineDraft Draft, decimal Qty);
 

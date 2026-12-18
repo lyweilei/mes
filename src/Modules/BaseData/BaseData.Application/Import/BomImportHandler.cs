@@ -14,7 +14,7 @@ namespace BaseData.Application.Import;
 
 /// <summary>
 /// BOM 主从导入（BE-304，F-K09）：表头一个工作表、明细一个工作表，用 BOM 编码关联。父项与子项物料在文件里是物料编码，
-/// 解析成 ID 后复用 <see cref="BomService.CreateAsync"/>（版本号、循环引用检测、用量舍入、操作日志同页面新建），导入得到草稿。
+/// 解析成 ID 后复用 <c>BomService.CreateAsync</c>（版本号、循环引用检测、用量舍入、操作日志同页面新建），导入得到草稿。
 /// </summary>
 public sealed class BomImportHandler(
     BomService boms,
