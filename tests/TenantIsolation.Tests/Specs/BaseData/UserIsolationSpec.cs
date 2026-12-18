@@ -9,6 +9,8 @@ public sealed class UserIsolationSpec : TenantIsolationSpec
 {
     private const string Users = "/api/basedata/users";
     private const string User = "/api/basedata/users/{id:guid}";
+    private const string Query = "/api/basedata/users/query";
+    private const string Export = "/api/basedata/users/export";
     private const string UserLookup = "/api/basedata/users/lookup";
     private const string UserNames = "/api/basedata/users/names";
 
@@ -28,24 +30,41 @@ public sealed class UserIsolationSpec : TenantIsolationSpec
 
             // 手机号全平台唯一：其他租户不能再用，且提示不显示占用方
             using var samePhone = await other.SendAsync(
-                HttpMethod.Post, Users, new { account = UniqueAccount(), name = "重号", phone = created.Phone }, cancellationToken);
+                HttpMethod.Post, Users, new { values = new { account = UniqueAccount(), name = "重号", phone = created.Phone } }, cancellationToken);
             samePhone.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
             (await samePhone.Content.ReadAsStringAsync(cancellationToken)).ShouldNotContain(created.Account);
 
             // 其他租户不能把本租户的部门当作所属部门（按「不存在」处理）
-            var department = await owner.PostAsync<JsonElement>(Departments, new { code = UniqueAccount(), name = "部门" }, cancellationToken);
+            var department = await owner.PostAsync<JsonElement>(Departments, new { values = new { code = UniqueAccount(), name = "部门" } }, cancellationToken);
             using var foreignDepartment = await other.SendAsync(
                 HttpMethod.Post,
                 Users,
-                new { account = UniqueAccount(), name = "越权", phone = UniquePhone(), departmentIds = new[] { department.GetProperty("id").GetGuid() } },
+                new { values = new { account = UniqueAccount(), name = "越权", phone = UniquePhone(), departmentIds = new[] { department.GetProperty("id").GetGuid() } } },
                 cancellationToken);
             foreignDepartment.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         }),
 
-        CrossTenantCase.NotListed("GET", Users, async (owner, cancellationToken) =>
+        CrossTenantCase.NotListed("POST", Query, async (owner, cancellationToken) =>
         {
             var created = await CreateAsync(owner, UniqueAccount(), UniquePhone(), cancellationToken);
-            return new CrossTenantRequest(Users, Marker: created.Account);
+            return new CrossTenantRequest(
+                Query,
+                new { filters = new[] { new { field = "account", @operator = "eq", value = created.Account } } },
+                Marker: created.Account);
+        }),
+
+        CrossTenantCase.Custom("POST", Export, async (owner, other, cancellationToken) =>
+        {
+            var created = await CreateAsync(owner, UniqueAccount(), UniquePhone(), cancellationToken);
+            var request = new { filters = new[] { new { field = "account", @operator = "eq", value = created.Account } } };
+
+            using var mine = await owner.SendAsync(HttpMethod.Post, Export, request, cancellationToken);
+            using var theirs = await other.SendAsync(HttpMethod.Post, Export, request, cancellationToken);
+
+            mine.StatusCode.ShouldBe(HttpStatusCode.OK);
+            theirs.StatusCode.ShouldBe(HttpStatusCode.OK);
+            (await theirs.Content.ReadAsByteArrayAsync(cancellationToken)).Length
+                .ShouldBeLessThan((await mine.Content.ReadAsByteArrayAsync(cancellationToken)).Length);
         }),
 
         CrossTenantCase.Custom("GET", "/api/basedata/users/quota", async (owner, other, cancellationToken) =>
@@ -100,7 +119,7 @@ public sealed class UserIsolationSpec : TenantIsolationSpec
             var created = await CreateAsync(owner, UniqueAccount(), UniquePhone(), cancellationToken);
             return new CrossTenantRequest(
                 $"{Users}/{created.Id}",
-                new { account = created.Account, name = "改名", isEnabled = false, version = created.Version },
+                new { values = new { account = created.Account, name = "改名", phone = created.Phone, status = "disabled" }, version = created.Version },
                 Marker: created.Account);
         }),
     ];
@@ -109,7 +128,7 @@ public sealed class UserIsolationSpec : TenantIsolationSpec
 
     private static async Task<CreatedUser> CreateAsync(TenantClient client, string account, string phone, CancellationToken cancellationToken)
     {
-        var record = await client.PostAsync<JsonElement>(Users, new { account, name = "用户-" + account, phone }, cancellationToken);
+        var record = await client.PostAsync<JsonElement>(Users, new { values = new { account, name = "用户-" + account, phone } }, cancellationToken);
         return new CreatedUser(record.GetProperty("id").GetGuid(), record.GetProperty("version").GetInt64(), account, phone);
     }
 

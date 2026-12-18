@@ -48,3 +48,16 @@ public interface IListRowSource
     /// <summary>读取行，顺序即 <see cref="ListRowQuery.Sort"/>。</summary>
     IAsyncEnumerable<RecordData> ReadAsync(ListRowQuery query, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// 列表行的数据范围（F-K07）：对象登记后，内核动态列表的查询与导出只返回可见的行；
+/// <see cref="Records.RecordService{TEntity}"/> 的读取 / 修改 / 删除对范围外的记录按「不存在」处理。每个对象至多一个。
+/// </summary>
+public interface IListRowScope
+{
+    /// <summary>适用的业务对象代码。</summary>
+    string ObjectCode { get; }
+
+    /// <summary>当前用户可见的记录 ID；<see langword="null"/> 表示不受限（范围为全部）。空集表示什么都看不到。</summary>
+    Task<IReadOnlySet<Guid>?> GetVisibleIdsAsync(CancellationToken cancellationToken);
+}

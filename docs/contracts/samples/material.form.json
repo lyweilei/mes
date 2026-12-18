@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.2",
+  "schemaVersion": "1.3",
   "objectCode": "basedata.material",
   "formCode": "basedata.material.default",
   "mode": "edit",
@@ -70,6 +70,16 @@
       "source": "system",
       "labelKey": "field.basedata.material.default_routing",
       "reference": { "objectCode": "basedata.routing", "lookupUrl": "/api/basedata/routings/lookup" }
+    },
+    {
+      "key": "usageDepartmentIds",
+      "type": "multiReference",
+      "source": "system",
+      "label": "使用部门",
+      "reference": {
+        "objectCode": "basedata.department",
+        "lookupUrl": "/api/basedata/departments/lookup"
+      }
     },
     {
       "key": "status",
@@ -203,7 +213,7 @@
       "code": "basic",
       "titleKey": "ui.basedata.material.group.basic",
       "columns": 2,
-      "fields": ["code", "name", "spec", "categoryId", "materialType", "uomId", "defaultRoutingId", "status", "images"]
+      "fields": ["code", "name", "spec", "categoryId", "materialType", "uomId", "defaultRoutingId", "usageDepartmentIds", "status", "images"]
     },
     {
       "code": "custom",

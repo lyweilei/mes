@@ -1,17 +1,19 @@
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using BuildingBlocks.Auditing;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Errors;
+using BuildingBlocks.Metadata;
 using BuildingBlocks.MultiTenancy;
 
 namespace BaseData.Domain.MaterialCategories;
 
 /// <summary>
-/// 物料分类（PRD F-B02），表 <c>basedata.material_category</c>。树形、层级不限：上级分类为空即顶级分类。
+/// 物料分类（PRD F-B02），表 <c>basedata.material_category</c>，另有自定义字段（<see cref="Ext"/>）。树形、层级不限：上级分类为空即顶级分类。
 /// 有子分类或物料的分类不可删除。
 /// </summary>
 [Audited("basedata.material_category", LabelProperty = "Code")]
-public sealed partial class MaterialCategory : ITenantOwned, IVersioned
+public sealed partial class MaterialCategory : ITenantOwned, IExtensible, IVersioned
 {
     public const int CodeMaxLength = 50;
 
@@ -34,13 +36,16 @@ public sealed partial class MaterialCategory : ITenantOwned, IVersioned
     public string Name { get; private set; } = "";
 
     /// <summary>上级分类；<see langword="null"/> 为顶级分类。</summary>
-    public Guid? ParentCategoryId { get; private set; }
+    public Guid? ParentId { get; private set; }
 
     /// <summary>
     /// 物料编码的分类段取值（PRD「物料编码规则（可选，供分类段使用）」）：该分类下的物料按编码规则生成编码时，分类段用它；
     /// 为空则用分类编码。允许字母、数字、<c>-_./</c>，最长 <see cref="CodeSegmentMaxLength"/>。
     /// </summary>
     public string? CodeSegment { get; private set; }
+
+    /// <summary>自定义字段值，只经由内核的 <c>ExtensionValues</c> 读写。</summary>
+    public JsonObject Ext { get; private set; } = [];
 
     public DateTimeOffset CreatedAt { get; private set; }
 
@@ -70,8 +75,10 @@ public sealed partial class MaterialCategory : ITenantOwned, IVersioned
     }
 
     public static Result<MaterialCategory> Create(
-        string? code, string? name, Guid? parentCategoryId, string? codeSegment, DateTimeOffset now, Guid userId)
+        string? code, string? name, Guid? parentId, string? codeSegment, JsonObject ext, DateTimeOffset now, Guid userId)
     {
+        ArgumentNullException.ThrowIfNull(ext);
+
         var errors = new List<FieldError>();
         Check(errors, MaterialCategoryFields.Code, code, CodeMaxLength);
         errors.AddRange(ValidateInput(name, codeSegment));
@@ -85,8 +92,9 @@ public sealed partial class MaterialCategory : ITenantOwned, IVersioned
             Id = Guid.CreateVersion7(),
             Code = code!.Trim(), // Check 已保证非空
             Name = name!.Trim(), // 同上
-            ParentCategoryId = parentCategoryId,
+            ParentId = parentId,
             CodeSegment = Normalize(codeSegment),
+            Ext = ext,
             CreatedAt = now,
             CreatedBy = userId,
             UpdatedAt = now,
@@ -95,8 +103,10 @@ public sealed partial class MaterialCategory : ITenantOwned, IVersioned
     }
 
     /// <summary>修改名称、上级与分类段。编码不可修改；上级是否构成循环由调用方用 <see cref="TreeRules"/> 先行判定。</summary>
-    public Result Update(string? name, Guid? parentCategoryId, string? codeSegment, DateTimeOffset now, Guid userId)
+    public Result Update(string? name, Guid? parentId, string? codeSegment, JsonObject ext, DateTimeOffset now, Guid userId)
     {
+        ArgumentNullException.ThrowIfNull(ext);
+
         var errors = ValidateInput(name, codeSegment);
         if (errors.Count > 0)
         {
@@ -104,8 +114,9 @@ public sealed partial class MaterialCategory : ITenantOwned, IVersioned
         }
 
         Name = name!.Trim(); // ValidateInput 已保证非空
-        ParentCategoryId = parentCategoryId;
+        ParentId = parentId;
         CodeSegment = Normalize(codeSegment);
+        Ext = ext;
         UpdatedAt = now;
         UpdatedBy = userId;
         return Result.Ok();

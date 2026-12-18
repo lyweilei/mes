@@ -177,6 +177,24 @@ describe('MaterialListPage 按钮级权限（QA-101）', () => {
     expect(buttonTexts()).not.toContain(t('ui.kernel.audit.record_title'))
   })
 
+  it('打印入口随查看权限显示，没有勾选时不可点（FE-306）', async () => {
+    mountWith(['basedata.material.view'])
+    await settle()
+    const print = [...document.body.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === t('ui.kernel.print.entry'),
+    )
+    expect(print).toBeDefined()
+    expect(print!.disabled).toBe(true)
+  })
+
+  it('没有查看权限：不显示打印入口（FE-306）', async () => {
+    mountWith(['basedata.material.create'])
+    await settle()
+    // v-permission 挂在组件根节点（外层 span）上，隐藏的是它而不是里面的按钮
+    const root = document.body.querySelector<HTMLElement>('.print-button')
+    expect(root?.style.display).toBe('none')
+  })
+
   it('租户管理员显示全部按钮', async () => {
     mountWith([], true)
     await settle()

@@ -19,11 +19,21 @@ public sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions>
     public const string TenantHeader = "X-Test-Tenant-Id";
     public const string UserHeader = "X-Test-User-Id";
 
+    /// <summary>可选：以运营账号身份调用（BE-402）。值为运营角色（<c>super_admin</c> / <c>operator</c>）；令牌里不带租户，与真实的运营令牌一致。</summary>
+    public const string OpsRoleHeader = "X-Test-Ops-Role";
+
     /// <summary>可选：令牌多少秒后到期（写入认证属性的 <c>ExpiresUtc</c>，与 OpenIddict 校验端的行为一致）。</summary>
     public const string ExpiresInHeader = "X-Test-Auth-Expires-In";
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
+        if (Request.Headers.TryGetValue(OpsRoleHeader, out var opsRole))
+        {
+            var operatorId = Request.Headers.TryGetValue(UserHeader, out var operatorHeader) ? operatorHeader.ToString() : Guid.CreateVersion7().ToString();
+            var opsPrincipal = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", operatorId), new Claim("ops_role", opsRole.ToString())], SchemeName));
+            return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(opsPrincipal, new AuthenticationProperties(), SchemeName)));
+        }
+
         if (!Request.Headers.TryGetValue(TenantHeader, out var tenant))
         {
             return Task.FromResult(AuthenticateResult.NoResult());

@@ -9,6 +9,9 @@ public sealed class DepartmentIsolationSpec : TenantIsolationSpec
 {
     private const string Departments = "/api/basedata/departments";
     private const string Department = "/api/basedata/departments/{id:guid}";
+    private const string Query = "/api/basedata/departments/query";
+    private const string Export = "/api/basedata/departments/export";
+    private const string Lookup = "/api/basedata/departments/lookup";
     private const string MyDepartments = "/api/basedata/me/departments";
 
     public override IEnumerable<CrossTenantCase> Cases =>
@@ -24,7 +27,7 @@ public sealed class DepartmentIsolationSpec : TenantIsolationSpec
 
             // 其他租户不能把本租户的部门当作上级（按「不存在」处理）
             using var asParent = await other.SendAsync(
-                HttpMethod.Post, Departments, new { code = UniqueCode(), name = "越权下级", parentId = created.Id }, cancellationToken);
+                HttpMethod.Post, Departments, new { values = new { code = UniqueCode(), name = "越权下级", parentId = created.Id } }, cancellationToken);
             asParent.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 
             // 编码唯一性按租户判定：其他租户可使用同一编码
@@ -38,7 +41,7 @@ public sealed class DepartmentIsolationSpec : TenantIsolationSpec
             var created = await CreateAsync(owner, UniqueCode(), parentId: null, cancellationToken);
             await owner.PostAsync<JsonElement>(
                 "/api/basedata/users",
-                new { account = "u-" + UniqueCode(), name = "成员", phone = "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999), departmentIds = new[] { created.Id } },
+                new { values = new { account = "u-" + UniqueCode(), name = "成员", phone = "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999), departmentIds = new[] { created.Id } } },
                 cancellationToken);
 
             foreach (var client in new[] { owner, other })
@@ -55,6 +58,36 @@ public sealed class DepartmentIsolationSpec : TenantIsolationSpec
             return new CrossTenantRequest(Departments, Marker: created.Code);
         }),
 
+        CrossTenantCase.NotListed("POST", Query, async (owner, cancellationToken) =>
+        {
+            var created = await CreateAsync(owner, UniqueCode(), parentId: null, cancellationToken);
+            return new CrossTenantRequest(
+                Query,
+                new { filters = new[] { new { field = "code", @operator = "eq", value = created.Code } } },
+                Marker: created.Id.ToString());
+        }),
+
+        CrossTenantCase.NotListed("GET", Lookup, async (owner, cancellationToken) =>
+        {
+            var created = await CreateAsync(owner, UniqueCode(), parentId: null, cancellationToken);
+            return new CrossTenantRequest(Lookup, Marker: created.Code);
+        }),
+
+        CrossTenantCase.Custom("POST", Export, async (owner, other, cancellationToken) =>
+        {
+            var created = await CreateAsync(owner, UniqueCode(), parentId: null, cancellationToken);
+            var request = new { filters = new[] { new { field = "code", @operator = "eq", value = created.Code } } };
+
+            using var mine = await owner.SendAsync(HttpMethod.Post, Export, request, cancellationToken);
+            using var theirs = await other.SendAsync(HttpMethod.Post, Export, request, cancellationToken);
+
+            mine.StatusCode.ShouldBe(HttpStatusCode.OK);
+            theirs.StatusCode.ShouldBe(HttpStatusCode.OK);
+            // 其他租户的导出里只有表头，文件明显小于含数据行的本租户导出
+            (await theirs.Content.ReadAsByteArrayAsync(cancellationToken)).Length
+                .ShouldBeLessThan((await mine.Content.ReadAsByteArrayAsync(cancellationToken)).Length);
+        }),
+
         CrossTenantCase.NotFound("GET", Department, async (owner, cancellationToken) =>
         {
             var created = await CreateAsync(owner, UniqueCode(), parentId: null, cancellationToken);
@@ -66,7 +99,7 @@ public sealed class DepartmentIsolationSpec : TenantIsolationSpec
             var created = await CreateAsync(owner, UniqueCode(), parentId: null, cancellationToken);
             return new CrossTenantRequest(
                 $"{Departments}/{created.Id}",
-                new { code = created.Code, name = "改名", isEnabled = true, version = created.Version },
+                new { version = created.Version, values = new { code = created.Code, name = "改名" } },
                 Marker: created.Code);
         }),
 
@@ -79,7 +112,7 @@ public sealed class DepartmentIsolationSpec : TenantIsolationSpec
 
     private static async Task<CreatedDepartment> CreateAsync(TenantClient client, string code, Guid? parentId, CancellationToken cancellationToken)
     {
-        var record = await client.PostAsync<JsonElement>(Departments, new { code, name = "部门-" + code, parentId }, cancellationToken);
+        var record = await client.PostAsync<JsonElement>(Departments, new { values = new { code, name = "部门-" + code, parentId } }, cancellationToken);
         return new CreatedDepartment(record.GetProperty("id").GetGuid(), record.GetProperty("version").GetInt64(), code);
     }
 

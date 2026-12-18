@@ -22,6 +22,7 @@ public partial class PermissionMatrixTests(BaseDataHostFixture fixture)
     private const string Departments = "/api/basedata/departments";
     private const string Materials = "/api/basedata/materials";
 
+    private static readonly string[] _departmentWrite = ["basedata.department.view", "basedata.department.update", "basedata.department.delete"];
     private static readonly string[] _userAndDepartmentView = ["basedata.user.view", "basedata.department.view"];
     private static readonly string[] _userView = ["basedata.user.view"];
     private static readonly string[] _materialEdit = ["basedata.material.view", "basedata.material.create", "basedata.material.update"];
@@ -115,6 +116,34 @@ public partial class PermissionMatrixTests(BaseDataHostFixture fixture)
         departments!["items"]!.AsArray().Select(item => item!["code"]!.GetValue<string>()).Order(StringComparer.Ordinal).ShouldBe(["D1", "D2"]);
         using var outside = await client.GetAsync($"{Departments}/{d3}", CancellationToken);
         outside.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        // 记录接口同样受数据范围限制：列表查询、候选项、导出看不到范围外的部门，范围外的修改 / 删除按「不存在」处理
+        using var query = await client.PostAsJsonAsync(Departments + "/query", new { pageSize = 100 }, CancellationToken);
+        (await query.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["items"]!.AsArray()
+            .Select(item => item!["values"]!["code"]!.GetValue<string>()).Order(StringComparer.Ordinal).ShouldBe(["D1", "D2"]);
+        var lookup = await client.GetFromJsonAsync<JsonObject>(Departments + "/lookup", CancellationToken);
+        lookup!["total"]!.GetValue<long>().ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task DataScope_DepartmentWriteOutsideScope_IsNotFound()
+    {
+        var tenantId = await ProvisionAsync();
+        using var setup = fixture.CreateClient(tenantId);
+        var d1 = await CreateDepartmentAsync(setup, "D1");
+        var d2 = await CreateDepartmentAsync(setup, "D2");
+        var member = await CreateUserAsync(setup, "member", d1);
+        var role = await SendAsync(setup, HttpMethod.Post, Roles, new { name = "部门维护", defaultScope = "department", permissions = _departmentWrite });
+        await SetUsersAsync(setup, role, member);
+        using var client = fixture.CreateClient(tenantId, member, enforcePermissions: true);
+
+        using var update = await client.PutAsJsonAsync($"{Departments}/{d2}", new { values = new { code = "D2", name = "越权" }, version = 1 }, CancellationToken);
+        update.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        using var delete = await client.DeleteAsync($"{Departments}/{d2}", CancellationToken);
+        delete.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        using var ownUpdate = await client.GetAsync($"{Departments}/{d1}", CancellationToken);
+        ownUpdate.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -202,6 +231,7 @@ public partial class PermissionMatrixTests(BaseDataHostFixture fixture)
         "/api/auth/",
         "GET /api/kernel/business-objects", // 字段清单（只读元数据，渲染表单 / 列表 / 日志字段名都要用）；增删改字段另有 kernel.field.manage
         "/api/kernel/menus",
+        "GET /api/kernel/features", // 当前租户已开启的功能开关键，只读，前端据此显示灰度功能入口（BE-403）
         "/api/kernel/permissions/me",
         "/api/kernel/form-schemas",
         "/api/kernel/list-schemas",
@@ -212,6 +242,7 @@ public partial class PermissionMatrixTests(BaseDataHostFixture fixture)
         "/api/kernel/jobs", // 任务中心：只读写自己提交的任务，别人的任务 ID 按不存在处理（BE-301，ADR 0068 #11）
         "GET /api/kernel/print/objects/{objectCode}/templates", // 选模板：权限随对象在用例里判定（对象声明的打印权限），模板设计接口另有 kernel.print_template.manage（BE-302）
         "/api/kernel/print/render", // 打印与后台打印（render、render-jobs）：同上，打印权限由对象声明，数据范围由数据源过滤（BE-302）
+        "/api/kernel/imports", // 导入（对象清单、下载模板、上传导入）：权限随对象在用例里判定（对象声明的导入权限），数据范围与字段权限同新建（BE-303）
         "/api/kernel/approval/tasks", // 审批办理：待办必须属于当前用户，办理不看功能权限（BE-206）
         "/api/kernel/approval/instances", // 发起人 / 经手人 / 有 kernel.approval.view 者可看进度，撤回只限发起人
         "/api/basedata/material-categories/lookup",
@@ -285,21 +316,21 @@ public partial class PermissionMatrixTests(BaseDataHostFixture fixture)
 
     private static async Task<Guid> CreateUserAsync(HttpClient client, string account, params Guid[] departmentIds)
     {
-        using var response = await client.PostAsJsonAsync(Users, new { account, name = account, phone = UniquePhone(), departmentIds }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Users, new { values = new { account, name = account, phone = UniquePhone(), departmentIds } }, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
         return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
     }
 
     private static async Task<Guid> CreateDepartmentAsync(HttpClient client, string code, Guid? parentId = null)
     {
-        using var response = await client.PostAsJsonAsync(Departments, new { code, name = code, parentId, isEnabled = true }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Departments, new { values = new { code, name = code, parentId } }, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
         return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
     }
 
     private static async Task<List<string>> AccountsAsync(HttpClient client)
     {
-        var list = await client.GetFromJsonAsync<JsonObject>(Users + "?pageSize=100", CancellationToken);
+        var list = await UserTestApi.ListAsync(client, CancellationToken);
         return [.. list!["items"]!.AsArray().Select(user => user!["account"]!.GetValue<string>()).Where(account => account != "admin").Order(StringComparer.Ordinal)];
     }
 

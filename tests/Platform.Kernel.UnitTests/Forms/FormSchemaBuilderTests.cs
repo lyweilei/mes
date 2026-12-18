@@ -28,6 +28,47 @@ public class FormSchemaBuilderTests
             Custom("is_key_part", FieldType.Switch, required: true),
         ]);
 
+    [Fact]
+    public void Build_BuiltInFieldDefault_OnlyInCreateMode_AndPassesSchemaChecker()
+    {
+        var statusOptions = new[] { new FieldOption { Value = "active", Label = "启用" }, new FieldOption { Value = "disabled", Label = "停用" } };
+        var fieldSet = new ObjectFieldSet(
+            "basedata.unit",
+            "r-1",
+            [
+                new ObjectField { Key = "name", Source = FieldSource.System, Type = FieldType.Text, LabelKey = "field.basedata.unit.name" },
+                new ObjectField
+                {
+                    Key = "status", Source = FieldSource.System, Type = FieldType.Select, LabelKey = "field.basedata.unit.status", Options = statusOptions,
+                    DefaultValue = System.Text.Json.JsonSerializer.SerializeToElement("active"),
+                },
+            ]);
+
+        var create = FormSchemaBuilder.Build(fieldSet, FormMode.Create);
+
+        SchemaChecker.CheckFormSchema(create).ShouldBeEmpty();
+        create.Fields.Single(field => field.Key == "status").DefaultValue!.Value.GetString().ShouldBe("active");
+        create.Fields.Single(field => field.Key == "name").DefaultValue.ShouldBeNull();
+        FormSchemaBuilder.Build(fieldSet, FormMode.Edit).Fields.ShouldAllBe(field => field.DefaultValue == null);
+    }
+
+    [Fact]
+    public void Build_SystemReadOnlyFieldWithoutDefault_HiddenOnlyInCreateMode()
+    {
+        var fieldSet = new ObjectFieldSet(
+            "basedata.user",
+            "r-1",
+            [
+                new ObjectField { Key = "name", Source = FieldSource.System, Type = FieldType.Text, LabelKey = "field.basedata.user.name" },
+                new ObjectField { Key = "is_tenant_admin", Source = FieldSource.System, Type = FieldType.Switch, LabelKey = "field.basedata.user.is_tenant_admin", SystemReadOnly = true },
+            ]);
+
+        FormSchemaBuilder.Build(fieldSet, FormMode.Create).Fields.Single(field => field.Key == "is_tenant_admin").Hidden.ShouldBe(true);
+        FormSchemaBuilder.Build(fieldSet, FormMode.Create).Fields.Single(field => field.Key == "name").Hidden.ShouldBeNull();
+        FormSchemaBuilder.Build(fieldSet, FormMode.Edit).Fields.Single(field => field.Key == "is_tenant_admin").Hidden.ShouldBeNull();
+        FormSchemaBuilder.Build(fieldSet, FormMode.View).Fields.Single(field => field.Key == "is_tenant_admin").Hidden.ShouldBeNull();
+    }
+
     [Theory]
     [InlineData(FormMode.Create)]
     [InlineData(FormMode.Edit)]

@@ -5,7 +5,7 @@ namespace Platform.Kernel.Metadata.Domain;
 /// <summary>字段类型在数据库中的取值与 MVP 支持范围（ADR 0009）。</summary>
 internal static class FieldTypes
 {
-    /// <summary>数据库取值（<c>text</c> + CHECK，docs/standards/06 §4），全部 12 种契约类型都预留。</summary>
+    /// <summary>数据库取值（<c>text</c> + CHECK，docs/standards/06 §4），全部 13 种契约类型都预留。</summary>
     private static readonly Dictionary<FieldType, string> _storeNames = new()
     {
         [FieldType.Text] = "text",
@@ -18,6 +18,7 @@ internal static class FieldTypes
         [FieldType.MultiSelect] = "multi_select",
         [FieldType.Switch] = "switch",
         [FieldType.Reference] = "reference",
+        [FieldType.MultiReference] = "multi_reference",
         [FieldType.Attachment] = "attachment",
         [FieldType.Formula] = "formula",
     };

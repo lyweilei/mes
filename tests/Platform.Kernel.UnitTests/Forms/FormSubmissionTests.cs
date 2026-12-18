@@ -25,6 +25,21 @@ public class FormSubmissionTests
         Values("""{"code":"M-1","name":"旧名","ext":{"days":3,"grade":"old"}}""");
 
     [Fact]
+    public void Create_ReadonlyFieldWithBuiltInDefault_AcceptsOnlyTheDefault()
+    {
+        var schema = Schema(
+            Field(FieldType.Text, "name", required: true),
+            Field(FieldType.Select, "status") with { Readonly = true, Options = _options, DefaultValue = System.Text.Json.JsonSerializer.SerializeToElement("a") });
+
+        FormSubmission.Validate(schema, Values("""{"name":"x","status":"a"}""")).IsSuccess.ShouldBeTrue();
+        FormSubmission.Validate(schema, Values("""{"name":"x"}""")).IsSuccess.ShouldBeTrue();
+        FormSubmission.Validate(schema, Values("""{"name":"x","status":"old"}""")).IsFailure.ShouldBeTrue();
+
+        // 修改时只读字段仍须与原值相同，默认值不放行
+        FormSubmission.Validate(schema, Values("""{"name":"x","status":"a"}"""), Values("""{"name":"x","status":"old"}""")).IsFailure.ShouldBeTrue();
+    }
+
+    [Fact]
     public void Valid_ReturnsOk() =>
         FormSubmission.Validate(_edit, Values("""{"code":"M-1","name":"新名","enabled":true,"ext":{"days":5,"grade":"a"}}"""), _previous)
             .IsSuccess.ShouldBeTrue();

@@ -13,6 +13,8 @@ import type {
 } from '@mes/api-client'
 import { codePointLength, type FieldError, type JsonValue } from '@mes/shared'
 
+import { detailsToRequest, type DetailDraft } from './detail-draft'
+
 export const MAX_FORM_NAME_LENGTH = 50
 export const MAX_GROUP_TITLE_LENGTH = 50
 export const MAX_GROUPS = 20
@@ -52,6 +54,8 @@ export interface FormDraft {
   roleIds: string[]
   columns: number
   groups: GroupDraft[]
+  /** 明细子表的列设计；子表由业务模块声明，加载表单时与声明合并（`mergeDetails`），没有子表的对象为空 */
+  details: DetailDraft[]
   /** 修改时原样带回（乐观并发，ADR 0043 #7）；新增为 `null` */
   version: number | null
 }
@@ -68,6 +72,7 @@ export function emptyFormDraft(fieldKeys: readonly string[], groupTitle: string)
     roleIds: [],
     columns: DEFAULT_COLUMNS,
     groups: [{ code: 'basic', title: groupTitle, columns: null, fields: fieldKeys.map(placement) }],
+    details: [],
     version: null,
   }
 }
@@ -90,6 +95,8 @@ export function draftFromDefinition(dto: FormDefinitionDto): FormDraft {
         defaultValue: (item.defaultValue ?? null) as DefaultValue | null,
       })),
     })),
+    // 子表列设计依赖业务模块的声明，由调用方用 `mergeDetails(dto.details, 声明)` 补上
+    details: [],
     version: dto.version,
   }
 }
@@ -114,6 +121,7 @@ export function toRequest(draft: FormDraft): SaveFormDefinitionRequest {
         ...(item.defaultValue !== null ? { defaultValue: item.defaultValue as JsonElement } : {}),
       })),
     })),
+    details: detailsToRequest(draft.details),
   }
 }
 

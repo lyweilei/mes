@@ -116,7 +116,7 @@ public sealed class BomIsolationSpec : TenantIsolationSpec
     private static async Task<CreatedBom> CreateAsync(TenantClient owner, CancellationToken cancellationToken, bool activate = false)
     {
         var suffix = Guid.CreateVersion7().ToString("N")[^10..];
-        var unit = await owner.PostAsync<JsonElement>(Units, new { code = "U" + suffix, name = "个", scale = 0, rounding = "half_up" }, cancellationToken);
+        var unit = await owner.PostAsync<JsonElement>(Units, new { values = new { code = "U" + suffix, name = "个", scale = 0, rounding = "half_up" } }, cancellationToken);
         var uomId = unit.GetProperty("id").GetGuid();
         var parentCode = "P-" + suffix;
         var childCode = "C-" + suffix;

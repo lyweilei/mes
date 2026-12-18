@@ -242,19 +242,14 @@ public class ProcessApiTests(BaseDataHostFixture fixture)
 
     private static async Task<Guid> CreateUserAsync(HttpClient client, string account, string name, bool isEnabled = true)
     {
-        using var response = await client.PostAsJsonAsync(Users, new { account, name, phone = "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture), isEnabled }, CancellationToken);
-        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
-        return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
+        var phone = "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return (await UserTestApi.CreateAsync(client, account, name, phone, CancellationToken, isEnabled: isEnabled))["id"]!.GetValue<Guid>();
     }
 
     private static async Task SetUserEnabledAsync(HttpClient client, Guid id, bool isEnabled)
     {
-        var user = await client.GetFromJsonAsync<JsonObject>($"{Users}/{id}", CancellationToken);
-        using var response = await client.PutAsJsonAsync(
-            $"{Users}/{id}",
-            new { account = user!["account"]!.GetValue<string>(), name = user["name"]!.GetValue<string>(), phone = user["phone"]!.GetValue<string>(), isEnabled, version = user["version"]!.GetValue<long>() },
-            CancellationToken);
-        response.EnsureSuccessStatusCode();
+        var user = await UserTestApi.GetAsync(client, id, CancellationToken);
+        await UserTestApi.UpdateAsync(client, user, CancellationToken, values => values["status"] = isEnabled ? "active" : "disabled");
     }
 
     private static async Task<Guid> CreateDefectItemAsync(HttpClient client, string code, string name, string? status = null)

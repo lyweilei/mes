@@ -1,3 +1,4 @@
+using BaseData.Contracts.Departments;
 using BaseData.Contracts.MaterialCategories;
 using BaseData.Contracts.Materials;
 using BaseData.Contracts.Units;
@@ -42,5 +43,18 @@ internal sealed class MaterialDisplayResolver(BaseDataDbContext db) : IReference
             async token => await db.Materials.AsNoTracking()
                 .Where(material => ids.Contains(material.Id))
                 .ToDictionaryAsync(material => material.Id, material => material.Code + " " + material.Name, token).ConfigureAwait(false),
+            cancellationToken);
+}
+
+/// <summary>部门的显示名（引用字段的 <c>display</c>）：已停用的部门也返回名称。</summary>
+internal sealed class DepartmentDisplayResolver(BaseDataDbContext db) : IReferenceDisplayResolver
+{
+    public string ObjectCode => DepartmentObject.Code;
+
+    public Task<IReadOnlyDictionary<Guid, string>> GetDisplayAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        db.ExecuteInTransactionAsync<IReadOnlyDictionary<Guid, string>>(
+            async token => await db.Departments.AsNoTracking()
+                .Where(department => ids.Contains(department.Id))
+                .ToDictionaryAsync(department => department.Id, department => department.Name, token).ConfigureAwait(false),
             cancellationToken);
 }

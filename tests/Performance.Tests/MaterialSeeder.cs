@@ -48,7 +48,7 @@ internal static class MaterialSeeder
         {
             unitIds[u] = Guid.CreateVersion7();
             await using var insert = new NpgsqlCommand(
-                "INSERT INTO basedata.unit (id, tenant_id, code, name, scale, rounding, is_enabled, created_at, updated_at) VALUES (@id, @tenant, @code, @name, 0, 'half_up', true, @now, @now)",
+                "INSERT INTO basedata.unit (id, tenant_id, code, name, scale, rounding, status, ext, created_at, updated_at) VALUES (@id, @tenant, @code, @name, 0, 'half_up', 'active', '{}'::jsonb, @now, @now)",
                 connection);
             insert.Parameters.AddWithValue("id", unitIds[u]);
             insert.Parameters.AddWithValue("tenant", tenantId);

@@ -12,14 +12,17 @@ internal sealed class UserRepository(BaseDataDbContext db, ITenantContext tenant
     public Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken) =>
         db.ExecuteInTransactionAsync(action, cancellationToken);
 
-    public Task<AppUser?> FindAsync(Guid id, CancellationToken cancellationToken) =>
-        db.Users.Include(user => user.Departments).SingleOrDefaultAsync(user => user.Id == id, cancellationToken);
+    public Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, Func<T, bool> commitWhen, CancellationToken cancellationToken) =>
+        db.ExecuteInTransactionAsync(action, commitWhen, cancellationToken);
 
-    public Task<bool> AccountExistsAsync(string account, CancellationToken cancellationToken) =>
+    public Task<AppUser?> FindAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Users.SingleOrDefaultAsync(user => user.Id == id, cancellationToken);
+
+    public Task<bool> CodeExistsAsync(string account, CancellationToken cancellationToken) =>
         db.Users.AnyAsync(user => user.Account == account, cancellationToken);
 
     public Task<int> CountEnabledAsync(CancellationToken cancellationToken) =>
-        db.Users.CountAsync(user => user.IsEnabled, cancellationToken);
+        db.Users.CountAsync(user => user.Status == UserStatuses.Active, cancellationToken);
 
     public async Task LockQuotaAsync(CancellationToken cancellationToken)
     {
@@ -29,7 +32,7 @@ internal sealed class UserRepository(BaseDataDbContext db, ITenantContext tenant
 
     public async Task<(IReadOnlyList<UserLookupRef> Items, long Total)> LookupAsync(string? keyword, int page, int pageSize, CancellationToken cancellationToken)
     {
-        var query = db.Users.AsNoTracking().Where(user => user.IsEnabled);
+        var query = db.Users.AsNoTracking().Where(user => user.Status == UserStatuses.Active);
         if (LikePattern.For(keyword) is { } pattern)
         {
             query = query.Where(user =>
@@ -50,69 +53,38 @@ internal sealed class UserRepository(BaseDataDbContext db, ITenantContext tenant
     public async Task<Guid?> FindTenantAdminIdAsync(CancellationToken cancellationToken) =>
         await db.Users.AsNoTracking().Where(user => user.IsTenantAdmin).Select(user => (Guid?)user.Id).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
 
-    public async Task<(IReadOnlyList<AppUser> Items, int Total)> QueryAsync(UserListQuery query, Platform.Kernel.Permissions.DataScope scope, Guid? currentUserId, CancellationToken cancellationToken)
+    public async Task<IReadOnlySet<Guid>> FindUserIdsInDepartmentsAsync(IReadOnlyCollection<Guid> departmentIds, CancellationToken cancellationToken)
     {
-        var users = db.Users.AsNoTracking();
-        if (!scope.All)
-        {
-            // 数据范围：范围含「本人」则含自己；其余按所属部门（ID 集合参数化传入，不拼接 SQL）
-            var departmentIds = scope.DepartmentIds.ToList();
-            var includeSelf = scope.Self;
-            users = users.Where(user =>
-                (includeSelf && user.Id == currentUserId)
-                || user.Departments.Any(item => departmentIds.Contains(item.DepartmentId)));
-        }
-
-        if (!string.IsNullOrWhiteSpace(query.Keyword))
-        {
-            var pattern = $"%{EscapeLike(query.Keyword.Trim())}%";
-            users = users.Where(user =>
-                EF.Functions.ILike(user.Account, pattern, "\\")
-                || EF.Functions.ILike(user.Name, pattern, "\\")
-                || EF.Functions.ILike(user.Phone, pattern, "\\"));
-        }
-
-        if (query.DepartmentId is { } departmentId)
-        {
-            users = users.Where(user => user.Departments.Any(item => item.DepartmentId == departmentId));
-        }
-
-        if (query.IsEnabled is { } isEnabled)
-        {
-            users = users.Where(user => user.IsEnabled == isEnabled);
-        }
-
-        var total = await users.CountAsync(cancellationToken).ConfigureAwait(false);
-        var items = await users
-            .Include(user => user.Departments)
-            .OrderBy(user => user.Account)
-            .Skip((query.Page - 1) * query.PageSize)
-            .Take(query.PageSize)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
-        return (items, total);
+        var ids = departmentIds.ToArray();
+        return (await db.Users.AsNoTracking()
+            .Where(user => user.DepartmentIds.Any(id => ids.Contains(id)))
+            .Select(user => user.Id)
+            .ToListAsync(cancellationToken).ConfigureAwait(false)).ToHashSet();
     }
 
     public async Task<IReadOnlyList<DepartmentRef>> FindDepartmentsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
         await db.Departments.AsNoTracking()
             .Where(department => ids.Contains(department.Id))
-            .Select(department => new DepartmentRef(department.Id, department.Name, department.IsEnabled))
+            .Select(department => new DepartmentRef(department.Id, department.Name, department.Status == Domain.Departments.DepartmentStatuses.Active))
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
+    public async Task<int> LockDepartmentsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        var array = ids.ToArray();
+        return (await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM basedata.department WHERE id = ANY({array}) ORDER BY id FOR SHARE").ToListAsync(cancellationToken).ConfigureAwait(false)).Count;
+    }
+
     public void Add(AppUser user) => db.Users.Add(user);
+
+    public void DiscardPending() => db.ChangeTracker.Clear();
+
+    public void Remove(AppUser user) => db.Users.Remove(user);
 
     public void ExpectVersion(AppUser user, long version) => db.ExpectVersion(user, version);
 
     public async Task SaveChangesAsync(CancellationToken cancellationToken)
     {
-        // 关联行的键由代码赋值（非库生成），经导航加入已跟踪用户时 EF 会判为 Modified：库里没有这行，必须当作新增
-        db.ChangeTracker.DetectChanges();
-        foreach (var entry in db.ChangeTracker.Entries<AppUserDepartment>().Where(entry => entry.State == EntityState.Modified))
-        {
-            entry.State = EntityState.Added;
-        }
-
         try
         {
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -133,16 +105,5 @@ internal sealed class UserRepository(BaseDataDbContext db, ITenantContext tenant
         {
             throw new TenantAdminDuplicatedException(exception);
         }
-        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
-        {
-            SqlState: PostgresErrorCodes.ForeignKeyViolation,
-            ConstraintName: BaseDataDbContext.UserDepartmentForeignKey,
-        })
-        {
-            throw new UserRelationViolatedException(exception);
-        }
     }
-
-    private static string EscapeLike(string value) =>
-        value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
 }

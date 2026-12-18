@@ -25,6 +25,9 @@ public static class KernelMenus
     /// <summary>打印模板设计，需 <c>kernel.print_template.manage</c>。</summary>
     public const string PrintTemplate = "kernel.print_template";
 
+    /// <summary>租户全量数据导出（F-O06），需 <c>kernel.tenant_export.manage</c>。</summary>
+    public const string TenantExport = "kernel.tenant_export";
+
     public const string Audit = "kernel.audit";
 
     public const string Field = "kernel.field";
@@ -45,5 +48,6 @@ public static class KernelMenus
         new(Field, Root, "/kernel/field", KernelPermissions.FieldManage, 40),
         new(Form, Root, "/kernel/form", KernelPermissions.FormManage, 50),
         new(PrintTemplate, Root, "/kernel/print-template", KernelPermissions.PrintTemplateManage, 60),
+        new(TenantExport, Root, "/kernel/tenant-export", KernelPermissions.TenantExportManage, 70),
     ];
 }

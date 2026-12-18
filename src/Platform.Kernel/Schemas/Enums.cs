@@ -62,6 +62,10 @@ public enum FieldType
     [JsonStringEnumMemberName("reference")]
     Reference,
 
+    /// <summary>引用其他业务对象（多个），值为被引用记录的 UUID 数组（不重复）；只开放给预置字段。</summary>
+    [JsonStringEnumMemberName("multiReference")]
+    MultiReference,
+
     /// <summary>附件，值为附件 UUID 数组。</summary>
     [JsonStringEnumMemberName("attachment")]
     Attachment,

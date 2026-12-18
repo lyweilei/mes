@@ -52,7 +52,7 @@ public class AttachmentApiTests(BaseDataHostFixture fixture)
         big.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
         (await big.Content.ReadAsStringAsync(CancellationToken)).ShouldContain("kernel.attachment.too_large");
 
-        using var unknown = await client.PostAsJsonAsync(Uploads, new { objectCode = "basedata.unit", fileName = "a.pdf", size = 10 }, CancellationToken);
+        using var unknown = await client.PostAsJsonAsync(Uploads, new { objectCode = "basedata.routing", fileName = "a.pdf", size = 10 }, CancellationToken);
         unknown.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 

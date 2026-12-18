@@ -1,5 +1,8 @@
 export {
   createAuthSession,
+  OPS_AUTH_ENDPOINTS,
+  TENANT_AUTH_ENDPOINTS,
+  type AuthEndpoints,
   DEVICE_ID_HEADER,
   REFRESH_SKEW_MS,
   REQUEST_ID_HEADER,

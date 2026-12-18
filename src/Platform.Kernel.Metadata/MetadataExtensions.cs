@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Platform.Kernel.ConfigPackages;
 using Platform.Kernel.Data;
 using Platform.Kernel.Metadata.Forms;
 using Platform.Kernel.Metadata.Lists;
@@ -35,6 +36,9 @@ public static class MetadataExtensions
         services.TryAddScoped<FieldDefinitionService>();
         services.TryAddScoped<Views.ListViewService>();
         services.TryAddScoped<FormDefinitionService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IConfigPackageSection, FieldConfigSection>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IConfigPackageSection, FormConfigSection>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IConfigPackageSection, ViewConfigSection>());
         services.TryAddScoped<Platform.Kernel.Forms.IFormLayoutProvider>(provider => provider.GetRequiredService<FormDefinitionService>());
         services.TryAddScoped<IObjectFieldProvider>(provider => provider.GetRequiredService<FieldDefinitionService>());
         // 没有装配权限内核（AddKernelPermissions 会替换它）时字段不受限
@@ -61,6 +65,16 @@ public static class MetadataExtensions
         group.MapListViews();
         group.MapFormDefinitions();
         group.MapMenus();
+
+        group.MapGet("/features", async (ITenantContext tenant, ITenantFeatures features, CancellationToken cancellationToken) =>
+                Results.Ok(tenant.TenantId is { } tenantId
+                    ? (await features.GetEnabledAsync(tenantId, cancellationToken).ConfigureAwait(false)).Order(StringComparer.Ordinal).ToList()
+                    : []))
+            .RequireAuthorization()
+            .WithName("ListEnabledFeatures")
+            .WithSummary("当前租户已开启的功能开关（BE-403）")
+            .Produces<List<string>>()
+            .ExemptFromTenantIsolation("只返回当前令牌所属租户的开关键，由租户上下文决定，不接收租户参数");
 
         group.MapGet("/business-objects", (IBusinessObjectRegistry registry) =>
                 Results.Ok(registry.All.Select(item => new BusinessObjectDto(item.Code)).ToList()))

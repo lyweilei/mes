@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { isProblemDetails, type ProblemDetails } from '@mes/api-client'
+import { useCountdown } from '@mes/shared'
 import type { FormInstance, FormItemRule, FormRules, InputInstance } from 'element-plus'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -9,7 +10,6 @@ import { useApi } from '@/platform/api/api-clients'
 import { safeRedirect } from '@/router/auth-guard'
 
 import { useAuthSession } from './auth-context'
-import { useCountdown } from './useCountdown'
 
 /** 中国大陆手机号（与后端 PhoneNumber 一致）与 6 位数字验证码（PRD F-A01） */
 const PHONE_PATTERN = /^1\d{10}$/

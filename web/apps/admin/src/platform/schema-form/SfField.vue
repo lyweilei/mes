@@ -9,6 +9,7 @@ import AttachmentUploader from '@/platform/attachments/AttachmentUploader.vue'
 import { REFERENCE_LOOKUP } from '@/platform/schema-table/types'
 
 import SfFieldControl from './SfFieldControl.vue'
+import SfMultiReferenceSelect from './SfMultiReferenceSelect.vue'
 import SfReferenceSelect from './SfReferenceSelect.vue'
 
 /** 表单中的一个字段：标签、必填标记、控件或只读文本、帮助提示、错误 */
@@ -45,6 +46,22 @@ const editableReference = computed(
     !props.field.readonly &&
     props.field.type === 'reference',
 )
+const editableMultiReference = computed(
+  () =>
+    lookup !== undefined &&
+    !props.readonly &&
+    !props.field.readonly &&
+    props.field.type === 'multiReference',
+)
+const multiReferenceIds = computed(() =>
+  Array.isArray(props.modelValue)
+    ? props.modelValue.filter((item): item is string => typeof item === 'string')
+    : [],
+)
+const multiReferenceLabels = computed(() => {
+  const names = props.display?.[props.field.key]
+  return Array.isArray(names) ? names : []
+})
 /** 刚选定的候选项标签：搜索结果里不再含它时，仍显示用户选的而不是记录原有的显示文本 */
 const pickedLabel = ref<{ id: string; label: string } | null>(null)
 const referenceLabel = computed(() => {
@@ -102,6 +119,14 @@ const shown = computed(() =>
       :label="referenceLabel"
       @update:model-value="(value) => emit('update:modelValue', value)"
       @pick="(item) => (pickedLabel = item)"
+      @change="emit('change')"
+    />
+    <SfMultiReferenceSelect
+      v-else-if="editableMultiReference"
+      :field="field"
+      :model-value="multiReferenceIds"
+      :labels="multiReferenceLabels"
+      @update:model-value="(value) => emit('update:modelValue', value)"
       @change="emit('change')"
     />
     <SfFieldControl

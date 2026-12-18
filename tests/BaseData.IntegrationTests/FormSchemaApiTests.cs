@@ -35,7 +35,7 @@ public class FormSchemaApiTests(BaseDataHostFixture fixture)
 
         var code = schema.Fields[0];
         code.LabelKey.ShouldBe("field.basedata.material.code");
-        code.Required.ShouldBeNull(); // 编码是否必填取决于编码规则，由服务判定
+        code.Required.ShouldBe(true); // 默认编码方式是手工输入：新建表单上编码必填
         code.Readonly.ShouldBeNull();
         code.Rules!.MaxLength.ShouldBe(50);
 
@@ -76,6 +76,34 @@ public class FormSchemaApiTests(BaseDataHostFixture fixture)
         var after = await client.GetFromJsonAsync<FormSchema>(MaterialForm + "?mode=edit", SchemaJson.Options, CancellationToken);
         after!.Revision.ShouldNotBe(before!.Revision);
         after.Fields.Select(field => field.Key).ShouldContain("ext.batch_no");
+    }
+
+    private static readonly object[] _prefixSerial = [new { kind = "prefix", text = "BM" }, new { kind = "serial", length = 3 }];
+
+    private static async Task<bool?> CodeRequiredAsync(HttpClient client, string objectCode, string mode)
+    {
+        var json = await client.GetStringAsync(new Uri($"/api/kernel/form-schemas/{objectCode}?mode={mode}", UriKind.Relative), CancellationToken);
+        return JsonSerializer.Deserialize<FormSchema>(json, SchemaJson.Options)!.Fields.Single(field => field.Key == "code").Required;
+    }
+
+    [Fact]
+    public async Task Get_CreateForm_MarksCodeRequiredOnlyWhenNumberingIsManual()
+    {
+        using var client = fixture.CreateClient(Guid.CreateVersion7());
+        const string Department = "basedata.department";
+
+        (await CodeRequiredAsync(client, Department, "create")).ShouldBe(true);
+        (await CodeRequiredAsync(client, Department, "edit")).ShouldBeNull();
+
+        long? version = null;
+        foreach (var mode in new[] { "auto", "auto_editable" })
+        {
+            using var response = await client.PutAsJsonAsync($"/api/kernel/numbering/objects/{Department}/rule", new { mode, segments = _prefixSerial, version }, CancellationToken);
+            response.EnsureSuccessStatusCode();
+            version = (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["version"]!.GetValue<long>();
+            (await CodeRequiredAsync(client, Department, "create")).ShouldBeNull();
+            (await CodeRequiredAsync(client, Department, "edit")).ShouldBeNull();
+        }
     }
 
     [Fact]

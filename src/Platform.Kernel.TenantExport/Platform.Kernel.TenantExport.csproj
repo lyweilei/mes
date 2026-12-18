@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 租户数据导出（BE-407，PRD F-O06）：全量业务数据（CSV）+ 附件异步打包为 zip，二次验证，记操作日志 -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Dapper" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Platform.Kernel\Platform.Kernel.csproj" />
+    <ProjectReference Include="..\Platform.Kernel.Data\Platform.Kernel.Data.csproj" />
+    <ProjectReference Include="..\Platform.Kernel.Web\Platform.Kernel.Web.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Platform.Kernel.TenantExport.UnitTests" />
+  </ItemGroup>
+</Project>

@@ -54,7 +54,7 @@ function setup(startedItems: ApprovalInstanceSummaryDto[] = [started]) {
       getUserNames: vi.fn((ids: string[]) =>
         Promise.resolve({ items: ids.map((id) => ({ id, name: `用户${id}` })) }),
       ),
-      listUsers: vi.fn(() => Promise.reject(new Error('403：转交不应再依赖用户查看权限'))),
+      queryUsers: vi.fn(() => Promise.reject(new Error('403：转交不应再依赖用户查看权限'))),
       lookupUsers: vi.fn(() =>
         Promise.resolve({
           items: [
@@ -142,7 +142,7 @@ describe('ApprovalCenterPage', () => {
     await wrapper.find('[data-action="transfer"]').trigger('click')
     await flushPromises()
     expect(ctx.api.basedata.lookupUsers).toHaveBeenCalledWith(undefined, 1, 50)
-    expect(ctx.api.basedata.listUsers).not.toHaveBeenCalled()
+    expect(ctx.api.basedata.queryUsers).not.toHaveBeenCalled()
 
     const select = document.body.querySelector<HTMLElement>('.approval-action__select')!
     select.querySelector<HTMLElement>('.el-select__wrapper')!.click()

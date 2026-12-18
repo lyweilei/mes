@@ -35,6 +35,8 @@ internal sealed class DefectItemRepository(BaseDataDbContext db) : IDefectItemRe
 
     public void Add(DefectItem item) => db.DefectItems.Add(item);
 
+    public void DiscardPending() => db.ChangeTracker.Clear();
+
     public void Remove(DefectItem item) => db.DefectItems.Remove(item);
 
     public void ExpectVersion(DefectItem item, long version) => db.ExpectVersion(item, version);

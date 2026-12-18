@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Platform.Kernel;
 using Platform.Kernel.Approval;
 using Platform.Kernel.Data;
+using Platform.Kernel.Importing;
 using Platform.Kernel.Jobs;
 using Platform.Kernel.Messaging;
 using Platform.Kernel.Modularity;
@@ -52,6 +53,9 @@ public sealed class ProbeModule : IAppModule
     /// <summary>探针打印对象，供打印（BE-302）的跨租户用例使用。</summary>
     public IEnumerable<PrintObjectDefinition> PrintObjects => [new PrintObjectDefinition(ItemObjectCode) { Details = [new PrintDetailDefinition("lines")] }];
 
+    /// <summary>探针导入对象，供导入（BE-303）的跨租户用例使用。</summary>
+    public IEnumerable<ImportObjectDefinition> ImportObjects => [new ImportObjectDefinition(ItemObjectCode) { KeyField = "name" }];
+
     /// <summary>探针通知事件，供通知规则（BE-204）的用例触发。</summary>
     public IEnumerable<NotificationEventDefinition> NotificationEvents =>
     [
@@ -70,6 +74,7 @@ public sealed class ProbeModule : IAppModule
         services.AddScoped<LeakyProbeReader>();
         services.AddJobHandler<ProbeEchoJob>();
         services.AddPrintDataSource<ProbePrintDataSource>();
+        services.AddImportHandler<ProbeImportHandler>();
     }
 
     public void RegisterEndpoints(IEndpointRouteBuilder endpoints)
@@ -328,5 +333,51 @@ public sealed class ProbeEchoJob(ITenantContext tenant) : IJobHandler
         using var content = new MemoryStream("probe"u8.ToArray());
         await context.SaveResultFileAsync("probe.txt", "text/plain", content, cancellationToken);
         context.SetResult("{\"tenant\":\"" + tenantId + "\"}");
+    }
+}
+
+/// <summary>探针导入处理器：名称在本租户内不能重复；落库直接写探针表。</summary>
+public sealed class ProbeImportHandler(ProbeDbContext db) : IImportHandler
+{
+    public static readonly ErrorCode NameDuplicate = new("probe.item.name_duplicate", ErrorKind.BusinessRule);
+
+    public string ObjectCode => ProbeModule.ItemObjectCode;
+
+    public Task<BuildingBlocks.Errors.Result> ValidateAsync(ImportRecord record, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        var name = record.Values["name"].GetString()!;
+        return db.ExecuteInTransactionAsync(
+            async token => await db.Items.AnyAsync(item => item.Name == name, token)
+                ? BuildingBlocks.Errors.Result.Fail(new AppError(NameDuplicate))
+                : BuildingBlocks.Errors.Result.Ok(),
+            cancellationToken);
+    }
+
+    public Task<BuildingBlocks.Errors.Result> SaveAsync(ImportRecord record, CancellationToken cancellationToken) =>
+        SaveAllAsync([record], cancellationToken);
+
+    public Task<BuildingBlocks.Errors.Result> SaveAllAsync(IReadOnlyList<ImportRecord> records, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+        return db.ExecuteInTransactionAsync(
+            async token =>
+            {
+                foreach (var record in records)
+                {
+                    var name = record.Values["name"].GetString()!;
+                    if (await db.Items.AnyAsync(item => item.Name == name, token))
+                    {
+                        return BuildingBlocks.Errors.Result.Fail(new AppError(NameDuplicate));
+                    }
+
+                    db.Items.Add(new ProbeItem { Name = name });
+                    await db.SaveChangesAsync(token);
+                }
+
+                return BuildingBlocks.Errors.Result.Ok();
+            },
+            result => result.IsSuccess,
+            cancellationToken);
     }
 }

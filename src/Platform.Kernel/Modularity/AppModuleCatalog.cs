@@ -100,6 +100,8 @@ public sealed partial class AppModuleCatalog
             errors.AddRange(module.PrintObjects
                 .SelectMany(item => item.Details.GroupBy(detail => detail.Key, StringComparer.Ordinal).Where(group => group.Count() > 1)
                     .Select(group => $"模块 '{module.Code}' 的打印对象 '{item.ObjectCode}' 的明细表 '{group.Key}' 重复声明。")));
+            errors.AddRange(CheckCodes(module, "导入对象", module.ImportObjects.Select(item => item.ObjectCode), prefix));
+            errors.AddRange(module.ImportObjects.SelectMany(item => CheckImportObject(module, item, permissionCodes)));
             errors.AddRange(CheckCodes(module, "状态机对象", module.StateMachines.Select(machine => machine.ObjectCode), prefix));
             errors.AddRange(module.StateMachines.SelectMany(machine => CheckStateMachine(module, machine, permissionCodes)));
             var menuCodes = module.Menus.Select(menu => menu.Code).ToHashSet(StringComparer.Ordinal);
@@ -168,12 +170,13 @@ public sealed partial class AppModuleCatalog
                 yield return $"{name} 的预置字段 '{field.Key}' 的类型 {field.Type} 暂不支持（BE-110）。";
             }
 
-            if (field.Type == Schemas.FieldType.Reference && field.Reference is null)
+            var isReferenceType = field.Type is Schemas.FieldType.Reference or Schemas.FieldType.MultiReference;
+            if (isReferenceType && field.Reference is null)
             {
                 yield return $"{name} 的预置字段 '{field.Key}' 是引用类型，必须声明引用配置（被引用对象与候选项接口）。";
             }
 
-            if (field.Type != Schemas.FieldType.Reference && field.Reference is not null)
+            if (!isReferenceType && field.Reference is not null)
             {
                 yield return $"{name} 的预置字段 '{field.Key}' 不是引用类型，不能声明引用配置。";
             }
@@ -223,6 +226,35 @@ public sealed partial class AppModuleCatalog
         if (row.CustomFieldsEnabled)
         {
             yield return $"{name} 的选择器子表 '{detail.Key}' 的行对象 '{row.Code}' 不能开放自定义字段（CustomFieldsEnabled = false）。";
+        }
+    }
+
+    /// <summary>导入对象声明：须是本模块登记的业务对象，权限项已声明；关联键是预置字段，有明细时必须声明。</summary>
+    private static IEnumerable<string> CheckImportObject(IAppModule module, Importing.ImportObjectDefinition item, HashSet<string> permissionCodes)
+    {
+        var name = $"模块 '{module.Code}' 的导入对象 '{item.ObjectCode}'";
+        var businessObject = module.BusinessObjects.FirstOrDefault(candidate => candidate.Code == item.ObjectCode);
+        if (businessObject is null)
+        {
+            yield return $"{name} 必须是本模块登记的业务对象。";
+            yield break;
+        }
+
+        if (item.ImportPermission is not null && !permissionCodes.Contains(item.ImportPermission))
+        {
+            yield return $"{name} 使用了未声明的权限项 '{item.ImportPermission}'。";
+        }
+
+        if (item.KeyField is null)
+        {
+            if ((businessObject.Details ?? []).Count > 0)
+            {
+                yield return $"{name} 有明细子表，必须声明关联键字段（KeyField）。";
+            }
+        }
+        else if (!(businessObject.SystemFields ?? []).Any(field => field.Key == item.KeyField))
+        {
+            yield return $"{name} 的关联键 '{item.KeyField}' 不是预置字段。";
         }
     }
 

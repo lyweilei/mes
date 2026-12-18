@@ -97,3 +97,21 @@ describe('输入转换', () => {
     expect(valueToInput('x')).toBe('x')
   })
 })
+
+describe('多值引用', () => {
+  const field = base({
+    type: 'multiReference',
+    reference: { objectCode: 'basedata.department', lookupUrl: '/api/basedata/departments/lookup' },
+  })
+
+  it('显示 display 里的名称数组，没有时为空数组', () => {
+    expect(
+      formatFieldValue(field, ['a', 'b'], { ...context, display: { f: ['装配', '总装'] } }),
+    ).toEqual(['装配', '总装'])
+    expect(formatFieldValue(field, ['a'], context)).toEqual([])
+  })
+
+  it('是已知类型', () => {
+    expect(isKnownType('multiReference')).toBe(true)
+  })
+})

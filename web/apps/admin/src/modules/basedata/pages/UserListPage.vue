@@ -1,39 +1,29 @@
 <script setup lang="ts">
-// 用户管理（FE-103）：列表筛选、新增 / 修改、启用 / 停用、换绑手机号（UserPhoneChangeDialog）、已用 / 购买。
-// 用户是带类型的 DTO 接口（ADR 0026 #2），故为手写页；用户不能删除，只能停用。
-import type { DepartmentDto, UserDto, UserQuotaDto } from '@mes/api-client'
-import { computed, ref, shallowRef } from 'vue'
+// 用户管理（FE-103 / ADR 0087）：用户是 Schema 记录，列表 / 筛选 / 新增 / 修改由通用记录页渲染；
+// 本页只补三件事：已用 / 购买数（满额禁用新增）、换绑手机号、启用 / 停用。用户不能删除，只能停用。
+import type { UserQuotaDto } from '@mes/api-client'
+import type { RecordData } from '@mes/shared'
+import { computed, ref, shallowRef, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useApi } from '@/platform/api/api-clients'
 import { notifyError } from '@/platform/api/errors'
+import ImportButton from '@/platform/import-wizard/ImportButton.vue'
+import RecordListPage from '@/platform/record-page/RecordListPage.vue'
 
-import UserFormDialog from '../components/UserFormDialog.vue'
-import UserPhoneChangeDialog from '../components/UserPhoneChangeDialog.vue'
-import { buildDepartmentTree } from './department-tree'
-import { toggleUser } from './user-toggle'
-
-const PAGE_SIZE = 20
+import UserPhoneChangeDialog, {
+  type PhoneChangeTarget,
+} from '../components/UserPhoneChangeDialog.vue'
+import { userPage } from './record-pages'
+import { isUserEnabled, toggleUser } from './user-toggle'
 
 const { t } = useI18n()
 const api = useApi()
+const list = useTemplateRef<InstanceType<typeof RecordListPage>>('list')
 
-const users = shallowRef<UserDto[]>([])
-const total = ref(0)
-const page = ref(1)
-const departments = shallowRef<DepartmentDto[]>([])
 const quota = ref<UserQuotaDto | null>(null)
-const keyword = ref('')
-const departmentId = ref<string | null>(null)
-const status = ref<'all' | 'enabled' | 'disabled'>('all')
-const loading = ref(false)
-const failed = ref(false)
-const dialogOpen = ref(false)
-const editing = shallowRef<UserDto | null>(null)
 const phoneDialogOpen = ref(false)
-const phoneUser = shallowRef<UserDto | null>(null)
-const departmentNames = computed(() => new Map(departments.value.map((d) => [d.id, d.name])))
-const departmentTree = computed(() => buildDepartmentTree(departments.value))
+const phoneUser = shallowRef<PhoneChangeTarget | null>(null)
 const quotaText = computed(() =>
   quota.value === null
     ? ''
@@ -43,259 +33,90 @@ const quotaText = computed(() =>
 )
 const quotaFull = computed(() => quota.value !== null && !quota.value.canAdd)
 
-const asUser = (row: unknown): UserDto => row as UserDto
-const departmentText = (user: UserDto): string =>
-  user.departmentIds
-    .map((id) => departmentNames.value.get(id) ?? '')
-    .filter(Boolean)
-    .join('、')
-
-/** 只采用最后一次加载的结果（连续筛选时旧响应可能后到） */
-let sequence = 0
-
-async function loadUsers(): Promise<void> {
-  const current = ++sequence
-  loading.value = true
-  failed.value = false
+async function loadQuota(): Promise<void> {
   try {
-    const [list, usage] = await Promise.all([
-      api.basedata.listUsers(
-        keyword.value.trim() || undefined,
-        departmentId.value ?? undefined,
-        status.value === 'all' ? undefined : status.value === 'enabled',
-        page.value,
-        PAGE_SIZE,
-      ),
-      api.basedata.getUserQuota(),
-    ])
-    if (current === sequence) {
-      users.value = list.items
-      total.value = list.total
-      quota.value = usage
-    }
+    quota.value = await api.basedata.getUserQuota()
   } catch (error) {
-    if (current === sequence) {
-      failed.value = true
-      notifyError(error, t)
-    }
-  } finally {
-    if (current === sequence) {
-      loading.value = false
-    }
-  }
-}
-
-async function init(): Promise<void> {
-  try {
-    departments.value = (await api.basedata.listDepartments()).items
-  } catch (error) {
-    // 部门只用于筛选与显示名，失败不阻塞用户列表
+    // 已用 / 购买只是提示，失败不阻塞用户列表
     notifyError(error, t)
   }
-  await loadUsers()
 }
 
-function search(): void {
-  page.value = 1
-  void loadUsers()
+async function refresh(): Promise<void> {
+  await Promise.all([list.value?.reload(), loadQuota()])
 }
 
-function changePage(next: number): void {
-  page.value = next
-  void loadUsers()
+/** 列表行不带版本号：打开前重新读取最新资料，换绑才能带回 version（与启用 / 停用一致） */
+async function openChangePhone(user: RecordData): Promise<void> {
+  try {
+    const current = await api.basedata.getUser(user.id)
+    phoneUser.value = {
+      id: current.id,
+      phone: String(current.values.phone ?? ''),
+      version: current.version ?? null,
+    }
+    phoneDialogOpen.value = true
+  } catch (error) {
+    notifyError(error, t)
+  }
 }
 
-function openCreate(): void {
-  editing.value = null
-  dialogOpen.value = true
-}
+/** 启用 / 停用见 user-toggle.ts；结束后重新加载列表与已用数 */
+const toggle = (user: RecordData): Promise<void> => toggleUser(api, t, user, refresh)
 
-function openEdit(user: UserDto): void {
-  editing.value = user
-  dialogOpen.value = true
-}
-
-function openChangePhone(user: UserDto): void {
-  phoneUser.value = user
-  phoneDialogOpen.value = true
-}
-
-/** 启用 / 停用见 user-toggle.ts；结束后重新加载 */
-const toggle = (user: UserDto): Promise<void> => toggleUser(api, t, user, loadUsers)
-
-void init()
+void loadQuota()
 </script>
 
 <template>
-  <el-card :header="t('ui.basedata.user.title')">
-    <div class="user-list__toolbar">
-      <el-input
-        v-model="keyword"
-        class="user-list__search"
-        clearable
-        :placeholder="t('ui.basedata.user.search_placeholder')"
-        @keyup.enter="search"
-        @clear="search"
+  <RecordListPage ref="list" :config="userPage" :create-disabled="quotaFull" @saved="loadQuota">
+    <template #toolbar>
+      <ImportButton
+        v-permission="'basedata.user.create'"
+        :object-code="userPage.objectCode"
+        @imported="refresh"
       />
-      <el-tree-select
-        v-model="departmentId"
-        class="user-list__department"
-        :data="departmentTree"
-        node-key="id"
-        :props="{ label: 'name', children: 'children' }"
-        check-strictly
-        clearable
-        default-expand-all
-        :placeholder="t('ui.basedata.user.filter_department')"
-        @change="search"
-      />
-      <el-select v-model="status" class="user-list__status" @change="search">
-        <el-option value="all" :label="t('ui.basedata.user.status.all')" />
-        <el-option value="enabled" :label="t('ui.basedata.user.status.enabled')" />
-        <el-option value="disabled" :label="t('ui.basedata.user.status.disabled')" />
-      </el-select>
-      <el-button @click="search">{{ t('common.action.search') }}</el-button>
-      <span class="user-list__spacer" />
       <el-tag v-if="quota" class="user-list__quota" :type="quotaFull ? 'danger' : 'info'">
         {{ quotaText }}
       </el-tag>
-      <el-tooltip :disabled="!quotaFull" :content="t('ui.basedata.user.quota_full')">
-        <span>
-          <el-button
-            v-permission="'basedata.user.create'"
-            type="primary"
-            :disabled="quotaFull"
-            @click="openCreate"
-          >
-            {{ t('common.action.create') }}
-          </el-button>
-        </span>
-      </el-tooltip>
-    </div>
-    <el-result v-if="failed" icon="error" :title="t('ui.basedata.user.load_failed')">
-      <template #extra>
-        <el-button type="primary" @click="loadUsers">{{ t('common.action.retry') }}</el-button>
-      </template>
-    </el-result>
-    <template v-else>
-      <el-table
-        v-loading="loading"
-        :data="users"
-        row-key="id"
-        :empty-text="t('common.state.empty')"
-      >
-        <el-table-column :label="t('ui.basedata.user.column.account')" prop="account" width="140" />
-        <el-table-column :label="t('ui.basedata.user.column.name')" min-width="140">
-          <template #default="{ row }">
-            {{ asUser(row).name }}
-            <el-tag v-if="asUser(row).isTenantAdmin" size="small" class="user-list__admin">
-              {{ t('ui.basedata.user.tenant_admin') }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column :label="t('ui.basedata.user.column.phone')" prop="phone" width="140" />
-        <el-table-column :label="t('ui.basedata.user.column.departments')" min-width="180">
-          <template #default="{ row }">{{ departmentText(asUser(row)) }}</template>
-        </el-table-column>
-        <el-table-column :label="t('ui.basedata.user.column.status')" width="90">
-          <template #default="{ row }">
-            <el-tag :type="row.isEnabled ? 'success' : 'info'" size="small">
-              {{
-                t(
-                  row.isEnabled
-                    ? 'ui.basedata.user.status.enabled'
-                    : 'ui.basedata.user.status.disabled',
-                )
-              }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column :label="t('common.label.actions')" width="240" fixed="right">
-          <template #default="{ row }">
-            <el-button
-              v-permission="'basedata.user.update'"
-              link
-              type="primary"
-              @click="openEdit(asUser(row))"
-            >
-              {{ t('common.action.edit') }}
-            </el-button>
-            <el-button
-              v-permission="'basedata.user.update'"
-              link
-              type="primary"
-              @click="openChangePhone(asUser(row))"
-            >
-              {{ t('ui.basedata.user.action.change_phone') }}
-            </el-button>
-            <el-button
-              v-if="!asUser(row).isTenantAdmin"
-              v-permission="'basedata.user.update'"
-              link
-              :type="row.isEnabled ? 'danger' : 'primary'"
-              @click="toggle(asUser(row))"
-            >
-              {{
-                t(
-                  row.isEnabled
-                    ? 'ui.basedata.user.action.disable'
-                    : 'ui.basedata.user.action.enable',
-                )
-              }}
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-      <el-pagination
-        class="user-list__pager"
-        layout="total, prev, pager, next"
-        :total="total"
-        :page-size="PAGE_SIZE"
-        :current-page="page"
-        @current-change="changePage"
-      />
+      <el-text v-if="quotaFull" type="danger" class="user-list__quota-full">
+        {{ t('ui.basedata.user.quota_full') }}
+      </el-text>
     </template>
-    <UserFormDialog
-      v-model:open="dialogOpen"
-      :departments="departments"
-      :user="editing"
-      @saved="loadUsers"
-    />
-    <UserPhoneChangeDialog v-model:open="phoneDialogOpen" :user="phoneUser" @changed="loadUsers" />
-  </el-card>
+    <template #rowActions="{ row }">
+      <el-button
+        v-permission="'basedata.user.update'"
+        link
+        type="primary"
+        @click="openChangePhone(row as RecordData)"
+      >
+        {{ t('ui.basedata.user.action.change_phone') }}
+      </el-button>
+      <el-button
+        v-if="!(row as RecordData).values.isTenantAdmin"
+        v-permission="'basedata.user.update'"
+        link
+        :type="isUserEnabled(row as RecordData) ? 'danger' : 'primary'"
+        @click="toggle(row as RecordData)"
+      >
+        {{
+          t(
+            isUserEnabled(row as RecordData)
+              ? 'ui.basedata.user.action.disable'
+              : 'ui.basedata.user.action.enable',
+          )
+        }}
+      </el-button>
+    </template>
+  </RecordListPage>
+  <UserPhoneChangeDialog v-model:open="phoneDialogOpen" :user="phoneUser" @changed="refresh" />
 </template>
 
 <style scoped>
-.user-list__toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--el-spacing-sm, 8px);
-  align-items: center;
-  margin-bottom: var(--el-spacing-md, 12px);
+.user-list__quota {
+  margin-right: var(--el-spacing-sm, 8px);
 }
 
-.user-list__search {
-  width: 240px;
-}
-
-.user-list__department {
-  width: 200px;
-}
-
-.user-list__status {
-  width: 120px;
-}
-
-.user-list__spacer {
-  flex: 1;
-}
-
-.user-list__admin {
-  margin-left: var(--el-spacing-xs, 4px);
-}
-
-.user-list__pager {
-  justify-content: flex-end;
-  margin-top: var(--el-spacing-md, 12px);
+.user-list__quota-full {
+  margin-right: var(--el-spacing-sm, 8px);
 }
 </style>

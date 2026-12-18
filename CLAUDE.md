@@ -21,9 +21,10 @@ dotnet test --project tests/Architecture.Tests          # 只跑架构测试（�
 dotnet test --project tests/TenantIsolation.Tests       # 跨租户回归（QA-001）+ RLS 专项（QA-002），需要 Docker
 MES_RUN_PERF=1 dotnet test --project tests/Performance.Tests   # 列表性能基线（QA-003），约 2 分钟，需要 Docker
 dotnet test --project tests/Platform.Kernel.UnitTests --filter-method "*FromModules_WithDuplicateCode_Throws"   # 单个测试
-dotnet format Mes.slnx --verify-no-changes              # 格式检查（CI 同款）；去掉 --verify-no-changes 即自动修复
+dotnet format Mes.slnx --verify-no-changes              # 完整格式检查；去掉 --verify-no-changes 即自动修复。CI 只跑 `dotnet format whitespace`，样式与分析器由构建保证
 dotnet list Mes.slnx package --vulnerable --include-transitive   # 依赖漏洞扫描
 ./deploy/dev.sh up                                      # 启动本地依赖：PostgreSQL / Redis / RabbitMQ / MinIO / Jaeger（见 deploy/README.md）
+./deploy/dev.sh migrate                                # 执行待执行的数据库迁移（tools/Mes.Migrate，脚本在 deploy/postgres/migrations，ADR 0088）；改了表结构要同时新增迁移脚本
 ./deploy/dev.sh bootstrap                               # 初始化开发库（幂等）：建全部表 + 开发账号 13800138000（--phone 可改），新数据卷 / reset 后执行一次
 dotnet run --project src/Platform.Host                  # 宿主 http://localhost:5100，健康检查 /health
 dotnet run --project src/Platform.Gateway               # 网关 http://localhost:5000，/api/** 与 /ops-api/** 转发到宿主
@@ -33,11 +34,12 @@ dotnet run --project src/Platform.Gateway               # 网关 http://localhos
 - **模块数据访问**：在 `*.Infrastructure` 中派生 `TenantDbContext`（实体实现 `ITenantOwned`），在 `IAppModule.RegisterServices` 中 `services.AddTenantDbContext<T>(Code)`；读写都包在事务里（`ExecuteInTransactionAsync`），事务外的 EF 命令会抛异常。集成测试（`tests/*.IntegrationTests`）用 Testcontainers 起 PostgreSQL，需要 Docker
 - **新接口要声明功能权限**：写 `.RequirePermission(<模块>Permissions.X)`（权限项在 `IAppModule.Permissions` 声明，显示名 `perm.<code>` 写进 `web/packages/shared/locales/zh-CN/perm.json`）；`PermissionDeclarationTests` 检查声明与使用对得上。读取带部门归属的数据要经 `IDataScopeProvider` 过滤，范围外按 ID 访问返回 404
 - **新接口必须有跨租户回归用例**：在 `tests/TenantIsolation.Tests/Specs/<模块>/` 下继承 `TenantIsolationSpec`，为每个接口声明 `CrossTenantCase`（`NotFound` / `NotListed` / `Custom`），`Method` + 路由模板须与端点逐字一致；不访问租户数据的接口用 `.ExemptFromTenantIsolation("理由")`。未覆盖则 `CoverageTests` 失败。范本见 `Specs/Probe/ProbeItemIsolationSpec.cs`
+- **导入**：在 `IAppModule.ImportObjects` 声明 `ImportObjectDefinition`（有明细须给 `KeyField`），并 `services.AddImportHandler<T>()` 实现 `IImportHandler`（`ValidateAsync` / `SaveAsync` / `SaveAllAsync`，整批在同一事务内）；模板、解析、校验、任务、错误回执由内核（`Platform.Kernel.ImportExport/Import`）提供，决策见 `docs/adr/0071`。导入接口自带跨租户用例（`ImportIsolationSpec`）
 - **错误处理**：错误码在各自项目的 `*Errors` 静态类中声明为 `ErrorCode`（`BuildingBlocks.Errors`），业务失败返回 `Result` / `Result<T>`，端点用 `.ToHttpResult()` 转成 ProblemDetails。新增错误码要同时：登记到规范 04 §5 表、在 `web/packages/shared/locales/zh-CN/<模块>.json` 加 `error.<code>` 文案，否则架构测试 `ErrorCodeTests` 失败（后端直接嵌入前端资源文件渲染 `title`）
 - OpenAPI 文档 `http://localhost:5100/openapi/v1.json`（只在宿主上，网关不转发）；每个响应带 `X-Trace-Id`；日志为 Serilog（配置节 `Serilog`），`Otlp:Endpoint` 有值时追踪导出到 Jaeger（http://localhost:16686）
 - **可扩展业务对象（自定义字段）**：在 `IAppModule.BusinessObjects` 中声明 `BusinessObjectDefinition(代码, "<schema>.<表>") { SystemFields = [...] }`（预置字段显示名键 `field.<对象>.<键的蛇形>`），实体实现 `IExtensible`（`BuildingBlocks.Metadata`）即自动得到 `ext jsonb` 列与 GIN 索引 `gx_<表>_ext`；字段清单（预置 + 自定义 + `revision`）只通过 `IObjectFieldProvider` 读取。字段管理接口在 `/api/kernel/business-objects/{objectCode}/fields[/{fieldKey}]`（自定义字段键 `ext.<编码>`）；删除只做标记、编码不复用
 - **改了接口就要同步前端客户端**（FE-003）：构建宿主会把 OpenAPI 文档写到 `web/packages/api-client/openapi/openapi.json`，再在 `web/` 下 `pnpm api:generate`（NSwag，需先 `dotnet tool restore`）重新生成 `src/generated/client.ts`，两者一起提交，CI 分别检查。每个接口要 `.WithName("<操作名>")`（即客户端方法名，唯一）并用 `.Produces<T>()` 声明响应类型
-- **本地开发库初始化**（`tools/Mes.DevBootstrap`，仅开发用，决策见 `docs/adr/0023`）：按宿主开发环境装配，以 `erp_owner` 执行各 DbContext 的 `GenerateCreateScript()`（按表判断已建则跳过，部分缺失时报错、需 `./deploy/dev.sh reset`），再经 `ITenantUserAccountRegistry` 登记开发账号（固定开发租户 `01930000-0000-7000-8000-000000000001`）；登录验证码打印在宿主日志里。迁移执行器就绪后改为执行迁移
+- **本地开发库初始化**（`tools/Mes.DevBootstrap`，仅开发用，决策见 `docs/adr/0023`）：按宿主开发环境装配，以 `erp_owner` 执行各 DbContext 的 `GenerateCreateScript()`（按表判断已建则跳过，部分缺失时报错、需 `./deploy/dev.sh reset`），再经 `ITenantUserAccountRegistry` 登记开发账号（固定开发租户 `01930000-0000-7000-8000-000000000001`）；登录验证码打印在宿主日志里。全新库建表后把迁移记为已执行，已有库执行待执行迁移；改了表结构要同时写迁移脚本，CI（`deploy/ci/check-migrations.sh`）比对旧版本+脚本与全新建库的结构
 - 测试公共库 `tests/Platform.Testing`（`MesPostgresDatabase`：按 `deploy/postgres/init` 初始化的 Testcontainers PostgreSQL；`MesHostFactory<Program>`：真实宿主 + 测试认证 + 自动建表，模块的 HTTP 集成测试用它，范本见 `tests/BaseData.IntegrationTests`），在测试项目中引用即可
 - 包版本只写在 `Directory.Packages.props`；禁用 API 清单在 `BannedSymbols.txt`
 - CI：`.github/workflows/backend-ci.yml`（格式、构建、架构测试、测试、漏洞扫描）、`pr-title.yml`（PR 标题符合 Conventional Commits）、`perf-baseline.yml`（列表性能基线，相关路径的 PR 与每周）
@@ -49,6 +51,7 @@ dotnet run --project src/Platform.Gateway               # 网关 http://localhos
 pnpm install                      # 安装依赖（CI 用 --frozen-lockfile）
 pnpm dev                          # 启动后台端 http://localhost:5173，/api 代理到 localhost:5000
 pnpm dev:wechat                   # 启动微信端 http://localhost:5174（开发时放行非微信浏览器）
+pnpm dev:ops                      # 启动运营后台 http://localhost:5175，/ops-api 代理到 localhost:5000
 pnpm lint                         # ESLint（模块边界、禁中文字面量、资源键存在性），--max-warnings 0
 pnpm format:check                 # Prettier 检查；pnpm format 自动格式化
 pnpm typecheck                    # 各包 vue-tsc

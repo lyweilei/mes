@@ -10,4 +10,10 @@ public sealed class ImportExportOptions
     /// 租户时区尚未建模，暂用平台统一时区（ADR 0016 #7）。
     /// </summary>
     public string TimeZone { get; set; } = "Asia/Shanghai";
+
+    /// <summary>导入文件的大小上限（字节），默认 10 MB。</summary>
+    public long ImportMaxFileBytes { get; set; } = 10 * 1024 * 1024;
+
+    /// <summary>一次导入的主表数据行上限，默认 20000（PRD NF-03 的 1 万行留有余量）。</summary>
+    public int ImportMaxRows { get; set; } = 20000;
 }

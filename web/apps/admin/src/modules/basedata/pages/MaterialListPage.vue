@@ -11,6 +11,8 @@ import { notifyError } from '@/platform/api/errors'
 import { listViewSource } from '@/platform/api/list-views'
 import RecordChangeDrawer from '@/platform/audit/RecordChangeDrawer.vue'
 import { fetchListSchema } from '@/platform/api/schemas'
+import ImportButton from '@/platform/import-wizard/ImportButton.vue'
+import PrintButton from '@/platform/print/PrintButton.vue'
 import SfTable from '@/platform/schema-table/SfTable.vue'
 
 import MaterialFormDialog from './MaterialFormDialog.vue'
@@ -28,6 +30,7 @@ const dialogOpen = ref(false)
 const historyOpen = ref(false)
 const historyId = ref<string | null>(null)
 const editingId = ref<string | null>(null)
+const selectedIds = ref<string[]>([])
 
 async function loadSchema(): Promise<void> {
   schemaFailed.value = false
@@ -95,11 +98,24 @@ void loadSchema()
       :query="query"
       :export-data="exportData"
       :views="views"
+      selectable
+      @selection-change="selectedIds = $event"
     >
       <template #toolbar>
         <el-button v-permission="'basedata.material.create'" type="primary" @click="openCreate">{{
           t('common.action.create')
         }}</el-button>
+        <ImportButton
+          v-permission="'basedata.material.create'"
+          :object-code="MATERIAL_OBJECT"
+          @imported="table?.reload()"
+        />
+        <PrintButton
+          v-permission="'basedata.material.view'"
+          :object-code="MATERIAL_OBJECT"
+          :ids="selectedIds"
+          @queued="table?.clearSelection()"
+        />
       </template>
       <template #rowActions="{ row }">
         <el-button

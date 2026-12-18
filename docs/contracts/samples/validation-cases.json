@@ -1230,6 +1230,72 @@
       }
     },
     {
+      "name": "多值引用：UUID 数组",
+      "field": {
+        "key": "f",
+        "type": "multiReference",
+        "source": "system",
+        "label": "字段",
+        "reference": {
+          "objectCode": "basedata.department",
+          "lookupUrl": "/api/basedata/departments/lookup"
+        }
+      },
+      "value": ["01939c5e-0000-7000-8000-000000000201", "01939c5e-0000-7000-8000-000000000202"],
+      "error": null
+    },
+    {
+      "name": "多值引用：含重复",
+      "field": {
+        "key": "f",
+        "type": "multiReference",
+        "source": "system",
+        "label": "字段",
+        "reference": {
+          "objectCode": "basedata.department",
+          "lookupUrl": "/api/basedata/departments/lookup"
+        }
+      },
+      "value": ["01939c5e-0000-7000-8000-000000000201", "01939c5e-0000-7000-8000-000000000201"],
+      "error": {
+        "code": "validation.reference_invalid"
+      }
+    },
+    {
+      "name": "多值引用：含非 UUID",
+      "field": {
+        "key": "f",
+        "type": "multiReference",
+        "source": "system",
+        "label": "字段",
+        "reference": {
+          "objectCode": "basedata.department",
+          "lookupUrl": "/api/basedata/departments/lookup"
+        }
+      },
+      "value": ["kg"],
+      "error": {
+        "code": "validation.reference_invalid"
+      }
+    },
+    {
+      "name": "多值引用：不是数组",
+      "field": {
+        "key": "f",
+        "type": "multiReference",
+        "source": "system",
+        "label": "字段",
+        "reference": {
+          "objectCode": "basedata.department",
+          "lookupUrl": "/api/basedata/departments/lookup"
+        }
+      },
+      "value": "01939c5e-0000-7000-8000-000000000201",
+      "error": {
+        "code": "validation.reference_invalid"
+      }
+    },
+    {
       "name": "计算字段不校验",
       "field": {
         "key": "f",

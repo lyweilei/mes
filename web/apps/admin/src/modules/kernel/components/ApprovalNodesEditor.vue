@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // 审批节点编排：节点按顺序逐级审批；类型决定要填的属性，签署方式只对多人节点有意义。
-import type { ApprovalNodeDto, DepartmentDto, RoleSummaryDto, UserDto } from '@mes/api-client'
+import type { ApprovalNodeDto, DepartmentDto, RoleSummaryDto } from '@mes/api-client'
 import { useI18n } from 'vue-i18n'
+
+import type { UserOption } from '@/platform/api/users'
 
 import {
   MAX_LEVEL,
@@ -16,7 +18,7 @@ import {
 } from './approval-draft'
 
 defineProps<{
-  users: readonly UserDto[]
+  users: readonly UserOption[]
   roles: readonly RoleSummaryDto[]
   departments: readonly DepartmentDto[]
   errors: ReadonlyMap<string, string>

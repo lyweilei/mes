@@ -1,0 +1,9 @@
+/* 全局样式只在此定义（07 规范 §8），组件样式一律 scoped */
+html,
+body {
+  margin: 0;
+  min-width: 1366px;
+  font-family: var(--el-font-family);
+  color: var(--el-text-color-primary);
+  background-color: var(--el-bg-color-page);
+}

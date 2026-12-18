@@ -27,6 +27,7 @@
     <ProjectReference Include="..\Platform.Kernel.Approval\Platform.Kernel.Approval.csproj" />
     <ProjectReference Include="..\Platform.Kernel.Jobs\Platform.Kernel.Jobs.csproj" />
     <ProjectReference Include="..\Platform.Kernel.Printing\Platform.Kernel.Printing.csproj" />
+    <ProjectReference Include="..\Platform.Kernel.TenantExport\Platform.Kernel.TenantExport.csproj" />
     <ProjectReference Include="..\Platform.Kernel.Notifications\Platform.Kernel.Notifications.csproj" />
     <ProjectReference Include="..\Platform.Kernel.Permissions\Platform.Kernel.Permissions.csproj" />
     <ProjectReference Include="..\Platform.Kernel.Web\Platform.Kernel.Web.csproj" />

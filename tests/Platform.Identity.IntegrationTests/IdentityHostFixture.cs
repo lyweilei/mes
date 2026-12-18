@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Time.Testing;
 using Platform.Identity.Accounts;
+using Platform.Identity.Operators;
 using Platform.Kernel.Accounts;
 using Platform.Kernel.AuditLog.Persistence;
 using Platform.Kernel.Data;
@@ -96,6 +97,10 @@ public sealed class IdentityHostFixture : IAsyncLifetime
         return client;
     }
 
+    /// <summary>用额外的服务替换创建客户端（同一数据库与配置），用于演练并发时序。</summary>
+    public HttpClient CreateClient(Action<IServiceCollection> configureServices) =>
+        Factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(configureServices)).CreateClient();
+
     /// <summary>登记一个启用的账号，返回其租户与用户。</summary>
     public async Task<TenantUserIdentity> RegisterAccountAsync(string phone)
     {
@@ -105,6 +110,16 @@ public sealed class IdentityHostFixture : IAsyncLifetime
             .RegisterAsync(identity.TenantId, identity.UserId, phone, TestContext.Current.CancellationToken);
         result.IsSuccess.ShouldBeTrue();
         return identity;
+    }
+
+    /// <summary>登记一个启用的运营账号（经与运营后台相同的存储），返回其 ID。</summary>
+    public async Task<Guid> RegisterOperatorAsync(string phone, string role = OperatorRoles.Operator)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var result = await scope.ServiceProvider.GetRequiredService<OperatorAccountStore>()
+            .CreateAsync(Guid.CreateVersion7(), new CreateOperatorAccountRequest(phone, "测试账号", role), TestContext.Current.CancellationToken);
+        result.IsSuccess.ShouldBeTrue();
+        return result.Value.Id;
     }
 
     public async Task SetEnabledAsync(Guid userId, bool enabled)
@@ -122,6 +137,7 @@ public sealed class IdentityHostFixture : IAsyncLifetime
             builder.UseEnvironment("Testing");
             builder.UseSetting("ConnectionStrings:App", fixture.Database.AppConnectionString);
             builder.UseSetting("ConnectionStrings:Platform", fixture.Database.PlatformConnectionString);
+            builder.UseSetting("Tenancy:LifecycleSweepInterval", "00:00:00");
             builder.UseSetting("Identity:Sms:DeviceDailyLimit", DeviceDailyLimit.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
             builder.ConfigureTestServices(services =>

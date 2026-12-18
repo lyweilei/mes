@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   createAuthSession,
   DEVICE_ID_HEADER,
+  OPS_AUTH_ENDPOINTS,
   REFRESH_SKEW_MS,
   REQUEST_ID_HEADER,
   REVOCATION_ROUTE,
@@ -11,7 +12,7 @@ import {
   TokenRequestError,
 } from './auth-session'
 import { MemoryStorage } from './test-memory-storage'
-import { createStorageTokenStore } from './token-store'
+import { createStorageTokenStore, TOKEN_STORAGE_KEY } from './token-store'
 
 interface Call {
   url: string
@@ -339,5 +340,34 @@ describe('signOut', () => {
 
     expect(ctx.session.isAuthenticated()).toBe(false)
     expect(ctx.calls).toHaveLength(2)
+  })
+})
+
+describe('运营后台入口（OPS_AUTH_ENDPOINTS）', () => {
+  it('登录、退出走 /ops-api 并使用 ops_sms_code 授权类型', async () => {
+    const calls: { url: string; body: string }[] = []
+    const fetch = vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+      calls.push({ url: String(input), body: typeof init?.body === 'string' ? init.body : '' })
+      return String(input).endsWith('/token') ? json(200, tokenBody('a1', 'r1')) : json(200, {})
+    })
+    const storage = new MemoryStorage()
+    const session = createAuthSession({
+      fetch,
+      storage,
+      locks: null,
+      endpoints: OPS_AUTH_ENDPOINTS,
+      tokenStore: createStorageTokenStore(storage, 'mes.ops.session'),
+    })
+
+    await session.signIn('13800138000', '123456')
+    expect(calls[0]?.url).toBe('/ops-api/auth/token')
+    expect(new URLSearchParams(calls[0]?.body).get('grant_type')).toBe('ops_sms_code')
+    // 令牌存在运营专用的键里，不与租户端会话混用
+    expect(storage.getItem('mes.ops.session')).not.toBeNull()
+    expect(storage.getItem(TOKEN_STORAGE_KEY)).toBeNull()
+
+    await session.signOut()
+    expect(calls[1]?.url).toBe('/ops-api/auth/revoke')
+    expect(session.isAuthenticated()).toBe(false)
   })
 })

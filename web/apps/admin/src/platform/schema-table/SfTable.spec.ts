@@ -30,11 +30,17 @@ function mountTable(
     query?: (request: ListQueryRequest) => Promise<ListQueryResponse>
     exportData?: (request: ExportRequest) => Promise<ExportResult>
     rowActions?: boolean
+    selectable?: boolean
   } = {},
 ) {
   const query = vi.fn(options.query ?? (() => Promise.resolve(response)))
   const wrapper = mount(SfTable, {
-    props: { schema: options.schema ?? schema, query, exportData: options.exportData },
+    props: {
+      schema: options.schema ?? schema,
+      query,
+      exportData: options.exportData,
+      selectable: options.selectable,
+    },
     slots: options.rowActions
       ? {
           rowActions: ({ row }: { row: { id: string } }) => h('i', { class: 'row-action' }, row.id),
@@ -306,5 +312,71 @@ describe('SfTable 列与导出', () => {
     await wrapper.setProps({ schema: { ...schema, revision: 'r-2', defaultPageSize: 50 } })
     await settle()
     expect(lastRequest(query)).toMatchObject({ filters: [], page: 1, pageSize: 50 })
+  })
+})
+
+describe('SfTable 勾选', () => {
+  it('默认没有勾选列；selectable 时勾选与全选通过 selectionChange 给出记录 ID，清除后为空', async () => {
+    const plain = mountTable()
+    await settle()
+    expect(plain.wrapper.find('.vxe-cell--checkbox').exists()).toBe(false)
+
+    const { wrapper } = mountTable({ selectable: true })
+    await settle()
+    const boxes = wrapper.findAll('.vxe-body--row .vxe-cell--checkbox')
+    expect(boxes.length).toBe(response.items.length)
+
+    await boxes[0]!.trigger('click')
+    await settle()
+    expect(wrapper.emitted('selectionChange')?.at(-1)?.[0]).toEqual([response.items[0]!.id])
+
+    await wrapper.find('.vxe-header--row .vxe-cell--checkbox').trigger('click')
+    await settle()
+    expect(wrapper.emitted('selectionChange')?.at(-1)?.[0]).toEqual(response.items.map((r) => r.id))
+    ;(wrapper.vm as unknown as { clearSelection: () => void }).clearSelection()
+    await settle()
+    expect(wrapper.emitted('selectionChange')?.at(-1)?.[0]).toEqual([])
+  })
+
+  it('翻页后勾选其他页的记录，给出的 ID 含之前页的勾选', async () => {
+    const other = { ...response.items[0]!, id: 'page-2-row' }
+    const query = (request: ListQueryRequest) =>
+      Promise.resolve({
+        ...response,
+        total: 40,
+        items: request.page === 1 ? response.items : [other],
+      })
+    const { wrapper } = mountTable({ selectable: true, query })
+    await settle()
+    await wrapper.findAll('.vxe-body--row .vxe-cell--checkbox')[0]!.trigger('click')
+    await settle()
+
+    const pagination = wrapper.findComponent(ElPagination)
+    pagination.vm.$emit('update:current-page', 2)
+    pagination.vm.$emit('change', 2, 20)
+    await settle()
+    await wrapper.findAll('.vxe-body--row .vxe-cell--checkbox')[0]!.trigger('click')
+    await settle()
+    expect(wrapper.emitted('selectionChange')?.at(-1)?.[0]).toEqual([
+      response.items[0]!.id,
+      'page-2-row',
+    ])
+    ;(wrapper.vm as unknown as { clearSelection: () => void }).clearSelection()
+    await settle()
+    expect(wrapper.emitted('selectionChange')?.at(-1)?.[0]).toEqual([])
+    // 清空后再勾选，不应带回之前页的勾选
+    await wrapper.findAll('.vxe-body--row .vxe-cell--checkbox')[0]!.trigger('click')
+    await settle()
+    expect(wrapper.emitted('selectionChange')?.at(-1)?.[0]).toEqual(['page-2-row'])
+  })
+
+  it('应用视图重建表格时通知清空勾选', async () => {
+    const { wrapper } = mountTable({ selectable: true })
+    await settle()
+    await wrapper.findAll('.vxe-body--row .vxe-cell--checkbox')[0]!.trigger('click')
+    await settle()
+    await wrapper.setProps({ schema: { ...schema, revision: 'r-3' } })
+    await settle()
+    expect(wrapper.emitted('selectionChange')?.at(-1)?.[0]).toEqual([])
   })
 })

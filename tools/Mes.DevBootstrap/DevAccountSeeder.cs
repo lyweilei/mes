@@ -80,11 +80,11 @@ internal sealed class DevAccountSeeder(IServiceProvider services, string ownerCo
 
         await using var insert = new NpgsqlCommand(
             """
-            INSERT INTO basedata.app_user (id, tenant_id, account, name, phone, is_enabled, is_tenant_admin, created_at, created_by, updated_at, updated_by)
+            INSERT INTO basedata.app_user (id, tenant_id, account, name, phone, status, is_tenant_admin, created_at, created_by, updated_at, updated_by)
             SELECT $1, $2,
                    CASE WHEN admin_missing THEN 'admin' ELSE $3 END,
                    CASE WHEN admin_missing THEN '租户管理员' ELSE '开发账号' END,
-                   $3, true, admin_missing, now(), $1, now(), $1
+                   $3, 'active', admin_missing, now(), $1, now(), $1
             FROM (SELECT NOT EXISTS (SELECT 1 FROM basedata.app_user WHERE is_tenant_admin) AS admin_missing) AS state
             ON CONFLICT DO NOTHING
             """,
@@ -140,6 +140,27 @@ internal sealed class DevAccountSeeder(IServiceProvider services, string ownerCo
         await using var query = new NpgsqlCommand("SELECT is_tenant_admin FROM basedata.app_user WHERE id = $1", connection, transaction);
         query.Parameters.Add(new NpgsqlParameter { Value = userId });
         return await query.ExecuteScalarAsync(cancellationToken) is true;
+    }
+
+    /// <summary>
+    /// 运营后台的首个超级管理员（BE-401）：平台里还没有任何超级管理员时，把开发手机号登记为超级管理员。
+    /// 生产部署用配置 <c>Identity:Operators:InitialSuperAdminPhone</c> 由宿主启动时初始化；这里以表属主直接写表，与建开发租户账号同理。
+    /// </summary>
+    public async Task<bool> EnsureOperatorAsync(string phone, CancellationToken cancellationToken)
+    {
+        await using var dataSource = NpgsqlDataSource.Create(ownerConnectionString);
+        await using var command = dataSource.CreateCommand(
+            """
+            INSERT INTO platform.ops_account (id, phone, name, role, status, created_at, updated_at)
+            SELECT gen_random_uuid(), $1, 'admin', 'super_admin', 'active', now(), now()
+            WHERE NOT EXISTS (SELECT 1 FROM platform.ops_account WHERE role = 'super_admin')
+            ON CONFLICT DO NOTHING
+            """);
+        command.Parameters.Add(new NpgsqlParameter { Value = phone });
+        var inserted = await command.ExecuteNonQueryAsync(cancellationToken);
+
+        Console.WriteLine(inserted > 0 ? $"  已登记运营超级管理员 {phone}" : "  已有运营超级管理员，跳过");
+        return true;
     }
 
     private static bool Fail(string message)

@@ -57,6 +57,7 @@ internal sealed class BusinessObjectRegistry : IBusinessObjectRegistry
         Rules = field.Rules,
         Required = field.Required,
         SystemReadOnly = field.ReadOnly,
+        DefaultValue = field.DefaultValue,
         Immutable = field.Immutable,
         Filterable = field.Filterable,
         ListVisible = field.ListVisible,

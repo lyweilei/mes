@@ -5,12 +5,14 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using OpenIddict.Validation.AspNetCore;
 using Platform.Identity.Accounts;
+using Platform.Identity.Operators;
 using Platform.Identity.Persistence;
 using Platform.Identity.Sessions;
 using Platform.Identity.Sms;
 using Platform.Kernel.Accounts;
 using Platform.Kernel.Data;
 using Platform.Kernel.Messaging;
+using Platform.Kernel.MultiTenancy;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace Platform.Identity;
@@ -35,19 +37,28 @@ public static class IdentityServiceCollectionExtensions
         services.AddSingleton(new SystemModelConfiguration(IdentityModel.Configure));
         services.TryAddScoped<TenantUserAccountStore>();
         services.TryAddScoped<ITenantUserAccountRegistry>(provider => provider.GetRequiredService<TenantUserAccountStore>());
+        services.TryAddScoped<ITenantSessionRevoker>(provider => provider.GetRequiredService<TenantUserAccountStore>());
         services.TryAddScoped<SessionService>();
+        services.AddHttpContextAccessor();
+        services.TryAddScoped<OperatorAuditLogger>();
+        services.TryAddScoped<IOperatorAuditLog>(provider => provider.GetRequiredService<OperatorAuditLogger>());
+        services.TryAddScoped<OperatorAccountStore>();
+        services.AddHostedService<OperatorSeedService>();
         services.TryAddScoped<SmsVerificationService>();
         services.TryAddScoped<IAccountPhoneChanger, AccountPhoneChanger>();
+        services.TryAddScoped<IAccountReverifier, AccountReverifier>();
         AddSmsSender(services, settings.Sms, environment);
 
         services.AddOpenIddict()
             .AddCore(core => core.UseEntityFrameworkCore().UseDbContext<SystemDbContext>().ReplaceDefaultEntities<Guid>())
             .AddServer(server =>
             {
-                server.SetTokenEndpointUris(IdentityEndpoints.TokenRoute.TrimStart('/'))
-                    .SetRevocationEndpointUris(IdentityEndpoints.RevocationRoute.TrimStart('/'));
+                // 租户与运营后台是两个登录入口（PRD F-A08），共用同一个签发服务；各自的授权类型只在自己的入口处理
+                server.SetTokenEndpointUris(IdentityEndpoints.TokenRoute.TrimStart('/'), OperatorEndpoints.TokenRoute.TrimStart('/'))
+                    .SetRevocationEndpointUris(IdentityEndpoints.RevocationRoute.TrimStart('/'), OperatorEndpoints.RevocationRoute.TrimStart('/'));
 
                 server.AllowCustomFlow(IdentityEndpoints.SmsCodeGrantType)
+                    .AllowCustomFlow(OperatorEndpoints.SmsCodeGrantType)
                     .AllowRefreshTokenFlow();
 
                 // 后台端与微信端都是公开客户端（浏览器 / 公众号网页），没有可保密的客户端密钥
@@ -84,7 +95,14 @@ public static class IdentityServiceCollectionExtensions
             });
 
         services.AddAuthentication(OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme);
-        services.AddAuthorization();
+        services.AddAuthorization(authorization =>
+        {
+            // 运营后台：运营令牌带 ops_role（租户令牌没有）；超级管理员才能管理账号、看平台操作日志
+            authorization.AddPolicy(OperatorPolicies.Operator, policy => policy.RequireAuthenticatedUser().RequireClaim(OperatorClaimTypes.Role));
+            authorization.AddPolicy(
+                OperatorPolicies.SuperAdmin,
+                policy => policy.RequireAuthenticatedUser().RequireClaim(OperatorClaimTypes.Role, OperatorRoles.SuperAdmin));
+        });
         return services;
     }
 

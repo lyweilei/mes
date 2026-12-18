@@ -1,35 +1,59 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using BaseData.Contracts.Departments;
+using BaseData.Domain;
 using BaseData.Domain.Departments;
-using BuildingBlocks.Concurrency;
 using BuildingBlocks.Errors;
 using Platform.Kernel.Errors;
-using Platform.Kernel.MultiTenancy;
+using Platform.Kernel.Lists;
+using Platform.Kernel.Metadata;
 using Platform.Kernel.Permissions;
+using Platform.Kernel.Records;
+
+using FieldError = BuildingBlocks.Errors.FieldError;
 
 namespace BaseData.Application.Departments;
 
 /// <summary>
-/// 部门用例（F-B07，BE-101）。一个命令一个事务。规则：编码租户内唯一且创建后不可改；上级不能是自己或自己的下级；
-/// 选择的上级、负责人必须存在，且新选的不能是已停用的；有下级或有用户属于该部门时不可删除（只能停用）。
+/// 部门用例（F-B07，BE-101）：读写、校验、编码、并发、列表查询等通用流程由内核 <see cref="RecordService{TEntity}"/> 提供，
+/// 本类只声明部门自己的差异：字段映射；选择的上级、负责人必须存在，新选的不能是已停用的；上级不能是自己或自己的下级（改上级前先锁树）；
+/// 有下级或有用户属于该部门时不可删除（只能停用）。部门的数据范围由 <see cref="DepartmentRowScope"/> 提供，
+/// 列表 / 导出 / 读取 / 修改 / 删除都在范围内，范围外按 ID 访问返回 404。
 /// </summary>
 public sealed class DepartmentService(
     IDepartmentRepository repository,
     IDepartmentUserDirectory users,
-    IDataScopeProvider scopes,
     IOrganizationDirectory organization,
-    ITenantContext tenantContext,
-    TimeProvider timeProvider)
+    DepartmentRowScope rowScope,
+    RecordServiceDependencies dependencies)
+    : RecordService<Department>(repository, dependencies)
 {
+    protected override string ObjectCode => DepartmentObject.Code;
+
+    protected override IReadOnlyList<RecordInputField> InputFields { get; } =
+    [
+        new(DepartmentFields.Code),
+        new(DepartmentFields.Name),
+        new(DepartmentFields.ParentId, RecordInputKind.Reference),
+        new(DepartmentFields.LeaderUserId, RecordInputKind.Reference),
+        new(DepartmentFields.Status),
+    ];
+
+    protected override RecordAccessors<Department> Accessors { get; } = new(item => item.Id, item => item.Code, item => item.Version, item => item.Ext);
+
+    protected override bool ChecksReferences => true;
+
+    /// <summary>租户的全部部门（平铺，按编码排序），只含数据范围内的；供用户页、审批流等选择器与组树使用。</summary>
     public async Task<Result<DepartmentListResponse>> ListAsync(CancellationToken cancellationToken)
     {
-        if (!tenantContext.IsResolved)
+        if (!Dependencies.TenantContext.IsResolved)
         {
             return AuthErrors.SessionExpired;
         }
 
-        var visible = await GetVisibilityAsync(cancellationToken).ConfigureAwait(false);
+        var visible = await rowScope.GetVisibleIdsAsync(cancellationToken).ConfigureAwait(false);
         var departments = await repository.ExecuteInTransactionAsync(repository.ListAsync, cancellationToken).ConfigureAwait(false);
-        return new DepartmentListResponse { Items = [.. departments.Where(department => visible(department.Id)).Select(ToDto)] };
+        return new DepartmentListResponse { Items = [.. departments.Where(department => visible is null || visible.Contains(department.Id)).Select(ToDto)] };
     }
 
     /// <summary>
@@ -38,12 +62,12 @@ public sealed class DepartmentService(
     /// </summary>
     public async Task<Result<MyDepartmentListResponse>> ListMineAsync(CancellationToken cancellationToken)
     {
-        if (RequireUser() is { } unauthorized)
+        if (!Dependencies.TenantContext.IsResolved || Dependencies.TenantContext.UserId is not { } me)
         {
-            return unauthorized;
+            return AuthErrors.SessionExpired;
         }
 
-        var mine = await organization.GetUserDepartmentIdsAsync(tenantContext.UserId!.Value, cancellationToken).ConfigureAwait(false); // RequireUser 已确认
+        var mine = await organization.GetUserDepartmentIdsAsync(me, cancellationToken).ConfigureAwait(false);
         var departments = await repository.ExecuteInTransactionAsync(repository.ListAsync, cancellationToken).ConfigureAwait(false);
         return new MyDepartmentListResponse
         {
@@ -52,218 +76,138 @@ public sealed class DepartmentService(
         };
     }
 
-    public async Task<Result<DepartmentDto>> GetAsync(Guid id, CancellationToken cancellationToken)
+    /// <summary>候选项（引用字段 <c>lookupUrl</c>，契约 §3.4）：只含启用且在数据范围内的部门。</summary>
+    public async Task<Result<LookupResponse>> LookupAsync(string? keyword, int? page, int? pageSize, CancellationToken cancellationToken)
     {
-        if (!tenantContext.IsResolved)
+        if (!Dependencies.TenantContext.IsResolved)
         {
             return AuthErrors.SessionExpired;
         }
 
-        var visible = await GetVisibilityAsync(cancellationToken).ConfigureAwait(false);
-        var department = await repository.ExecuteInTransactionAsync(token => repository.FindAsync(id, token), cancellationToken).ConfigureAwait(false);
-        return department is null || !visible(department.Id) ? AppError.NotFound() : ToDto(department); // 范围之外与不存在不作区分
+        var visible = await rowScope.GetVisibleIdsAsync(cancellationToken).ConfigureAwait(false);
+        var (currentPage, size) = Paging.Normalize(page, pageSize);
+        var (items, total) = await repository.ExecuteInTransactionAsync(token => repository.LookupAsync(keyword, visible, currentPage, size, token), cancellationToken).ConfigureAwait(false);
+        return new LookupResponse { Items = [.. items.Select(department => new LookupItem { Id = department.Id, Label = department.Name })], Total = total, Page = currentPage, PageSize = size };
     }
 
-    public async Task<Result<DepartmentDto>> CreateAsync(SaveDepartmentRequest request, CancellationToken cancellationToken)
+    protected override Result<Department> CreateEntity(RecordValues input, string? code, JsonObject ext, DateTimeOffset now, Guid userId) =>
+        Department.Create(
+            code,
+            input.Text(DepartmentFields.Name),
+            input.Reference(DepartmentFields.ParentId),
+            input.Reference(DepartmentFields.LeaderUserId),
+            input.Text(DepartmentFields.Status),
+            ext,
+            now,
+            userId);
+
+    protected override Result UpdateEntity(Department item, RecordValues input, JsonObject ext, DateTimeOffset now, Guid userId) =>
+        item.Update(
+            input.Has(DepartmentFields.Name) ? input.Text(DepartmentFields.Name) : item.Name,
+            ParentIdOf(input, item),
+            LeaderIdOf(input, item),
+            input.Has(DepartmentFields.Status) ? input.Text(DepartmentFields.Status) : item.Status,
+            ext,
+            now,
+            userId);
+
+    protected override void WriteValues(Department item, RecordValueWriter writer)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        if (RequireUser() is { } unauthorized)
-        {
-            return unauthorized;
-        }
-
-        try
-        {
-            return await repository.ExecuteInTransactionAsync<Result<DepartmentDto>>(
-                async token =>
-                {
-                    var created = Department.Create(
-                        request.Code, request.Name, request.ParentId, request.LeaderUserId, request.IsEnabled, timeProvider.GetUtcNow(), tenantContext.UserId!.Value); // RequireUser 已确认
-                    if (created.IsFailure)
-                    {
-                        return created.Error;
-                    }
-
-                    var department = created.Value;
-                    if (await repository.CodeExistsAsync(department.Code, token).ConfigureAwait(false))
-                    {
-                        return CodeDuplicated(department.Code);
-                    }
-
-                    if (await CheckReferencesAsync(department.ParentDepartmentId, department.LeaderUserId, current: null, token).ConfigureAwait(false) is { } invalid)
-                    {
-                        return invalid;
-                    }
-
-                    repository.Add(department);
-                    await repository.SaveChangesAsync(token).ConfigureAwait(false);
-                    return ToDto(department);
-                },
-                cancellationToken).ConfigureAwait(false);
-        }
-        catch (DepartmentCodeDuplicatedException)
-        {
-            // 并发新增同一编码：唯一索引兜底
-            return CodeDuplicated(request.Code!.Trim()); // 走到唯一索引说明编码已通过非空校验
-        }
-        catch (DepartmentRelationViolatedException)
-        {
-            // 校验之后上级被并发删除
-            return ParentInvalid();
-        }
+        writer.Add(DepartmentFields.Code, item.Code);
+        writer.Add(DepartmentFields.Name, item.Name);
+        writer.Add(DepartmentFields.ParentId, item.ParentDepartmentId);
+        writer.Add(DepartmentFields.LeaderUserId, item.LeaderUserId);
+        writer.Add(DepartmentFields.Status, item.Status);
     }
 
-    /// <summary>修改：编码不可改（提交的值与库中相同放行）；未改动的上级、负责人即使已停用也放行。</summary>
-    public async Task<Result<DepartmentDto>> UpdateAsync(Guid id, SaveDepartmentRequest request, CancellationToken cancellationToken)
+    /// <summary>
+    /// 修改上级时先锁树再读，上级不能是自己或自己的下级；上级与负责人必须存在（400 字段错误）；
+    /// 改动过的（新增，或与当前值不同的）不能是已停用的（422 <c>common.record.disabled</c>，参数 <c>name</c>）。
+    /// </summary>
+    protected override async Task<Result> CheckReferencesAsync(RecordValues input, Department? existing, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        if (RequireUser() is { } unauthorized)
+        var parentId = existing is null ? input.Reference(DepartmentFields.ParentId) : ParentIdOf(input, existing);
+        var leaderId = existing is null ? input.Reference(DepartmentFields.LeaderUserId) : LeaderIdOf(input, existing);
+
+        if (existing is not null && parentId != existing.ParentDepartmentId)
         {
-            return unauthorized;
-        }
-
-        var visible = await GetVisibilityAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            return await repository.ExecuteInTransactionAsync<Result<DepartmentDto>>(
-                async token =>
-                {
-                    if (await repository.FindAsync(id, token).ConfigureAwait(false) is not { } department || !visible(department.Id))
-                    {
-                        return AppError.NotFound();
-                    }
-
-                    if (request.Version is not { } version)
-                    {
-                        return AppError.Validation(FieldError.Validation("version", "validation.required"));
-                    }
-
-                    if (request.Code is not null && !string.Equals(request.Code.Trim(), department.Code, StringComparison.Ordinal))
-                    {
-                        return new AppError(PermErrors.FieldReadonly, new Dictionary<string, object?>(StringComparer.Ordinal) { ["field"] = DepartmentFields.Code });
-                    }
-
-                    if (request.ParentId != department.ParentDepartmentId)
-                    {
-                        // 先锁树再读：另一个并发修改提交后，这里读到的就是它的结果
-                        await repository.LockTreeAsync(token).ConfigureAwait(false);
-                        var parentOf = await repository.GetParentMapAsync(token).ConfigureAwait(false);
-                        if (DepartmentTree.WouldCreateCycle(id, request.ParentId, parentOf))
-                        {
-                            return DepartmentErrors.CircularParent;
-                        }
-                    }
-
-                    if (await CheckReferencesAsync(request.ParentId, request.LeaderUserId, department, token).ConfigureAwait(false) is { } invalid)
-                    {
-                        return invalid;
-                    }
-
-                    var updated = department.Update(
-                        request.Name, request.ParentId, request.LeaderUserId, request.IsEnabled, timeProvider.GetUtcNow(), tenantContext.UserId!.Value); // RequireUser 已确认
-                    if (updated.IsFailure)
-                    {
-                        return updated.Error;
-                    }
-
-                    repository.ExpectVersion(department, version);
-                    await repository.SaveChangesAsync(token).ConfigureAwait(false);
-                    return ToDto(department);
-                },
-                cancellationToken).ConfigureAwait(false);
-        }
-        catch (ConcurrencyConflictException)
-        {
-            return CommonErrors.ConcurrencyConflict;
-        }
-        catch (DepartmentRelationViolatedException)
-        {
-            return ParentInvalid();
-        }
-    }
-
-    /// <summary>删除：有下级或有用户属于该部门时不可删除，只能停用（F-B07）。</summary>
-    public async Task<Result> DeleteAsync(Guid id, CancellationToken cancellationToken)
-    {
-        if (RequireUser() is { } unauthorized)
-        {
-            return unauthorized;
-        }
-
-        var visible = await GetVisibilityAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            return await repository.ExecuteInTransactionAsync<Result>(
-                async token =>
-                {
-                    if (await repository.FindAsync(id, token).ConfigureAwait(false) is not { } department || !visible(department.Id))
-                    {
-                        return AppError.NotFound();
-                    }
-
-                    if (await repository.HasChildrenAsync(id, token).ConfigureAwait(false))
-                    {
-                        return DepartmentErrors.HasChildren;
-                    }
-
-                    if (await users.HasUsersAsync(id, token).ConfigureAwait(false))
-                    {
-                        return CommonErrors.RecordReferenced;
-                    }
-
-                    repository.Remove(department);
-                    await repository.SaveChangesAsync(token).ConfigureAwait(false);
-                    return Result.Ok();
-                },
-                cancellationToken).ConfigureAwait(false);
-        }
-        catch (ConcurrencyConflictException)
-        {
-            // 同时被他人删除
-            return AppError.NotFound();
-        }
-        catch (DepartmentRelationViolatedException)
-        {
-            // 校验之后又有人在它下面新增了部门
-            return DepartmentErrors.HasChildren;
-        }
-    }
-
-    /// <summary>上级与负责人必须存在（400 字段错误）；改动过的（新增，或与当前值不同的）不能是已停用的（422 <c>common.record.disabled</c>，参数 <c>name</c>）。</summary>
-    private async Task<AppError?> CheckReferencesAsync(Guid? parentId, Guid? leaderUserId, Department? current, CancellationToken cancellationToken)
-    {
-        var errors = new List<FieldError>();
-
-        if (parentId is { } parent)
-        {
-            if (parent == current?.Id)
+            await repository.LockTreeAsync(cancellationToken).ConfigureAwait(false);
+            var parentOf = await repository.GetParentMapAsync(cancellationToken).ConfigureAwait(false);
+            if (DepartmentTree.WouldCreateCycle(existing.Id, parentId, parentOf))
             {
-                // 自己作自己的上级：已由循环判定拒绝，这里不重复
+                return DepartmentErrors.CircularParent;
             }
-            else if (await repository.FindAsync(parent, cancellationToken).ConfigureAwait(false) is not { } parentDepartment)
+        }
+
+        var errors = new List<FieldError>();
+        if (parentId is { } parent && parent != existing?.Id)
+        {
+            if (await repository.FindAsync(parent, cancellationToken).ConfigureAwait(false) is not { } parentDepartment)
             {
                 errors.Add(FieldError.Validation(DepartmentFields.ParentId, "validation.reference_invalid"));
             }
-            else if (!parentDepartment.IsEnabled && parent != current?.ParentDepartmentId)
+            else if (!parentDepartment.IsEnabled && parent != existing?.ParentDepartmentId)
             {
                 return new AppError(CommonErrors.RecordDisabled, Name(parentDepartment.Name));
             }
         }
 
-        if (leaderUserId is { } leader)
+        if (leaderId is { } leader)
         {
             if (await users.FindUserAsync(leader, cancellationToken).ConfigureAwait(false) is not { } user)
             {
                 errors.Add(FieldError.Validation(DepartmentFields.LeaderUserId, "validation.reference_invalid"));
             }
-            else if (!user.IsEnabled && leader != current?.LeaderUserId)
+            else if (!user.IsEnabled && leader != existing?.LeaderUserId)
             {
                 return new AppError(CommonErrors.RecordDisabled, Name(user.Name));
             }
         }
 
-        return errors.Count > 0 ? AppError.Validation(errors) : null;
+        return errors.Count > 0 ? AppError.Validation(errors) : Result.Ok();
     }
+
+    /// <summary>删除：有下级或有用户属于该部门时不可删除，只能停用（F-B07）。</summary>
+    protected override async Task<Result> CheckDeletableAsync(Department item, CancellationToken cancellationToken)
+    {
+        if (await repository.HasChildrenAsync(item.Id, cancellationToken).ConfigureAwait(false))
+        {
+            return DepartmentErrors.HasChildren;
+        }
+
+        return await users.HasUsersAsync(item.Id, cancellationToken).ConfigureAwait(false) ? CommonErrors.RecordReferenced : Result.Ok();
+    }
+
+    protected override async Task AddDisplayAsync(Department item, ObjectFieldSet fields, IDictionary<string, JsonElement> display, CancellationToken cancellationToken)
+    {
+        if (item.ParentDepartmentId is { } parentId
+            && fields.Fields.Any(field => field.Key == DepartmentFields.ParentId)
+            && await repository.FindAsync(parentId, cancellationToken).ConfigureAwait(false) is { } parent)
+        {
+            display[DepartmentFields.ParentId] = JsonSerializer.SerializeToElement(parent.Name);
+        }
+
+        if (item.LeaderUserId is { } leaderId
+            && fields.Fields.Any(field => field.Key == DepartmentFields.LeaderUserId)
+            && await users.FindUserAsync(leaderId, cancellationToken).ConfigureAwait(false) is { } leader)
+        {
+            display[DepartmentFields.LeaderUserId] = JsonSerializer.SerializeToElement(leader.Name);
+        }
+    }
+
+    /// <summary>校验之后上级被并发删除（新增 / 修改）；或之后又有人在它下面新增了部门（删除）：外键兜底。</summary>
+    protected override AppError? TranslateSaveFailure(Exception exception) => exception switch
+    {
+        DepartmentRelationViolatedException => AppError.Validation(FieldError.Validation(DepartmentFields.ParentId, "validation.reference_invalid")),
+        DepartmentChildrenAppearedException => DepartmentErrors.HasChildren,
+        _ => null,
+    };
+
+    private static Guid? ParentIdOf(RecordValues input, Department item) =>
+        input.Has(DepartmentFields.ParentId) ? input.Reference(DepartmentFields.ParentId) : item.ParentDepartmentId;
+
+    private static Guid? LeaderIdOf(RecordValues input, Department item) =>
+        input.Has(DepartmentFields.LeaderUserId) ? input.Reference(DepartmentFields.LeaderUserId) : item.LeaderUserId;
 
     private static DepartmentDto ToDto(Department department) => new()
     {
@@ -279,28 +223,4 @@ public sealed class DepartmentService(
     };
 
     private static Dictionary<string, object?> Name(string name) => new(StringComparer.Ordinal) { ["name"] = name };
-
-    private static AppError CodeDuplicated(string code) =>
-        new(CommonErrors.CodeDuplicated, new Dictionary<string, object?>(StringComparer.Ordinal) { ["code"] = code });
-
-    private static AppError ParentInvalid() =>
-        AppError.Validation(FieldError.Validation(DepartmentFields.ParentId, "validation.reference_invalid"));
-
-    /// <summary>当前用户可见部门的判定：数据范围内的部门；范围含「本人」时再加上自己所属的部门。</summary>
-    private async Task<Func<Guid, bool>> GetVisibilityAsync(CancellationToken cancellationToken)
-    {
-        var scope = await scopes.GetAsync(BaseDataDataScopes.Department, cancellationToken).ConfigureAwait(false);
-        if (scope.All)
-        {
-            return _ => true;
-        }
-
-        var mine = scope.Self && tenantContext.UserId is { } me
-            ? await organization.GetUserDepartmentIdsAsync(me, cancellationToken).ConfigureAwait(false)
-            : new HashSet<Guid>();
-        return id => DataScopeRules.CanSeeDepartment(scope, id, mine);
-    }
-
-    private AppError? RequireUser() =>
-        tenantContext.IsResolved && tenantContext.UserId is not null ? null : new AppError(AuthErrors.SessionExpired);
 }

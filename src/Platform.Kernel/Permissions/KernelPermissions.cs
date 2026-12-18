@@ -39,6 +39,9 @@ public static class KernelPermissions
     /// <summary>设计打印模板（版面、默认模板、预览，F-K08）；打印本身由各对象声明的打印权限控制。</summary>
     public const string PrintTemplateManage = "kernel.print_template.manage";
 
+    /// <summary>申请租户全量数据导出（业务数据 + 附件，F-O06）；需二次验证，预置租户管理员拥有。</summary>
+    public const string TenantExportManage = "kernel.tenant_export.manage";
+
     /// <summary>权限变更即时生效，本项只给租户管理员（预置角色 admin 隐含全部权限）。</summary>
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
@@ -55,5 +58,6 @@ public static class KernelPermissions
         new(ApprovalView),
         new(ApprovalManage),
         new(PrintTemplateManage),
+        new(TenantExportManage),
     ];
 }

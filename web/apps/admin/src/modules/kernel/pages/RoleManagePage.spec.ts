@@ -84,7 +84,7 @@ function setup() {
       listFields: vi.fn(() => Promise.resolve([])),
     },
     basedata: {
-      listUsers: vi.fn(() => Promise.resolve({ items: [], total: 0, page: 1, pageSize: 200 })),
+      queryUsers: vi.fn(() => Promise.resolve({ items: [], total: 0, page: 1, pageSize: 200 })),
     },
   }
   return { pinia, api }

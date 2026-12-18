@@ -14,6 +14,9 @@ internal sealed class MaterialRepository(BaseDataDbContext db) : IMaterialReposi
     public Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken) =>
         db.ExecuteInTransactionAsync(action, cancellationToken);
 
+    public Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, Func<T, bool> commitWhen, CancellationToken cancellationToken) =>
+        db.ExecuteInTransactionAsync(action, commitWhen, cancellationToken);
+
     public Task<Material?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         db.Materials.SingleOrDefaultAsync(material => material.Id == id, cancellationToken);
 
@@ -51,6 +54,8 @@ internal sealed class MaterialRepository(BaseDataDbContext db) : IMaterialReposi
         await db.Units.AsNoTracking().Where(unit => ids.Contains(unit.Id)).ToDictionaryAsync(unit => unit.Id, cancellationToken).ConfigureAwait(false);
 
     public void Add(Material material) => db.Materials.Add(material);
+
+    public void DiscardPending() => db.ChangeTracker.Clear();
 
     public void Remove(Material material) => db.Materials.Remove(material);
 

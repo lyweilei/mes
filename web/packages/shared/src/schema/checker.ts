@@ -398,7 +398,7 @@ function checkFieldBase(problems: string[], path: string, field: FieldBase): voi
     path,
     'reference',
     field.reference != null,
-    field.type === 'reference',
+    field.type === 'reference' || field.type === 'multiReference',
     field.type,
   )
   checkPresence(
@@ -676,6 +676,8 @@ function isValidScalar(field: FieldBase, value: JsonValue): boolean {
   switch (effectiveType(field)) {
     case 'multiSelect':
       return isOptionValue(field, value)
+    case 'multiReference':
+      return typeof value === 'string' && UUID.test(value)
     case 'attachment':
       return false
     default:
@@ -711,6 +713,12 @@ function isValidValue(field: FieldBase, value: JsonValue): boolean {
       return typeof value === 'boolean'
     case 'reference':
       return typeof value === 'string' && UUID.test(value)
+    case 'multiReference':
+      return (
+        Array.isArray(value) &&
+        value.every((item) => typeof item === 'string' && UUID.test(item)) &&
+        new Set(value).size === value.length
+      )
     case 'attachment':
       return (
         Array.isArray(value) && value.every((item) => typeof item === 'string' && UUID.test(item))

@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // 全局操作日志查询（FE-106，F-K10）：按分类 / 动作 / 对象 / 操作人 / 时间 / 关键字筛选，分页，
 // 展开一行看字段变化。日志只读、不可删除；操作人姓名与字段显示名在前端解析（ADR 0033 #7）。
-import type { AuditLogDto, UserDto } from '@mes/api-client'
+import type { AuditLogDto } from '@mes/api-client'
 import { computed, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useApi } from '@/platform/api/api-clients'
 import { notifyError } from '@/platform/api/errors'
+import { queryUserOptions, type UserOption } from '@/platform/api/users'
 import { actionKey, categoryKey, formatTime } from '@/platform/audit/audit-format'
 import AuditChanges from '@/platform/audit/AuditChanges.vue'
 import { useFieldLabels } from '@/platform/audit/useFieldLabels'
@@ -27,7 +28,7 @@ const page = ref(1)
 const loading = ref(false)
 const failed = ref(false)
 const objectCodes = shallowRef<string[]>([])
-const operatorOptions = shallowRef<UserDto[]>([])
+const operatorOptions = shallowRef<UserOption[]>([])
 
 const category = ref('')
 const action = ref('')
@@ -100,9 +101,7 @@ function reset(): void {
 
 async function searchOperators(keywordText: string): Promise<void> {
   try {
-    operatorOptions.value = (
-      await api.basedata.listUsers(keywordText.trim() || undefined, undefined, undefined, 1, 20)
-    ).items
+    operatorOptions.value = await queryUserOptions(api, { keyword: keywordText, maxItems: 20 })
   } catch {
     operatorOptions.value = []
   }

@@ -62,7 +62,7 @@ public sealed class ProcessIsolationSpec : TenantIsolationSpec
         {
             var account = "u" + Guid.CreateVersion7().ToString("N")[^10..];
             await owner.PostAsync<JsonElement>(
-                Users, new { account, name = "报工员" + account, phone = "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture) }, cancellationToken);
+                Users, new { values = new { account, name = "报工员" + account, phone = "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture) } }, cancellationToken);
 
             var mine = await owner.GetAsync<JsonElement>($"{UserLookup}?keyword={account}", cancellationToken);
             mine.GetProperty("total").GetInt32().ShouldBe(1);

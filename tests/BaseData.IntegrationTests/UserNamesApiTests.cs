@@ -79,17 +79,13 @@ public class UserNamesApiTests(BaseDataHostFixture fixture)
 
     private static async Task<JsonObject> CreateUserAsync(HttpClient client, string account, string name)
     {
-        using var response = await client.PostAsJsonAsync(Users, new { account, name, phone = UniquePhone() }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Users, new { values = new { account, name, phone = UniquePhone() } }, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
-        return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!;
+        return UserTestApi.Flatten((await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!);
     }
 
     private static async Task DisableAsync(HttpClient client, JsonObject user)
     {
-        using var response = await client.PutAsJsonAsync(
-            $"{Users}/{user["id"]}",
-            new { name = user["name"]!.GetValue<string>(), departmentIds = Array.Empty<Guid>(), isEnabled = false, version = user["version"]!.GetValue<long>() },
-            CancellationToken);
-        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(CancellationToken));
+        await UserTestApi.UpdateAsync(client, user, CancellationToken, values => values["status"] = "disabled");
     }
 }

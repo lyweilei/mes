@@ -99,4 +99,19 @@ public class AttachmentRulesTests
         header.Split("filename*")[0].ShouldNotContain("图");
         S3ObjectStorage.ContentDisposition(true, "a.png").ShouldStartWith("inline;");
     }
+
+    [Theory]
+    [InlineData("http://localhost:9000", null, "http://")]
+    [InlineData("https://s3.example.com", null, "https://")]
+    [InlineData("http://minio:9000", "https://files.example.com", "https://")]
+    [InlineData("https://minio:9000", "http://localhost:9000", "http://")]
+    public void PresignedUrls_FollowTheSchemeOfTheBrowserFacingEndpoint(string endpoint, string? publicEndpoint, string expectedPrefix)
+    {
+        using var storage = new S3ObjectStorage(
+            Microsoft.Extensions.Options.Options.Create(new StorageOptions { Endpoint = endpoint, PublicEndpoint = publicEndpoint, AccessKey = "k", SecretKey = "s" }),
+            TimeProvider.System);
+
+        storage.CreateDownloadUrl("a/b", "x.xlsx", "application/octet-stream", preview: false, TimeSpan.FromMinutes(5)).ShouldStartWith(expectedPrefix);
+        storage.CreateUploadUrl("a/b", "text/plain", TimeSpan.FromMinutes(5)).Url.ShouldStartWith(expectedPrefix);
+    }
 }

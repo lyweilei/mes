@@ -158,7 +158,7 @@ public static class IdentityEndpoints
         return Results.Ok(new RevokedSessions(count));
     }
 
-    private static SessionOrigin OriginOf(HttpContext httpContext) =>
+    internal static SessionOrigin OriginOf(HttpContext httpContext) =>
         new(ReadDeviceId(httpContext), httpContext.Connection.RemoteIpAddress?.ToString(), httpContext.Request.Headers.UserAgent.ToString());
 
     private static async Task<IResult> GetCurrentUserAsync(
@@ -200,6 +200,7 @@ public static class IdentityEndpoints
         SmsVerificationService verifications,
         TenantUserAccountStore accounts,
         SessionService sessions,
+        ITenantAccessPolicy tenantAccess,
         CancellationToken cancellationToken)
     {
         // OpenIddict 已校验协议层面（授权类型、刷新令牌的签名 / 有效期 / 吊销）；这里只做业务校验与签发
@@ -250,6 +251,14 @@ public static class IdentityEndpoints
 
             // 每次验证码登录开一个新会话（BE-105）
             var sessionId = await sessions.StartAsync(verified.Value.UserId, OriginOf(httpContext), cancellationToken).ConfigureAwait(false);
+
+            // 开会话之后再确认一次租户可用：停用与登录并发时，停用先于这里则撤销刚开的会话；停用晚于这里则它的下线会覆盖到这个会话
+            if (!await tenantAccess.IsUsableAsync(verified.Value.TenantId, cancellationToken).ConfigureAwait(false))
+            {
+                await sessions.RevokeAsync(verified.Value.UserId, Guid.Parse(sessionId), cancellationToken).ConfigureAwait(false);
+                return new AppError(AuthErrors.LoginUnavailable).ToHttpResult();
+            }
+
             return SignIn(verified.Value, sessionId);
         }
 
@@ -275,6 +284,11 @@ public static class IdentityEndpoints
             if (sessionId is null)
             {
                 sessionId = await sessions.StartAsync(account.UserId, origin, cancellationToken).ConfigureAwait(false);
+                if (!await tenantAccess.IsUsableAsync(account.TenantId, cancellationToken).ConfigureAwait(false))
+                {
+                    await sessions.RevokeAsync(account.UserId, Guid.Parse(sessionId), cancellationToken).ConfigureAwait(false);
+                    return new AppError(AuthErrors.SessionExpired).ToHttpResult();
+                }
             }
             else
             {
@@ -284,8 +298,8 @@ public static class IdentityEndpoints
             return SignIn(new TenantUserIdentity(account.TenantId, account.UserId), sessionId);
         }
 
-        // OpenIddict 只放行已启用的授权类型，走到这里说明装配有误
-        throw new InvalidOperationException($"未处理的授权类型 {request.GrantType}。");
+        // 运营后台的授权类型（ops_sms_code）只能走运营入口（/ops-api/auth/token）
+        return new AppError(CommonErrors.RequestInvalid, detail: $"不支持的授权类型 {request.GrantType}").ToHttpResult();
     }
 
     /// <summary>签发访问令牌（15 分钟）与刷新令牌（会话，固定 7 天、续期不延长）。</summary>
@@ -310,7 +324,7 @@ public static class IdentityEndpoints
         return Results.SignIn(new ClaimsPrincipal(identity), properties: null, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }
 
-    private static string? ReadDeviceId(HttpContext httpContext)
+    internal static string? ReadDeviceId(HttpContext httpContext)
     {
         var value = httpContext.Request.Headers[DeviceIdHeader].ToString().Trim();
         return value.Length == 0 ? null : value.Length > MaxDeviceIdLength ? value[..MaxDeviceIdLength] : value;

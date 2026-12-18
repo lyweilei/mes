@@ -70,7 +70,7 @@ public class ListViewApiTests(BaseDataHostFixture fixture)
         var tenantId = Guid.CreateVersion7();
         await fixture.ProvisionTenantAsync(tenantId, "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture), CancellationToken);
         using var setup = fixture.CreateClient(tenantId);
-        var users = await setup.GetFromJsonAsync<JsonObject>("/api/basedata/users?pageSize=100", CancellationToken);
+        var users = await UserTestApi.ListAsync(setup, CancellationToken);
         var adminId = users!["items"]!.AsArray().Single(user => user!["isTenantAdmin"]!.GetValue<bool>())!["id"]!.GetValue<Guid>();
         using var admin = fixture.CreateClient(tenantId, adminId, enforcePermissions: true);
         using var worker = fixture.CreateClient(tenantId, Guid.CreateVersion7(), enforcePermissions: true);
