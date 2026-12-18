@@ -9,6 +9,8 @@ on:
       - "tests/**"
       - "docs/contracts/samples/**"
       - "deploy/postgres/**"
+      - "deploy/ci/**"
+      - "tools/**"
       - "web/packages/shared/locales/**"
       - "docs/standards/04-*.md"
       - "Mes.slnx"
@@ -25,6 +27,8 @@ on:
       - "tests/**"
       - "docs/contracts/samples/**"
       - "deploy/postgres/**"
+      - "deploy/ci/**"
+      - "tools/**"
       - "web/packages/shared/locales/**"
       - "docs/standards/04-*.md"
       - "Mes.slnx"
@@ -115,6 +119,51 @@ jobs:
           name: test-results
           path: TestResults
           if-no-files-found: ignore
+
+  # 迁移脚本与模型一致性（ADR 0088）：基线版本（与目标分支的 merge-base）建库后用迁移脚本升级，
+  # 结构必须与当前版本全新建库一致，防止改了表结构却漏写（或写错）迁移脚本。只在 PR 上跑：push 到 main 时没有基线可比。
+  migration-consistency:
+    name: 迁移脚本一致性
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.NUGET_PACKAGES }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', 'Directory.Build.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: 安装 PostgreSQL 客户端
+        run: sudo apt-get install -y --no-install-recommends postgresql-client
+
+      - name: 检查
+        run: deploy/ci/check-migrations.sh "origin/${{ github.base_ref }}"
 
   vulnerability-scan:
     name: 依赖漏洞扫描
