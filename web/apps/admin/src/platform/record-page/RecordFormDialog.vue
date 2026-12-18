@@ -3,6 +3,7 @@ import { isProblemDetails } from '@mes/api-client'
 import {
   createFormValues,
   toSaveRequest,
+  type FieldError,
   type FormSchema,
   type JsonValue,
   type RecordData,
@@ -99,7 +100,7 @@ async function save(): Promise<void> {
 
 async function onSaveFailed(error: unknown): Promise<void> {
   if (isProblemDetails(error) && error.errors && error.errors.length > 0) {
-    form.value?.setErrors(error.errors)
+    form.value?.setErrors(error.errors as FieldError[])
   }
   if (isProblemDetails(error) && error.code === CONCURRENCY_CONFLICT) {
     const reload = await ElMessageBox.confirm(errorText(error, t), {
@@ -139,6 +140,8 @@ watch(
         :schema="schema"
         :display="record?.display"
         :original="record?.values"
+        :detail-display="record?.detailDisplay"
+        :detail-attrs="record?.detailAttrs"
       />
     </div>
     <template #footer>

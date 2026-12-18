@@ -1,0 +1,102 @@
+using System.Text.Json;
+using BuildingBlocks.Errors;
+using Platform.Kernel.Errors;
+
+namespace Platform.Kernel.Records;
+
+/// <summary>预置字段的取值类型：文本（含 <c>yyyy-MM-dd</c> 日期）为字符串，引用为 UUID 字符串。</summary>
+public enum RecordInputKind
+{
+    Text,
+    Reference,
+}
+
+/// <summary>预置字段声明：键与取值类型。</summary>
+public sealed record RecordInputField(string Key, RecordInputKind Kind = RecordInputKind.Text);
+
+/// <summary>
+/// 提交的记录值（契约 §6）：文本为字符串或 <c>null</c>，引用为 UUID 字符串或 <c>null</c>，缺省为 <c>null</c>；
+/// 类型不符记入 <see cref="Problem"/>（请求无效），由基类先于校验返回。
+/// </summary>
+public sealed class RecordValues
+{
+    private readonly IReadOnlyDictionary<string, JsonElement> _raw;
+
+    internal RecordValues(IReadOnlyDictionary<string, JsonElement> raw, IReadOnlyList<RecordInputField> fields)
+    {
+        _raw = raw;
+        foreach (var field in fields)
+        {
+            if (field.Kind == RecordInputKind.Text)
+            {
+                _ = Text(field.Key);
+            }
+            else
+            {
+                _ = Reference(field.Key);
+            }
+        }
+    }
+
+    public AppError? Problem { get; private set; }
+
+    /// <summary>请求里是否带了该字段（编辑时未带的字段保持原值）。</summary>
+    public bool Has(string key) => _raw.ContainsKey(key);
+
+    public string? Text(string key)
+    {
+        if (!_raw.TryGetValue(key, out var value) || value.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            return value.GetString();
+        }
+
+        Problem ??= new AppError(CommonErrors.RequestInvalid, detail: $"{key} 必须是字符串");
+        return null;
+    }
+
+    public Guid? Reference(string key)
+    {
+        var text = Text(key);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        if (Guid.TryParse(text, out var id))
+        {
+            return id;
+        }
+
+        Problem ??= new AppError(CommonErrors.RequestInvalid, detail: $"{key} 必须是 UUID");
+        return null;
+    }
+}
+
+/// <summary>输出记录值：字段清单里没有的预置字段（被字段权限隐藏）不返回。</summary>
+public sealed class RecordValueWriter
+{
+    private readonly Dictionary<string, JsonElement> _values;
+    private readonly HashSet<string> _visible;
+
+    internal RecordValueWriter(Dictionary<string, JsonElement> values, HashSet<string> visible)
+    {
+        _values = values;
+        _visible = visible;
+    }
+
+    public void Add(string key, object? value)
+    {
+        if (_visible.Contains(key))
+        {
+            _values[key] = JsonSerializer.SerializeToElement(value);
+        }
+    }
+
+    /// <summary>该字段对当前用户是否可见（需要据此决定是否查关联显示名时用）。</summary>
+    public bool IsVisible(string key) => _visible.Contains(key);
+}

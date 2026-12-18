@@ -1,11 +1,16 @@
-import { createAppI18n, type FormSchema, type RecordData } from '@mes/shared'
+import {
+  createAppI18n,
+  type FormSchema,
+  type RecordData,
+  type SaveRecordRequest,
+} from '@mes/shared'
 import { flushPromises, mount } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { API_CLIENTS, type ApiClients } from '@/platform/api/api-clients'
 
-import ProcessFormDialog from './ProcessFormDialog.vue'
+import RecordFormDialog from './RecordFormDialog.vue'
 
 const i18n = createAppI18n()
 const t = i18n.global.t
@@ -100,8 +105,21 @@ const settle = async () => {
 }
 
 function mountDialog(recordId: string | null, api: ReturnType<typeof fakeApi>) {
-  const wrapper = mount(ProcessFormDialog, {
+  const basedata = api.basedata as unknown as Record<
+    string,
+    (...args: unknown[]) => Promise<RecordData>
+  >
+  const wrapper = mount(RecordFormDialog, {
     props: {
+      objectCode: 'basedata.process',
+      textPrefix: 'ui.basedata.process',
+      source: {
+        query: vi.fn(),
+        get: (id: string) => basedata.getProcess!(id),
+        create: (request: SaveRecordRequest) => basedata.createProcess!(request),
+        update: (id: string, request: SaveRecordRequest) => basedata.updateProcess!(id, request),
+        remove: vi.fn(),
+      },
       recordId,
       open: true,
       'onUpdate:open': (value: boolean) => wrapper.setProps({ open: value }),
@@ -128,7 +146,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('ProcessFormDialog', () => {
+describe('RecordFormDialog（以工序配置为例，含选择器子表）', () => {
   it('子表由选择器渲染：已选项回显，已停用的标注', async () => {
     mountDialog('p1', fakeApi(record(true)))
     await settle()

@@ -47,6 +47,7 @@ public static class MetadataExtensions
         services.TryAddScoped<IDynamicListService>(provider => provider.GetRequiredService<DynamicListService>());
         services.TryAddScoped<Platform.Kernel.Lists.IListSchemaProvider>(provider => provider.GetRequiredService<DynamicListService>());
         services.TryAddScoped<Platform.Kernel.Lists.IListRowSource>(provider => provider.GetRequiredService<DynamicListService>());
+        services.TryAddScoped<Platform.Kernel.Records.RecordServiceDependencies>();
         return services;
     }
 

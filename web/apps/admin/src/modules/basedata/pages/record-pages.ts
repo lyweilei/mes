@@ -1,0 +1,71 @@
+import { saveFile } from '@/platform/api/download'
+import type { RecordPageConfig } from '@/platform/record-page/types'
+
+/**
+ * 只有「Schema 表格 + Schema 表单 + 删除」的基础资料页（FE-208 / FE-305）：不手写 CRUD 页面，
+ * 只把生成客户端的方法对到通用记录页（platform/record-page）。列、筛选、表单控件来自后端 Schema。
+ */
+
+/** 设备（F-B08）：页面 key `basedata.equipment.list` */
+export const equipmentPage: RecordPageConfig = {
+  objectCode: 'basedata.equipment',
+  permission: 'basedata.equipment',
+  source: (api) => ({
+    query: (request) => api.basedata.queryEquipments(request),
+    exportData: async (request) => {
+      saveFile(await api.basedata.exportEquipments(request), 'equipments.xlsx')
+    },
+    get: (id) => api.basedata.getEquipment(id),
+    create: (request) => api.basedata.createEquipment(request),
+    update: (id, request) => api.basedata.updateEquipment(id, request),
+    remove: (id) => api.basedata.deleteEquipment(id),
+  }),
+}
+
+/** 设备类型（F-B08） */
+export const equipmentTypePage: RecordPageConfig = {
+  objectCode: 'basedata.equipment_type',
+  permission: 'basedata.equipment_type',
+  source: (api) => ({
+    query: (request) => api.basedata.queryEquipmentTypes(request),
+    exportData: async (request) => {
+      saveFile(await api.basedata.exportEquipmentTypes(request), 'equipment-types.xlsx')
+    },
+    get: (id) => api.basedata.getEquipmentType(id),
+    create: (request) => api.basedata.createEquipmentType(request),
+    update: (id, request) => api.basedata.updateEquipmentType(id, request),
+    remove: (id) => api.basedata.deleteEquipmentType(id),
+  }),
+}
+
+/** 不良品项（F-B11） */
+export const defectItemPage: RecordPageConfig = {
+  objectCode: 'basedata.defect_item',
+  permission: 'basedata.defect_item',
+  source: (api) => ({
+    query: (request) => api.basedata.queryDefectItems(request),
+    exportData: async (request) => {
+      saveFile(await api.basedata.exportDefectItems(request), 'defect-items.xlsx')
+    },
+    get: (id) => api.basedata.getDefectItem(id),
+    create: (request) => api.basedata.createDefectItem(request),
+    update: (id, request) => api.basedata.updateDefectItem(id, request),
+    remove: (id) => api.basedata.deleteDefectItem(id),
+  }),
+}
+
+/** 工序（F-B04）：报工用户、不良品项两个选择器子表由 Schema 表单直接渲染 */
+export const processPage: RecordPageConfig = {
+  objectCode: 'basedata.process',
+  permission: 'basedata.process',
+  source: (api) => ({
+    query: (request) => api.basedata.queryProcesses(request),
+    exportData: async (request) => {
+      saveFile(await api.basedata.exportProcesses(request), 'processes.xlsx')
+    },
+    get: (id) => api.basedata.getProcess(id),
+    create: (request) => api.basedata.createProcess(request),
+    update: (id, request) => api.basedata.updateProcess(id, request),
+    remove: (id) => api.basedata.deleteProcess(id),
+  }),
+}

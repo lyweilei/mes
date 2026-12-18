@@ -1,4 +1,7 @@
 import { defineModule } from '@/platform/module/define-module'
+import { recordPage } from '@/platform/record-page/define-record-page'
+
+import { defectItemPage, equipmentPage, equipmentTypePage, processPage } from './pages/record-pages'
 
 export default defineModule({
   code: 'basedata',
@@ -15,10 +18,10 @@ export default defineModule({
     // FE-209：路由 /basedata/routing
     'basedata.routing.list': () => import('./pages/RoutingListPage.vue'),
     // FE-208：路由 /basedata/defect-item、/basedata/process
-    'basedata.defect_item.list': () => import('./pages/DefectItemListPage.vue'),
-    'basedata.process.list': () => import('./pages/ProcessListPage.vue'),
+    'basedata.defect_item.list': () => recordPage(defectItemPage),
+    'basedata.process.list': () => recordPage(processPage),
     // FE-305：路由 /basedata/equipment-type、/basedata/equipment
-    'basedata.equipment_type.list': () => import('./pages/EquipmentTypeListPage.vue'),
-    'basedata.equipment.list': () => import('./pages/EquipmentListPage.vue'),
+    'basedata.equipment_type.list': () => recordPage(equipmentTypePage),
+    'basedata.equipment.list': () => recordPage(equipmentPage),
   },
 })
