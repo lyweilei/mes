@@ -35,7 +35,7 @@ public sealed class TenantUsageTests(TenantHostFixture fixture)
         await fixture.WithSystemAsync(async db => await db.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO platform.sms_verification (id, phone, tenant_id, code_hash, requested_at)
-            VALUES ({Guid.CreateVersion7()}, {NextPhone()}, {tenantId}, {(sent ? new byte[] { 1, 2, 3 } : null)}, {at})
+            VALUES ({Guid.CreateVersion7()}, {NextPhone()}, {tenantId}, {(sent ? new byte[] { 1, 2, 3 } : null)}, {at.ToUniversalTime()})
             """,
             CancellationToken));
 
@@ -46,7 +46,7 @@ public sealed class TenantUsageTests(TenantHostFixture fixture)
             return await db.Database.ExecuteSqlAsync(
                 $"""
                 INSERT INTO kernel.attachment (id, tenant_id, object_code, file_name, extension, content_type, size, storage_key, status, created_at, created_by, updated_at)
-                VALUES ({id}, {tenantId}, 'basedata.material', 'a.pdf', '.pdf', 'application/pdf', {size}, {"usage/" + id}, {status}, {createdAt}, {Guid.CreateVersion7()}, {createdAt})
+                VALUES ({id}, {tenantId}, 'basedata.material', 'a.pdf', '.pdf', 'application/pdf', {size}, {"usage/" + id}, {status}, {createdAt.ToUniversalTime()}, {Guid.CreateVersion7()}, {createdAt.ToUniversalTime()})
                 """,
                 CancellationToken);
         });
@@ -68,7 +68,7 @@ public sealed class TenantUsageTests(TenantHostFixture fixture)
     {
         var tenant = await CreateTenantAsync();
         var other = await CreateTenantAsync();
-        var day = new DateOnly(2031, 3, 10);
+        var day = new DateOnly(2026, 3, 10);
         var start = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TenantUsageService.DisplayOffset);
 
         await InsertSmsAsync(tenant.Id, start, sent: true); // 当日 0 点整，计入
@@ -91,7 +91,7 @@ public sealed class TenantUsageTests(TenantHostFixture fixture)
     public async Task Collect_SumsReadyAttachmentsOfTenantUpToEndOfDay_AndIsIdempotent()
     {
         var tenant = await CreateTenantAsync();
-        var day = new DateOnly(2031, 4, 20);
+        var day = new DateOnly(2026, 4, 20);
         await InsertAttachmentAsync(tenant.Id, 1000, Noon(day.AddDays(-3)));
         await InsertAttachmentAsync(tenant.Id, 500, Noon(day));
         await InsertAttachmentAsync(tenant.Id, 70_000, Noon(day), status: "pending"); // 未就绪不计
@@ -113,7 +113,7 @@ public sealed class TenantUsageTests(TenantHostFixture fixture)
     public async Task Collect_WritesZeroRowForTenantWithoutUsage()
     {
         var tenant = await CreateTenantAsync();
-        var day = new DateOnly(2031, 5, 1);
+        var day = new DateOnly(2026, 5, 1);
 
         await CollectAsync(day);
 
@@ -125,8 +125,8 @@ public sealed class TenantUsageTests(TenantHostFixture fixture)
     public async Task Overview_SumsSmsOfMonth_AndTakesLatestStorage()
     {
         var tenant = await CreateTenantAsync();
-        var first = new DateOnly(2031, 6, 5);
-        var second = new DateOnly(2031, 6, 6);
+        var first = new DateOnly(2026, 6, 5);
+        var second = new DateOnly(2026, 6, 6);
         await InsertSmsAsync(tenant.Id, Noon(first), sent: true);
         await InsertSmsAsync(tenant.Id, Noon(second), sent: true);
         await InsertSmsAsync(tenant.Id, Noon(second), sent: true);
@@ -136,7 +136,7 @@ public sealed class TenantUsageTests(TenantHostFixture fixture)
         await CollectAsync(second);
 
         using var client = fixture.CreateOperatorClient();
-        var overview = (await client.GetFromJsonAsync<List<TenantUsageOverviewItemDto>>("/ops-api/usage?year=2031&month=6", _json, CancellationToken))!;
+        var overview = (await client.GetFromJsonAsync<List<TenantUsageOverviewItemDto>>("/ops-api/usage?year=2026&month=6", _json, CancellationToken))!;
 
         var item = overview.Single(row => row.TenantId == tenant.Id);
         (item.SmsCount, item.StorageBytes, item.AttachmentCount).ShouldBe((3, 500L, 2));
@@ -148,8 +148,8 @@ public sealed class TenantUsageTests(TenantHostFixture fixture)
         var tenant = await CreateTenantAsync();
         using var client = fixture.CreateOperatorClient();
 
-        (await client.GetAsync($"/ops-api/tenants/{tenant.Id}/usage?from=2031-02-02&to=2031-02-01", CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-        (await client.GetAsync($"/ops-api/tenants/{tenant.Id}/usage?from=2029-01-01&to=2031-02-01", CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await client.GetAsync($"/ops-api/tenants/{tenant.Id}/usage?from=2026-02-02&to=2026-02-01", CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await client.GetAsync($"/ops-api/tenants/{tenant.Id}/usage?from=2024-01-01&to=2026-02-01", CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await client.GetAsync($"/ops-api/tenants/{Guid.CreateVersion7()}/usage", CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
@@ -163,6 +163,6 @@ public sealed class TenantUsageTests(TenantHostFixture fixture)
         (await anonymous.PostAsync("/ops-api/usage/collect", null, CancellationToken)).StatusCode.ShouldBeOneOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden);
 
         using var client = fixture.CreateOperatorClient();
-        (await client.PostAsync("/ops-api/usage/collect?date=2031-07-01", null, CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await client.PostAsync("/ops-api/usage/collect?date=2026-07-01", null, CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 }

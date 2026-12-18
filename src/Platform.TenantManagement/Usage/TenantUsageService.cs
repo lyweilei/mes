@@ -120,5 +120,6 @@ internal sealed class TenantUsageService(SystemDbContext db, TimeProvider timePr
 
     private static DateOnly TodayOf(DateTimeOffset now) => DateOnly.FromDateTime(now.ToOffset(DisplayOffset).DateTime);
 
-    private static DateTimeOffset StartOf(DateOnly date) => new(date.ToDateTime(TimeOnly.MinValue), DisplayOffset);
+    /// <summary>北京时间当日 0 点，换算成 UTC（Npgsql 只接受偏移为 0 的 timestamptz 参数）。</summary>
+    private static DateTimeOffset StartOf(DateOnly date) => new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), DisplayOffset).ToUniversalTime();
 }
