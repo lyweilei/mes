@@ -62,6 +62,14 @@ const problem = (patch: Partial<ProblemDetails>): ProblemDetails => ({
   ...patch,
 })
 
+const lineFields: FieldDefinitionDto[] = [
+  { key: 'materialId', source: 'system', type: 'reference', label: '子项', required: true },
+  { key: 'qty', source: 'system', type: 'decimal', label: '用量', required: true },
+]
+
+/** 业务模块声明的子表（表单 Schema 的 `details`）；各用例可改成空数组 */
+let details: unknown[] = []
+
 function setup(forms: FormDefinitionDto[] = [shopForm]) {
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -70,7 +78,10 @@ function setup(forms: FormDefinitionDto[] = [shopForm]) {
     kernel: {
       listBusinessObjects: vi.fn(() => Promise.resolve([{ code: 'basedata.material' }])),
       listRoles: vi.fn(() => Promise.resolve(roles)),
-      listFields: vi.fn(() => Promise.resolve(fields)),
+      listFields: vi.fn((code: string) =>
+        Promise.resolve(code === 'basedata.bom_line' ? lineFields : fields),
+      ),
+      getFormSchema: vi.fn(() => Promise.resolve({ details })),
       listFormDefinitions: vi.fn(() => Promise.resolve(forms)),
       createFormDefinition: vi.fn(() => Promise.resolve({ ...shopForm, id: 'f2', version: 1 })),
       updateFormDefinition: vi.fn(() => Promise.resolve({ ...shopForm, version: 4 })),
@@ -100,6 +111,55 @@ const button = (w: ReturnType<typeof mount>, text: string) =>
 describe('FormDesignPage', () => {
   beforeEach(() => {
     document.body.innerHTML = ''
+    details = []
+  })
+
+  it('对象有明细子表时可设计列，保存带上子表列设计', async () => {
+    details = [
+      {
+        key: 'lines',
+        objectCode: 'basedata.bom_line',
+        title: '物料明细',
+        fields: [{ key: 'materialId' }, { key: 'qty' }],
+      },
+    ]
+    const form: FormDefinitionDto = {
+      ...shopForm,
+      details: [{ key: 'lines', columns: [{ key: 'qty', width: 100 }] }],
+    }
+    const ctx = setup([form])
+    const wrapper = await mountPage(ctx)
+    expect(ctx.api.kernel.listFields).toHaveBeenCalledWith('basedata.bom_line')
+    expect(wrapper.text()).toContain('物料明细')
+    expect(wrapper.text()).toContain('用量')
+    await button(wrapper, t('common.action.save'))?.trigger('click')
+    await flushPromises()
+    expect(ctx.api.kernel.updateFormDefinition).toHaveBeenCalledWith(
+      'basedata.material',
+      'f1',
+      expect.objectContaining({
+        details: [{ key: 'lines', columns: [{ key: 'qty', width: 100 }, { key: 'materialId' }] }],
+      }),
+    )
+  })
+
+  it('取不到表单 Schema 时仍可设计，已保存的子表设计原样带回', async () => {
+    const form: FormDefinitionDto = {
+      ...shopForm,
+      details: [{ key: 'lines', columns: [{ key: 'qty', hidden: true }] }],
+    }
+    const ctx = setup([form])
+    ctx.api.kernel.getFormSchema.mockRejectedValue(new Error('x'))
+    const wrapper = await mountPage(ctx)
+    await button(wrapper, t('common.action.save'))?.trigger('click')
+    await flushPromises()
+    expect(ctx.api.kernel.updateFormDefinition).toHaveBeenCalledWith(
+      'basedata.material',
+      'f1',
+      expect.objectContaining({
+        details: [{ key: 'lines', columns: [{ key: 'qty', hidden: true }] }],
+      }),
+    )
   })
 
   it('取对象的字段、表单设计与角色，显示第一套表单的分组与字段', async () => {
@@ -132,6 +192,7 @@ describe('FormDesignPage', () => {
       isDefault: false,
       roleIds: ['r1'],
       columns: 2,
+      details: [],
       groups: [
         {
           code: 'basic',

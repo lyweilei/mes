@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // 表单设计（FE-108，F-K02）：选业务对象 → 该对象的多套表单 → 编辑名称 / 默认 / 适用角色 / 列数，
 // 分组、字段顺序、隐藏、只读、跨列、默认值。用户拿到哪套表单由后端按角色选定（ADR 0043 #5）；
-// 保存后下一次打开表单即生效。明细子表列待首个主从对象（M2，ADR 0043 #9）。
+// 保存后下一次打开表单即生效。对象有明细子表时（由业务模块声明，ADR 0057），列的顺序、隐藏、只读、列宽、默认值也在此设计。
 import { useI18n } from 'vue-i18n'
 
+import FormDetailEditor from '../components/FormDetailEditor.vue'
 import FormLayoutEditor from '../components/FormLayoutEditor.vue'
 import { MAX_COLUMNS, MAX_FORM_NAME_LENGTH } from '../components/form-draft'
 import { useFormDesigner } from '../components/useFormDesigner'
@@ -15,6 +16,8 @@ const {
   fields,
   forms,
   roles,
+  declared,
+  detailFields,
   selectedId,
   draft,
   loading,
@@ -131,6 +134,12 @@ void load()
             <div class="form-design__hint">{{ t('ui.kernel.form_design.roles_hint') }}</div>
           </el-form-item>
           <FormLayoutEditor v-model="draft" :fields="fields" :errors="errors" />
+          <FormDetailEditor
+            v-model="draft.details"
+            :declared="declared"
+            :fields="detailFields"
+            :errors="errors"
+          />
         </el-form>
       </div>
     </div>
