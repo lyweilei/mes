@@ -28,7 +28,7 @@ async function loadModules(): Promise<void> {
   loadFailed.value = false
   try {
     available.value = await api.tenants.listAvailableModules()
-    onChange(props.tenant?.modules ?? [])
+    onChange(selected.value) // 只补上必选模块，不覆盖加载期间已做的勾选
   } catch {
     loadFailed.value = true
   }

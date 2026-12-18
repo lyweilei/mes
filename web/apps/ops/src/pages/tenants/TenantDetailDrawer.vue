@@ -90,7 +90,10 @@ async function retry(): Promise<void> {
 
 /** 模块 / 用户数保存后：以返回的租户记录刷新抽屉，并通知列表刷新 */
 function onSaved(result: TenantDto): void {
-  tenant.value = result
+  // 保存期间抽屉可能已切到别的租户：只有仍是同一租户时才覆盖抽屉内容
+  if (tenant.value?.id === result.id) {
+    tenant.value = result
+  }
   emit('changed')
 }
 

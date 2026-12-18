@@ -69,4 +69,30 @@ describe('TenantModulesDialog', () => {
     await flushPromises()
     expect(updateTenantModules).not.toHaveBeenCalled()
   })
+
+  it('重新加载模块清单不会丢掉加载期间已做的勾选', async () => {
+    let resolveList: (v: typeof available) => void = () => {}
+    const listAvailableModules = vi
+      .fn()
+      .mockResolvedValueOnce(available)
+      .mockImplementationOnce(() => new Promise((r) => (resolveList = r)))
+    const updateTenantModules = vi.fn().mockResolvedValue(tenant)
+    const wrapper = mountDialog({ listAvailableModules, updateTenantModules })
+    await wrapper.setProps({ modelValue: true })
+    await flushPromises()
+    await wrapper.setProps({ modelValue: false })
+    await wrapper.setProps({ modelValue: true })
+    await flushPromises()
+
+    document.body.querySelectorAll<HTMLInputElement>('.el-checkbox__original')[1]!.click()
+    await flushPromises()
+    resolveList(available)
+    await flushPromises()
+    document.body.querySelector<HTMLButtonElement>('.tenant-modules__submit')!.click()
+    await flushPromises()
+
+    expect(updateTenantModules).toHaveBeenCalledWith('t1', {
+      modules: ['basedata', 'production'],
+    })
+  })
 })
