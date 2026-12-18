@@ -52,6 +52,23 @@ public class FormSchemaBuilderTests
         FormSchemaBuilder.Build(fieldSet, FormMode.Edit).Fields.ShouldAllBe(field => field.DefaultValue == null);
     }
 
+    [Fact]
+    public void Build_SystemReadOnlyFieldWithoutDefault_HiddenOnlyInCreateMode()
+    {
+        var fieldSet = new ObjectFieldSet(
+            "basedata.user",
+            "r-1",
+            [
+                new ObjectField { Key = "name", Source = FieldSource.System, Type = FieldType.Text, LabelKey = "field.basedata.user.name" },
+                new ObjectField { Key = "is_tenant_admin", Source = FieldSource.System, Type = FieldType.Switch, LabelKey = "field.basedata.user.is_tenant_admin", SystemReadOnly = true },
+            ]);
+
+        FormSchemaBuilder.Build(fieldSet, FormMode.Create).Fields.Single(field => field.Key == "is_tenant_admin").Hidden.ShouldBe(true);
+        FormSchemaBuilder.Build(fieldSet, FormMode.Create).Fields.Single(field => field.Key == "name").Hidden.ShouldBeNull();
+        FormSchemaBuilder.Build(fieldSet, FormMode.Edit).Fields.Single(field => field.Key == "is_tenant_admin").Hidden.ShouldBeNull();
+        FormSchemaBuilder.Build(fieldSet, FormMode.View).Fields.Single(field => field.Key == "is_tenant_admin").Hidden.ShouldBeNull();
+    }
+
     [Theory]
     [InlineData(FormMode.Create)]
     [InlineData(FormMode.Edit)]

@@ -222,6 +222,9 @@ public static class FormSchemaBuilder
             || field.SystemReadOnly
             || field.ReadOnlyByPermission;
         var span = placement?.Span is > 1 and var wanted ? Math.Min(wanted, columns) : 0;
+        var defaultValue = mode == FormMode.Create && field.Type != FieldType.Formula && !field.ReadOnlyByPermission ? placement?.DefaultValue ?? field.DefaultValue : null;
+        // 新增时由系统维护、又没有初始值的只读字段（如「租户管理员」）没有可展示的内容，隐藏
+        var hiddenOnCreate = mode == FormMode.Create && field.SystemReadOnly && field.Type != FieldType.Formula && defaultValue is null;
         return new FormFieldSchema
         {
             Key = field.Key,
@@ -238,9 +241,9 @@ public static class FormSchemaBuilder
             Rules = field.Rules,
             Required = field.Required && field.Type != FieldType.Formula ? true : null,
             Readonly = isReadonly ? true : null,
-            Hidden = placement?.Hidden == true ? true : null,
+            Hidden = placement?.Hidden == true || hiddenOnCreate ? true : null,
             Span = span > 1 ? span : null,
-            DefaultValue = mode == FormMode.Create && field.Type != FieldType.Formula && !field.ReadOnlyByPermission ? placement?.DefaultValue ?? field.DefaultValue : null,
+            DefaultValue = defaultValue,
         };
     }
 }
