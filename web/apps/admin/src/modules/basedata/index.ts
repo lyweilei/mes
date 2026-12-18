@@ -17,5 +17,8 @@ export default defineModule({
     // FE-208：路由 /basedata/defect-item、/basedata/process
     'basedata.defect_item.list': () => import('./pages/DefectItemListPage.vue'),
     'basedata.process.list': () => import('./pages/ProcessListPage.vue'),
+    // FE-305：路由 /basedata/equipment-type、/basedata/equipment
+    'basedata.equipment_type.list': () => import('./pages/EquipmentTypeListPage.vue'),
+    'basedata.equipment.list': () => import('./pages/EquipmentListPage.vue'),
   },
 })

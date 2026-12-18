@@ -17,6 +17,16 @@ internal static class BaseDataPermissions
     public const string DefectItemUpdate = "basedata.defect_item.update";
     public const string DefectItemDelete = "basedata.defect_item.delete";
     public const string DefectItemExport = "basedata.defect_item.export";
+    public const string EquipmentTypeView = "basedata.equipment_type.view";
+    public const string EquipmentTypeCreate = "basedata.equipment_type.create";
+    public const string EquipmentTypeUpdate = "basedata.equipment_type.update";
+    public const string EquipmentTypeDelete = "basedata.equipment_type.delete";
+    public const string EquipmentTypeExport = "basedata.equipment_type.export";
+    public const string EquipmentView = "basedata.equipment.view";
+    public const string EquipmentCreate = "basedata.equipment.create";
+    public const string EquipmentUpdate = "basedata.equipment.update";
+    public const string EquipmentDelete = "basedata.equipment.delete";
+    public const string EquipmentExport = "basedata.equipment.export";
 
     public const string ProcessView = "basedata.process.view";
     public const string ProcessCreate = "basedata.process.create";
@@ -73,6 +83,16 @@ internal static class BaseDataPermissions
         new(DefectItemUpdate) { PresetRoles = [PresetRoles.ProcessEngineer] },
         new(DefectItemDelete) { PresetRoles = [PresetRoles.ProcessEngineer] },
         new(DefectItemExport) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor] },
+        new(EquipmentTypeView) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor] },
+        new(EquipmentTypeCreate) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(EquipmentTypeUpdate) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(EquipmentTypeDelete) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(EquipmentTypeExport) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor] },
+        new(EquipmentView) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor] },
+        new(EquipmentCreate) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(EquipmentUpdate) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(EquipmentDelete) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(EquipmentExport) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor] },
         new(ProcessView) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor, PresetRoles.ShopWorker] },
         new(ProcessCreate) { PresetRoles = [PresetRoles.ProcessEngineer] },
         new(ProcessUpdate) { PresetRoles = [PresetRoles.ProcessEngineer] },

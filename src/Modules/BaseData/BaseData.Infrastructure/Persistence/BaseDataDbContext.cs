@@ -1,6 +1,8 @@
 using BaseData.Domain.Boms;
 using BaseData.Domain.DefectItems;
 using BaseData.Domain.Departments;
+using BaseData.Domain.Equipments;
+using BaseData.Domain.EquipmentTypes;
 using BaseData.Domain.MaterialCategories;
 using BaseData.Domain.Materials;
 using BaseData.Domain.Processes;
@@ -84,6 +86,15 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
     /// <summary>不良品项编号唯一索引。</summary>
     internal const string DefectItemCodeIndex = "ux_defect_item_tenant_id_code";
 
+    /// <summary>设备类型编号唯一索引。</summary>
+    internal const string EquipmentTypeCodeIndex = "ux_equipment_type_tenant_id_code";
+
+    /// <summary>设备编号唯一索引。</summary>
+    internal const string EquipmentCodeIndex = "ux_equipment_tenant_id_code";
+
+    /// <summary>设备对设备类型的外键：被设备选用的设备类型不能被物理删除。</summary>
+    internal const string EquipmentTypeForeignKey = "fk_equipment_type_id";
+
     /// <summary>工序编号唯一索引。</summary>
     internal const string ProcessCodeIndex = "ux_process_tenant_id_code";
 
@@ -100,6 +111,10 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
     public DbSet<ProcessDefectItem> ProcessDefectItems => Set<ProcessDefectItem>();
 
     public DbSet<DefectItem> DefectItems => Set<DefectItem>();
+
+    public DbSet<EquipmentType> EquipmentTypes => Set<EquipmentType>();
+
+    public DbSet<Equipment> Equipments => Set<Equipment>();
 
     public DbSet<Routing> Routings => Set<Routing>();
 
@@ -125,6 +140,7 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
         ConfigureBom(modelBuilder);
         ConfigureRouting(modelBuilder);
         ConfigureDefectItem(modelBuilder);
+        ConfigureEquipment(modelBuilder);
         ConfigureProcess(modelBuilder);
         ConfigureDepartment(modelBuilder);
         ConfigureUnit(modelBuilder);
@@ -199,6 +215,37 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
             entity.Ignore(item => item.IsEnabled);
             entity.HasIndex(item => new { item.TenantId, item.Code }).IsUnique().HasDatabaseName(DefectItemCodeIndex);
         });
+
+    private static void ConfigureEquipment(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<EquipmentType>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Code).IsRequired();
+            entity.Property(item => item.Name).IsRequired();
+            entity.Property(item => item.Status).IsRequired();
+            entity.Ignore(item => item.IsEnabled);
+            entity.HasIndex(item => new { item.TenantId, item.Code }).IsUnique().HasDatabaseName(EquipmentTypeCodeIndex);
+        });
+
+        modelBuilder.Entity<Equipment>(entity =>
+        {
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.Id).ValueGeneratedNever();
+            entity.Property(item => item.Code).IsRequired();
+            entity.Property(item => item.Name).IsRequired();
+            entity.Property(item => item.Status).IsRequired();
+            entity.Property(item => item.PurchaseDate).HasColumnType("date");
+            entity.HasOne<EquipmentType>()
+                .WithMany()
+                .HasForeignKey(item => item.TypeId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName(EquipmentTypeForeignKey);
+            entity.HasIndex(item => new { item.TenantId, item.Code }).IsUnique().HasDatabaseName(EquipmentCodeIndex);
+            entity.HasIndex(item => item.TypeId).HasDatabaseName("ix_equipment_type_id");
+        });
+    }
 
     private static void ConfigureBom(ModelBuilder modelBuilder)
     {
