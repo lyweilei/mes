@@ -66,7 +66,7 @@ public class TenantAdminTests(BaseDataHostFixture fixture)
         using var disable = await PutAsync(client, admin, name: "管理员", isEnabled: false);
         await ReadProblemAsync(disable, HttpStatusCode.UnprocessableEntity, "basedata.user.admin_protected");
 
-        using var department = await client.PostAsJsonAsync("/api/basedata/departments", new { code = "D-1", name = "总部" }, CancellationToken);
+        using var department = await client.PostAsJsonAsync("/api/basedata/departments", new { values = new { code = "D-1", name = "总部" } }, CancellationToken);
         var departmentId = (await department.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
         using var rename = await PutAsync(client, admin, name: "老板", isEnabled: true, departmentIds: [departmentId]);
         rename.StatusCode.ShouldBe(HttpStatusCode.OK);

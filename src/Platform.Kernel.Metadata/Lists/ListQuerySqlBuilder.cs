@@ -61,6 +61,7 @@ internal sealed partial class ListQuerySqlBuilder
     /// <param name="sort">实际使用的排序（请求未给时为默认排序）。</param>
     /// <param name="page">页码，从 1 开始。</param>
     /// <param name="pageSize">每页条数。</param>
+    /// <param name="restrictToIds">数据范围：只返回这些 ID 的行；<see langword="null"/> 不限制。</param>
     /// <param name="neverEmpty">值必然非空（非 null、非空串）的预置字段键，见 <see cref="NeverEmptyFields"/>；排序时不必为空值调整顺序。</param>
     public static ListQuerySql Build(
         string tableName,
@@ -69,12 +70,13 @@ internal sealed partial class ListQuerySqlBuilder
         IReadOnlyList<SortSpec> sort,
         int page,
         int pageSize,
-        IReadOnlySet<string>? neverEmpty = null)
+        IReadOnlySet<string>? neverEmpty = null,
+        IReadOnlySet<Guid>? restrictToIds = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
-        return Build(tableName, schema, request.Filters ?? [], sort, pageSize, (long)(page - 1) * pageSize, neverEmpty);
+        return Build(tableName, schema, request.Filters ?? [], sort, pageSize, (long)(page - 1) * pageSize, neverEmpty, restrictToIds);
     }
 
     /// <summary>
@@ -100,14 +102,15 @@ internal sealed partial class ListQuerySqlBuilder
         IReadOnlyList<FilterCondition> filters,
         IReadOnlyList<SortSpec> sort,
         int? limit,
-        IReadOnlySet<string>? neverEmpty = null)
+        IReadOnlySet<string>? neverEmpty = null,
+        IReadOnlySet<Guid>? restrictToIds = null)
     {
         if (limit is { } value)
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
         }
 
-        return Build(tableName, schema, filters, sort, limit, offset: null, neverEmpty);
+        return Build(tableName, schema, filters, sort, limit, offset: null, neverEmpty, restrictToIds);
     }
 
     private static ListQuerySql Build(
@@ -117,7 +120,8 @@ internal sealed partial class ListQuerySqlBuilder
         IReadOnlyList<SortSpec> sort,
         int? limit,
         long? offset,
-        IReadOnlySet<string>? neverEmpty)
+        IReadOnlySet<string>? neverEmpty,
+        IReadOnlySet<Guid>? restrictToIds)
     {
         ArgumentNullException.ThrowIfNull(schema);
         ArgumentNullException.ThrowIfNull(filters);
@@ -131,6 +135,12 @@ internal sealed partial class ListQuerySqlBuilder
             .Select(condition => builder.Condition(Lookup(fields, condition.Field), condition))
             .Where(condition => condition is not null)
             .ToList();
+        if (restrictToIds is not null)
+        {
+            // 数据范围：只能看到可见 ID 之内的行（空集即什么都看不到）
+            conditions.Add($"t.\"id\" = ANY({builder.Add(restrictToIds.ToArray(), NpgsqlDbType.Array | NpgsqlDbType.Uuid)})");
+        }
+
         var where = conditions.Count == 0 ? string.Empty : " WHERE " + string.Join(" AND ", conditions);
 
         var orderBy = string.Join(

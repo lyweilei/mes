@@ -29,7 +29,7 @@ public class PickerRowsTests
         [new ObjectField { Key = "userId", Source = FieldSource.System, Type = FieldType.Reference }]);
 
     private static RecordServiceDependencies Dependencies() =>
-        new(null!, null!, null!, null!, [], new NoAttachments(), null!, null!, TimeProvider.System);
+        new(null!, null!, null!, null!, [], new NoAttachments(), null!, null!, TimeProvider.System, []);
 
     private static Dictionary<string, JsonElement> Submit(string json) =>
         new() { ["reportUsers"] = JsonDocument.Parse(json).RootElement.Clone() };

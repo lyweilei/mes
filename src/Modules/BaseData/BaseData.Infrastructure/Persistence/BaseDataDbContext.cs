@@ -433,6 +433,11 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
             entity.Property(department => department.Id).ValueGeneratedNever();
             entity.Property(department => department.Code).IsRequired();
             entity.Property(department => department.Name).IsRequired();
+            entity.Property(department => department.Status).IsRequired();
+            entity.Ignore(department => department.IsEnabled);
+
+            // 内核动态列表按字段键的蛇形取同名列：字段 parentId ↔ 列 parent_id
+            entity.Property(department => department.ParentDepartmentId).HasColumnName("parent_id");
 
             entity.HasIndex(department => new { department.TenantId, department.Code })
                 .IsUnique()

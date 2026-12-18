@@ -28,7 +28,7 @@ public sealed class AuditLogIsolationSpec : TenantIsolationSpec
     private static async Task<(Guid Id, string Code)> CreateDepartmentAsync(TenantClient client, CancellationToken cancellationToken)
     {
         var code = "D-" + Guid.CreateVersion7().ToString("N")[^20..];
-        var record = await client.PostAsync<JsonElement>(Departments, new { code, name = "部门-" + code }, cancellationToken);
+        var record = await client.PostAsync<JsonElement>(Departments, new { values = new { code, name = "部门-" + code } }, cancellationToken);
         return (record.GetProperty("id").GetGuid(), code);
     }
 }

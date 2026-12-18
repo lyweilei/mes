@@ -33,7 +33,7 @@ public sealed class UserIsolationSpec : TenantIsolationSpec
             (await samePhone.Content.ReadAsStringAsync(cancellationToken)).ShouldNotContain(created.Account);
 
             // 其他租户不能把本租户的部门当作所属部门（按「不存在」处理）
-            var department = await owner.PostAsync<JsonElement>(Departments, new { code = UniqueAccount(), name = "部门" }, cancellationToken);
+            var department = await owner.PostAsync<JsonElement>(Departments, new { values = new { code = UniqueAccount(), name = "部门" } }, cancellationToken);
             using var foreignDepartment = await other.SendAsync(
                 HttpMethod.Post,
                 Users,

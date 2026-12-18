@@ -96,7 +96,7 @@ internal sealed class UserRepository(BaseDataDbContext db, ITenantContext tenant
     public async Task<IReadOnlyList<DepartmentRef>> FindDepartmentsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
         await db.Departments.AsNoTracking()
             .Where(department => ids.Contains(department.Id))
-            .Select(department => new DepartmentRef(department.Id, department.Name, department.IsEnabled))
+            .Select(department => new DepartmentRef(department.Id, department.Name, department.Status == Domain.Departments.DepartmentStatuses.Active))
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 

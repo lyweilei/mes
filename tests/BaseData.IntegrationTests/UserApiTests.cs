@@ -98,7 +98,7 @@ public class UserApiTests(BaseDataHostFixture fixture)
 
         // 部门后来被停用：用户继续保留它，修改其他内容不受影响
         var department = await client.GetFromJsonAsync<JsonObject>($"{Departments}/{b}", CancellationToken);
-        using var disable = await client.PutAsJsonAsync($"{Departments}/{b}", new { code = "D-B", name = "D-B", isEnabled = false, version = department!["version"]!.GetValue<long>() }, CancellationToken);
+        using var disable = await client.PutAsJsonAsync($"{Departments}/{b}", new { values = new { code = "D-B", name = "D-B", status = "disabled" }, version = department!["version"]!.GetValue<long>() }, CancellationToken);
         disable.StatusCode.ShouldBe(HttpStatusCode.OK);
         var renamed = await UpdateAsync(client, moved, name: "A2", departmentIds: [b]);
         renamed["name"]!.GetValue<string>().ShouldBe("A2");
@@ -201,7 +201,7 @@ public class UserApiTests(BaseDataHostFixture fixture)
         // 负责人可以是任一用户，不要求属于该部门；同样可以设置到另一个部门
         var other = await CreateDepartmentAsync(client, "D-2", isEnabled: true, leaderUserId: user["id"]!.GetValue<Guid>());
         var fetched = await client.GetFromJsonAsync<JsonObject>($"{Departments}/{other}", CancellationToken);
-        fetched!["leaderUserId"]!.GetValue<Guid>().ShouldBe(user["id"]!.GetValue<Guid>());
+        fetched!["values"]!["leaderUserId"]!.GetValue<Guid>().ShouldBe(user["id"]!.GetValue<Guid>());
 
         // 清空所属部门后，原部门可以删除
         await UpdateAsync(client, user, departmentIds: []);
@@ -215,7 +215,7 @@ public class UserApiTests(BaseDataHostFixture fixture)
         using var client = fixture.CreateClient();
         var user = await CreateAsync(client, "u-off", "停用的人", UniquePhone(), isEnabled: false);
 
-        using var response = await client.PostAsJsonAsync(Departments, new { code = "D-1", name = "A", leaderUserId = user["id"] }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Departments, new { values = new { code = "D-1", name = "A", leaderUserId = user["id"] } }, CancellationToken);
 
         var problem = await ReadProblemAsync(response, HttpStatusCode.UnprocessableEntity, "common.record.disabled");
         problem["args"]!["name"]!.GetValue<string>().ShouldBe("停用的人");
@@ -241,7 +241,7 @@ public class UserApiTests(BaseDataHostFixture fixture)
 
     private static async Task<Guid> CreateDepartmentAsync(HttpClient client, string code, bool isEnabled, Guid? leaderUserId = null)
     {
-        using var response = await client.PostAsJsonAsync(Departments, new { code, name = code, isEnabled, leaderUserId }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Departments, new { values = new { code, name = code, status = isEnabled ? "active" : "disabled", leaderUserId } }, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
         return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
     }

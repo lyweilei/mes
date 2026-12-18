@@ -3,6 +3,7 @@ import { recordPage } from '@/platform/record-page/define-record-page'
 
 import {
   defectItemPage,
+  departmentPage,
   equipmentPage,
   equipmentTypePage,
   materialCategoryPage,
@@ -14,7 +15,7 @@ export default defineModule({
   code: 'basedata',
   pages: {
     // 页面 key ↔ 菜单路由约定见 router/dynamic-routes.ts：/basedata/department
-    'basedata.department.list': () => import('./pages/DepartmentListPage.vue'),
+    'basedata.department.list': () => recordPage(departmentPage),
     'basedata.user.list': () => import('./pages/UserListPage.vue'),
     // FE-110：路由 /basedata/unit（记录页）、/basedata/material-category、/basedata/material
     'basedata.unit.list': () => recordPage(unitPage),

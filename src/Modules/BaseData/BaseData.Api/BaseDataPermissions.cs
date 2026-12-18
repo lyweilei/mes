@@ -52,6 +52,7 @@ internal static class BaseDataPermissions
     public const string DepartmentCreate = "basedata.department.create";
     public const string DepartmentUpdate = "basedata.department.update";
     public const string DepartmentDelete = "basedata.department.delete";
+    public const string DepartmentExport = "basedata.department.export";
 
     public const string UnitView = "basedata.unit.view";
     public const string UnitCreate = "basedata.unit.create";
@@ -126,6 +127,7 @@ internal static class BaseDataPermissions
         new(DepartmentCreate),
         new(DepartmentUpdate),
         new(DepartmentDelete),
+        new(DepartmentExport) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor] },
         new(UserView) { PresetRoles = [PresetRoles.ShopSupervisor] },
         new(UserCreate),
         new(UserUpdate),

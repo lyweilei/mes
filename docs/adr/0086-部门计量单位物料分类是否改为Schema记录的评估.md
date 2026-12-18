@@ -94,3 +94,16 @@ PRD §F-B 通用规则：「所有基础资料对象统一具备：自定义字�
 - **回归**：`BaseData.IntegrationTests` 311（310 通过 / 1 跳过）、`TenantIsolation.Tests` 263、`Sample.IntegrationTests` 12、`Platform.TenantManagement.IntegrationTests` 53、架构 33、`BaseData.UnitTests` 118、`Platform.Kernel.UnitTests` 384、前端 admin 535（含新增 `RecordTreePage` 与 `record-tree` 规格）/ shared 341 / ops 69 / wechat 8 / api-client 21，lint / typecheck 通过（集成测试用本机 PostgreSQL 代替 Docker）。
 - **没有验证**：没在浏览器里看过树形页；分类数量很大（数千）时一次全量加载的耗时未测。
 
+## 8. 部门迁移结果（已实施，推翻 §3.3 的「暂不迁移」）
+
+§3.3 的前提是先补「基类可见性接缝」。这次先补内核，再迁移，数据范围这块没有夹在大重构里：
+
+- **内核：数据范围接缝**。新增 `IListRowScope`（`Platform.Kernel/Lists`）：对象登记后，① 内核动态列表的查询与导出（`DynamicListService`，`ListQuerySqlBuilder` 新增 `restrictToIds` → `t."id" = ANY(@ids)`）只返回可见行；② `RecordService` 的 `GetAsync` / `UpdateAsync` / `DeleteAsync` 经 `IsVisibleAsync` 对范围外的记录返回 404。`GetVisibleIdsAsync` 返回 `null` 表示不受限、空集表示什么都看不到。`RecordServiceDependencies` 因此多一个构造参数。没登记的对象行为不变。
+- **部门**：`DepartmentService` 继承 `RecordService<Department>`；`DepartmentRowScope` 提供可见部门 = 数据范围内的部门 ∪（范围含「本人」时）自己所属的部门，与原 `GetVisibilityAsync` 同一规则。上级 / 负责人存在、新选的不能是停用的、循环判定（先锁树）在 `CheckReferencesAsync`；有下级 / 有用户不可删在 `CheckDeletableAsync`；外键并发冲突在 `TranslateSaveFailure`（`DepartmentRelationViolatedException` / 新增的 `DepartmentChildrenAppearedException`）。负责人为引用用户的预置字段，候选用已有的 `/users/lookup`。
+- **接口**：增删改与列表变成记录形态（`query` / `export` / 记录读写 / 新增 `lookup`，候选项也限数据范围内）；**保留 `GET /departments`**（精简 `DepartmentDto`，数据范围内，平铺），因为用户页、用户表单、审批流两处编辑器、提交审批选部门这几处选择器依赖它的全量列表，本次不动它们；`/me/departments` 不变。删除 `SaveDepartmentRequest`。新增导出权限 `basedata.department.export`、附件对象、编码规则对象、引用目标与显示名解析器。
+- **与评估的偏差（物理表变化）**：`basedata.department` 表 `is_enabled` 改为 `status` 文本列（`active` / `disabled`）、`parent_department_id` 列改名 `parent_id`（实体属性仍叫 `ParentDepartmentId`，仅列名映射）、新增 `ext jsonb` 与 GIN 索引 `gx_department_ext`。生产上线前需补迁移：`ALTER TABLE basedata.department RENAME COLUMN parent_department_id TO parent_id; ADD COLUMN status text; UPDATE ... SET status = CASE WHEN is_enabled THEN 'active' ELSE 'disabled' END; ALTER COLUMN status SET NOT NULL; DROP COLUMN is_enabled; ADD COLUMN ext jsonb NOT NULL DEFAULT '{}'; CREATE INDEX gx_department_ext ON basedata.department USING gin (ext);`。外键 / 索引名未改。
+- **前端**：`DepartmentListPage`、`DepartmentFormDialog` 及规格删除，改为 `recordPage(departmentPage)`（沿用 §7 的树形模式）；`department-tree.ts` 仍被用户页 / 用户表单使用，保留。
+- **受影响的测试**：凡是通过接口造 / 改部门的测试改为 `{ values: … }` 与 `status`；`BaseData.UnitTests/DepartmentServiceTests`（用替身测用户目录规则，服务改成基类后无法这样构造）删除，规则改由集成测试覆盖（负责人不存在 / 已停用 / 展示名、有用户不可删）；新增范围外 `query` / `lookup` / 修改 / 删除的数据范围用例与跨租户 `query` / `lookup` / `export` 用例。
+- **回归**：`BaseData.IntegrationTests` 314（313 通过 / 1 跳过）、`TenantIsolation.Tests` 266、`Sample.IntegrationTests` 12、`Platform.TenantManagement.IntegrationTests` 53、架构 33、`BaseData.UnitTests` 114、`Platform.Kernel.UnitTests` 384、前端 admin 528 / lint / typecheck / build 通过（集成测试用本机 PostgreSQL 代替 Docker）。`Platform.Kernel.Metadata.IntegrationTests` 21 个用例在本次改动前的 HEAD 上就全部失败（测试夹具缺 `INumberingService` 注册），与本次无关，未处理。
+- **没有验证**：没在浏览器里看过部门树页；动态列表的 `ANY(@ids)` 在可见部门数很大时的性能未测；审批流「部门负责人」节点、用户页部门筛选只靠既有集成 / 单元测试覆盖，没单独回归；数据范围只对部门接入，用户列表仍是自有实现。
+

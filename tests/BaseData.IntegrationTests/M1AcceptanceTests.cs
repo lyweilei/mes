@@ -127,8 +127,8 @@ public class M1AcceptanceTests(BaseDataHostFixture fixture)
         edit.StatusCode.ShouldBe(HttpStatusCode.OK, await edit.Content.ReadAsStringAsync(CancellationToken));
 
         // 数据权限：数据范围「所属部门」的用户只看到本部门的用户
-        var dept1 = (await PostAsync(admin, "/api/basedata/departments", new { code = "D1", name = "一车间", isEnabled = true }))["id"]!.GetValue<Guid>();
-        var dept2 = (await PostAsync(admin, "/api/basedata/departments", new { code = "D2", name = "二车间", isEnabled = true }))["id"]!.GetValue<Guid>();
+        var dept1 = (await PostAsync(admin, "/api/basedata/departments", new { values = new { code = "D1", name = "一车间" } }))["id"]!.GetValue<Guid>();
+        var dept2 = (await PostAsync(admin, "/api/basedata/departments", new { values = new { code = "D2", name = "二车间" } }))["id"]!.GetValue<Guid>();
         var lead = await CreateUserAsync(admin, "lead", dept1);
         await CreateUserAsync(admin, "mate", dept1);
         await CreateUserAsync(admin, "other", dept2);

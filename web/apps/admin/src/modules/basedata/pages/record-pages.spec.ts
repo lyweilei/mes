@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import {
   defectItemPage,
+  departmentPage,
   equipmentPage,
   equipmentTypePage,
   materialCategoryPage,
@@ -31,6 +32,12 @@ const cases = [
     object: 'basedata.material_category',
     name: 'MaterialCategory',
     plural: 'MaterialCategories',
+  },
+  {
+    page: departmentPage,
+    object: 'basedata.department',
+    name: 'Department',
+    plural: 'Departments',
   },
   { page: unitPage, object: 'basedata.unit', name: 'Unit', plural: 'Units' },
 ] as const

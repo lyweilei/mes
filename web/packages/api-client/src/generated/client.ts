@@ -10591,7 +10591,7 @@ export interface IBasedataClient {
     createProcess(body: SaveRecordRequest, signal?: AbortSignal): Promise<RecordData>;
 
     /**
-     * 部门列表（全部部门，平铺；按 parentId 组树）
+     * 部门全量列表（精简视图，数据范围内，平铺；按 parentId 组树；供选择器使用）
      * @return OK
      */
     listDepartments(signal?: AbortSignal): Promise<DepartmentListResponse>;
@@ -10600,7 +10600,7 @@ export interface IBasedataClient {
      * 新增部门
      * @return Created
      */
-    createDepartment(body: SaveDepartmentRequest, signal?: AbortSignal): Promise<DepartmentDto>;
+    createDepartment(body: SaveRecordRequest, signal?: AbortSignal): Promise<RecordData>;
 
     /**
      * 当前用户所属的启用部门（只要登录，不要求部门查看权限）
@@ -10609,22 +10609,43 @@ export interface IBasedataClient {
     listMyDepartments(signal?: AbortSignal): Promise<MyDepartmentListResponse>;
 
     /**
-     * 单个部门
+     * 部门候选项（只含启用且在数据范围内的部门；引用字段 lookupUrl：keyword / page / pageSize）
+     * @param keyword (optional) 
+     * @param page (optional) 
+     * @param pageSize (optional) 
      * @return OK
      */
-    getDepartment(id: string, signal?: AbortSignal): Promise<DepartmentDto>;
+    lookupDepartments(keyword?: string | undefined, page?: number | undefined, pageSize?: number | undefined, signal?: AbortSignal): Promise<LookupResponse>;
 
     /**
-     * 修改部门（必须带回 version；编码不可改；停用即 isEnabled = false）
+     * 单个部门（数据范围之外返回 404）
      * @return OK
      */
-    updateDepartment(id: string, body: SaveDepartmentRequest, signal?: AbortSignal): Promise<DepartmentDto>;
+    getDepartment(id: string, signal?: AbortSignal): Promise<RecordData>;
+
+    /**
+     * 修改部门（必须带回 version；编码不可改；停用即 status = disabled）
+     * @return OK
+     */
+    updateDepartment(id: string, body: SaveRecordRequest, signal?: AbortSignal): Promise<RecordData>;
 
     /**
      * 删除部门（有下级或有用户时不可删除）
      * @return No Content
      */
     deleteDepartment(id: string, signal?: AbortSignal): Promise<void>;
+
+    /**
+     * 部门列表查询（筛选、排序、分页；平铺，前端按 parentId 组树；只含数据范围内的部门）
+     * @return OK
+     */
+    queryDepartments(body: ListQueryRequest, signal?: AbortSignal): Promise<ListQueryResponse>;
+
+    /**
+     * 导出部门（当前筛选结果，数据范围内，Excel）
+     * @return OK
+     */
+    exportDepartments(body: ExportRequest, signal?: AbortSignal): Promise<FileResponse>;
 
     /**
      * 计量单位候选项（只含启用的单位；引用字段 lookupUrl：keyword / page / pageSize）
@@ -15858,7 +15879,7 @@ export class BasedataClient implements IBasedataClient {
     }
 
     /**
-     * 部门列表（全部部门，平铺；按 parentId 组树）
+     * 部门全量列表（精简视图，数据范围内，平铺；按 parentId 组树；供选择器使用）
      * @return OK
      */
     listDepartments(signal?: AbortSignal): Promise<DepartmentListResponse> {
@@ -15941,7 +15962,7 @@ export class BasedataClient implements IBasedataClient {
      * 新增部门
      * @return Created
      */
-    createDepartment(body: SaveDepartmentRequest, signal?: AbortSignal): Promise<DepartmentDto> {
+    createDepartment(body: SaveRecordRequest, signal?: AbortSignal): Promise<RecordData> {
         let url_ = this.baseUrl + "/api/basedata/departments";
         url_ = url_.replace(/[?&]$/, "");
 
@@ -15962,13 +15983,13 @@ export class BasedataClient implements IBasedataClient {
         });
     }
 
-    protected processCreateDepartment(response: Response): Promise<DepartmentDto> {
+    protected processCreateDepartment(response: Response): Promise<RecordData> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 201) {
             return response.text().then((_responseText) => {
             let result201: any = null;
-            result201 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as DepartmentDto;
+            result201 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as RecordData;
             return result201;
             });
         } else if (status === 400) {
@@ -16018,7 +16039,7 @@ export class BasedataClient implements IBasedataClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<DepartmentDto>(null as any);
+        return Promise.resolve<RecordData>(null as any);
     }
 
     /**
@@ -16102,14 +16123,26 @@ export class BasedataClient implements IBasedataClient {
     }
 
     /**
-     * 单个部门
+     * 部门候选项（只含启用且在数据范围内的部门；引用字段 lookupUrl：keyword / page / pageSize）
+     * @param keyword (optional) 
+     * @param page (optional) 
+     * @param pageSize (optional) 
      * @return OK
      */
-    getDepartment(id: string, signal?: AbortSignal): Promise<DepartmentDto> {
-        let url_ = this.baseUrl + "/api/basedata/departments/{id}";
-        if (id === undefined || id === null)
-            throw new globalThis.Error("The parameter 'id' must be defined.");
-        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+    lookupDepartments(keyword?: string | undefined, page?: number | undefined, pageSize?: number | undefined, signal?: AbortSignal): Promise<LookupResponse> {
+        let url_ = this.baseUrl + "/api/basedata/departments/lookup?";
+        if (keyword === null)
+            throw new globalThis.Error("The parameter 'keyword' cannot be null.");
+        else if (keyword !== undefined)
+            url_ += "keyword=" + encodeURIComponent("" + keyword) + "&";
+        if (page === null)
+            throw new globalThis.Error("The parameter 'page' cannot be null.");
+        else if (page !== undefined)
+            url_ += "page=" + encodeURIComponent("" + page) + "&";
+        if (pageSize === null)
+            throw new globalThis.Error("The parameter 'pageSize' cannot be null.");
+        else if (pageSize !== undefined)
+            url_ += "pageSize=" + encodeURIComponent("" + pageSize) + "&";
         url_ = url_.replace(/[?&]$/, "");
 
         let options_: RequestInit = {
@@ -16121,17 +16154,17 @@ export class BasedataClient implements IBasedataClient {
         };
 
         return this.http.fetch(url_, options_).then((_response: Response) => {
-            return this.processGetDepartment(_response);
+            return this.processLookupDepartments(_response);
         });
     }
 
-    protected processGetDepartment(response: Response): Promise<DepartmentDto> {
+    protected processLookupDepartments(response: Response): Promise<LookupResponse> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 200) {
             return response.text().then((_responseText) => {
             let result200: any = null;
-            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as DepartmentDto;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as LookupResponse;
             return result200;
             });
         } else if (status === 400) {
@@ -16181,14 +16214,97 @@ export class BasedataClient implements IBasedataClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<DepartmentDto>(null as any);
+        return Promise.resolve<LookupResponse>(null as any);
     }
 
     /**
-     * 修改部门（必须带回 version；编码不可改；停用即 isEnabled = false）
+     * 单个部门（数据范围之外返回 404）
      * @return OK
      */
-    updateDepartment(id: string, body: SaveDepartmentRequest, signal?: AbortSignal): Promise<DepartmentDto> {
+    getDepartment(id: string, signal?: AbortSignal): Promise<RecordData> {
+        let url_ = this.baseUrl + "/api/basedata/departments/{id}";
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            signal,
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processGetDepartment(_response);
+        });
+    }
+
+    protected processGetDepartment(response: Response): Promise<RecordData> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as RecordData;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<RecordData>(null as any);
+    }
+
+    /**
+     * 修改部门（必须带回 version；编码不可改；停用即 status = disabled）
+     * @return OK
+     */
+    updateDepartment(id: string, body: SaveRecordRequest, signal?: AbortSignal): Promise<RecordData> {
         let url_ = this.baseUrl + "/api/basedata/departments/{id}";
         if (id === undefined || id === null)
             throw new globalThis.Error("The parameter 'id' must be defined.");
@@ -16212,13 +16328,13 @@ export class BasedataClient implements IBasedataClient {
         });
     }
 
-    protected processUpdateDepartment(response: Response): Promise<DepartmentDto> {
+    protected processUpdateDepartment(response: Response): Promise<RecordData> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 200) {
             return response.text().then((_responseText) => {
             let result200: any = null;
-            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as DepartmentDto;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as RecordData;
             return result200;
             });
         } else if (status === 400) {
@@ -16268,7 +16384,7 @@ export class BasedataClient implements IBasedataClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<DepartmentDto>(null as any);
+        return Promise.resolve<RecordData>(null as any);
     }
 
     /**
@@ -16349,6 +16465,179 @@ export class BasedataClient implements IBasedataClient {
             });
         }
         return Promise.resolve<void>(null as any);
+    }
+
+    /**
+     * 部门列表查询（筛选、排序、分页；平铺，前端按 parentId 组树；只含数据范围内的部门）
+     * @return OK
+     */
+    queryDepartments(body: ListQueryRequest, signal?: AbortSignal): Promise<ListQueryResponse> {
+        let url_ = this.baseUrl + "/api/basedata/departments/query";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            signal,
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processQueryDepartments(_response);
+        });
+    }
+
+    protected processQueryDepartments(response: Response): Promise<ListQueryResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ListQueryResponse;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<ListQueryResponse>(null as any);
+    }
+
+    /**
+     * 导出部门（当前筛选结果，数据范围内，Excel）
+     * @return OK
+     */
+    exportDepartments(body: ExportRequest, signal?: AbortSignal): Promise<FileResponse> {
+        let url_ = this.baseUrl + "/api/basedata/departments/export";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            signal,
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processExportDepartments(_response);
+        });
+    }
+
+    protected processExportDepartments(response: Response): Promise<FileResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200 || status === 206) {
+            const contentDisposition = response.headers ? response.headers.get("content-disposition") : undefined;
+            let fileNameMatch = contentDisposition ? /filename\*=(?:(\\?['"])(.*?)\1|(?:[^\s]+'.*?')?([^;\n]*))/g.exec(contentDisposition) : undefined;
+            let fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[3] || fileNameMatch[2] : undefined;
+            if (fileName) {
+                fileName = decodeURIComponent(fileName);
+            } else {
+                fileNameMatch = contentDisposition ? /filename="?([^"]*?)"?(;|$)/g.exec(contentDisposition) : undefined;
+                fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[1] : undefined;
+            }
+            return response.blob().then(blob => { return { fileName: fileName, data: blob, status: status, headers: _headers }; });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<FileResponse>(null as any);
     }
 
     /**
@@ -20480,15 +20769,6 @@ export interface RoleSummaryDto {
 export interface SaveApprovalFlowRequest {
     isEnabled?: boolean;
     nodes?: ApprovalNodeDto[] | null;
-    version?: number | null;
-}
-
-export interface SaveDepartmentRequest {
-    code?: string | null;
-    name?: string | null;
-    parentId?: string | null;
-    leaderUserId?: string | null;
-    isEnabled?: boolean;
     version?: number | null;
 }
 

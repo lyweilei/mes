@@ -64,14 +64,14 @@ public class MyDepartmentApiTests(BaseDataHostFixture fixture)
 
     private static async Task<(Guid Id, string Code, string Name, long Version)> CreateDepartmentAsync(HttpClient client, string code)
     {
-        using var response = await client.PostAsJsonAsync(Departments, new { code, name = code, isEnabled = true }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Departments, new { values = new { code, name = code } }, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
         var body = (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!;
         return (body["id"]!.GetValue<Guid>(), code, code, body["version"]!.GetValue<long>());
     }
 
     private static Task<HttpResponseMessage> DisableAsync(HttpClient client, (Guid Id, string Code, string Name, long Version) department) =>
-        client.PutAsJsonAsync($"{Departments}/{department.Id}", new { department.Code, department.Name, isEnabled = false, department.Version }, CancellationToken);
+        client.PutAsJsonAsync($"{Departments}/{department.Id}", new { values = new { department.Code, department.Name, status = "disabled" }, department.Version }, CancellationToken);
 
     private static async Task<Guid> CreateUserAsync(HttpClient client, string account, params Guid[] departmentIds)
     {

@@ -26,7 +26,8 @@ public sealed class RecordServiceDependencies(
     IAttachmentService attachments,
     IDynamicListService listService,
     ITenantContext tenantContext,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    IEnumerable<IListRowScope> rowScopes)
 {
     public INumberingService Numbering { get; } = numbering;
 
@@ -45,6 +46,8 @@ public sealed class RecordServiceDependencies(
     public ITenantContext TenantContext { get; } = tenantContext;
 
     public TimeProvider Time { get; } = timeProvider;
+
+    public IEnumerable<IListRowScope> RowScopes { get; } = rowScopes;
 }
 
 /// <summary>
@@ -140,7 +143,7 @@ public abstract class RecordService<TEntity>(IRecordStore<TEntity> store, Record
 
         var fields = await GetFieldsAsync(cancellationToken).ConfigureAwait(false);
         return await store.ExecuteInTransactionAsync<Result<RecordData>>(
-            async token => await store.FindAsync(id, token).ConfigureAwait(false) is { } item
+            async token => await store.FindAsync(id, token).ConfigureAwait(false) is { } item && await IsVisibleAsync(id, token).ConfigureAwait(false)
                 ? await ToRecordAsync(item, fields, token).ConfigureAwait(false)
                 : AppError.NotFound(),
             cancellationToken).ConfigureAwait(false);
@@ -309,7 +312,7 @@ public abstract class RecordService<TEntity>(IRecordStore<TEntity> store, Record
             return await store.ExecuteInTransactionAsync<Result<RecordData>>(
                 async token =>
                 {
-                    if (await store.FindAsync(id, token).ConfigureAwait(false) is not { } item)
+                    if (await store.FindAsync(id, token).ConfigureAwait(false) is not { } item || !await IsVisibleAsync(id, token).ConfigureAwait(false))
                     {
                         return AppError.NotFound();
                     }
@@ -402,7 +405,7 @@ public abstract class RecordService<TEntity>(IRecordStore<TEntity> store, Record
             return await store.ExecuteInTransactionAsync<Result>(
                 async token =>
                 {
-                    if (await store.FindAsync(id, token).ConfigureAwait(false) is not { } item)
+                    if (await store.FindAsync(id, token).ConfigureAwait(false) is not { } item || !await IsVisibleAsync(id, token).ConfigureAwait(false))
                     {
                         return AppError.NotFound();
                     }
@@ -428,6 +431,13 @@ public abstract class RecordService<TEntity>(IRecordStore<TEntity> store, Record
         {
             return TranslateSaveFailure(exception)!;
         }
+    }
+
+    /// <summary>记录是否在当前用户的数据范围内；对象没有登记 <see cref="IListRowScope"/> 或范围为全部时总是可见。范围之外按「不存在」处理（404）。</summary>
+    protected async Task<bool> IsVisibleAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var scope = dependencies.RowScopes.FirstOrDefault(item => item.ObjectCode == ObjectCode);
+        return scope is null || await scope.GetVisibleIdsAsync(cancellationToken).ConfigureAwait(false) is not { } visible || visible.Contains(id);
     }
 
     /// <summary>字段清单，已按当前用户的字段权限处理（F-K07）：隐藏的字段不返回、不接受；只读的字段不能改。</summary>

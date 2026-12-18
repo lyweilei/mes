@@ -18,11 +18,8 @@ public class DepartmentApiTests(BaseDataHostFixture fixture)
 
         var created = await CreateAsync(client, "D-01", "机加车间");
 
-        created["parentId"].ShouldBeNull();
-        created["isEnabled"]!.GetValue<bool>().ShouldBeTrue();
         var fetched = await client.GetFromJsonAsync<JsonObject>($"{Departments}/{created["id"]}", CancellationToken);
-        fetched!["code"]!.GetValue<string>().ShouldBe("D-01");
-        fetched["name"]!.GetValue<string>().ShouldBe("机加车间");
+        JsonNode.DeepEquals(fetched!["values"], JsonNode.Parse("""{"code":"D-01","name":"机加车间","parentId":null,"leaderUserId":null,"status":"active","ext":{}}""")).ShouldBeTrue(fetched.ToJsonString());
         fetched["version"]!.GetValue<long>().ShouldBe(created["version"]!.GetValue<long>());
     }
 
@@ -31,7 +28,7 @@ public class DepartmentApiTests(BaseDataHostFixture fixture)
     {
         using var client = fixture.CreateClient();
 
-        using var response = await client.PostAsJsonAsync(Departments, new { code = " ", name = (string?)null }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Departments, new { values = new { code = " ", name = (string?)null } }, CancellationToken);
 
         var problem = await ReadProblemAsync(response, HttpStatusCode.BadRequest, "common.validation.failed");
         FieldErrors(problem).ShouldBe(["code:validation.required", "name:validation.required"]);
@@ -43,7 +40,7 @@ public class DepartmentApiTests(BaseDataHostFixture fixture)
         using var client = fixture.CreateClient();
         await CreateAsync(client, "D-DUP", "A");
 
-        using var response = await client.PostAsJsonAsync(Departments, new { code = "D-DUP", name = "B" }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Departments, new { values = new { code = "D-DUP", name = "B" } }, CancellationToken);
 
         await ReadProblemAsync(response, HttpStatusCode.UnprocessableEntity, "common.code.duplicated");
     }
@@ -53,7 +50,7 @@ public class DepartmentApiTests(BaseDataHostFixture fixture)
     {
         using var client = fixture.CreateClient();
 
-        using var response = await client.PostAsJsonAsync(Departments, new { code = "D-1", name = "A", parentId = Guid.CreateVersion7() }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Departments, new { values = new { code = "D-1", name = "A", parentId = Guid.CreateVersion7() } }, CancellationToken);
 
         var problem = await ReadProblemAsync(response, HttpStatusCode.BadRequest, "common.validation.failed");
         FieldErrors(problem).ShouldBe(["parentId:validation.reference_invalid"]);
@@ -62,10 +59,9 @@ public class DepartmentApiTests(BaseDataHostFixture fixture)
     [Fact]
     public async Task Create_LeaderNotFound_ReturnsReferenceInvalid()
     {
-        // 用户表在 BE-102 才有：此前没有任何用户可作负责人
         using var client = fixture.CreateClient();
 
-        using var response = await client.PostAsJsonAsync(Departments, new { code = "D-1", name = "A", leaderUserId = Guid.CreateVersion7() }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Departments, new { values = new { code = "D-1", name = "A", leaderUserId = Guid.CreateVersion7() } }, CancellationToken);
 
         var problem = await ReadProblemAsync(response, HttpStatusCode.BadRequest, "common.validation.failed");
         FieldErrors(problem).ShouldBe(["leaderUserId:validation.reference_invalid"]);
@@ -77,7 +73,7 @@ public class DepartmentApiTests(BaseDataHostFixture fixture)
         using var client = fixture.CreateClient();
         var parent = await CreateAsync(client, "D-P", "停用的上级", isEnabled: false);
 
-        using var response = await client.PostAsJsonAsync(Departments, new { code = "D-C", name = "下级", parentId = parent["id"] }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Departments, new { values = new { code = "D-C", name = "下级", parentId = parent["id"] } }, CancellationToken);
 
         var problem = await ReadProblemAsync(response, HttpStatusCode.UnprocessableEntity, "common.record.disabled");
         problem["args"]!["name"]!.GetValue<string>().ShouldBe("停用的上级");
@@ -98,6 +94,42 @@ public class DepartmentApiTests(BaseDataHostFixture fixture)
     }
 
     [Fact]
+    public async Task Query_ReturnsFlatRowsWithParent_AndLookupOnlyEnabled()
+    {
+        using var client = fixture.CreateClient();
+        var root = await CreateAsync(client, "D-R", "总部");
+        await CreateAsync(client, "D-C", "机加", parentId: root["id"]!.GetValue<Guid>());
+        await CreateAsync(client, "D-X", "停用部门", isEnabled: false);
+
+        using var response = await client.PostAsJsonAsync(Departments + "/query", new { pageSize = 100 }, CancellationToken);
+        response.EnsureSuccessStatusCode();
+        var rows = (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["items"]!.AsArray();
+
+        rows.Count.ShouldBe(3);
+        rows.Single(row => row!["values"]!["code"]!.GetValue<string>() == "D-C")!["values"]!["parentId"]!.GetValue<Guid>().ShouldBe(root["id"]!.GetValue<Guid>());
+        var lookup = await client.GetFromJsonAsync<JsonObject>(Departments + "/lookup", CancellationToken);
+        lookup!["items"]!.AsArray().Select(item => item!["label"]!.GetValue<string>()).Order(StringComparer.Ordinal).ShouldBe(["总部", "机加"], ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task Leader_MustExist_AndNewlySelectedMustBeEnabled()
+    {
+        using var client = fixture.CreateClient();
+        var enabled = await CreateUserAsync(client, "lead-on", isEnabled: true);
+        var disabled = await CreateUserAsync(client, "lead-off", isEnabled: false);
+
+        using var rejected = await client.PostAsJsonAsync(Departments, new { values = new { code = "D-1", name = "机加", leaderUserId = disabled } }, CancellationToken);
+        var problem = await ReadProblemAsync(rejected, HttpStatusCode.UnprocessableEntity, "common.record.disabled");
+        problem["args"]!["name"]!.GetValue<string>().ShouldBe("lead-off");
+
+        using var created = await client.PostAsJsonAsync(Departments, new { values = new { code = "D-2", name = "机加", leaderUserId = enabled } }, CancellationToken);
+        created.StatusCode.ShouldBe(HttpStatusCode.Created, await created.Content.ReadAsStringAsync(CancellationToken));
+        var record = (await created.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!;
+        record["values"]!["leaderUserId"]!.GetValue<Guid>().ShouldBe(enabled);
+        record["display"]!["leaderUserId"]!.GetValue<string>().ShouldBe("lead-on");
+    }
+
+    [Fact]
     public async Task Update_ChangesNameParentAndStatus()
     {
         using var client = fixture.CreateClient();
@@ -106,9 +138,9 @@ public class DepartmentApiTests(BaseDataHostFixture fixture)
 
         var updated = await UpdateAsync(client, b, name: "B2", parentId: a["id"]!.GetValue<Guid>(), isEnabled: false);
 
-        updated["name"]!.GetValue<string>().ShouldBe("B2");
-        updated["parentId"]!.GetValue<Guid>().ShouldBe(a["id"]!.GetValue<Guid>());
-        updated["isEnabled"]!.GetValue<bool>().ShouldBeFalse();
+        updated["values"]!["name"]!.GetValue<string>().ShouldBe("B2");
+        updated["values"]!["parentId"]!.GetValue<Guid>().ShouldBe(a["id"]!.GetValue<Guid>());
+        updated["values"]!["status"]!.GetValue<string>().ShouldBe("disabled");
         updated["version"]!.GetValue<long>().ShouldNotBe(b["version"]!.GetValue<long>());
     }
 
@@ -141,7 +173,7 @@ public class DepartmentApiTests(BaseDataHostFixture fixture)
         using var client = fixture.CreateClient();
         var department = await CreateAsync(client, "D-NV", "A");
 
-        using var response = await client.PutAsJsonAsync($"{Departments}/{department["id"]}", new { name = "A2" }, CancellationToken);
+        using var response = await client.PutAsJsonAsync($"{Departments}/{department["id"]}", new { values = new { name = "A2" } }, CancellationToken);
 
         var problem = await ReadProblemAsync(response, HttpStatusCode.BadRequest, "common.validation.failed");
         FieldErrors(problem).ShouldBe(["version:validation.required"]);
@@ -182,7 +214,7 @@ public class DepartmentApiTests(BaseDataHostFixture fixture)
 
         var updated = await UpdateAsync(client, child, name: "C2", parentId: parent["id"]!.GetValue<Guid>());
 
-        updated["name"]!.GetValue<string>().ShouldBe("C2");
+        updated["values"]!["name"]!.GetValue<string>().ShouldBe("C2");
     }
 
     [Fact]
@@ -236,7 +268,7 @@ public class DepartmentApiTests(BaseDataHostFixture fixture)
 
     private static async Task<JsonObject> CreateAsync(HttpClient client, string code, string name, Guid? parentId = null, bool isEnabled = true)
     {
-        using var response = await client.PostAsJsonAsync(Departments, new { code, name, parentId, isEnabled }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Departments, new { values = new { code, name, parentId, status = isEnabled ? "active" : "disabled" } }, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
         return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken)).ShouldNotBeNull();
     }
@@ -245,7 +277,7 @@ public class DepartmentApiTests(BaseDataHostFixture fixture)
         HttpClient client, JsonObject department, string? name = null, string? code = null, Guid? parentId = null, bool isEnabled = true) =>
         client.PutAsJsonAsync(
             $"{Departments}/{department["id"]}",
-            new { code, name = name ?? department["name"]!.GetValue<string>(), parentId, isEnabled, version = department["version"]!.GetValue<long>() },
+            new { values = new { code = code ?? department["values"]!["code"]!.GetValue<string>(), name = name ?? Name(department), parentId, status = isEnabled ? "active" : "disabled" }, version = department["version"]!.GetValue<long>() },
             CancellationToken);
 
     private static async Task<JsonObject> UpdateAsync(HttpClient client, JsonObject department, string? name = null, Guid? parentId = null, bool isEnabled = true)
@@ -254,6 +286,16 @@ public class DepartmentApiTests(BaseDataHostFixture fixture)
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(CancellationToken));
         return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken)).ShouldNotBeNull();
     }
+
+    private static async Task<Guid> CreateUserAsync(HttpClient client, string account, bool isEnabled)
+    {
+        var phone = "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        using var response = await client.PostAsJsonAsync("/api/basedata/users", new { account, name = account, phone, departmentIds = Array.Empty<Guid>(), isEnabled }, CancellationToken);
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
+        return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
+    }
+
+    private static string Name(JsonObject department) => department["values"]!["name"]!.GetValue<string>();
 
     private static async Task<JsonObject> ReadProblemAsync(HttpResponseMessage response, HttpStatusCode status, string code)
     {

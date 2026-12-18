@@ -350,7 +350,7 @@ public class PermissionApiTests(BaseDataHostFixture fixture)
 
     private static async Task<Guid> CreateDepartmentAsync(HttpClient client, string code, Guid? parentId = null)
     {
-        using var response = await client.PostAsJsonAsync(Departments, new { code, name = code, parentId, isEnabled = true }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Departments, new { values = new { code, name = code, parentId } }, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
         return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
     }

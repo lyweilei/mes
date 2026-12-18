@@ -24,6 +24,7 @@ using BaseData.Application.Units;
 using BaseData.Application.Users;
 using BaseData.Contracts.Boms;
 using BaseData.Contracts.DefectItems;
+using BaseData.Contracts.Departments;
 using BaseData.Contracts.Equipments;
 using BaseData.Contracts.EquipmentTypes;
 using BaseData.Contracts.MaterialCategories;
@@ -34,6 +35,7 @@ using BaseData.Contracts.Units;
 using BaseData.Contracts.Users;
 using BaseData.Domain.Boms;
 using BaseData.Domain.DefectItems;
+using BaseData.Domain.Departments;
 using BaseData.Domain.Equipments;
 using BaseData.Domain.EquipmentTypes;
 using BaseData.Domain.MaterialCategories;
@@ -48,6 +50,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Platform.Kernel.Approval;
 using Platform.Kernel.Attachments;
 using Platform.Kernel.Importing;
+using Platform.Kernel.Lists;
 using Platform.Kernel.Modularity;
 using Platform.Kernel.Numbering;
 using Platform.Kernel.Permissions;
@@ -87,6 +90,7 @@ public sealed class BaseDataModule : IAppModule
     /// <summary>物料编码可配置规则（BE-107）：默认手工输入；分类段取物料分类编码（BE-114 接入）。</summary>
     public IEnumerable<ReferenceTargetDefinition> ReferenceTargets =>
     [
+        new(DepartmentObject.Code, "/api/basedata/departments/lookup"),
         new(MaterialCategoryObject.Code, "/api/basedata/material-categories/lookup"),
         new(UnitObject.Code, "/api/basedata/units/lookup"),
         new(MaterialObject.Code, "/api/basedata/materials/lookup"),
@@ -99,6 +103,7 @@ public sealed class BaseDataModule : IAppModule
     public IEnumerable<NumberingObjectDefinition> NumberingObjects =>
     [
         new(MaterialObject.Code) { CategoryKeys = ["category"] },
+        new(DepartmentObject.Code),
         new(MaterialCategoryObject.Code),
         new(UnitObject.Code),
         new(BomObject.Code),
@@ -151,6 +156,7 @@ public sealed class BaseDataModule : IAppModule
         new(DefectItemObject.Code, BaseDataPermissions.DefectItemView, BaseDataPermissions.DefectItemUpdate),
         new(UnitObject.Code, BaseDataPermissions.UnitView, BaseDataPermissions.UnitUpdate),
         new(MaterialCategoryObject.Code, BaseDataPermissions.MaterialCategoryView, BaseDataPermissions.MaterialCategoryUpdate),
+        new(DepartmentObject.Code, BaseDataPermissions.DepartmentView, BaseDataPermissions.DepartmentUpdate),
         new(EquipmentTypeObject.Code, BaseDataPermissions.EquipmentTypeView, BaseDataPermissions.EquipmentTypeUpdate),
 
         // 设备档案的附件：说明书、照片（F-B08）
@@ -288,6 +294,41 @@ public sealed class BaseDataModule : IAppModule
                 {
                     Filterable = true,
                     Options = [.. UnitStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.unit_status.{value}" })],
+                },
+            ],
+        },
+
+        // 部门（F-B07）：树形，上级为同对象的引用字段，负责人引用用户；数据范围由 DepartmentRowScope 限定
+        new BusinessObjectDefinition(DepartmentObject.Code, DepartmentObject.TableName)
+        {
+            SystemFields =
+            [
+                new SystemFieldDefinition(DepartmentFields.Code, FieldType.Text)
+                {
+                    Immutable = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = Department.CodeMaxLength },
+                },
+                new SystemFieldDefinition(DepartmentFields.Name, FieldType.Text)
+                {
+                    Required = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = Department.NameMaxLength },
+                },
+                new SystemFieldDefinition(DepartmentFields.ParentId, FieldType.Reference)
+                {
+                    Filterable = true,
+                    Reference = new ReferenceOptions { ObjectCode = DepartmentObject.Code, LookupUrl = "/api/basedata/departments/lookup" },
+                },
+                new SystemFieldDefinition(DepartmentFields.LeaderUserId, FieldType.Reference)
+                {
+                    Filterable = true,
+                    Reference = new ReferenceOptions { ObjectCode = UserObject.Code, LookupUrl = "/api/basedata/users/lookup" },
+                },
+                new SystemFieldDefinition(DepartmentFields.Status, FieldType.Select)
+                {
+                    Filterable = true,
+                    Options = [.. DepartmentStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.department_status.{value}" })],
                 },
             ],
         },
@@ -645,6 +686,8 @@ public sealed class BaseDataModule : IAppModule
         services.AddScoped<IApprovalCallback, BomApprovalCallback>();
         services.AddScoped<IApprovalCallback, RoutingApprovalCallback>();
         services.AddScoped<DepartmentService>();
+        services.AddScoped<DepartmentRowScope>();
+        services.AddScoped<IListRowScope>(provider => provider.GetRequiredService<DepartmentRowScope>());
         services.AddScoped<UnitService>();
         services.AddScoped<MaterialCategoryService>();
         services.AddScoped<UserService>();

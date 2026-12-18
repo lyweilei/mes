@@ -60,7 +60,8 @@ internal sealed class DynamicListService(
         }
 
         var sql = ListQuerySqlBuilder.BuildRows(
-            businessObject.TableName, schema, query.Filters, query.Sort, query.Limit, ListQuerySqlBuilder.NeverEmptyFields(fieldSet));
+            businessObject.TableName, schema, query.Filters, query.Sort, query.Limit, ListQuerySqlBuilder.NeverEmptyFields(fieldSet),
+            await VisibleIdsAsync(schema.ObjectCode, cancellationToken).ConfigureAwait(false));
         var db = ContextFor(businessObject.TableName);
         var rows = await db.ExecuteInTransactionAsync(
             async token =>
@@ -81,6 +82,13 @@ internal sealed class DynamicListService(
         {
             yield return record;
         }
+    }
+
+    /// <summary>对象登记了数据范围（<see cref="IListRowScope"/>）时当前用户可见的行 ID；没有登记或不受限返回 <see langword="null"/>。</summary>
+    private async Task<IReadOnlySet<Guid>?> VisibleIdsAsync(string objectCode, CancellationToken cancellationToken)
+    {
+        var scope = services.GetServices<IListRowScope>().FirstOrDefault(item => item.ObjectCode == objectCode);
+        return scope is null ? null : await scope.GetVisibleIdsAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>字段清单，已按当前用户的字段权限处理：隐藏的字段不能出现在列、筛选、排序与导出里（F-K07）。</summary>
@@ -134,7 +142,8 @@ internal sealed class DynamicListService(
         var page = request.Page ?? 1;
         var pageSize = request.PageSize ?? schema.DefaultPageSize;
         var sql = ListQuerySqlBuilder.Build(
-            businessObject.TableName, schema, request, sort, page, pageSize, ListQuerySqlBuilder.NeverEmptyFields(fieldSet));
+            businessObject.TableName, schema, request, sort, page, pageSize, ListQuerySqlBuilder.NeverEmptyFields(fieldSet),
+            await VisibleIdsAsync(objectCode, cancellationToken).ConfigureAwait(false));
         var offset = (long)(page - 1) * pageSize;
 
         var db = ContextFor(businessObject.TableName);
