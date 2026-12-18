@@ -9,6 +9,7 @@ using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Web;
 using Platform.TenantManagement.ConfigPackages;
 using Platform.TenantManagement.Tenants;
+using Platform.TenantManagement.Usage;
 
 namespace Platform.TenantManagement;
 
@@ -115,6 +116,7 @@ public static class TenantEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         group.MapConfigPackages();
+        group.MapTenantUsage();
 
         return group;
     }

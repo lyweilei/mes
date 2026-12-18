@@ -5,6 +5,7 @@ using Platform.Kernel.Data;
 using Platform.Kernel.MultiTenancy;
 using Platform.TenantManagement.ConfigPackages;
 using Platform.TenantManagement.Tenants;
+using Platform.TenantManagement.Usage;
 
 namespace Platform.TenantManagement;
 
@@ -24,7 +25,9 @@ public static class TenantManagementServiceCollectionExtensions
         services.TryAddScoped<TenantSubscriptionService>();
         services.TryAddScoped<ConfigPackageService>();
         services.TryAddScoped<ITenantConfigPackageApplier, ConfigPackageApplier>();
+        services.TryAddScoped<TenantUsageService>();
         services.AddHostedService<TenantLifecycleWorker>();
+        services.AddHostedService<TenantUsageWorker>();
         services.Replace(ServiceDescriptor.Scoped<ITenantAccessPolicy, TenantAccessPolicy>());
         services.Replace(ServiceDescriptor.Scoped<ITenantEntitlements, TenantEntitlements>());
         services.TryAddScoped<TenantModulesAndFeatures>();
