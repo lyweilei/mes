@@ -26172,6 +26172,9 @@
         "additionalProperties": false
       },
       "UpdateTenantUserLimitRequest": {
+        "required": [
+          "userLimit"
+        ],
         "type": "object",
         "properties": {
           "userLimit": {
