@@ -21,7 +21,7 @@ dotnet test --project tests/Architecture.Tests          # 只跑架构测试（�
 dotnet test --project tests/TenantIsolation.Tests       # 跨租户回归（QA-001）+ RLS 专项（QA-002），需要 Docker
 MES_RUN_PERF=1 dotnet test --project tests/Performance.Tests   # 列表性能基线（QA-003），约 2 分钟，需要 Docker
 dotnet test --project tests/Platform.Kernel.UnitTests --filter-method "*FromModules_WithDuplicateCode_Throws"   # 单个测试
-dotnet format Mes.slnx --verify-no-changes              # 格式检查（CI 同款）；去掉 --verify-no-changes 即自动修复
+dotnet format Mes.slnx --verify-no-changes              # 完整格式检查；去掉 --verify-no-changes 即自动修复。CI 只跑 `dotnet format whitespace`，样式与分析器由构建保证
 dotnet list Mes.slnx package --vulnerable --include-transitive   # 依赖漏洞扫描
 ./deploy/dev.sh up                                      # 启动本地依赖：PostgreSQL / Redis / RabbitMQ / MinIO / Jaeger（见 deploy/README.md）
 ./deploy/dev.sh bootstrap                               # 初始化开发库（幂等）：建全部表 + 开发账号 13800138000（--phone 可改），新数据卷 / reset 后执行一次

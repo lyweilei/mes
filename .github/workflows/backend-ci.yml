@@ -77,8 +77,10 @@ jobs:
       - name: 还原依赖
         run: dotnet restore Mes.slnx
 
-      - name: 格式检查
-        run: dotnet format Mes.slnx --no-restore --verify-no-changes --verbosity minimal
+      # 只检查空白格式：样式与分析器规则已由下一步构建强制（EnforceCodeStyleInBuild + 警告即错误），
+      # 完整的 dotnet format 会为它们再编译一遍整个解决方案（约 70 秒），与构建重复。本地要完整检查仍可用不带子命令的 dotnet format
+      - name: 格式检查（空白）
+        run: dotnet format whitespace Mes.slnx --no-restore --verify-no-changes --verbosity minimal
 
       - name: 构建
         run: dotnet build Mes.slnx --no-restore --configuration Release

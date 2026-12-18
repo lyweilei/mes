@@ -18,6 +18,11 @@ public class ImportApiTests(BaseDataHostFixture fixture)
     private const string Materials = "/api/basedata/materials";
     private const string Boms = "/api/basedata/boms";
 
+    private const string PerfSkipReason = "NF-03 性能验收默认跳过（约 5 分钟，拖慢常规 CI）：设 MES_RUN_PERF=1 执行，由 perf-baseline 工作流运行";
+
+    /// <summary>是否开启性能验收，与 Performance.Tests 的开关一致。</summary>
+    public static bool PerfEnabled => Environment.GetEnvironmentVariable("MES_RUN_PERF") == "1";
+
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -96,7 +101,7 @@ public class ImportApiTests(BaseDataHostFixture fixture)
         detail!["values"]!["lines"]!.AsArray().Count.ShouldBe(2);
     }
 
-    [Fact]
+    [Fact(Skip = PerfSkipReason, SkipType = typeof(ImportApiTests), SkipUnless = nameof(PerfEnabled))]
     public async Task ImportMaterials_TenThousandRows_FinishesWithinFiveMinutes()
     {
         using var client = fixture.CreateClient();
