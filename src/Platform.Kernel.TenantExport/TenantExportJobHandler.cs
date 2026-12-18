@@ -26,8 +26,8 @@ internal sealed partial class TenantExportJobHandler(IServiceProvider services) 
 {
     public const string JobType = "kernel.tenant_export";
 
-    /// <summary>每读这么多行上报一次进度（上报本身有节流，这里只是避免过于频繁地进入上报）。</summary>
-    private const int ProgressEveryRows = 500;
+    /// <summary>每页读取的行数；每页读完后上报一次进度。</summary>
+    private const int PageSize = 1000;
 
     private const int AttachmentPageSize = 200;
 
@@ -113,44 +113,84 @@ internal sealed partial class TenantExportJobHandler(IServiceProvider services) 
         await using var entryStream = await entry.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var csv = new CsvWriter(entryStream);
 
+        // 按主键（UUID v7）分页读取：每页一个短事务、读完即关闭读取器，进度上报与取消检查在事务之外进行
+        // （任务中心写进度会加入同一作用域的事务与连接，读取器未关闭时同一连接不能再执行命令）。
         // 表名已由正则限定为 schema.table 的小写标识符（来自代码声明，不来自用户输入）
-        var sql = string.Create(CultureInfo.InvariantCulture, $"SELECT * FROM {definition.TableName}");
-        return await db.ExecuteInTransactionAsync(
-            async token =>
+        var firstSql = string.Create(CultureInfo.InvariantCulture, $"SELECT * FROM {definition.TableName} ORDER BY id LIMIT {PageSize}");
+        var nextSql = string.Create(CultureInfo.InvariantCulture, $"SELECT * FROM {definition.TableName} WHERE id > @after ORDER BY id LIMIT {PageSize}");
+        IReadOnlyList<string> columns = [];
+        var headerWritten = false;
+        long count = 0;
+        Guid? after = null;
+        while (true)
+        {
+            var cursor = after;
+            var page = await db.ExecuteInTransactionAsync(
+                token => ReadPageAsync(db, cursor is null ? firstSql : nextSql, cursor, token),
+                cancellationToken).ConfigureAwait(false);
+
+            if (!headerWritten)
             {
-                var connection = db.Database.GetDbConnection();
-                var transaction = db.Database.CurrentTransaction?.GetDbTransaction()
-                    ?? throw new InvalidOperationException("全量导出必须在事务内读取（RLS）。");
-                await using var reader = await connection.ExecuteReaderAsync(new CommandDefinition(sql, transaction: transaction, cancellationToken: token)).ConfigureAwait(false);
+                columns = page.Columns;
+                await csv.WriteRowAsync(columns, cancellationToken).ConfigureAwait(false);
+                headerWritten = true;
+            }
 
-                // tenant_id 是租户标识，对租户自己的备份没有意义，不导出
-                var ordinals = Enumerable.Range(0, reader.FieldCount)
-                    .Where(index => !string.Equals(reader.GetName(index), "tenant_id", StringComparison.Ordinal))
-                    .ToList();
-                var columns = ordinals.Select(reader.GetName).ToList();
-                await csv.WriteRowAsync(columns, token).ConfigureAwait(false);
+            foreach (var row in page.Rows)
+            {
+                await csv.WriteRowAsync(row, cancellationToken).ConfigureAwait(false);
+            }
 
-                long count = 0;
-                var cells = new string[ordinals.Count];
-                while (await reader.ReadAsync(token).ConfigureAwait(false))
-                {
-                    for (var index = 0; index < ordinals.Count; index++)
-                    {
-                        cells[index] = CellFormatter.Format(reader.IsDBNull(ordinals[index]) ? null : reader.GetValue(ordinals[index]));
-                    }
+            count += page.Rows.Count;
+            await context.ReportProgressAsync(rowsBefore + count, 0, cancellationToken).ConfigureAwait(false);
+            if (page.Rows.Count < PageSize || page.LastId is null)
+            {
+                break;
+            }
 
-                    await csv.WriteRowAsync(cells, token).ConfigureAwait(false);
-                    count++;
-                    if (count % ProgressEveryRows == 0)
-                    {
-                        await context.ReportProgressAsync(rowsBefore + count, 0, token).ConfigureAwait(false);
-                    }
-                }
+            after = page.LastId;
+        }
 
-                return (count, (IReadOnlyList<string>)columns);
-            },
-            cancellationToken).ConfigureAwait(false);
+        return (count, columns);
     }
+
+    private static async Task<TablePage> ReadPageAsync(TenantDbContext db, string sql, Guid? after, CancellationToken cancellationToken)
+    {
+        var connection = db.Database.GetDbConnection();
+        var transaction = db.Database.CurrentTransaction?.GetDbTransaction()
+            ?? throw new InvalidOperationException("全量导出必须在事务内读取（RLS）。");
+        var parameters = new DynamicParameters();
+        if (after is { } id)
+        {
+            parameters.Add("after", id);
+        }
+
+        await using var reader = await connection.ExecuteReaderAsync(new CommandDefinition(sql, parameters, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+        // tenant_id 是租户标识，对租户自己的备份没有意义，不导出
+        var ordinals = Enumerable.Range(0, reader.FieldCount)
+            .Where(index => !string.Equals(reader.GetName(index), "tenant_id", StringComparison.Ordinal))
+            .ToList();
+        var columns = ordinals.Select(reader.GetName).ToList();
+        var idOrdinal = reader.GetOrdinal("id");
+        var rows = new List<string[]>();
+        Guid? lastId = null;
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var cells = new string[ordinals.Count];
+            for (var index = 0; index < ordinals.Count; index++)
+            {
+                cells[index] = CellFormatter.Format(reader.IsDBNull(ordinals[index]) ? null : reader.GetValue(ordinals[index]));
+            }
+
+            rows.Add(cells);
+            lastId = reader.GetGuid(idOrdinal);
+        }
+
+        return new TablePage(columns, rows, lastId);
+    }
+
+    private sealed record TablePage(IReadOnlyList<string> Columns, IReadOnlyList<string[]> Rows, Guid? LastId);
 
     private static async Task WriteAttachmentsAsync(
         IJobContext context, ZipArchive zip, IAttachmentExportSource source, IObjectStorage storage, ExportSummary summary, CancellationToken cancellationToken)
