@@ -12,6 +12,7 @@ import {
   HOME_ROUTE_NAME,
   LOGIN_ROUTE_NAME,
   TENANTS_ROUTE_NAME,
+  USAGE_ROUTE_NAME,
 } from '@/router'
 
 const { t } = useI18n()
@@ -67,6 +68,9 @@ onMounted(() => {
           :route="{ name: CONFIG_PACKAGES_ROUTE_NAME }"
         >
           {{ t('ui.ops.nav.config_packages') }}
+        </el-menu-item>
+        <el-menu-item :index="USAGE_ROUTE_NAME" :route="{ name: USAGE_ROUTE_NAME }">
+          {{ t('ui.ops.nav.usage') }}
         </el-menu-item>
         <el-menu-item
           v-if="shell.isSuperAdmin"
