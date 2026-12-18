@@ -1,6 +1,8 @@
 using BaseData.Api.Boms;
 using BaseData.Api.DefectItems;
 using BaseData.Api.Departments;
+using BaseData.Api.Equipments;
+using BaseData.Api.EquipmentTypes;
 using BaseData.Api.MaterialCategories;
 using BaseData.Api.Materials;
 using BaseData.Api.Printing;
@@ -11,6 +13,8 @@ using BaseData.Api.Users;
 using BaseData.Application.Boms;
 using BaseData.Application.DefectItems;
 using BaseData.Application.Departments;
+using BaseData.Application.Equipments;
+using BaseData.Application.EquipmentTypes;
 using BaseData.Application.Import;
 using BaseData.Application.MaterialCategories;
 using BaseData.Application.Materials;
@@ -20,6 +24,8 @@ using BaseData.Application.Units;
 using BaseData.Application.Users;
 using BaseData.Contracts.Boms;
 using BaseData.Contracts.DefectItems;
+using BaseData.Contracts.Equipments;
+using BaseData.Contracts.EquipmentTypes;
 using BaseData.Contracts.MaterialCategories;
 using BaseData.Contracts.Materials;
 using BaseData.Contracts.Processes;
@@ -28,6 +34,8 @@ using BaseData.Contracts.Units;
 using BaseData.Contracts.Users;
 using BaseData.Domain.Boms;
 using BaseData.Domain.DefectItems;
+using BaseData.Domain.Equipments;
+using BaseData.Domain.EquipmentTypes;
 using BaseData.Domain.Materials;
 using BaseData.Domain.Processes;
 using BaseData.Domain.Routings;
@@ -67,6 +75,8 @@ public sealed class BaseDataModule : IAppModule
         new("basedata.defect_item", "basedata.root", "/basedata/defect-item", BaseDataPermissions.DefectItemView, 70),
         new("basedata.process", "basedata.root", "/basedata/process", BaseDataPermissions.ProcessView, 80),
         new("basedata.routing", "basedata.root", "/basedata/routing", BaseDataPermissions.RoutingView, 90),
+        new("basedata.equipment_type", "basedata.root", "/basedata/equipment-type", BaseDataPermissions.EquipmentTypeView, 100),
+        new("basedata.equipment", "basedata.root", "/basedata/equipment", BaseDataPermissions.EquipmentView, 110),
     ];
 
     /// <summary>部门、用户按数据范围过滤（F-K07）；物料没有部门归属，不做数据范围。</summary>
@@ -79,6 +89,7 @@ public sealed class BaseDataModule : IAppModule
         new(UnitObject.Code, "/api/basedata/units/lookup"),
         new(MaterialObject.Code, "/api/basedata/materials/lookup"),
         new(DefectItemObject.Code, "/api/basedata/defect-items/lookup"),
+        new(EquipmentTypeObject.Code, "/api/basedata/equipment-types/lookup"),
         new(ProcessObject.Code, "/api/basedata/processes/lookup"),
         new(UserObject.Code, "/api/basedata/processes/report-user-lookup"),
     ];
@@ -89,6 +100,8 @@ public sealed class BaseDataModule : IAppModule
         new(MaterialCategoryObject.Code),
         new(BomObject.Code),
         new(DefectItemObject.Code),
+        new(EquipmentTypeObject.Code),
+        new(EquipmentObject.Code),
         new(ProcessObject.Code),
         new(RoutingObject.Code),
     ];
@@ -133,6 +146,10 @@ public sealed class BaseDataModule : IAppModule
     [
         new(MaterialObject.Code, BaseDataPermissions.MaterialView, BaseDataPermissions.MaterialUpdate),
         new(DefectItemObject.Code, BaseDataPermissions.DefectItemView, BaseDataPermissions.DefectItemUpdate),
+        new(EquipmentTypeObject.Code, BaseDataPermissions.EquipmentTypeView, BaseDataPermissions.EquipmentTypeUpdate),
+
+        // 设备档案的附件：说明书、照片（F-B08）
+        new(EquipmentObject.Code, BaseDataPermissions.EquipmentView, BaseDataPermissions.EquipmentUpdate),
 
         // 工序及其子表（报工人员、不良品项）的附件字段随工序的查看 / 修改权限
         new(ProcessObject.Code, BaseDataPermissions.ProcessView, BaseDataPermissions.ProcessUpdate),
@@ -229,6 +246,75 @@ public sealed class BaseDataModule : IAppModule
                 {
                     Filterable = true,
                     Options = [.. DefectItemStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.defect_item_status.{value}" })],
+                },
+            ],
+        },
+
+        // 设备类型（F-B08，BE-305）：租户可维护的设备分类选项，结构同不良品项
+        new BusinessObjectDefinition(EquipmentTypeObject.Code, EquipmentTypeObject.TableName)
+        {
+            SystemFields =
+            [
+                new SystemFieldDefinition(EquipmentTypeFields.Code, FieldType.Text)
+                {
+                    Immutable = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = EquipmentType.CodeMaxLength },
+                },
+                new SystemFieldDefinition(EquipmentTypeFields.Name, FieldType.Text)
+                {
+                    Required = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = EquipmentType.NameMaxLength },
+                },
+                new SystemFieldDefinition(EquipmentTypeFields.Status, FieldType.Select)
+                {
+                    Filterable = true,
+                    Options = [.. EquipmentTypeStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.equipment_type_status.{value}" })],
+                },
+            ],
+        },
+
+        // 设备（F-B08，BE-305）：本期只做档案；类型引用设备类型，供应商为文本，状态为在用 / 维修 / 停用 / 报废
+        new BusinessObjectDefinition(EquipmentObject.Code, EquipmentObject.TableName)
+        {
+            SystemFields =
+            [
+                new SystemFieldDefinition(EquipmentFields.Code, FieldType.Text)
+                {
+                    Immutable = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = Equipment.CodeMaxLength },
+                },
+                new SystemFieldDefinition(EquipmentFields.Name, FieldType.Text)
+                {
+                    Required = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = Equipment.NameMaxLength },
+                },
+                new SystemFieldDefinition(EquipmentFields.Model, FieldType.Text)
+                {
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = Equipment.ModelMaxLength },
+                },
+                new SystemFieldDefinition(EquipmentFields.TypeId, FieldType.Reference)
+                {
+                    Filterable = true,
+                    Reference = new ReferenceOptions { ObjectCode = EquipmentTypeObject.Code, LookupUrl = "/api/basedata/equipment-types/lookup" },
+                },
+                new SystemFieldDefinition(EquipmentFields.PurchaseDate, FieldType.Date)
+                {
+                    Filterable = true,
+                },
+                new SystemFieldDefinition(EquipmentFields.Supplier, FieldType.Text)
+                {
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = Equipment.SupplierMaxLength },
+                },
+                new SystemFieldDefinition(EquipmentFields.Status, FieldType.Select)
+                {
+                    Filterable = true,
+                    Options = [.. EquipmentStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.equipment_status.{value}" })],
                 },
             ],
         },
@@ -481,6 +567,8 @@ public sealed class BaseDataModule : IAppModule
         services.AddScoped<BomService>();
         services.AddScoped<RoutingService>();
         services.AddScoped<DefectItemService>();
+        services.AddScoped<EquipmentTypeService>();
+        services.AddScoped<EquipmentService>();
         services.AddScoped<ProcessService>();
         services.AddScoped<IApprovalCallback, BomApprovalCallback>();
         services.AddScoped<IApprovalCallback, RoutingApprovalCallback>();
@@ -496,6 +584,8 @@ public sealed class BaseDataModule : IAppModule
         endpoints.MapBoms();
         endpoints.MapRoutings();
         endpoints.MapDefectItems();
+        endpoints.MapEquipmentTypes();
+        endpoints.MapEquipments();
         endpoints.MapProcesses();
         endpoints.MapDepartments();
         endpoints.MapUnits();

@@ -1,6 +1,8 @@
 using BaseData.Application.Boms;
 using BaseData.Application.DefectItems;
 using BaseData.Application.Departments;
+using BaseData.Application.Equipments;
+using BaseData.Application.EquipmentTypes;
 using BaseData.Application.Import;
 using BaseData.Application.MaterialCategories;
 using BaseData.Application.Materials;
@@ -35,6 +37,10 @@ public static class BaseDataInfrastructureExtensions
         services.AddScoped<IRoutingRepository, RoutingRepository>();
         services.AddScoped<IDefectItemRepository, DefectItemRepository>();
         services.AddScoped<IDefectItemReferences, DefectItemReferences>();
+        services.AddScoped<IEquipmentTypeRepository, EquipmentTypeRepository>();
+        services.AddScoped<IEquipmentTypeReferences, EquipmentTypeReferences>();
+        services.AddScoped<IReferenceDisplayResolver, EquipmentTypeDisplayResolver>();
+        services.AddScoped<IEquipmentRepository, EquipmentRepository>();
         services.AddScoped<IProcessRepository, ProcessRepository>();
         services.AddScoped<IProcessReferences, ProcessReferences>();
         services.AddScoped<IReferenceDisplayResolver, ProcessDisplayResolver>();
