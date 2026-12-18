@@ -9,10 +9,10 @@ internal sealed class DepartmentUserDirectory(BaseDataDbContext db) : IDepartmen
     public async Task<DepartmentUserInfo?> FindUserAsync(Guid userId, CancellationToken cancellationToken) =>
         await db.Users.AsNoTracking()
             .Where(user => user.Id == userId)
-            .Select(user => new DepartmentUserInfo(user.Name, user.IsEnabled))
+            .Select(user => new DepartmentUserInfo(user.Name, user.Status == Domain.Users.UserStatuses.Active))
             .SingleOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
 
     public Task<bool> HasUsersAsync(Guid departmentId, CancellationToken cancellationToken) =>
-        db.Set<Domain.Users.AppUserDepartment>().AnyAsync(item => item.DepartmentId == departmentId, cancellationToken);
+        db.Users.AnyAsync(user => user.DepartmentIds.Contains(departmentId), cancellationToken);
 }

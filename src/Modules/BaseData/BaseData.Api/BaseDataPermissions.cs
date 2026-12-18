@@ -69,6 +69,7 @@ internal static class BaseDataPermissions
     public const string UserView = "basedata.user.view";
     public const string UserCreate = "basedata.user.create";
     public const string UserUpdate = "basedata.user.update";
+    public const string UserExport = "basedata.user.export";
 
     /// <summary>
     /// 全部权限项及预置角色的默认授权（租户管理员隐含全部）：工艺员维护物料与 BOM（「生效」权限默认不授予任何预置角色：开启审批时由审批人决定，关闭审批时由租户管理员或被授权者生效）；车间主管、车间工人只读物料，主管另可查看部门与用户。
@@ -131,5 +132,6 @@ internal static class BaseDataPermissions
         new(UserView) { PresetRoles = [PresetRoles.ShopSupervisor] },
         new(UserCreate),
         new(UserUpdate),
+        new(UserExport) { PresetRoles = [PresetRoles.ShopSupervisor] },
     ];
 }

@@ -1,14 +1,10 @@
 <script setup lang="ts">
-import type { UserDto } from '@mes/api-client'
 import { ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useApi } from '@/platform/api/api-clients'
 import { notifyError } from '@/platform/api/errors'
-
-const PAGE_SIZE = 200
-/** 最多读取的用户页数（共 1000 人）；超出的成员仍保留，只是显示为 ID */
-const MAX_PAGES = 5
+import { queryUserOptions, type UserOption } from '@/platform/api/users'
 
 /** 角色成员：在启用的用户里多选，整体替换（`setRoleUsers`） */
 defineProps<{ disabled?: boolean; saving?: boolean }>()
@@ -17,21 +13,13 @@ const emit = defineEmits<{ save: [] }>()
 
 const { t } = useI18n()
 const api = useApi()
-const users = shallowRef<UserDto[]>([])
+const users = shallowRef<UserOption[]>([])
 const loading = ref(false)
 
 async function load(): Promise<void> {
   loading.value = true
   try {
-    const all: UserDto[] = []
-    for (let page = 1; page <= MAX_PAGES; page++) {
-      const result = await api.basedata.listUsers(undefined, undefined, undefined, page, PAGE_SIZE)
-      all.push(...result.items)
-      if (all.length >= result.total) {
-        break
-      }
-    }
-    users.value = all
+    users.value = await queryUserOptions(api)
   } catch (error) {
     notifyError(error, t)
   } finally {

@@ -61,7 +61,7 @@ public class TenantAdminTests(BaseDataHostFixture fixture)
         var tenantId = Guid.CreateVersion7();
         await fixture.ProvisionTenantAsync(tenantId, UniquePhone(), CancellationToken);
         using var client = fixture.CreateClient(tenantId);
-        var admin = (await ListAsync(client)).Single();
+        var admin = await UserTestApi.GetAsync(client, (await ListAsync(client)).Single()["id"]!.GetValue<Guid>(), CancellationToken);
 
         using var disable = await PutAsync(client, admin, name: "管理员", isEnabled: false);
         await ReadProblemAsync(disable, HttpStatusCode.UnprocessableEntity, "basedata.user.admin_protected");
@@ -70,7 +70,7 @@ public class TenantAdminTests(BaseDataHostFixture fixture)
         var departmentId = (await department.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
         using var rename = await PutAsync(client, admin, name: "老板", isEnabled: true, departmentIds: [departmentId]);
         rename.StatusCode.ShouldBe(HttpStatusCode.OK);
-        var updated = (await rename.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!;
+        var updated = UserTestApi.Flatten((await rename.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!);
         updated["name"]!.GetValue<string>().ShouldBe("老板");
         updated["isTenantAdmin"]!.GetValue<bool>().ShouldBeTrue();
     }
@@ -83,10 +83,14 @@ public class TenantAdminTests(BaseDataHostFixture fixture)
         using var client = fixture.CreateClient(tenantId);
 
         using var response = await client.PostAsJsonAsync(
-            Users, new { account = "u-1", name = "张三", phone = UniquePhone(), isTenantAdmin = true }, CancellationToken);
+            Users, new { values = new { account = "u-1", name = "张三", phone = UniquePhone(), isTenantAdmin = true } }, CancellationToken);
 
-        response.StatusCode.ShouldBe(HttpStatusCode.Created);
-        (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["isTenantAdmin"]!.GetValue<bool>().ShouldBeFalse();
+        // isTenantAdmin 是只读字段：请求里带它被拒；不带则永远不是管理员。
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        using var ordinary = await client.PostAsJsonAsync(
+            Users, new { values = new { account = "u-1", name = "张三", phone = UniquePhone() } }, CancellationToken);
+        ordinary.StatusCode.ShouldBe(HttpStatusCode.Created);
+        UserTestApi.Flatten((await ordinary.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!)["isTenantAdmin"]!.GetValue<bool>().ShouldBeFalse();
     }
 
     [Fact]
@@ -98,8 +102,8 @@ public class TenantAdminTests(BaseDataHostFixture fixture)
         await connection.OpenAsync(CancellationToken);
         await using var command = new NpgsqlCommand(
             """
-            INSERT INTO basedata.app_user (id, tenant_id, account, name, phone, is_enabled, is_tenant_admin, created_at, created_by, updated_at, updated_by)
-            VALUES (@id, @tenant, 'admin2', 'x', '19900000000', true, true, now(), @id, now(), @id)
+            INSERT INTO basedata.app_user (id, tenant_id, account, name, phone, status, is_tenant_admin, created_at, created_by, updated_at, updated_by)
+            VALUES (@id, @tenant, 'admin2', 'x', '19900000000', 'active', true, now(), @id, now(), @id)
             """,
             connection);
         command.Parameters.AddWithValue("id", Guid.CreateVersion7());
@@ -115,15 +119,20 @@ public class TenantAdminTests(BaseDataHostFixture fixture)
 
     private static async Task<List<JsonObject>> ListAsync(HttpClient client)
     {
-        var list = await client.GetFromJsonAsync<JsonObject>(Users, CancellationToken);
-        return [.. list!["items"]!.AsArray().Select(item => item!.AsObject())];
+        return await UserTestApi.QueryAsync(client, CancellationToken);
     }
 
     private static Task<HttpResponseMessage> PutAsync(HttpClient client, JsonObject user, string name, bool isEnabled, Guid[]? departmentIds = null) =>
-        client.PutAsJsonAsync(
-            $"{Users}/{user["id"]}",
-            new { name, departmentIds = departmentIds ?? [], isEnabled, version = user["version"]!.GetValue<long>() },
-            CancellationToken);
+        UserTestApi.PutAsync(
+            client,
+            user,
+            CancellationToken,
+            values =>
+            {
+                values["name"] = name;
+                values["departmentIds"] = new JsonArray([.. (departmentIds ?? []).Select(id => JsonValue.Create(id))]);
+                values["status"] = isEnabled ? "active" : "disabled";
+            });
 
     private static async Task ReadProblemAsync(HttpResponseMessage response, HttpStatusCode status, string code)
     {

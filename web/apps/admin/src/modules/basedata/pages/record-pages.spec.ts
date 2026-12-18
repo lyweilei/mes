@@ -9,6 +9,7 @@ import {
   materialCategoryPage,
   processPage,
   unitPage,
+  userPage,
 } from './record-pages'
 
 /** 每个配置必须把通用记录页的 get / create / update / remove / query 对到各自的生成客户端方法 */
@@ -42,6 +43,29 @@ const cases = [
   { page: unitPage, object: 'basedata.unit', name: 'Unit', plural: 'Units' },
 ] as const
 
+describe('basedata.user 记录页配置', () => {
+  it('用户不可删除，其余接口映射到生成客户端方法', async () => {
+    const calls: Record<string, ReturnType<typeof vi.fn>> = {}
+    const basedata = new Proxy(
+      {},
+      { get: (_target, key: string) => (calls[key] ??= vi.fn(() => Promise.resolve({}))) },
+    )
+    const source = userPage.source({ basedata } as unknown as ApiClients)
+    const request = { values: {} }
+
+    await source.query({})
+    await source.get('1')
+    await source.create(request)
+    await source.update('1', request)
+
+    expect(source.remove).toBeUndefined()
+    expect(calls.queryUsers).toHaveBeenCalledWith({})
+    expect(calls.getUser).toHaveBeenCalledWith('1')
+    expect(calls.createUser).toHaveBeenCalledWith(request)
+    expect(calls.updateUser).toHaveBeenCalledWith('1', request)
+  })
+})
+
 describe.each(cases)('$object 记录页配置', ({ page, object, name, plural }) => {
   it('权限前缀与对象代码一致', () => {
     expect(page.objectCode).toBe(object)
@@ -63,7 +87,7 @@ describe.each(cases)('$object 记录页配置', ({ page, object, name, plural })
     await source.get('1')
     await source.create(request)
     await source.update('1', request)
-    await source.remove('1')
+    await source.remove?.('1')
 
     expect(calls[`query${plural}`]).toHaveBeenCalledWith({})
     expect(calls[`get${name}`]).toHaveBeenCalledWith('1')

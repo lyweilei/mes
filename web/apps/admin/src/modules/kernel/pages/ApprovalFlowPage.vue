@@ -7,7 +7,6 @@ import {
   type ApprovalNodeDto,
   type DepartmentDto,
   type RoleSummaryDto,
-  type UserDto,
 } from '@mes/api-client'
 import type { FieldError, JsonValue } from '@mes/shared'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -16,20 +15,18 @@ import { useI18n } from 'vue-i18n'
 
 import { useApi } from '@/platform/api/api-clients'
 import { errorText, notifyError } from '@/platform/api/errors'
+import { queryUserOptions, type UserOption } from '@/platform/api/users'
 
 import ApprovalNodesEditor from '../components/ApprovalNodesEditor.vue'
 import { toSaveRequest, validateNodes } from '../components/approval-draft'
 
 const CONCURRENCY_CONFLICT = 'common.concurrency.conflict'
-const PAGE_SIZE = 200
-/** 最多读取的用户页数（共 1000 人）；超出的审批人仍保留，只是不在候选里 */
-const MAX_PAGES = 5
 
 const { t, te } = useI18n()
 const api = useApi()
 
 const flows = shallowRef<ApprovalFlowDto[]>([])
-const users = shallowRef<UserDto[]>([])
+const users = shallowRef<UserOption[]>([])
 const roles = shallowRef<RoleSummaryDto[]>([])
 const departments = shallowRef<DepartmentDto[]>([])
 const selectedCode = ref<string | null>(null)
@@ -62,18 +59,6 @@ function select(f: ApprovalFlowDto): void {
   errorList.value = []
 }
 
-async function loadUsers(): Promise<UserDto[]> {
-  const all: UserDto[] = []
-  for (let page = 1; page <= MAX_PAGES; page++) {
-    const result = await api.basedata.listUsers(undefined, undefined, undefined, page, PAGE_SIZE)
-    all.push(...result.items)
-    if (all.length >= result.total) {
-      break
-    }
-  }
-  return all
-}
-
 async function load(keep: string | null = selectedCode.value): Promise<void> {
   loading.value = true
   failed.value = false
@@ -81,7 +66,7 @@ async function load(keep: string | null = selectedCode.value): Promise<void> {
     // 候选列表各自需要用户 / 角色 / 部门的查看权限；缺权限时只是没有候选，不影响查看流程
     const [list, userList, roleList, departmentList] = await Promise.all([
       api.kernel.listApprovalFlows(),
-      loadUsers().catch(() => [] as UserDto[]),
+      queryUserOptions(api).catch(() => [] as UserOption[]),
       api.kernel.listRoles().catch(() => [] as RoleSummaryDto[]),
       api.basedata.listDepartments().catch(() => ({ items: [] as DepartmentDto[] })),
     ])

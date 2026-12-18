@@ -53,7 +53,7 @@ public class PermissionApiTests(BaseDataHostFixture fixture)
         me!["isAdmin"]!.GetValue<bool>().ShouldBeTrue();
         me["codes"]!.AsArray().Select(code => code!.GetValue<string>()).ShouldContain("kernel.role.manage");
 
-        using var users = await admin.GetAsync(Users, CancellationToken);
+        using var users = await UserTestApi.QueryRawAsync(admin, CancellationToken);
         users.StatusCode.ShouldBe(HttpStatusCode.OK);
         using var catalog = await admin.GetAsync("/api/kernel/permissions/catalog", CancellationToken);
         catalog.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -68,7 +68,7 @@ public class PermissionApiTests(BaseDataHostFixture fixture)
 
         using var client = fixture.CreateClient(tenantId, user.Id, enforcePermissions: true);
 
-        foreach (var request in new[] { client.GetAsync(Users, CancellationToken), client.GetAsync(Materials + "/" + Guid.CreateVersion7(), CancellationToken), client.GetAsync(Roles, CancellationToken) })
+        foreach (var request in new[] { UserTestApi.QueryRawAsync(client, CancellationToken), client.GetAsync(Materials + "/" + Guid.CreateVersion7(), CancellationToken), client.GetAsync(Roles, CancellationToken) })
         {
             using var response = await request;
             await ReadProblemAsync(response, HttpStatusCode.Forbidden, "perm.function.denied");
@@ -87,16 +87,16 @@ public class PermissionApiTests(BaseDataHostFixture fixture)
         await SetUsersAsync(setup, role, user.Id);
         using var client = fixture.CreateClient(tenantId, user.Id, enforcePermissions: true);
 
-        (await client.GetAsync(Users, CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.OK);
-        using var create = await client.PostAsJsonAsync(Users, new { account = "u-2", name = "B", phone = UniquePhone() }, CancellationToken);
+        (await UserTestApi.QueryRawAsync(client, CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        using var create = await client.PostAsJsonAsync(Users, new { values = new { account = "u-2", name = "B", phone = UniquePhone() } }, CancellationToken);
         await ReadProblemAsync(create, HttpStatusCode.Forbidden, "perm.function.denied");
 
         // 加上新增权限：下一个请求即生效；去掉查看权限：下一个请求即失效
         role = await UpdateRoleAsync(setup, role, permissions: ["basedata.user.view", "basedata.user.create"]);
-        using var created = await client.PostAsJsonAsync(Users, new { account = "u-2", name = "B", phone = UniquePhone() }, CancellationToken);
+        using var created = await client.PostAsJsonAsync(Users, new { values = new { account = "u-2", name = "B", phone = UniquePhone() } }, CancellationToken);
         created.StatusCode.ShouldBe(HttpStatusCode.Created, await created.Content.ReadAsStringAsync(CancellationToken));
         await UpdateRoleAsync(setup, role, permissions: ["basedata.user.create"]);
-        using var list = await client.GetAsync(Users, CancellationToken);
+        using var list = await UserTestApi.QueryRawAsync(client, CancellationToken);
         await ReadProblemAsync(list, HttpStatusCode.Forbidden, "perm.function.denied");
     }
 
@@ -134,7 +134,7 @@ public class PermissionApiTests(BaseDataHostFixture fixture)
         (await client.GetAsync($"{Users}/{b.Id}", CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.OK);
         using var other = await client.GetAsync($"{Users}/{c.Id}", CancellationToken);
         await ReadProblemAsync(other, HttpStatusCode.NotFound, "common.resource.not_found");
-        using var update = await client.PutAsJsonAsync($"{Users}/{c.Id}", new { name = "改", departmentIds = new[] { d2 }, isEnabled = true, version = c.Version }, CancellationToken);
+        using var update = await client.PutAsJsonAsync($"{Users}/{c.Id}", new { values = new { account = "c", name = "改", phone = UniquePhone(), departmentIds = new[] { d2 }, status = "active" }, version = c.Version }, CancellationToken);
         await ReadProblemAsync(update, HttpStatusCode.NotFound, "common.resource.not_found");
 
         var departments = await client.GetFromJsonAsync<JsonObject>(Departments, CancellationToken);
@@ -330,19 +330,19 @@ public class PermissionApiTests(BaseDataHostFixture fixture)
     private async Task<Guid> AdminIdAsync(Guid tenantId)
     {
         using var client = fixture.CreateClient(tenantId);
-        var list = await client.GetFromJsonAsync<JsonObject>(Users + "?pageSize=100", CancellationToken);
+        var list = await UserTestApi.ListAsync(client, CancellationToken);
         return list!["items"]!.AsArray().Single(user => user!["isTenantAdmin"]!.GetValue<bool>())!["id"]!.GetValue<Guid>();
     }
 
     private static async Task<List<string>> AccountsAsync(HttpClient client)
     {
-        var list = await client.GetFromJsonAsync<JsonObject>(Users + "?pageSize=100", CancellationToken);
+        var list = await UserTestApi.ListAsync(client, CancellationToken);
         return [.. list!["items"]!.AsArray().Select(user => user!["account"]!.GetValue<string>()).Where(account => account != "admin").Order(StringComparer.Ordinal)];
     }
 
     private static async Task<(Guid Id, long Version)> CreateUserAsync(HttpClient client, string account, params Guid[] departmentIds)
     {
-        using var response = await client.PostAsJsonAsync(Users, new { account, name = account, phone = UniquePhone(), departmentIds }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Users, new { values = new { account, name = account, phone = UniquePhone(), departmentIds } }, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
         var body = (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!;
         return (body["id"]!.GetValue<Guid>(), body["version"]!.GetValue<long>());

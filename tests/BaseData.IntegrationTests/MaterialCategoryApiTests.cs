@@ -222,7 +222,7 @@ public class MaterialCategoryApiTests(BaseDataHostFixture fixture)
     {
         var tenant = Guid.CreateVersion7();
         using var admin = fixture.CreateClient(tenant);
-        using var userResponse = await admin.PostAsJsonAsync("/api/basedata/users", new { account = "viewer", name = "viewer", phone = "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture), departmentIds = Array.Empty<Guid>() }, CancellationToken);
+        using var userResponse = await admin.PostAsJsonAsync("/api/basedata/users", new { values = new { account = "viewer", name = "viewer", phone = "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture), departmentIds = Array.Empty<Guid>() } }, CancellationToken);
         userResponse.EnsureSuccessStatusCode();
         var user = (await userResponse.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
         using var roleResponse = await admin.PostAsJsonAsync("/api/kernel/roles", new { name = "分类查看", defaultScope = "self", permissions = _viewPermission }, CancellationToken);

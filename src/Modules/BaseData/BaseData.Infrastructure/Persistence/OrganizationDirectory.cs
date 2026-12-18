@@ -8,10 +8,10 @@ internal sealed class OrganizationDirectory(BaseDataDbContext db) : IOrganizatio
 {
     public Task<IReadOnlySet<Guid>> GetUserDepartmentIdsAsync(Guid userId, CancellationToken cancellationToken) =>
         db.ExecuteInTransactionAsync<IReadOnlySet<Guid>>(
-            async token => (await db.Set<Domain.Users.AppUserDepartment>().AsNoTracking()
-                .Where(item => item.UserId == userId)
-                .Select(item => item.DepartmentId)
-                .ToListAsync(token).ConfigureAwait(false)).ToHashSet(),
+            async token => (await db.Users.AsNoTracking()
+                .Where(user => user.Id == userId)
+                .Select(user => user.DepartmentIds)
+                .SingleOrDefaultAsync(token).ConfigureAwait(false) ?? []).ToHashSet(),
             cancellationToken);
 
     public Task<IReadOnlySet<Guid>> GetExistingUserIdsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken) =>
@@ -33,7 +33,7 @@ internal sealed class OrganizationDirectory(BaseDataDbContext db) : IOrganizatio
     public Task<IReadOnlySet<Guid>> GetEnabledUserIdsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken) =>
         db.ExecuteInTransactionAsync<IReadOnlySet<Guid>>(
             async token => (await db.Users.AsNoTracking()
-                .Where(user => userIds.Contains(user.Id) && user.IsEnabled)
+                .Where(user => userIds.Contains(user.Id) && user.Status == Domain.Users.UserStatuses.Active)
                 .Select(user => user.Id)
                 .ToListAsync(token).ConfigureAwait(false)).ToHashSet(),
             cancellationToken);

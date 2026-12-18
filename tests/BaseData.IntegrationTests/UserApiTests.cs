@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Npgsql;
+using static BaseData.IntegrationTests.UserTestApi;
 
 namespace BaseData.IntegrationTests;
 
@@ -23,8 +24,8 @@ public class UserApiTests(BaseDataHostFixture fixture)
 
         created["isEnabled"]!.GetValue<bool>().ShouldBeTrue();
         created["departmentIds"]!.AsArray().ShouldBeEmpty();
-        var fetched = await client.GetFromJsonAsync<JsonObject>($"{Users}/{created["id"]}", CancellationToken);
-        fetched!["account"]!.GetValue<string>().ShouldBe("u-001");
+        var fetched = await UserTestApi.GetAsync(client, created["id"]!, CancellationToken);
+        fetched["account"]!.GetValue<string>().ShouldBe("u-001");
         fetched["phone"]!.GetValue<string>().ShouldBe(phone);
         (await AccountStatusAsync(phone)).ShouldBe("active");
     }
@@ -34,7 +35,7 @@ public class UserApiTests(BaseDataHostFixture fixture)
     {
         using var client = fixture.CreateClient();
 
-        using var response = await client.PostAsJsonAsync(Users, new { account = " ", name = (string?)null, phone = "12345" }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Users, new { values = new { account = " ", name = (string?)null, phone = "12345" } }, CancellationToken);
 
         var problem = await ReadProblemAsync(response, HttpStatusCode.BadRequest, "common.validation.failed");
         FieldErrors(problem).ShouldBe(["account:validation.required", "name:validation.required", "phone:validation.pattern"]);
@@ -46,7 +47,7 @@ public class UserApiTests(BaseDataHostFixture fixture)
         using var client = fixture.CreateClient();
         await CreateAsync(client, "u-dup", "A", UniquePhone());
 
-        using var response = await client.PostAsJsonAsync(Users, new { account = "u-dup", name = "B", phone = UniquePhone() }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Users, new { values = new { account = "u-dup", name = "B", phone = UniquePhone() } }, CancellationToken);
 
         await ReadProblemAsync(response, HttpStatusCode.UnprocessableEntity, "common.code.duplicated");
     }
@@ -59,11 +60,10 @@ public class UserApiTests(BaseDataHostFixture fixture)
         await CreateAsync(first, "u-1", "A", phone);
 
         using var second = fixture.CreateClient();
-        using var response = await second.PostAsJsonAsync(Users, new { account = "u-2", name = "B", phone }, CancellationToken);
+        using var response = await second.PostAsJsonAsync(Users, new { values = new { account = "u-2", name = "B", phone } }, CancellationToken);
 
         await ReadProblemAsync(response, HttpStatusCode.UnprocessableEntity, "auth.phone.occupied");
-        var list = await second.GetFromJsonAsync<JsonObject>(Users, CancellationToken);
-        list!["total"]!.GetValue<int>().ShouldBe(0, "账号登记失败时用户事务应回滚");
+        (await UserTestApi.QueryAsync(second, CancellationToken)).ShouldBeEmpty("账号登记失败时用户事务应回滚");
     }
 
     [Fact]
@@ -74,14 +74,17 @@ public class UserApiTests(BaseDataHostFixture fixture)
         var b = await CreateDepartmentAsync(client, "D-B", isEnabled: true);
         var disabled = await CreateDepartmentAsync(client, "D-X", isEnabled: false);
 
-        var created = await CreateAsync(client, "u-1", "A", UniquePhone(), [a, b, a]);
+        using var duplicated = await client.PostAsJsonAsync(Users, new { values = new { account = "u-0", name = "A", phone = UniquePhone(), departmentIds = new[] { a, a } } }, CancellationToken);
+        FieldErrors(await ReadProblemAsync(duplicated, HttpStatusCode.BadRequest, "common.validation.failed")).ShouldBe(["departmentIds:validation.reference_invalid"]);
+
+        var created = await CreateAsync(client, "u-1", "A", UniquePhone(), [a, b]);
         created["departmentIds"]!.AsArray().Select(id => id!.GetValue<Guid>()).Order().ShouldBe(new[] { a, b }.Order());
 
-        using var unknown = await client.PostAsJsonAsync(Users, new { account = "u-2", name = "B", phone = UniquePhone(), departmentIds = new[] { Guid.CreateVersion7() } }, CancellationToken);
+        using var unknown = await client.PostAsJsonAsync(Users, new { values = new { account = "u-2", name = "B", phone = UniquePhone(), departmentIds = new[] { Guid.CreateVersion7() } } }, CancellationToken);
         var problem = await ReadProblemAsync(unknown, HttpStatusCode.BadRequest, "common.validation.failed");
         FieldErrors(problem).ShouldBe(["departmentIds:validation.reference_invalid"]);
 
-        using var off = await client.PostAsJsonAsync(Users, new { account = "u-3", name = "C", phone = UniquePhone(), departmentIds = new[] { disabled } }, CancellationToken);
+        using var off = await client.PostAsJsonAsync(Users, new { values = new { account = "u-3", name = "C", phone = UniquePhone(), departmentIds = new[] { disabled } } }, CancellationToken);
         await ReadProblemAsync(off, HttpStatusCode.UnprocessableEntity, "common.record.disabled");
     }
 
@@ -131,7 +134,7 @@ public class UserApiTests(BaseDataHostFixture fixture)
         using var stale = await PutAsync(client, user, name: "A3");
         await ReadProblemAsync(stale, HttpStatusCode.Conflict, "common.concurrency.conflict");
 
-        using var missing = await client.PutAsJsonAsync($"{Users}/{user["id"]}", new { name = "A4" }, CancellationToken);
+        using var missing = await client.PutAsJsonAsync($"{Users}/{user["id"]}", new { values = new { name = "A4" } }, CancellationToken);
         var problem = await ReadProblemAsync(missing, HttpStatusCode.BadRequest, "common.validation.failed");
         FieldErrors(problem).ShouldBe(["version:validation.required"]);
     }
@@ -172,20 +175,24 @@ public class UserApiTests(BaseDataHostFixture fixture)
         await CreateAsync(client, "u-002", "李四", UniquePhone());
         await CreateAsync(client, "u-003", "王五_x", UniquePhone(), isEnabled: false);
 
-        (await ListAsync(client, "")).Select(Account).ShouldBe(["u-001", "u-002", "u-003"]);
-        (await ListAsync(client, "?keyword=李")).Select(Account).ShouldBe(["u-002"]);
-        (await ListAsync(client, "?keyword=U-00")).Select(Account).ShouldBe(["u-001", "u-002", "u-003"]);
-        (await ListAsync(client, "?keyword=_x")).Select(Account).ShouldBe(["u-003"]);
-        (await ListAsync(client, "?keyword=%")).ShouldBeEmpty("通配符按字面匹配");
-        (await ListAsync(client, $"?departmentId={dept}")).Select(Account).ShouldBe(["u-001"]);
-        (await ListAsync(client, "?isEnabled=false")).Select(Account).ShouldBe(["u-003"]);
+        static object Contains(string value) => UserTestApi.Filter("name", "contains", value);
 
-        var page = await client.GetFromJsonAsync<JsonObject>($"{Users}?page=2&pageSize=2", CancellationToken);
-        page!["total"]!.GetValue<int>().ShouldBe(3);
-        page["items"]!.AsArray().Select(item => Account(item!)).ShouldBe(["u-003"]);
+        (await UserTestApi.QueryAsync(client, CancellationToken)).Select(Account).ShouldBe(["u-001", "u-002", "u-003"]);
+        (await UserTestApi.QueryAsync(client, CancellationToken, Contains("李"))).Select(Account).ShouldBe(["u-002"]);
+        (await UserTestApi.QueryAsync(client, CancellationToken, UserTestApi.Filter("account", "contains", "U-00"))).Select(Account).ShouldBe(["u-001", "u-002", "u-003"]);
+        (await UserTestApi.QueryAsync(client, CancellationToken, Contains("_x"))).Select(Account).ShouldBe(["u-003"]);
+        (await UserTestApi.QueryAsync(client, CancellationToken, Contains("%"))).ShouldBeEmpty("通配符按字面匹配");
+        (await UserTestApi.QueryAsync(client, CancellationToken, UserTestApi.Filter("departmentIds", "contains", dept))).Select(Account).ShouldBe(["u-001"]);
+        (await UserTestApi.QueryAsync(client, CancellationToken, UserTestApi.Filter("departmentIds", "in", new[] { dept }))).Select(Account).ShouldBe(["u-001"]);
+        (await UserTestApi.QueryAsync(client, CancellationToken, UserTestApi.Filter("departmentIds", "isEmpty"))).Select(Account).ShouldBe(["u-002", "u-003"]);
+        (await UserTestApi.QueryAsync(client, CancellationToken, UserTestApi.Filter("status", "eq", "disabled"))).Select(Account).ShouldBe(["u-003"]);
 
-        using var bad = await client.GetAsync($"{Users}?pageSize=0", CancellationToken);
-        await ReadProblemAsync(bad, HttpStatusCode.BadRequest, "common.request.invalid");
+        var (page, total) = await UserTestApi.QueryPageAsync(client, 2, 2, CancellationToken);
+        total.ShouldBe(3);
+        page.Select(item => Account(item)).ShouldBe(["u-003"]);
+
+        using var bad = await client.PostAsJsonAsync(Users + "/query", new { pageSize = 0 }, CancellationToken);
+        bad.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
     [Fact]
@@ -225,19 +232,9 @@ public class UserApiTests(BaseDataHostFixture fixture)
 
     private static string UniquePhone() => "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    private static async Task<List<JsonNode>> ListAsync(HttpClient client, string query)
-    {
-        var list = await client.GetFromJsonAsync<JsonObject>(Users + query, CancellationToken);
-        return [.. list!["items"]!.AsArray().Select(item => item!)];
-    }
-
-    private static async Task<JsonObject> CreateAsync(
-        HttpClient client, string account, string name, string phone, Guid[]? departmentIds = null, bool isEnabled = true)
-    {
-        using var response = await client.PostAsJsonAsync(Users, new { account, name, phone, departmentIds, isEnabled }, CancellationToken);
-        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
-        return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken)).ShouldNotBeNull();
-    }
+    private static Task<JsonObject> CreateAsync(
+        HttpClient client, string account, string name, string phone, Guid[]? departmentIds = null, bool isEnabled = true) =>
+        UserTestApi.CreateAsync(client, account, name, phone, CancellationToken, departmentIds, isEnabled);
 
     private static async Task<Guid> CreateDepartmentAsync(HttpClient client, string code, bool isEnabled, Guid? leaderUserId = null)
     {
@@ -248,25 +245,40 @@ public class UserApiTests(BaseDataHostFixture fixture)
 
     private static Task<HttpResponseMessage> PutAsync(
         HttpClient client, JsonObject user, string? name = null, string? account = null, string? phone = null, Guid[]? departmentIds = null, bool? isEnabled = null) =>
-        client.PutAsJsonAsync(
-            $"{Users}/{user["id"]}",
-            new
+        UserTestApi.PutAsync(client, user, CancellationToken, values =>
+        {
+            if (name is not null)
             {
-                account,
-                name = name ?? user["name"]!.GetValue<string>(),
-                phone,
-                departmentIds = departmentIds ?? [.. user["departmentIds"]!.AsArray().Select(id => id!.GetValue<Guid>())],
-                isEnabled = isEnabled ?? user["isEnabled"]!.GetValue<bool>(),
-                version = user["version"]!.GetValue<long>(),
-            },
-            CancellationToken);
+                values["name"] = name;
+            }
+
+            if (account is not null)
+            {
+                values["account"] = account;
+            }
+
+            if (phone is not null)
+            {
+                values["phone"] = phone;
+            }
+
+            if (departmentIds is not null)
+            {
+                values["departmentIds"] = new JsonArray([.. departmentIds.Select(id => (JsonNode?)JsonValue.Create(id))]);
+            }
+
+            if (isEnabled is { } enabled)
+            {
+                values["status"] = enabled ? "active" : "disabled";
+            }
+        });
 
     private static async Task<JsonObject> UpdateAsync(
         HttpClient client, JsonObject user, string? name = null, Guid[]? departmentIds = null, bool? isEnabled = null)
     {
         using var response = await PutAsync(client, user, name, departmentIds: departmentIds, isEnabled: isEnabled);
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(CancellationToken));
-        return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken)).ShouldNotBeNull();
+        return UserTestApi.Flatten((await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken)).ShouldNotBeNull());
     }
 
     private static async Task<JsonObject> ReadProblemAsync(HttpResponseMessage response, HttpStatusCode status, string code)
@@ -301,7 +313,7 @@ public class UserApiTests(BaseDataHostFixture fixture)
         await CreateAsync(client, "u-2", "B", UniquePhone());
 
         var phone = UniquePhone();
-        using var rejected = await client.PostAsJsonAsync(Users, new { account = "u-3", name = "C", phone }, CancellationToken);
+        using var rejected = await client.PostAsJsonAsync(Users, new { values = new { account = "u-3", name = "C", phone } }, CancellationToken);
         var problem = await ReadProblemAsync(rejected, HttpStatusCode.UnprocessableEntity, "basedata.user.limit_reached");
         problem["args"]!["used"]!.GetValue<int>().ShouldBe(2);
         problem["args"]!["limit"]!.GetValue<int>().ShouldBe(2);
@@ -350,10 +362,10 @@ public class UserApiTests(BaseDataHostFixture fixture)
         var quota = await client.GetFromJsonAsync<JsonObject>(Users + "/quota", CancellationToken);
         quota!["used"]!.GetValue<int>().ShouldBe(3);
         quota["canAdd"]!.GetValue<bool>().ShouldBeFalse();
-        (await ListAsync(client, "?isEnabled=true")).Count.ShouldBe(3, "不自动停用任何人");
+        (await UserTestApi.QueryAsync(client, CancellationToken, UserTestApi.Filter("status", "eq", "active"))).Count.ShouldBe(3, "不自动停用任何人");
         await UpdateAsync(client, a, name: "A2"); // 已有用户照常使用
 
-        using var rejected = await client.PostAsJsonAsync(Users, new { account = "u-4", name = "D", phone = UniquePhone() }, CancellationToken);
+        using var rejected = await client.PostAsJsonAsync(Users, new { values = new { account = "u-4", name = "D", phone = UniquePhone() } }, CancellationToken);
         await ReadProblemAsync(rejected, HttpStatusCode.UnprocessableEntity, "basedata.user.limit_reached");
     }
 
@@ -365,7 +377,7 @@ public class UserApiTests(BaseDataHostFixture fixture)
         fixture.SetUserLimit(tenantId, 3);
 
         var responses = await Task.WhenAll(Enumerable.Range(0, 8).Select(index =>
-            client.PostAsJsonAsync(Users, new { account = $"u-{index}", name = "N", phone = UniquePhone() }, CancellationToken)));
+            client.PostAsJsonAsync(Users, new { values = new { account = $"u-{index}", name = "N", phone = UniquePhone() } }, CancellationToken)));
 
         responses.Count(response => response.StatusCode == HttpStatusCode.Created).ShouldBe(3);
         responses.Count(response => response.StatusCode == HttpStatusCode.UnprocessableEntity).ShouldBe(5);

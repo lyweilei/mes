@@ -41,7 +41,7 @@ public sealed class DepartmentIsolationSpec : TenantIsolationSpec
             var created = await CreateAsync(owner, UniqueCode(), parentId: null, cancellationToken);
             await owner.PostAsync<JsonElement>(
                 "/api/basedata/users",
-                new { account = "u-" + UniqueCode(), name = "成员", phone = "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999), departmentIds = new[] { created.Id } },
+                new { values = new { account = "u-" + UniqueCode(), name = "成员", phone = "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999), departmentIds = new[] { created.Id } } },
                 cancellationToken);
 
             foreach (var client in new[] { owner, other })

@@ -51,7 +51,6 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
     internal const string TenantAdminIndex = "ux_app_user_tenant_id_admin";
 
     /// <summary>用户所属部门外键：有用户的部门不能删除。</summary>
-    internal const string UserDepartmentForeignKey = "fk_app_user_department_department_id";
 
     /// <summary>BOM 编码唯一索引。</summary>
     internal const string BomCodeIndex = "ux_bom_tenant_id_code";
@@ -393,6 +392,12 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
             entity.Property(user => user.Account).IsRequired();
             entity.Property(user => user.Name).IsRequired();
             entity.Property(user => user.Phone).IsRequired();
+            entity.Property(user => user.Status).IsRequired();
+            entity.Ignore(user => user.IsEnabled);
+
+            // 所属部门：uuid[] 列（契约 1.3 multiReference），GIN 索引供数据范围与按部门筛选（&& / = ANY）
+            entity.Property(user => user.DepartmentIds).HasColumnType("uuid[]").HasDefaultValueSql("ARRAY[]::uuid[]");
+            entity.HasIndex(user => user.DepartmentIds).HasMethod("gin").HasDatabaseName("gx_app_user_department_ids");
 
             entity.HasIndex(user => new { user.TenantId, user.Account })
                 .IsUnique()
@@ -406,23 +411,6 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
 
             // 手机号的全平台唯一由平台层账号表保证（ITenantUserAccountRegistry），这里只加租户内普通索引供列表搜索
             entity.HasIndex(user => new { user.TenantId, user.Phone }).HasDatabaseName("ix_app_user_tenant_id_phone");
-
-            entity.HasMany(user => user.Departments)
-                .WithOne()
-                .HasForeignKey(item => item.UserId)
-                .OnDelete(DeleteBehavior.Cascade);
-            entity.Navigation(user => user.Departments).UsePropertyAccessMode(PropertyAccessMode.Field);
-        });
-
-        modelBuilder.Entity<AppUserDepartment>(entity =>
-        {
-            entity.HasKey(item => new { item.UserId, item.DepartmentId });
-            entity.HasOne<Department>()
-                .WithMany()
-                .HasForeignKey(item => item.DepartmentId)
-                .OnDelete(DeleteBehavior.Restrict)
-                .HasConstraintName(UserDepartmentForeignKey);
-            entity.HasIndex(item => item.DepartmentId).HasDatabaseName("ix_app_user_department_department_id");
         });
     }
 

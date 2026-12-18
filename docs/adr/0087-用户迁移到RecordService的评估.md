@@ -1,6 +1,6 @@
 # ADR 0087：用户是否迁移到 RecordService / Schema 记录的评估
 
-- 状态：评估结论；§3 第 1 项已决定并实施（§6：新增 `multiReference`），用户本身的迁移**未实施**
+- 状态：已实施（§6 多值引用类型、§7 用户迁移）
 - 日期：2026-12-18
 - 关联：ADR 0026、0045（换绑手机号）、0084、0085、0086；PRD F-B09、F-A05 / F-A06、F-O03；`docs/contracts/schema-contract.md`
 
@@ -48,3 +48,24 @@
 - **未做**：导入（`multiReference` 列暂按文本解析，会得到 `validation.reference_invalid`；用户导入需要时再补）；引用存在 / 启用性校验仍由各服务的 `CheckReferencesAsync` 负责（内核 `ReferenceExistence` 只处理自定义字段）；没有任何对象使用该类型，所以没有端到端的 PostgreSQL 用例，列表 SQL 由单元测试断言。
 
 用户迁移的 §3 第 2 项（页面扩展点）与 §5 的 2–4 步仍待办。
+
+## 7. 已实施：用户迁移到 `RecordService`（BE-408 收尾）
+
+§3 第 2 项选「通用记录页 + 页面级扩展」：`UserListPage` 包一层通用 `RecordListPage`，只补已用 / 购买条（满额禁用新增）、换绑手机号、启用 / 停用三处；通用页新增 `createDisabled` 属性、`toolbar` / `rowActions` 插槽与 `reload()`，`RecordSource.remove` 改为可选（缺省即不可删，用户只能停用）。
+
+- **数据**：`app_user` 的 `is_enabled` 改为 `status` 文本列（`active` / `disabled`），新增 `ext jsonb`（GIN 索引 `gx_app_user_ext`）与 `department_ids uuid[]`（GIN 索引 `gx_app_user_department_ids`）。关联表 `app_user_department` 及其外键取消，部门存在性由用例校验、部门删除由 `DepartmentUserDirectory.HasUsersAsync` 兜底（并发删除窗口不再由外键兜底，已知取舍）。
+- **后端**：`UserService` 派生 `RecordService<AppUser>`；`IUserRepository` 实现 `IRecordStore<AppUser>`；`UserRowScope`（`IListRowScope`）按部门范围 + 本人过滤；权限新增 `basedata.user.export`；接口改为 `POST /users/query`、`POST /users/export`，`GET/POST/PUT /users` 用记录体 `{ values, version }`，保留 `lookup` / `names` / `quota` / 换绑。用户导入暂不支持。
+- **内核接缝**：`RecordService.BeforeSaveAsync(item, isNew)` 在事务内、`SaveChanges` 前执行，返回补偿委托；保存或提交失败时执行补偿。用户用它做名额校验与平台层账号登记 / 启停同步（失败则撤销账号登记）。
+- **前端**：`UserFormDialog` 删除；审批流、角色成员、审计日志的选人下拉改用 `queryUserOptions`（`platform/api/users.ts`，基于 `queryUsers`）。
+- **存量库迁移 SQL**（尚无迁移执行器，需手工执行）：
+  ```sql
+  ALTER TABLE basedata.app_user ADD COLUMN status text;
+  UPDATE basedata.app_user SET status = CASE WHEN is_enabled THEN 'active' ELSE 'disabled' END;
+  ALTER TABLE basedata.app_user ALTER COLUMN status SET NOT NULL, DROP COLUMN is_enabled;
+  ALTER TABLE basedata.app_user ADD COLUMN department_ids uuid[] NOT NULL DEFAULT ARRAY[]::uuid[], ADD COLUMN ext jsonb NOT NULL DEFAULT '{}';
+  UPDATE basedata.app_user u SET department_ids = COALESCE((SELECT array_agg(d.department_id) FROM basedata.app_user_department d WHERE d.user_id = u.id), ARRAY[]::uuid[]);
+  DROP TABLE basedata.app_user_department;
+  CREATE INDEX gx_app_user_ext ON basedata.app_user USING gin (ext);
+  CREATE INDEX gx_app_user_department_ids ON basedata.app_user USING gin (department_ids);
+  ```
+- **未验证**：浏览器里的页面效果；可见用户 ID 很多时 `id = ANY(@ids)` 的性能。

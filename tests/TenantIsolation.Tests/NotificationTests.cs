@@ -126,7 +126,7 @@ public class NotificationTests(IsolationHostFixture fixture)
         using var admin = fixture.CreateClient(tenant);
         var created = await admin.PostAsync<JsonElement>(
             "/api/basedata/users",
-            new { account = "U-" + Guid.CreateVersion7().ToString("N")[^20..], name = "审批人", phone = "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            new { values = new { account = "U-" + Guid.CreateVersion7().ToString("N")[^20..], name = "审批人", phone = "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture) } },
             cancellationToken);
         var approver = created.GetProperty("id").GetGuid();
         using var save = await admin.SendAsync(

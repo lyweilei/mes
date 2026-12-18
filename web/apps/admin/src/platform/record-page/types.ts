@@ -17,7 +17,8 @@ export interface RecordSource {
   get: (id: string) => Promise<RecordData>
   create: (request: SaveRecordRequest) => Promise<RecordData>
   update: (id: string, request: SaveRecordRequest) => Promise<RecordData>
-  remove: (id: string) => Promise<void>
+  /** 缺省表示对象不可删除（如用户只能停用），页面不显示删除按钮 */
+  remove?: (id: string) => Promise<void>
   /** 状态流转：模块声明了 `workflow` 时必填 */
   loadActions?: (id: string) => Promise<AvailableAction[]>
   fire?: (id: string, action: string, version: number) => Promise<RecordData>

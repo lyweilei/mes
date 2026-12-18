@@ -103,6 +103,10 @@ function openHistory(record: RecordData): void {
 }
 
 async function remove(record: RecordData): Promise<void> {
+  const removeRecord = source.value.remove
+  if (removeRecord === undefined) {
+    return
+  }
   const confirmed = await ElMessageBox.confirm(
     t(`${textPrefix.value}.delete_confirm`, {
       code: String(record.values[labelField.value] ?? ''),
@@ -120,7 +124,7 @@ async function remove(record: RecordData): Promise<void> {
     return
   }
   try {
-    await source.value.remove(record.id)
+    await removeRecord(record.id)
     ElMessage.success(t('common.message.deleted'))
   } catch (error) {
     // 有子分类 / 被引用不可删，提示后端给的原因
@@ -196,6 +200,7 @@ void load()
             {{ t('ui.kernel.audit.record_title') }}
           </el-button>
           <el-button
+            v-if="source.remove"
             v-permission="`${config.permission}.delete`"
             link
             type="danger"

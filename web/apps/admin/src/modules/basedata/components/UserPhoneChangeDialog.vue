@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { isProblemDetails, type UserDto } from '@mes/api-client'
+import { isProblemDetails } from '@mes/api-client'
 import type { FieldError, JsonValue } from '@mes/shared'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
@@ -16,9 +16,15 @@ const PHONE_PATTERN = /^1\d{10}$/
  * 换绑手机号（F-A06，BE-103，ADR 0045）：输入新手机号 → 获取验证码（发到新号码，限流同登录）→ 输入验证码确认。
  * 换绑后旧号码立即释放、只能用新号码登录；用户 ID 与历史记录不变。
  */
+/** 要换绑的用户：由用户记录取出的当前手机号与版本 */
+export interface PhoneChangeTarget {
+  id: string
+  phone: string
+  version: number | null
+}
+
 const props = defineProps<{
-  /** 要换绑的用户 */
-  user: UserDto | null
+  user: PhoneChangeTarget | null
 }>()
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ changed: [] }>()
@@ -96,7 +102,7 @@ function checkPhone(): FieldError | null {
   return null
 }
 
-function reset(user: UserDto | null): void {
+function reset(user: PhoneChangeTarget | null): void {
   stopTimer()
   cooldown.value = 0
   newPhone.value = ''
@@ -190,7 +196,7 @@ async function onConfirmFailed(error: unknown): Promise<void> {
     )
     if (reload) {
       try {
-        version.value = (await api.basedata.getUser(props.user.id)).version
+        version.value = (await api.basedata.getUser(props.user.id)).version ?? null
       } catch (reloadError) {
         notifyError(reloadError, t)
       }

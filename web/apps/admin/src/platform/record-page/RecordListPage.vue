@@ -18,8 +18,9 @@ import SfStatusActions from '@/platform/workflow/SfStatusActions.vue'
 import RecordFormDialog from './RecordFormDialog.vue'
 import type { RecordPageConfig } from './types'
 
-const props = defineProps<{ config: RecordPageConfig }>()
+const props = defineProps<{ config: RecordPageConfig; createDisabled?: boolean }>()
 
+const emit = defineEmits<{ saved: [] }>()
 const { t } = useI18n()
 const api = useApi()
 const source = computed(() => props.config.source(api))
@@ -46,6 +47,11 @@ async function loadSchema(): Promise<void> {
     schemaFailed.value = true
     notifyError(error, t)
   }
+}
+
+function onSaved(): void {
+  void table.value?.reload()
+  emit('saved')
 }
 
 function openCreate(): void {
@@ -80,6 +86,10 @@ async function ask(message: string, confirmText: string): Promise<boolean> {
 }
 
 async function remove(row: RecordData): Promise<void> {
+  const removeRecord = source.value.remove
+  if (removeRecord === undefined) {
+    return
+  }
   const label = String(row.values[labelField.value] ?? '')
   if (
     !(await ask(
@@ -90,7 +100,7 @@ async function remove(row: RecordData): Promise<void> {
     return
   }
   try {
-    await source.value.remove(row.id)
+    await removeRecord(row.id)
     ElMessage.success(t('common.message.deleted'))
     await table.value?.reload()
   } catch (error) {
@@ -125,6 +135,9 @@ async function runAction(row: RecordData, action: string): Promise<void> {
   }
 }
 
+/** 供包装页在页面外的操作（如启用 / 停用）完成后刷新列表 */
+defineExpose({ reload: async (): Promise<void> => table.value?.reload() })
+
 void loadSchema()
 </script>
 
@@ -144,9 +157,11 @@ void loadSchema()
       :views="views"
     >
       <template #toolbar>
+        <slot name="toolbar" />
         <el-button
           v-permission="`${config.permission}.create`"
           type="primary"
+          :disabled="createDisabled"
           @click="openCreate"
           >{{ t('common.action.create') }}</el-button
         >
@@ -175,7 +190,9 @@ void loadSchema()
         <el-button v-permission="'kernel.audit.view'" link type="primary" @click="openHistory(row)">
           {{ t('ui.kernel.audit.record_title') }}
         </el-button>
+        <slot name="rowActions" :row="row" />
         <el-button
+          v-if="source.remove"
           v-permission="`${config.permission}.delete`"
           link
           type="danger"
@@ -197,7 +214,7 @@ void loadSchema()
       :text-prefix="textPrefix"
       :source="source"
       :record-id="editingId"
-      @saved="table?.reload()"
+      @saved="onSaved"
     />
   </el-card>
 </template>

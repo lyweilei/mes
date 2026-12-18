@@ -3,6 +3,7 @@ using BaseData.Application.Processes;
 using BaseData.Contracts.Users;
 using BaseData.Domain.DefectItems;
 using BaseData.Domain.Processes;
+using BaseData.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Platform.Kernel.Lists;
@@ -41,7 +42,7 @@ internal sealed class ProcessRepository(BaseDataDbContext db) : IProcessReposito
 
     public async Task<(IReadOnlyList<ProcessUserRef> Items, long Total)> LookupUsersAsync(string? keyword, int page, int pageSize, CancellationToken cancellationToken)
     {
-        var query = db.Users.AsNoTracking().Where(user => user.IsEnabled);
+        var query = db.Users.AsNoTracking().Where(user => user.Status == UserStatuses.Active);
         if (LikePattern.For(keyword) is { } pattern)
         {
             query = query.Where(user =>
@@ -51,13 +52,13 @@ internal sealed class ProcessRepository(BaseDataDbContext db) : IProcessReposito
 
         var total = await query.LongCountAsync(cancellationToken).ConfigureAwait(false);
         var items = await query.OrderBy(user => user.Account).Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(user => new ProcessUserRef(user.Id, user.Name, user.IsEnabled)).ToListAsync(cancellationToken).ConfigureAwait(false);
+            .Select(user => new ProcessUserRef(user.Id, user.Name, user.Status == UserStatuses.Active)).ToListAsync(cancellationToken).ConfigureAwait(false);
         return (items, total);
     }
 
     public async Task<IReadOnlyDictionary<Guid, ProcessUserRef>> FindUsersAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
         await db.Users.AsNoTracking().Where(user => ids.Contains(user.Id))
-            .ToDictionaryAsync(user => user.Id, user => new ProcessUserRef(user.Id, user.Name, user.IsEnabled), cancellationToken).ConfigureAwait(false);
+            .ToDictionaryAsync(user => user.Id, user => new ProcessUserRef(user.Id, user.Name, user.Status == UserStatuses.Active), cancellationToken).ConfigureAwait(false);
 
     public async Task<IReadOnlyDictionary<Guid, DefectItem>> FindDefectItemsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
         await db.DefectItems.AsNoTracking().Where(item => ids.Contains(item.Id)).ToDictionaryAsync(item => item.Id, cancellationToken).ConfigureAwait(false);

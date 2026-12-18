@@ -36,6 +36,7 @@ using BaseData.Contracts.Users;
 using BaseData.Domain.Boms;
 using BaseData.Domain.DefectItems;
 using BaseData.Domain.Departments;
+using BaseData.Domain.Users;
 using BaseData.Domain.Equipments;
 using BaseData.Domain.EquipmentTypes;
 using BaseData.Domain.MaterialCategories;
@@ -104,6 +105,7 @@ public sealed class BaseDataModule : IAppModule
     [
         new(MaterialObject.Code) { CategoryKeys = ["category"] },
         new(DepartmentObject.Code),
+        new(UserObject.Code),
         new(MaterialCategoryObject.Code),
         new(UnitObject.Code),
         new(BomObject.Code),
@@ -157,6 +159,7 @@ public sealed class BaseDataModule : IAppModule
         new(UnitObject.Code, BaseDataPermissions.UnitView, BaseDataPermissions.UnitUpdate),
         new(MaterialCategoryObject.Code, BaseDataPermissions.MaterialCategoryView, BaseDataPermissions.MaterialCategoryUpdate),
         new(DepartmentObject.Code, BaseDataPermissions.DepartmentView, BaseDataPermissions.DepartmentUpdate),
+        new(UserObject.Code, BaseDataPermissions.UserView, BaseDataPermissions.UserUpdate),
         new(EquipmentTypeObject.Code, BaseDataPermissions.EquipmentTypeView, BaseDataPermissions.EquipmentTypeUpdate),
 
         // 设备档案的附件：说明书、照片（F-B08）
@@ -329,6 +332,48 @@ public sealed class BaseDataModule : IAppModule
                 {
                     Filterable = true,
                     Options = [.. DepartmentStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.department_status.{value}" })],
+                },
+            ],
+        },
+
+        // 用户（F-B09）：账号即编码；所属部门是多值引用（契约 1.3，库中 uuid[] 列）；手机号创建后只能经换绑改；数据范围由 UserRowScope 限定
+        new BusinessObjectDefinition(UserObject.Code, UserObject.TableName)
+        {
+            SystemFields =
+            [
+                new SystemFieldDefinition(UserFields.Account, FieldType.Text)
+                {
+                    Immutable = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = AppUser.AccountMaxLength },
+                },
+                new SystemFieldDefinition(UserFields.Name, FieldType.Text)
+                {
+                    Required = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = AppUser.NameMaxLength },
+                },
+                new SystemFieldDefinition(UserFields.Phone, FieldType.Text)
+                {
+                    Required = true,
+                    Immutable = true,
+                    Filterable = true,
+                    Rules = new FieldRules { Pattern = "^1[0-9]{10}$" },
+                },
+                new SystemFieldDefinition(UserFields.DepartmentIds, FieldType.MultiReference)
+                {
+                    Filterable = true,
+                    Reference = new ReferenceOptions { ObjectCode = DepartmentObject.Code, LookupUrl = "/api/basedata/departments/lookup" },
+                },
+                new SystemFieldDefinition(UserFields.Status, FieldType.Select)
+                {
+                    Filterable = true,
+                    Options = [.. UserStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.user_status.{value}" })],
+                },
+                new SystemFieldDefinition(UserFields.IsTenantAdmin, FieldType.Switch)
+                {
+                    ReadOnly = true,
+                    Filterable = true,
                 },
             ],
         },
@@ -691,6 +736,8 @@ public sealed class BaseDataModule : IAppModule
         services.AddScoped<UnitService>();
         services.AddScoped<MaterialCategoryService>();
         services.AddScoped<UserService>();
+        services.AddScoped<UserRowScope>();
+        services.AddScoped<IListRowScope>(provider => provider.GetRequiredService<UserRowScope>());
     }
 
     public void RegisterEndpoints(IEndpointRouteBuilder endpoints)

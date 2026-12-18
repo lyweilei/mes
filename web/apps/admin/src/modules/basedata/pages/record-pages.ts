@@ -121,3 +121,22 @@ export const processPage: RecordPageConfig = {
     remove: (id) => api.basedata.deleteProcess(id),
   }),
 }
+
+/**
+ * 用户（F-A / F-B06）：账号、姓名、所属部门（多值引用）、状态由 Schema 渲染；用户不能删除（缺省 `remove`），
+ * 换绑手机号、启用 / 停用与已用 / 购买数是 UserListPage 在通用页上补的操作（ADR 0087）。
+ */
+export const userPage: RecordPageConfig = {
+  objectCode: 'basedata.user',
+  permission: 'basedata.user',
+  labelField: 'account',
+  source: (api) => ({
+    query: (request) => api.basedata.queryUsers(request),
+    exportData: async (request) => {
+      saveFile(await api.basedata.exportUsers(request), 'users.xlsx')
+    },
+    get: (id) => api.basedata.getUser(id),
+    create: (request) => api.basedata.createUser(request),
+    update: (id, request) => api.basedata.updateUser(id, request),
+  }),
+}

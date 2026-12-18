@@ -316,7 +316,7 @@ public partial class PermissionMatrixTests(BaseDataHostFixture fixture)
 
     private static async Task<Guid> CreateUserAsync(HttpClient client, string account, params Guid[] departmentIds)
     {
-        using var response = await client.PostAsJsonAsync(Users, new { account, name = account, phone = UniquePhone(), departmentIds }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Users, new { values = new { account, name = account, phone = UniquePhone(), departmentIds } }, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
         return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
     }
@@ -330,7 +330,7 @@ public partial class PermissionMatrixTests(BaseDataHostFixture fixture)
 
     private static async Task<List<string>> AccountsAsync(HttpClient client)
     {
-        var list = await client.GetFromJsonAsync<JsonObject>(Users + "?pageSize=100", CancellationToken);
+        var list = await UserTestApi.ListAsync(client, CancellationToken);
         return [.. list!["items"]!.AsArray().Select(user => user!["account"]!.GetValue<string>()).Where(account => account != "admin").Order(StringComparer.Ordinal)];
     }
 

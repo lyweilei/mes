@@ -1,4 +1,4 @@
-import type { ProblemDetails, UserDto } from '@mes/api-client'
+import type { ProblemDetails } from '@mes/api-client'
 import { createAppI18n } from '@mes/shared'
 import { flushPromises, mount } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
@@ -11,18 +11,7 @@ import UserPhoneChangeDialog from './UserPhoneChangeDialog.vue'
 const i18n = createAppI18n()
 const t = i18n.global.t
 
-const user: UserDto = {
-  id: 'u1',
-  account: 'zhang',
-  name: '张三',
-  phone: '13900139000',
-  departmentIds: [],
-  isEnabled: true,
-  isTenantAdmin: false,
-  version: 3,
-  createdAt: '',
-  updatedAt: '',
-}
+const user = { id: 'u1', phone: '13900139000', version: 3 }
 
 function setup() {
   return {
@@ -30,8 +19,10 @@ function setup() {
       sendUserPhoneChangeCode: vi.fn(() =>
         Promise.resolve({ resendAfterSeconds: 60, expiresInSeconds: 300 }),
       ),
-      changeUserPhone: vi.fn(() => Promise.resolve({ ...user, phone: '13700137000' })),
-      getUser: vi.fn(() => Promise.resolve({ ...user, version: 9 })),
+      changeUserPhone: vi.fn(() =>
+        Promise.resolve({ id: user.id, values: { phone: '13700137000' }, version: 4 }),
+      ),
+      getUser: vi.fn(() => Promise.resolve({ id: user.id, values: {}, version: 9 })),
     },
   }
 }

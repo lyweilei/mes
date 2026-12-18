@@ -290,7 +290,7 @@ public class DepartmentApiTests(BaseDataHostFixture fixture)
     private static async Task<Guid> CreateUserAsync(HttpClient client, string account, bool isEnabled)
     {
         var phone = "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        using var response = await client.PostAsJsonAsync("/api/basedata/users", new { account, name = account, phone, departmentIds = Array.Empty<Guid>(), isEnabled }, CancellationToken);
+        using var response = await client.PostAsJsonAsync("/api/basedata/users", new { values = new { account, name = account, phone, departmentIds = Array.Empty<Guid>(), status = isEnabled ? "active" : "disabled" } }, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
         return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
     }

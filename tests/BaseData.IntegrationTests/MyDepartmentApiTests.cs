@@ -75,7 +75,7 @@ public class MyDepartmentApiTests(BaseDataHostFixture fixture)
 
     private static async Task<Guid> CreateUserAsync(HttpClient client, string account, params Guid[] departmentIds)
     {
-        using var response = await client.PostAsJsonAsync(Users, new { account, name = account, phone = UniquePhone(), departmentIds }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Users, new { values = new { account, name = account, phone = UniquePhone(), departmentIds } }, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
         return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
     }

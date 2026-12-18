@@ -737,7 +737,7 @@ public class BomApiTests(BaseDataHostFixture fixture)
         var tenantId = TenantOf(admin);
         var account = "U-" + Guid.CreateVersion7().ToString("N")[^20..];
         var phone = "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        using var created = await admin.PostAsJsonAsync("/api/basedata/users", new { account, name = "审批人", phone }, CancellationToken);
+        using var created = await admin.PostAsJsonAsync("/api/basedata/users", new { values = new { account, name = "审批人", phone } }, CancellationToken);
         created.StatusCode.ShouldBe(HttpStatusCode.Created, await created.Content.ReadAsStringAsync(CancellationToken));
         var userId = (await created.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
         var approver = fixture.CreateClient(tenantId, userId);

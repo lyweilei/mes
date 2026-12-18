@@ -130,6 +130,35 @@ public abstract class RecordService<TEntity>(IRecordStore<TEntity> store, Record
     /// <summary>输出子表的行值与显示名；在事务内调用。</summary>
     protected virtual Task WriteDetailsAsync(TEntity item, RecordDetailOutput output, CancellationToken cancellationToken) => Task.CompletedTask;
 
+    /// <summary>
+    /// 保存前的事务内钩子（新增在 <c>Add</c> 之后、修改在 <see cref="UpdateEntity"/> 之后，均在 <c>SaveChanges</c> 之前）：
+    /// 做需要和保存一起成败的外部动作（名额检查、平台账号登记等）。返回的补偿动作在之后保存或提交失败时被调用（尽力而为，抛出的异常被吞掉）。
+    /// 缺省什么也不做。
+    /// </summary>
+    protected virtual Task<Result<Func<CancellationToken, Task>>> BeforeSaveAsync(TEntity item, bool isNew, CancellationToken cancellationToken) =>
+        Task.FromResult(Result.Ok(NoCompensation));
+
+    /// <summary>不需要补偿时 <see cref="BeforeSaveAsync"/> 的返回值（<c>Result</c> 的值不能为 null）。</summary>
+    protected static readonly Func<CancellationToken, Task> NoCompensation = _ => Task.CompletedTask;
+
+    /// <summary>保存前钩子登记的补偿动作；失败后调用，自身的异常不外抛。</summary>
+    private static async Task CompensateAsync(Func<CancellationToken, Task>? compensation)
+    {
+        if (compensation is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await compensation(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // 补偿尽力而为：原失败比补偿失败更值得返回
+        }
+    }
+
     protected RecordServiceDependencies Dependencies => dependencies;
 
     protected IRecordStore<TEntity> Store => store;
@@ -255,9 +284,10 @@ public abstract class RecordService<TEntity>(IRecordStore<TEntity> store, Record
 
         var item = created.Value;
         var itemCode = Accessors.Code(item);
+        Func<CancellationToken, Task>? compensation = null;
         try
         {
-            var duplicated = await store.ExecuteInTransactionAsync(
+            var saved = await store.ExecuteInTransactionAsync<Result<bool>>(
                 async token =>
                 {
                     if (await store.CodeExistsAsync(itemCode, token).ConfigureAwait(false))
@@ -267,12 +297,24 @@ public abstract class RecordService<TEntity>(IRecordStore<TEntity> store, Record
 
                     store.Add(item);
                     ApplyDetails(item, details.Value, true);
+                    var before = await BeforeSaveAsync(item, true, token).ConfigureAwait(false);
+                    if (before.IsFailure)
+                    {
+                        return before.Error;
+                    }
+
+                    compensation = before.Value;
                     await store.SaveChangesAsync(token).ConfigureAwait(false);
                     return false;
                 },
                 cancellationToken).ConfigureAwait(false);
 
-            if (duplicated)
+            if (saved.IsFailure)
+            {
+                return saved.Error;
+            }
+
+            if (saved.Value)
             {
                 return CodeDuplicated(itemCode);
             }
@@ -280,11 +322,18 @@ public abstract class RecordService<TEntity>(IRecordStore<TEntity> store, Record
         catch (RecordCodeDuplicatedException)
         {
             // 并发新增同一编码：唯一索引兜底
+            await CompensateAsync(compensation).ConfigureAwait(false);
             return CodeDuplicated(itemCode);
         }
         catch (Exception exception) when (TranslateSaveFailure(exception) is not null)
         {
+            await CompensateAsync(compensation).ConfigureAwait(false);
             return TranslateSaveFailure(exception)!;
+        }
+        catch (Exception)
+        {
+            await CompensateAsync(compensation).ConfigureAwait(false);
+            throw;
         }
 
         return await store.ExecuteInTransactionAsync(token => ToRecordAsync(item, fields, token), cancellationToken).ConfigureAwait(false);
@@ -307,6 +356,7 @@ public abstract class RecordService<TEntity>(IRecordStore<TEntity> store, Record
             return input.Problem;
         }
 
+        Func<CancellationToken, Task>? compensation = null;
         try
         {
             return await store.ExecuteInTransactionAsync<Result<RecordData>>(
@@ -376,6 +426,13 @@ public abstract class RecordService<TEntity>(IRecordStore<TEntity> store, Record
                     }
 
                     ApplyDetails(item, details.Value, false);
+                    var before = await BeforeSaveAsync(item, false, token).ConfigureAwait(false);
+                    if (before.IsFailure)
+                    {
+                        return before.Error;
+                    }
+
+                    compensation = before.Value;
                     store.ExpectVersion(item, version);
                     await store.SaveChangesAsync(token).ConfigureAwait(false);
                     return await ToRecordAsync(item, fields, token).ConfigureAwait(false);
@@ -384,11 +441,18 @@ public abstract class RecordService<TEntity>(IRecordStore<TEntity> store, Record
         }
         catch (ConcurrencyConflictException)
         {
+            await CompensateAsync(compensation).ConfigureAwait(false);
             return CommonErrors.ConcurrencyConflict;
         }
         catch (Exception exception) when (TranslateSaveFailure(exception) is not null)
         {
+            await CompensateAsync(compensation).ConfigureAwait(false);
             return TranslateSaveFailure(exception)!;
+        }
+        catch (Exception)
+        {
+            await CompensateAsync(compensation).ConfigureAwait(false);
+            throw;
         }
     }
 

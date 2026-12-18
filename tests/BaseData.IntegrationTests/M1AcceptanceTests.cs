@@ -135,7 +135,7 @@ public class M1AcceptanceTests(BaseDataHostFixture fixture)
         var scoped = await PostAsync(admin, Roles, new { name = "部门可见", defaultScope = "department", permissions = _userView });
         await SetUsersAsync(admin, scoped, lead);
         using var leadClient = fixture.CreateClient(tenantId, lead, enforcePermissions: true);
-        var visible = await leadClient.GetFromJsonAsync<JsonObject>(Users + "?pageSize=100", CancellationToken);
+        var visible = await UserTestApi.ListAsync(leadClient, CancellationToken);
         visible!["items"]!.AsArray().Select(user => user!["account"]!.GetValue<string>()).Order(StringComparer.Ordinal).ShouldBe(["lead", "mate"]);
 
         // 操作日志：物料字段变更前后值；权限变更日志
@@ -176,12 +176,12 @@ public class M1AcceptanceTests(BaseDataHostFixture fixture)
 
     private static async Task<Guid> AdminIdAsync(HttpClient client)
     {
-        var list = await client.GetFromJsonAsync<JsonObject>(Users + "?pageSize=100", CancellationToken);
+        var list = await UserTestApi.ListAsync(client, CancellationToken);
         return list!["items"]!.AsArray().Single(user => user!["isTenantAdmin"]!.GetValue<bool>())!["id"]!.GetValue<Guid>();
     }
 
     private static async Task<Guid> CreateUserAsync(HttpClient client, string account, params Guid[] departmentIds) =>
-        (await PostAsync(client, Users, new { account, name = account, phone = Phone(), departmentIds }))["id"]!.GetValue<Guid>();
+        (await PostAsync(client, Users, new { values = new { account, name = account, phone = Phone(), departmentIds } }))["id"]!.GetValue<Guid>();
 
     private static async Task<JsonObject> CreateMaterialAsync(HttpClient client, Guid unit, JsonObject? category, string name, object ext, string? code = null) =>
         await PostAsync(client, Materials, new { values = new { code, name, materialType = "self_made", uomId = unit, categoryId = category?["id"]!.GetValue<Guid>(), ext } });
