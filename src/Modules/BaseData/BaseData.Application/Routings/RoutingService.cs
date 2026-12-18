@@ -17,10 +17,12 @@ using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Numbering;
 using Platform.Kernel.Permissions;
 using Platform.Kernel.Quantities;
+using Platform.Kernel.Records;
 using Platform.Kernel.Schemas;
 using Platform.Kernel.Workflow;
 
 using FieldError = BuildingBlocks.Errors.FieldError;
+using RecordValues = Platform.Kernel.Records.RecordValues;
 
 namespace BaseData.Application.Routings;
 
@@ -33,18 +35,12 @@ namespace BaseData.Application.Routings;
 /// </summary>
 public sealed class RoutingService(
     IRoutingRepository repository,
-    INumberingService numbering,
     IBusinessObjectRegistry registry,
-    IObjectFieldProvider fieldProvider,
-    IFieldAccessProvider fieldAccess,
-    IFormLayoutProvider formLayouts,
-    IEnumerable<IReferenceDisplayResolver> referenceResolvers,
-    IDynamicListService listService,
     IStateMachineService stateMachine,
     IApprovalService approval,
     IFormulaEngine formulaEngine,
-    ITenantContext tenantContext,
-    TimeProvider timeProvider)
+    RecordServiceDependencies dependencies)
+    : RecordService<Routing>(repository, dependencies)
 {
     /// <summary>标准工时公式可引用的字段（键与 <see cref="RoutingStepFields"/> 一致）。</summary>
     private static readonly FormulaSchema _standardHoursSchema = new(
@@ -54,27 +50,234 @@ public sealed class RoutingService(
         KeyValuePair.Create(RoutingStepFields.StandardBatch, FormulaType.Number),
     ]);
 
-    public async Task<Result<RecordData>> GetAsync(Guid id, CancellationToken cancellationToken)
+    private string? _pendingVersionNo;
+
+    protected override string ObjectCode => RoutingObject.Code;
+
+    protected override IReadOnlyList<RecordInputField> InputFields { get; } =
+    [
+        new(RoutingFields.Code),
+        new(RoutingFields.Name),
+        new(RoutingFields.VersionNo),
+        new(RoutingFields.EffectiveDate),
+        new(RoutingFields.Remark),
+    ];
+
+    protected override RecordAccessors<Routing> Accessors { get; } = new(item => item.Id, item => item.Code, item => item.Version, item => item.Ext);
+
+    protected override bool ChecksReferences => true;
+
+    protected override bool ChecksDetails => true;
+
+    protected override Result<Routing> CreateEntity(RecordValues input, string? code, JsonObject ext, DateTimeOffset now, Guid userId)
     {
-        if (!tenantContext.IsResolved)
+        var versionNo = string.IsNullOrWhiteSpace(input.Text(RoutingFields.VersionNo)) ? "V1" : input.Text(RoutingFields.VersionNo);
+        return Routing.Create(code, input.Text(RoutingFields.Name), versionNo, ParseDate(input.Text(RoutingFields.EffectiveDate)), input.Text(RoutingFields.Remark), ext, null, null, now, userId);
+    }
+
+    protected override Result UpdateEntity(Routing item, RecordValues input, JsonObject ext, DateTimeOffset now, Guid userId) =>
+        item.Update(
+            input.Has(RoutingFields.Name) ? input.Text(RoutingFields.Name) : item.Name,
+            input.Has(RoutingFields.VersionNo) ? input.Text(RoutingFields.VersionNo) : item.VersionNo,
+            input.Has(RoutingFields.EffectiveDate) ? ParseDate(input.Text(RoutingFields.EffectiveDate)) : item.EffectiveDate,
+            input.Has(RoutingFields.Remark) ? input.Text(RoutingFields.Remark) : item.Remark,
+            ext,
+            now,
+            userId);
+
+    protected override void WriteValues(Routing item, RecordValueWriter writer)
+    {
+        writer.Add(RoutingFields.Code, item.Code);
+        writer.Add(RoutingFields.Name, item.Name);
+        writer.Add(RoutingFields.VersionNo, item.VersionNo);
+        writer.Add(RoutingFields.EffectiveDate, item.EffectiveDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        writer.Add(RoutingFields.Status, item.Status);
+        writer.Add(RoutingFields.Remark, item.Remark);
+    }
+
+    /// <summary>只有草稿可改，其余返回 <see cref="RoutingErrors.VersionLocked"/>。</summary>
+    protected override Task<Result> CheckEditableAsync(Routing item, CancellationToken cancellationToken) =>
+        Task.FromResult<Result>(item.Status == RoutingStatuses.Draft ? Result.Ok() : new AppError(RoutingErrors.VersionLocked));
+
+    /// <summary>只有草稿可删（连同子表行）；其余状态走失效，留下历史。</summary>
+    protected override Task<Result> CheckDeletableAsync(Routing item, CancellationToken cancellationToken) =>
+        Task.FromResult<Result>(item.Status == RoutingStatuses.Draft ? Result.Ok() : new AppError(RoutingErrors.NotDeletable));
+
+    /// <summary>修改时版本号在同一版本链下不能与别的版本重复（新增是新版本链，不会重复，并发由唯一索引兜底）。</summary>
+    protected override async Task<Result> CheckReferencesAsync(RecordValues input, Routing? existing, CancellationToken cancellationToken)
+    {
+        var versionNo = existing is null || input.Has(RoutingFields.VersionNo) ? input.Text(RoutingFields.VersionNo) : existing.VersionNo;
+        _pendingVersionNo = versionNo;
+        return existing is not null && versionNo is not null
+            && await repository.VersionExistsAsync(existing.LineageId, versionNo.Trim(), existing.Id, cancellationToken).ConfigureAwait(false)
+                ? VersionDuplicated(versionNo)
+                : Result.Ok();
+    }
+
+    /// <summary>校验用的表单 Schema 带上适用物料与工序行两张子表。</summary>
+    protected override async Task<FormSchema> BuildSchemaAsync(ObjectFieldSet fields, FormMode mode, CancellationToken cancellationToken) =>
+        await ObjectFormSchema.BuildAsync(ObjectCode, mode, registry, Dependencies.FieldProvider, Dependencies.FieldAccess, Dependencies.FormLayouts, cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidOperationException($"业务对象 {ObjectCode} 未登记到元数据内核。");
+
+    /// <summary>读出两张子表；未提交视为未修改，提交了就按行 <c>id</c> 对比。</summary>
+    protected override async Task<Result<object?>> ReadDetailsAsync(IReadOnlyDictionary<string, JsonElement> values, Routing? existing, CancellationToken cancellationToken)
+    {
+        var materialFields = await GetFieldsAsync(RoutingMaterialObject.Code, cancellationToken).ConfigureAwait(false);
+        var stepFields = await GetFieldsAsync(RoutingStepObject.Code, cancellationToken).ConfigureAwait(false);
+
+        var materialsSubmitted = values.TryGetValue(RoutingFields.Materials, out var materialRows) && materialRows.ValueKind != JsonValueKind.Null;
+        var materials = materialsSubmitted
+            ? await ReadMaterialsAsync(values, existing?.Materials.ToDictionary(row => row.Id) ?? [], materialFields, cancellationToken).ConfigureAwait(false)
+            : Result.Ok<IReadOnlyList<MaterialDraft>>([.. (existing?.Materials ?? []).OrderBy(row => row.Id).Select((row, index) => MaterialDraft.From(index, row))]);
+        if (materials.IsFailure)
         {
-            return AuthErrors.SessionExpired;
+            return materials.Error;
         }
 
-        var fields = await GetFieldsAsync(cancellationToken).ConfigureAwait(false);
-        return await repository.ExecuteInTransactionAsync<Result<RecordData>>(
-            async token =>
-            {
-                var routing = await repository.FindAsync(id, token).ConfigureAwait(false);
-                return routing is null ? AppError.NotFound() : await ToRecordAsync(routing, fields, token).ConfigureAwait(false);
-            },
-            cancellationToken).ConfigureAwait(false);
+        var stepsSubmitted = values.TryGetValue(RoutingFields.Steps, out var stepRows) && stepRows.ValueKind != JsonValueKind.Null;
+        var steps = stepsSubmitted
+            ? await ReadStepsAsync(values, existing?.Steps.ToDictionary(step => step.Id) ?? [], stepFields, cancellationToken).ConfigureAwait(false)
+            : Result.Ok<IReadOnlyList<StepDraft>>([.. (existing?.Steps ?? []).Select((step, index) => StepDraft.From(index, step))]);
+        return steps.IsFailure ? steps.Error : Result.Ok<object?>(new RoutingDetails(materials.Value, materialsSubmitted, steps.Value, stepsSubmitted));
     }
+
+    /// <summary>业务校验（适用物料、工序须存在且启用，加工类型缺省，标准工时求值）；校验后的行留给 <see cref="ApplyDetails"/>。</summary>
+    protected override async Task<Result> CheckDetailsAsync(object? details, Routing? existing, CancellationToken cancellationToken)
+    {
+        var draft = (RoutingDetails)details!;
+        var prepared = await PrepareAsync(draft.Materials, draft.Steps, cancellationToken).ConfigureAwait(false);
+        if (prepared.IsFailure)
+        {
+            return prepared.Error;
+        }
+
+        draft.Prepared = prepared.Value;
+        return Result.Ok();
+    }
+
+    protected override void ApplyDetails(Routing item, object? details, bool isNew)
+    {
+        var draft = (RoutingDetails)details!;
+        if (isNew)
+        {
+            AddChildren(item, draft.Prepared!);
+            foreach (var material in item.Materials)
+            {
+                repository.AddMaterial(material);
+            }
+
+            foreach (var step in item.Steps)
+            {
+                repository.AddStep(step);
+            }
+
+            return;
+        }
+
+        if (draft.MaterialsSubmitted)
+        {
+            ApplyMaterials(item, draft.Prepared!.Materials, item.Materials.ToDictionary(row => row.Id));
+        }
+
+        if (draft.StepsSubmitted)
+        {
+            ApplySteps(item, draft.Prepared!.Steps, item.Steps.ToDictionary(step => step.Id));
+        }
+    }
+
+    protected override async Task<IReadOnlyDictionary<string, IReadOnlyList<KeyValuePair<Guid, IReadOnlyDictionary<string, JsonElement>>>>?> PreviousDetailsAsync(Routing item, CancellationToken cancellationToken) =>
+        PreviousRows(
+            item,
+            await GetFieldsAsync(RoutingMaterialObject.Code, cancellationToken).ConfigureAwait(false),
+            await GetFieldsAsync(RoutingStepObject.Code, cancellationToken).ConfigureAwait(false));
+
+    /// <summary>适用物料与工序行的值、显示名。</summary>
+    protected override async Task WriteDetailsAsync(Routing item, RecordDetailOutput output, CancellationToken cancellationToken)
+    {
+        var materialFields = await GetFieldsAsync(RoutingMaterialObject.Code, cancellationToken).ConfigureAwait(false);
+        var stepFields = await GetFieldsAsync(RoutingStepObject.Code, cancellationToken).ConfigureAwait(false);
+        var materials = await repository.FindMaterialsAsync([.. item.Materials.Select(row => row.MaterialId).Distinct()], cancellationToken).ConfigureAwait(false);
+        var processes = await repository.FindProcessesAsync([.. item.Steps.Select(step => step.ProcessId).Distinct()], cancellationToken).ConfigureAwait(false);
+
+        var materialRows = new List<Dictionary<string, JsonElement>>();
+        var materialDisplay = new Dictionary<string, IReadOnlyDictionary<string, JsonElement>>(StringComparer.Ordinal);
+        foreach (var row in item.Materials.OrderBy(row => row.Id))
+        {
+            var rowValues = MaterialValues(row, materialFields);
+            rowValues["id"] = JsonSerializer.SerializeToElement(row.Id);
+            materialRows.Add(rowValues);
+
+            var labels = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            foreach (var (extKey, name) in await ReferenceExistence.DisplayAsync(Dependencies.ReferenceResolvers, materialFields, row.Ext, cancellationToken).ConfigureAwait(false))
+            {
+                labels[extKey] = name;
+            }
+
+            if (materials.TryGetValue(row.MaterialId, out var material) && materialFields.Fields.Any(field => field.Key == RoutingMaterialFields.MaterialId))
+            {
+                labels[RoutingMaterialFields.MaterialId] = JsonSerializer.SerializeToElement($"{material.Code} {material.Name}");
+            }
+
+            if (labels.Count > 0)
+            {
+                materialDisplay[row.Id.ToString("D")] = labels;
+            }
+        }
+
+        output.Values[RoutingFields.Materials] = JsonSerializer.SerializeToElement(materialRows);
+
+        var stepRows = new List<Dictionary<string, JsonElement>>();
+        var stepDisplay = new Dictionary<string, IReadOnlyDictionary<string, JsonElement>>(StringComparer.Ordinal);
+        foreach (var step in item.Steps.OrderBy(step => step.SeqNo))
+        {
+            var rowValues = StepValues(step, stepFields);
+            rowValues["id"] = JsonSerializer.SerializeToElement(step.Id);
+            stepRows.Add(rowValues);
+
+            var labels = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            foreach (var (extKey, name) in await ReferenceExistence.DisplayAsync(Dependencies.ReferenceResolvers, stepFields, step.Ext, cancellationToken).ConfigureAwait(false))
+            {
+                labels[extKey] = name;
+            }
+
+            if (processes.TryGetValue(step.ProcessId, out var process) && stepFields.Fields.Any(field => field.Key == RoutingStepFields.ProcessId))
+            {
+                labels[RoutingStepFields.ProcessId] = JsonSerializer.SerializeToElement(ProcessLabel(process));
+            }
+
+            if (labels.Count > 0)
+            {
+                stepDisplay[step.Id.ToString("D")] = labels;
+            }
+        }
+
+        output.Values[RoutingFields.Steps] = JsonSerializer.SerializeToElement(stepRows);
+        if (materialDisplay.Count > 0)
+        {
+            output.Display[RoutingFields.Materials] = materialDisplay;
+        }
+
+        if (stepDisplay.Count > 0)
+        {
+            output.Display[RoutingFields.Steps] = stepDisplay;
+        }
+    }
+
+    /// <summary>并发保存时被唯一索引 / 外键拦下的情况（校验之后才发生的冲突）。</summary>
+    protected override AppError? TranslateSaveFailure(Exception exception) => exception switch
+    {
+        RoutingVersionDuplicatedException => VersionDuplicated(_pendingVersionNo ?? string.Empty),
+        RoutingRelationViolatedException => ReferenceInvalid(),
+        _ => null,
+    };
+
+    private static DateOnly? ParseDate(string? text) =>
+        text is not null && DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
 
     /// <summary>同一版本链的全部版本（新版本在前）；任一版本的 ID 都可以作入口，不存在或属于其他租户返回 404（F-B05 版本列表）。</summary>
     public async Task<Result<IReadOnlyList<RecordData>>> GetVersionsAsync(Guid id, CancellationToken cancellationToken)
     {
-        if (!tenantContext.IsResolved)
+        if (!Dependencies.TenantContext.IsResolved)
         {
             return AuthErrors.SessionExpired;
         }
@@ -103,7 +306,7 @@ public sealed class RoutingService(
     /// <summary>某物料当前生效的工艺路线（F-B05 规则 2：同一物料同一时间只有一个）；物料不存在或没有生效路线时返回 404。</summary>
     public async Task<Result<RecordData>> GetActiveByMaterialAsync(Guid materialId, CancellationToken cancellationToken)
     {
-        if (!tenantContext.IsResolved)
+        if (!Dependencies.TenantContext.IsResolved)
         {
             return AuthErrors.SessionExpired;
         }
@@ -128,20 +331,12 @@ public sealed class RoutingService(
             cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>列表查询：只针对表头（契约 §4.4），筛选、排序、分页交给内核动态列表。</summary>
-    public Task<Result<ListQueryResponse>> QueryAsync(ListQueryRequest request, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        return listService.QueryAsync(RoutingObject.Code, request, cancellationToken);
-    }
-
-    /// <summary>当前用户在该工艺路线当前状态下可执行的动作（详情页按钮据此显示，FE-201）。</summary>
     /// <summary>
     /// 当前用户在指定状态下可执行的动作（列表页按行状态取，不依赖具体记录；状态未知返回空列表）。
     /// </summary>
     public async Task<Result<IReadOnlyList<AvailableAction>>> GetActionsByStatusAsync(string? status, CancellationToken cancellationToken)
     {
-        if (!tenantContext.IsResolved)
+        if (!Dependencies.TenantContext.IsResolved)
         {
             return AuthErrors.SessionExpired;
         }
@@ -156,315 +351,13 @@ public sealed class RoutingService(
 
     public async Task<Result<IReadOnlyList<AvailableAction>>> GetActionsAsync(Guid id, CancellationToken cancellationToken)
     {
-        if (!tenantContext.IsResolved)
+        if (!Dependencies.TenantContext.IsResolved)
         {
             return AuthErrors.SessionExpired;
         }
 
         var status = await repository.ExecuteInTransactionAsync(async token => (await repository.FindAsync(id, token).ConfigureAwait(false))?.Status, cancellationToken).ConfigureAwait(false);
         return status is null ? AppError.NotFound() : await stateMachine.GetAvailableActionsAsync(RoutingObject.Code, status, cancellationToken).ConfigureAwait(false);
-    }
-
-    public async Task<Result<RecordData>> CreateAsync(SaveRecordRequest request, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        if (RequireUser() is { } unauthorized)
-        {
-            return unauthorized;
-        }
-
-        var fields = await GetFieldsAsync(cancellationToken).ConfigureAwait(false);
-        var input = ReadHeader(request, out var invalid);
-        if (invalid is not null)
-        {
-            return invalid;
-        }
-
-        var mode = await numbering.GetModeAsync(RoutingObject.Code, cancellationToken).ConfigureAwait(false);
-        if (mode.IsFailure)
-        {
-            return mode.Error;
-        }
-
-        var schema = await BuildSchemaAsync(FormMode.Create, cancellationToken).ConfigureAwait(false);
-        var validated = FormSubmission.Validate(schema, request.Values);
-        if (validated.IsFailure)
-        {
-            var error = validated.Error;
-            if (mode.Value == NumberingMode.Manual && string.IsNullOrWhiteSpace(input.Code) && error.Code == CommonErrors.ValidationFailed)
-            {
-                return AppError.Validation([FieldError.Validation(RoutingFields.Code, "validation.required"), .. error.FieldErrors]);
-            }
-
-            return error;
-        }
-
-        var headerExt = request.Values.TryGetValue(ExtensionValues.ValuesKey, out var submittedExt)
-            ? ExtensionValues.Merge([], submittedExt, fields.Header)
-            : Result.Ok(new JsonObject());
-        if (headerExt.IsFailure)
-        {
-            return headerExt.Error;
-        }
-
-        var extReferences = await ReferenceExistence.CheckAsync(referenceResolvers, fields.Header, headerExt.Value, null, cancellationToken).ConfigureAwait(false);
-        if (extReferences.IsFailure)
-        {
-            return extReferences.Error;
-        }
-
-        var materialDrafts = await ReadMaterialsAsync(request.Values, new Dictionary<Guid, RoutingMaterial>(), fields.Material, cancellationToken).ConfigureAwait(false);
-        if (materialDrafts.IsFailure)
-        {
-            return materialDrafts.Error;
-        }
-
-        var stepDrafts = await ReadStepsAsync(request.Values, new Dictionary<Guid, RoutingStep>(), fields.Step, cancellationToken).ConfigureAwait(false);
-        if (stepDrafts.IsFailure)
-        {
-            return stepDrafts.Error;
-        }
-
-        var prepared = await repository.ExecuteInTransactionAsync(token => PrepareAsync(materialDrafts.Value, stepDrafts.Value, token), cancellationToken).ConfigureAwait(false);
-        if (prepared.IsFailure)
-        {
-            return prepared.Error;
-        }
-
-        var now = timeProvider.GetUtcNow();
-        var userId = tenantContext.UserId!.Value; // RequireUser 已确认
-        var versionNo = string.IsNullOrWhiteSpace(input.VersionNo) ? "V1" : input.VersionNo;
-
-        var code = input.Code;
-        if (mode.Value != NumberingMode.Manual)
-        {
-            var dryRun = Routing.Create("-", input.Name, versionNo, input.EffectiveDate, input.Remark, headerExt.Value, null, null, now, userId);
-            if (dryRun.IsFailure)
-            {
-                return dryRun.Error;
-            }
-
-            var resolved = await numbering.ResolveCodeAsync(RoutingObject.Code, input.Code, null, cancellationToken).ConfigureAwait(false);
-            if (resolved.IsFailure)
-            {
-                return resolved.Error;
-            }
-
-            code = resolved.Value;
-        }
-
-        var created = Routing.Create(code, input.Name, versionNo, input.EffectiveDate, input.Remark, headerExt.Value, null, null, now, userId);
-        if (created.IsFailure)
-        {
-            return created.Error;
-        }
-
-        var routing = created.Value;
-        AddChildren(routing, prepared.Value);
-        try
-        {
-            var conflict = await repository.ExecuteInTransactionAsync<AppError?>(token => SaveNewAsync(routing, token), cancellationToken).ConfigureAwait(false);
-            if (conflict is not null)
-            {
-                return conflict;
-            }
-        }
-        catch (RoutingCodeDuplicatedException)
-        {
-            return CodeDuplicated(routing.Code);
-        }
-        catch (RoutingVersionDuplicatedException)
-        {
-            return VersionDuplicated(routing.VersionNo);
-        }
-        catch (RoutingRelationViolatedException)
-        {
-            return ReferenceInvalid();
-        }
-
-        return await repository.ExecuteInTransactionAsync<Result<RecordData>>(
-            async token => await ToRecordAsync(routing, fields, token).ConfigureAwait(false),
-            cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// 修改（整单提交）：只有草稿可改，其余返回 <see cref="RoutingErrors.VersionLocked"/>。未提交的表头字段保持原值；子表 <c>materials</c> / <c>steps</c> 未提交视为未修改，
-    /// 提交了就按 <c>id</c> 对比（新增 / 修改 / 删除），工序行的顺序号按提交顺序重排。
-    /// </summary>
-    public async Task<Result<RecordData>> UpdateAsync(Guid id, SaveRecordRequest request, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        if (RequireUser() is { } unauthorized)
-        {
-            return unauthorized;
-        }
-
-        var fields = await GetFieldsAsync(cancellationToken).ConfigureAwait(false);
-        var schema = await BuildSchemaAsync(FormMode.Edit, cancellationToken).ConfigureAwait(false);
-        var input = ReadHeader(request, out var invalid);
-        if (invalid is not null)
-        {
-            return invalid;
-        }
-
-        var versionNoForConflict = input.VersionNo ?? string.Empty;
-        try
-        {
-            return await repository.ExecuteInTransactionAsync<Result<RecordData>>(
-                async token =>
-                {
-                    if (await repository.FindAsync(id, token).ConfigureAwait(false) is not { } routing)
-                    {
-                        return AppError.NotFound();
-                    }
-
-                    if (request.Version is not { } version)
-                    {
-                        return AppError.Validation(FieldError.Validation("version", "validation.required"));
-                    }
-
-                    if (routing.Status != RoutingStatuses.Draft)
-                    {
-                        return new AppError(RoutingErrors.VersionLocked);
-                    }
-
-                    var current = await ToRecordAsync(routing, fields, token).ConfigureAwait(false);
-                    var validated = FormSubmission.Validate(schema, request.Values, current.Values, PreviousRows(routing, fields));
-                    if (validated.IsFailure)
-                    {
-                        return validated.Error;
-                    }
-
-                    var headerExt = request.Values.TryGetValue(ExtensionValues.ValuesKey, out var submittedExt)
-                        ? ExtensionValues.Merge(routing.Ext, submittedExt, fields.Header)
-                        : Result.Ok(routing.Ext);
-                    if (headerExt.IsFailure)
-                    {
-                        return headerExt.Error;
-                    }
-
-                    var extReferences = await ReferenceExistence.CheckAsync(referenceResolvers, fields.Header, headerExt.Value, routing.Ext, token).ConfigureAwait(false);
-                    if (extReferences.IsFailure)
-                    {
-                        return extReferences.Error;
-                    }
-
-                    var has = request.Values;
-                    var name = has.ContainsKey(RoutingFields.Name) ? input.Name : routing.Name;
-                    var versionNo = has.ContainsKey(RoutingFields.VersionNo) ? input.VersionNo : routing.VersionNo;
-
-                    var existingMaterials = routing.Materials.ToDictionary(row => row.Id);
-                    var materialsSubmitted = has.TryGetValue(RoutingFields.Materials, out var materialRows) && materialRows.ValueKind != JsonValueKind.Null;
-                    var materialDrafts = materialsSubmitted
-                        ? await ReadMaterialsAsync(has, existingMaterials, fields.Material, token).ConfigureAwait(false)
-                        : Result.Ok<IReadOnlyList<MaterialDraft>>([.. routing.Materials.OrderBy(row => row.Id).Select((row, index) => MaterialDraft.From(index, row))]);
-                    if (materialDrafts.IsFailure)
-                    {
-                        return materialDrafts.Error;
-                    }
-
-                    var existingSteps = routing.Steps.ToDictionary(step => step.Id);
-                    var stepsSubmitted = has.TryGetValue(RoutingFields.Steps, out var stepRows) && stepRows.ValueKind != JsonValueKind.Null;
-                    var stepDrafts = stepsSubmitted
-                        ? await ReadStepsAsync(has, existingSteps, fields.Step, token).ConfigureAwait(false)
-                        : Result.Ok<IReadOnlyList<StepDraft>>([.. routing.Steps.Select((step, index) => StepDraft.From(index, step))]);
-                    if (stepDrafts.IsFailure)
-                    {
-                        return stepDrafts.Error;
-                    }
-
-                    var prepared = await PrepareAsync(materialDrafts.Value, stepDrafts.Value, token).ConfigureAwait(false);
-                    if (prepared.IsFailure)
-                    {
-                        return prepared.Error;
-                    }
-
-                    if (versionNo is not null
-                        && await repository.VersionExistsAsync(routing.LineageId, versionNo.Trim(), routing.Id, token).ConfigureAwait(false))
-                    {
-                        return VersionDuplicated(versionNo);
-                    }
-
-                    var now = timeProvider.GetUtcNow();
-                    var userId = tenantContext.UserId!.Value; // RequireUser 已确认
-                    var updated = routing.Update(
-                        name,
-                        versionNo,
-                        has.ContainsKey(RoutingFields.EffectiveDate) ? input.EffectiveDate : routing.EffectiveDate,
-                        has.ContainsKey(RoutingFields.Remark) ? input.Remark : routing.Remark,
-                        headerExt.Value,
-                        now,
-                        userId);
-                    if (updated.IsFailure)
-                    {
-                        return updated.Error;
-                    }
-
-                    if (materialsSubmitted)
-                    {
-                        ApplyMaterials(routing, prepared.Value.Materials, existingMaterials);
-                    }
-
-                    if (stepsSubmitted)
-                    {
-                        ApplySteps(routing, prepared.Value.Steps, existingSteps);
-                    }
-
-                    repository.ExpectVersion(routing, version);
-                    await repository.SaveChangesAsync(token).ConfigureAwait(false);
-                    return await ToRecordAsync(routing, fields, token).ConfigureAwait(false);
-                },
-                result => result.IsSuccess,
-                cancellationToken).ConfigureAwait(false);
-        }
-        catch (ConcurrencyConflictException)
-        {
-            return CommonErrors.ConcurrencyConflict;
-        }
-        catch (RoutingVersionDuplicatedException)
-        {
-            return VersionDuplicated(versionNoForConflict);
-        }
-        catch (RoutingRelationViolatedException)
-        {
-            return ReferenceInvalid();
-        }
-    }
-
-    /// <summary>删除：只有草稿可删（连同子表行）；其余状态走失效，留下历史。</summary>
-    public async Task<Result> DeleteAsync(Guid id, CancellationToken cancellationToken)
-    {
-        if (RequireUser() is { } unauthorized)
-        {
-            return unauthorized;
-        }
-
-        try
-        {
-            return await repository.ExecuteInTransactionAsync<Result>(
-                async token =>
-                {
-                    if (await repository.FindAsync(id, token).ConfigureAwait(false) is not { } routing)
-                    {
-                        return AppError.NotFound();
-                    }
-
-                    if (routing.Status != RoutingStatuses.Draft)
-                    {
-                        return new AppError(RoutingErrors.NotDeletable);
-                    }
-
-                    repository.Remove(routing);
-                    await repository.SaveChangesAsync(token).ConfigureAwait(false);
-                    return Result.Ok();
-                },
-                result => result.IsSuccess,
-                cancellationToken).ConfigureAwait(false);
-        }
-        catch (ConcurrencyConflictException)
-        {
-            return AppError.NotFound();
-        }
     }
 
     /// <summary>
@@ -501,8 +394,8 @@ public sealed class RoutingService(
                         return checkedRouting.Error;
                     }
 
-                    var now = timeProvider.GetUtcNow();
-                    var userId = tenantContext.UserId!.Value;
+                    var now = Dependencies.Time.GetUtcNow();
+                    var userId = Dependencies.TenantContext.UserId!.Value;
                     routing.SetStatus(submitted.Value.To, now, userId);
 
                     if (await approval.IsEnabledAsync(RoutingObject.Code, token).ConfigureAwait(false))
@@ -563,7 +456,7 @@ public sealed class RoutingService(
                         return fired.Error;
                     }
 
-                    routing.SetStatus(fired.Value.To, timeProvider.GetUtcNow(), tenantContext.UserId!.Value);
+                    routing.SetStatus(fired.Value.To, Dependencies.Time.GetUtcNow(), Dependencies.TenantContext.UserId!.Value);
                     await repository.SaveChangesAsync(token).ConfigureAwait(false);
                     return await ToRecordAsync(routing, fields, token).ConfigureAwait(false);
                 },
@@ -603,7 +496,7 @@ public sealed class RoutingService(
             ? await NextVersionNoAsync(source.LineageId, cancellationToken).ConfigureAwait(false)
             : request.VersionNo.Trim();
 
-        var mode = await numbering.GetModeAsync(RoutingObject.Code, cancellationToken).ConfigureAwait(false);
+        var mode = await Dependencies.Numbering.GetModeAsync(RoutingObject.Code, cancellationToken).ConfigureAwait(false);
         if (mode.IsFailure)
         {
             return mode.Error;
@@ -611,9 +504,9 @@ public sealed class RoutingService(
 
         // 手工编码方式没有可复制的编码：新版本沿用「原编码-版本号」避免与原件冲突；按规则自动生成时由规则决定
         var requested = mode.Value == NumberingMode.Manual ? VersionedCodes.Compose(source.Code, source.VersionNo, versionNo, Routing.CodeMaxLength) : null;
-        var now = timeProvider.GetUtcNow();
-        var userId = tenantContext.UserId!.Value;
-        var resolved = await numbering.ResolveCodeAsync(RoutingObject.Code, requested, null, cancellationToken).ConfigureAwait(false);
+        var now = Dependencies.Time.GetUtcNow();
+        var userId = Dependencies.TenantContext.UserId!.Value;
+        var resolved = await Dependencies.Numbering.ResolveCodeAsync(RoutingObject.Code, requested, null, cancellationToken).ConfigureAwait(false);
         if (resolved.IsFailure)
         {
             return resolved.Error;
@@ -701,7 +594,7 @@ public sealed class RoutingService(
                     }
                     else
                     {
-                        routing.SetStatus(fired.Value.To, timeProvider.GetUtcNow(), tenantContext.UserId ?? routing.UpdatedBy);
+                        routing.SetStatus(fired.Value.To, Dependencies.Time.GetUtcNow(), Dependencies.TenantContext.UserId ?? routing.UpdatedBy);
                     }
 
                     await repository.SaveChangesAsync(token).ConfigureAwait(false);
@@ -760,8 +653,8 @@ public sealed class RoutingService(
     /// <summary>生效：写入状态，同一版本链原来生效的版本自动失效（F-B05 规则 1：新版生效、旧版失效）。</summary>
     private async Task ActivateAsync(Routing routing, string newStatus, CancellationToken cancellationToken)
     {
-        var now = timeProvider.GetUtcNow();
-        var userId = tenantContext.UserId ?? routing.UpdatedBy;
+        var now = Dependencies.Time.GetUtcNow();
+        var userId = Dependencies.TenantContext.UserId ?? routing.UpdatedBy;
         var previousActive = await repository.FindActiveByLineageAsync(routing.LineageId, routing.Id, cancellationToken).ConfigureAwait(false);
         foreach (var previous in previousActive)
         {
@@ -1114,7 +1007,7 @@ public sealed class RoutingService(
             return ext.Error;
         }
 
-        var extReferences = await ReferenceExistence.CheckAsync(referenceResolvers, rowFields, ext.Value, original, cancellationToken).ConfigureAwait(false);
+        var extReferences = await ReferenceExistence.CheckAsync(Dependencies.ReferenceResolvers, rowFields, ext.Value, original, cancellationToken).ConfigureAwait(false);
         return extReferences.IsFailure ? extReferences.Error : ext;
     }
 
@@ -1126,35 +1019,6 @@ public sealed class RoutingService(
     }
 
     /// <summary>表头预置字段：文本为字符串或 <c>null</c>，日期为 <c>yyyy-MM-dd</c>。类型不符返回请求无效。</summary>
-    private static HeaderInput ReadHeader(SaveRecordRequest request, out AppError? invalid)
-    {
-        AppError? problem = null;
-        var input = new HeaderInput(
-            Text(RoutingFields.Code),
-            Text(RoutingFields.Name),
-            Text(RoutingFields.VersionNo),
-            Text(RoutingFields.EffectiveDate) is { } date && DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var effective) ? effective : null,
-            Text(RoutingFields.Remark));
-        invalid = problem;
-        return input;
-
-        string? Text(string key)
-        {
-            if (!request.Values.TryGetValue(key, out var value) || value.ValueKind == JsonValueKind.Null)
-            {
-                return null;
-            }
-
-            if (value.ValueKind == JsonValueKind.String)
-            {
-                return value.GetString();
-            }
-
-            problem ??= new AppError(CommonErrors.RequestInvalid, detail: $"{key} 必须是字符串");
-            return null;
-        }
-    }
-
     private async Task<string> NextVersionNoAsync(Guid lineageId, CancellationToken cancellationToken)
     {
         var existing = await repository.ExecuteInTransactionAsync(token => repository.GetVersionNosAsync(lineageId, token), cancellationToken).ConfigureAwait(false);
@@ -1165,109 +1029,6 @@ public sealed class RoutingService(
             if (!taken.Contains(candidate))
             {
                 return candidate;
-            }
-        }
-    }
-
-    private async Task<RecordData> ToRecordAsync(Routing routing, RoutingFieldSets fields, CancellationToken cancellationToken)
-    {
-        var materials = await repository.FindMaterialsAsync([.. routing.Materials.Select(row => row.MaterialId).Distinct()], cancellationToken).ConfigureAwait(false);
-        var processes = await repository.FindProcessesAsync([.. routing.Steps.Select(step => step.ProcessId).Distinct()], cancellationToken).ConfigureAwait(false);
-
-        var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-        AddIfVisible(RoutingFields.Code, routing.Code);
-        AddIfVisible(RoutingFields.Name, routing.Name);
-        AddIfVisible(RoutingFields.VersionNo, routing.VersionNo);
-        AddIfVisible(RoutingFields.EffectiveDate, routing.EffectiveDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-        AddIfVisible(RoutingFields.Status, routing.Status);
-        AddIfVisible(RoutingFields.Remark, routing.Remark);
-        values[ExtensionValues.ValuesKey] = JsonSerializer.SerializeToElement(ExtensionValues.Visible(routing.Ext, fields.Header));
-
-        var materialRows = new List<Dictionary<string, JsonElement>>();
-        var materialDisplay = new Dictionary<string, IReadOnlyDictionary<string, JsonElement>>(StringComparer.Ordinal);
-        foreach (var row in routing.Materials.OrderBy(row => row.Id))
-        {
-            var values1 = MaterialValues(row, fields.Material);
-            values1["id"] = JsonSerializer.SerializeToElement(row.Id);
-            materialRows.Add(values1);
-
-            var labels = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-            foreach (var (extKey, name) in await ReferenceExistence.DisplayAsync(referenceResolvers, fields.Material, row.Ext, cancellationToken).ConfigureAwait(false))
-            {
-                labels[extKey] = name;
-            }
-
-            if (materials.TryGetValue(row.MaterialId, out var material) && fields.Material.Fields.Any(field => field.Key == RoutingMaterialFields.MaterialId))
-            {
-                labels[RoutingMaterialFields.MaterialId] = JsonSerializer.SerializeToElement($"{material.Code} {material.Name}");
-            }
-
-            if (labels.Count > 0)
-            {
-                materialDisplay[row.Id.ToString("D")] = labels;
-            }
-        }
-
-        values[RoutingFields.Materials] = JsonSerializer.SerializeToElement(materialRows);
-
-        var stepRows = new List<Dictionary<string, JsonElement>>();
-        var stepDisplay = new Dictionary<string, IReadOnlyDictionary<string, JsonElement>>(StringComparer.Ordinal);
-        foreach (var step in routing.Steps.OrderBy(step => step.SeqNo))
-        {
-            var values2 = StepValues(step, fields.Step);
-            values2["id"] = JsonSerializer.SerializeToElement(step.Id);
-            stepRows.Add(values2);
-
-            var labels = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-            foreach (var (extKey, name) in await ReferenceExistence.DisplayAsync(referenceResolvers, fields.Step, step.Ext, cancellationToken).ConfigureAwait(false))
-            {
-                labels[extKey] = name;
-            }
-
-            if (processes.TryGetValue(step.ProcessId, out var process) && fields.Step.Fields.Any(field => field.Key == RoutingStepFields.ProcessId))
-            {
-                labels[RoutingStepFields.ProcessId] = JsonSerializer.SerializeToElement(ProcessLabel(process));
-            }
-
-            if (labels.Count > 0)
-            {
-                stepDisplay[step.Id.ToString("D")] = labels;
-            }
-        }
-
-        values[RoutingFields.Steps] = JsonSerializer.SerializeToElement(stepRows);
-
-        var display = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-        foreach (var (key, name) in await ReferenceExistence.DisplayAsync(referenceResolvers, fields.Header, routing.Ext, cancellationToken).ConfigureAwait(false))
-        {
-            display[key] = name;
-        }
-
-        var detailDisplay = new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, JsonElement>>>(StringComparer.Ordinal);
-        if (materialDisplay.Count > 0)
-        {
-            detailDisplay[RoutingFields.Materials] = materialDisplay;
-        }
-
-        if (stepDisplay.Count > 0)
-        {
-            detailDisplay[RoutingFields.Steps] = stepDisplay;
-        }
-
-        return new RecordData
-        {
-            Id = routing.Id,
-            Version = routing.Version,
-            Values = values,
-            Display = display.Count == 0 ? null : display,
-            DetailDisplay = detailDisplay.Count == 0 ? null : detailDisplay,
-        };
-
-        void AddIfVisible(string key, object? value)
-        {
-            if (fields.Header.Fields.Any(field => field.Key == key))
-            {
-                values[key] = JsonSerializer.SerializeToElement(value);
             }
         }
     }
@@ -1309,42 +1070,19 @@ public sealed class RoutingService(
         }
     }
 
-    private static Dictionary<string, IReadOnlyList<KeyValuePair<Guid, IReadOnlyDictionary<string, JsonElement>>>> PreviousRows(Routing routing, RoutingFieldSets fields) =>
+    private static Dictionary<string, IReadOnlyList<KeyValuePair<Guid, IReadOnlyDictionary<string, JsonElement>>>> PreviousRows(Routing routing, ObjectFieldSet materialFields, ObjectFieldSet stepFields) =>
         new(StringComparer.Ordinal)
         {
             [RoutingFields.Materials] =
             [
-                .. routing.Materials.OrderBy(row => row.Id).Select(row => new KeyValuePair<Guid, IReadOnlyDictionary<string, JsonElement>>(row.Id, MaterialValues(row, fields.Material))),
+                .. routing.Materials.OrderBy(row => row.Id).Select(row => new KeyValuePair<Guid, IReadOnlyDictionary<string, JsonElement>>(row.Id, MaterialValues(row, materialFields))),
             ],
             [RoutingFields.Steps] =
             [
                 .. routing.Steps.OrderBy(step => step.SeqNo)
-                    .Select(step => new KeyValuePair<Guid, IReadOnlyDictionary<string, JsonElement>>(step.Id, StepValues(step, fields.Step))),
+                    .Select(step => new KeyValuePair<Guid, IReadOnlyDictionary<string, JsonElement>>(step.Id, StepValues(step, stepFields))),
             ],
         };
-
-    /// <summary>表头与两张子表的字段清单，已按当前用户的字段权限处理（F-K07）。</summary>
-    private async Task<RoutingFieldSets> GetFieldsAsync(CancellationToken cancellationToken)
-    {
-        var header = await GetObjectFieldsAsync(RoutingObject.Code, cancellationToken).ConfigureAwait(false);
-        var material = await GetObjectFieldsAsync(RoutingMaterialObject.Code, cancellationToken).ConfigureAwait(false);
-        var step = await GetObjectFieldsAsync(RoutingStepObject.Code, cancellationToken).ConfigureAwait(false);
-        return new RoutingFieldSets(header, material, step);
-    }
-
-    private async Task<ObjectFieldSet> GetObjectFieldsAsync(string objectCode, CancellationToken cancellationToken)
-    {
-        var fields = await fieldProvider.GetAsync(objectCode, cancellationToken).ConfigureAwait(false)
-            ?? throw new InvalidOperationException($"业务对象 {objectCode} 未登记到元数据内核。");
-        return fields.Apply(await fieldAccess.GetAsync(objectCode, cancellationToken).ConfigureAwait(false));
-    }
-
-    private async Task<FormSchema> BuildSchemaAsync(FormMode mode, CancellationToken cancellationToken) =>
-        await ObjectFormSchema.BuildAsync(RoutingObject.Code, mode, registry, fieldProvider, fieldAccess, formLayouts, cancellationToken).ConfigureAwait(false)
-            ?? throw new InvalidOperationException($"业务对象 {RoutingObject.Code} 未登记到元数据内核。");
-
-    private AppError? RequireUser() =>
-        tenantContext.IsResolved && tenantContext.UserId is not null ? null : new AppError(AuthErrors.SessionExpired);
 
     private static AppError CodeDuplicated(string code) =>
         new(CommonErrors.CodeDuplicated, new Dictionary<string, object?>(StringComparer.Ordinal) { ["code"] = code });
@@ -1355,9 +1093,18 @@ public sealed class RoutingService(
     private static AppError ReferenceInvalid() =>
         AppError.Validation(FieldError.Validation(RoutingFields.Materials, "validation.reference_invalid"));
 
-    private sealed record HeaderInput(string? Code, string? Name, string? VersionNo, DateOnly? EffectiveDate, string? Remark);
+    private sealed class RoutingDetails(IReadOnlyList<MaterialDraft> materials, bool materialsSubmitted, IReadOnlyList<StepDraft> steps, bool stepsSubmitted)
+    {
+        public IReadOnlyList<MaterialDraft> Materials { get; } = materials;
 
-    private sealed record RoutingFieldSets(ObjectFieldSet Header, ObjectFieldSet Material, ObjectFieldSet Step);
+        public bool MaterialsSubmitted { get; } = materialsSubmitted;
+
+        public IReadOnlyList<StepDraft> Steps { get; } = steps;
+
+        public bool StepsSubmitted { get; } = stepsSubmitted;
+
+        public PreparedRouting? Prepared { get; set; }
+    }
 
     private sealed record PreparedRouting(IReadOnlyList<MaterialDraft> Materials, IReadOnlyList<PreparedStep> Steps);
 
