@@ -80,11 +80,11 @@ internal sealed class DevAccountSeeder(IServiceProvider services, string ownerCo
 
         await using var insert = new NpgsqlCommand(
             """
-            INSERT INTO basedata.app_user (id, tenant_id, account, name, phone, is_enabled, is_tenant_admin, created_at, created_by, updated_at, updated_by)
+            INSERT INTO basedata.app_user (id, tenant_id, account, name, phone, status, is_tenant_admin, created_at, created_by, updated_at, updated_by)
             SELECT $1, $2,
                    CASE WHEN admin_missing THEN 'admin' ELSE $3 END,
                    CASE WHEN admin_missing THEN '租户管理员' ELSE '开发账号' END,
-                   $3, true, admin_missing, now(), $1, now(), $1
+                   $3, 'active', admin_missing, now(), $1, now(), $1
             FROM (SELECT NOT EXISTS (SELECT 1 FROM basedata.app_user WHERE is_tenant_admin) AS admin_missing) AS state
             ON CONFLICT DO NOTHING
             """,

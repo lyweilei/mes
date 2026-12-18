@@ -52,6 +52,11 @@ public sealed class ExportValueFormatter
             return name.GetString();
         }
 
+        if (type == FieldType.MultiReference && display is { ValueKind: JsonValueKind.Array } names)
+        {
+            return JoinOrNull(names.EnumerateArray().Select(Plain));
+        }
+
         if (type == FieldType.Attachment && display is { ValueKind: JsonValueKind.Array } files)
         {
             return JoinOrNull(files.EnumerateArray().Select(Plain));

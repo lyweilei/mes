@@ -252,7 +252,7 @@ public class NumberingApiTests(BaseDataHostFixture fixture)
     {
         var tenant = Guid.CreateVersion7();
         using var admin = fixture.CreateClient(tenant);
-        using var created = await admin.PostAsJsonAsync("/api/basedata/users", new { account = "viewer", name = "viewer", phone = "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture), departmentIds = Array.Empty<Guid>() }, CancellationToken);
+        using var created = await admin.PostAsJsonAsync("/api/basedata/users", new { values = new { account = "viewer", name = "viewer", phone = "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture), departmentIds = Array.Empty<Guid>() } }, CancellationToken);
         created.StatusCode.ShouldBe(HttpStatusCode.Created, await created.Content.ReadAsStringAsync(CancellationToken));
         var user = (await created.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
 

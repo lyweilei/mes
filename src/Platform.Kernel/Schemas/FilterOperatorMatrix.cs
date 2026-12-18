@@ -43,6 +43,8 @@ public static class FilterOperatorMatrix
             [FieldType.Select] = _choice,
             [FieldType.MultiSelect] =
                 [FilterOperator.Contains, FilterOperator.In, FilterOperator.NotIn, FilterOperator.IsEmpty, FilterOperator.IsNotEmpty],
+            [FieldType.MultiReference] =
+                [FilterOperator.Contains, FilterOperator.In, FilterOperator.NotIn, FilterOperator.IsEmpty, FilterOperator.IsNotEmpty],
             [FieldType.Switch] = [FilterOperator.Eq],
             [FieldType.Reference] = _choice,
             [FieldType.Attachment] = [FilterOperator.IsEmpty, FilterOperator.IsNotEmpty],
@@ -57,5 +59,5 @@ public static class FilterOperatorMatrix
 
     /// <summary>不可排序的类型（契约 §7.3）。</summary>
     public static bool IsSortable(FieldType type) =>
-        type is not (FieldType.MultiSelect or FieldType.Textarea or FieldType.Attachment);
+        type is not (FieldType.MultiSelect or FieldType.MultiReference or FieldType.Textarea or FieldType.Attachment);
 }

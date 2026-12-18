@@ -1243,6 +1243,18 @@ export interface IOpsTenantsClient {
     updateTenantModules(id: string, body?: UpdateTenantModulesRequest | null | undefined, signal?: AbortSignal): Promise<TenantDto>;
 
     /**
+     * 补齐预置数据：对已开通的租户重新执行各模块的开通钩子（幂等），已有数据不覆盖
+     * @return OK
+     */
+    syncTenantInitData(id: string, signal?: AbortSignal): Promise<TenantDto>;
+
+    /**
+     * 发版后批量补齐所有已开通租户的预置数据：单个租户失败不影响其他租户，失败原因逐个返回
+     * @return OK
+     */
+    syncAllTenantsInitData(signal?: AbortSignal): Promise<SyncInitDataResult>;
+
+    /**
      * 设置租户的功能开关：整体替换，即时生效，用于灰度新功能，与收费无关
      * @param body (optional) 
      * @return OK
@@ -2098,6 +2110,169 @@ export class OpsTenantsClient implements IOpsTenantsClient {
             });
         }
         return Promise.resolve<TenantDto>(null as any);
+    }
+
+    /**
+     * 补齐预置数据：对已开通的租户重新执行各模块的开通钩子（幂等），已有数据不覆盖
+     * @return OK
+     */
+    syncTenantInitData(id: string, signal?: AbortSignal): Promise<TenantDto> {
+        let url_ = this.baseUrl + "/ops-api/tenants/{id}/sync-init-data";
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "POST",
+            signal,
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncTenantInitData(_response);
+        });
+    }
+
+    protected processSyncTenantInitData(response: Response): Promise<TenantDto> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as TenantDto;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("Not Found", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("Unprocessable Entity", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<TenantDto>(null as any);
+    }
+
+    /**
+     * 发版后批量补齐所有已开通租户的预置数据：单个租户失败不影响其他租户，失败原因逐个返回
+     * @return OK
+     */
+    syncAllTenantsInitData(signal?: AbortSignal): Promise<SyncInitDataResult> {
+        let url_ = this.baseUrl + "/ops-api/tenants/sync-init-data";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "POST",
+            signal,
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncAllTenantsInitData(_response);
+        });
+    }
+
+    protected processSyncAllTenantsInitData(response: Response): Promise<SyncInitDataResult> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as SyncInitDataResult;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<SyncInitDataResult>(null as any);
     }
 
     /**
@@ -10591,7 +10766,7 @@ export interface IBasedataClient {
     createProcess(body: SaveRecordRequest, signal?: AbortSignal): Promise<RecordData>;
 
     /**
-     * 部门列表（全部部门，平铺；按 parentId 组树）
+     * 部门全量列表（精简视图，数据范围内，平铺；按 parentId 组树；供选择器使用）
      * @return OK
      */
     listDepartments(signal?: AbortSignal): Promise<DepartmentListResponse>;
@@ -10600,7 +10775,7 @@ export interface IBasedataClient {
      * 新增部门
      * @return Created
      */
-    createDepartment(body: SaveDepartmentRequest, signal?: AbortSignal): Promise<DepartmentDto>;
+    createDepartment(body: SaveRecordRequest, signal?: AbortSignal): Promise<RecordData>;
 
     /**
      * 当前用户所属的启用部门（只要登录，不要求部门查看权限）
@@ -10609,16 +10784,25 @@ export interface IBasedataClient {
     listMyDepartments(signal?: AbortSignal): Promise<MyDepartmentListResponse>;
 
     /**
-     * 单个部门
+     * 部门候选项（只含启用且在数据范围内的部门；引用字段 lookupUrl：keyword / page / pageSize）
+     * @param keyword (optional) 
+     * @param page (optional) 
+     * @param pageSize (optional) 
      * @return OK
      */
-    getDepartment(id: string, signal?: AbortSignal): Promise<DepartmentDto>;
+    lookupDepartments(keyword?: string | undefined, page?: number | undefined, pageSize?: number | undefined, signal?: AbortSignal): Promise<LookupResponse>;
 
     /**
-     * 修改部门（必须带回 version；编码不可改；停用即 isEnabled = false）
+     * 单个部门（数据范围之外返回 404）
      * @return OK
      */
-    updateDepartment(id: string, body: SaveDepartmentRequest, signal?: AbortSignal): Promise<DepartmentDto>;
+    getDepartment(id: string, signal?: AbortSignal): Promise<RecordData>;
+
+    /**
+     * 修改部门（必须带回 version；编码不可改；停用即 status = disabled）
+     * @return OK
+     */
+    updateDepartment(id: string, body: SaveRecordRequest, signal?: AbortSignal): Promise<RecordData>;
 
     /**
      * 删除部门（有下级或有用户时不可删除）
@@ -10627,16 +10811,16 @@ export interface IBasedataClient {
     deleteDepartment(id: string, signal?: AbortSignal): Promise<void>;
 
     /**
-     * 计量单位列表（全部单位，按编码排序）
+     * 部门列表查询（筛选、排序、分页；平铺，前端按 parentId 组树；只含数据范围内的部门）
      * @return OK
      */
-    listUnits(signal?: AbortSignal): Promise<UnitListResponse>;
+    queryDepartments(body: ListQueryRequest, signal?: AbortSignal): Promise<ListQueryResponse>;
 
     /**
-     * 新增计量单位
-     * @return Created
+     * 导出部门（当前筛选结果，数据范围内，Excel）
+     * @return OK
      */
-    createUnit(body: SaveUnitRequest, signal?: AbortSignal): Promise<UnitDto>;
+    exportDepartments(body: ExportRequest, signal?: AbortSignal): Promise<FileResponse>;
 
     /**
      * 计量单位候选项（只含启用的单位；引用字段 lookupUrl：keyword / page / pageSize）
@@ -10651,13 +10835,13 @@ export interface IBasedataClient {
      * 单个计量单位
      * @return OK
      */
-    getUnit(id: string, signal?: AbortSignal): Promise<UnitDto>;
+    getUnit(id: string, signal?: AbortSignal): Promise<RecordData>;
 
     /**
-     * 修改计量单位（必须带回 version；编码不可改；精度与取舍规则修改只影响之后的录入与计算）
+     * 修改计量单位（必须带回 version；编码不可改；精度与取舍规则修改只影响之后的录入与计算；启用 / 停用也走这里）
      * @return OK
      */
-    updateUnit(id: string, body: SaveUnitRequest, signal?: AbortSignal): Promise<UnitDto>;
+    updateUnit(id: string, body: SaveRecordRequest, signal?: AbortSignal): Promise<RecordData>;
 
     /**
      * 删除计量单位（被物料使用时不可删除，请停用）
@@ -10666,16 +10850,22 @@ export interface IBasedataClient {
     deleteUnit(id: string, signal?: AbortSignal): Promise<void>;
 
     /**
-     * 物料分类列表（全部分类，平铺；按 parentId 组树）
+     * 计量单位列表查询（筛选、排序、分页；列表 Schema 见 GET /api/kernel/list-schemas/basedata.unit）
      * @return OK
      */
-    listMaterialCategories(signal?: AbortSignal): Promise<MaterialCategoryListResponse>;
+    queryUnits(body: ListQueryRequest, signal?: AbortSignal): Promise<ListQueryResponse>;
 
     /**
-     * 新增物料分类（编码按编码规则自动生成或手工输入）
+     * 导出计量单位（当前筛选结果，Excel）
+     * @return OK
+     */
+    exportUnits(body: ExportRequest, signal?: AbortSignal): Promise<FileResponse>;
+
+    /**
+     * 新增计量单位
      * @return Created
      */
-    createMaterialCategory(body: SaveMaterialCategoryRequest, signal?: AbortSignal): Promise<MaterialCategoryDto>;
+    createUnit(body: SaveRecordRequest, signal?: AbortSignal): Promise<RecordData>;
 
     /**
      * 物料分类候选项（引用字段 lookupUrl：keyword / page / pageSize）
@@ -10690,13 +10880,13 @@ export interface IBasedataClient {
      * 单个物料分类
      * @return OK
      */
-    getMaterialCategory(id: string, signal?: AbortSignal): Promise<MaterialCategoryDto>;
+    getMaterialCategory(id: string, signal?: AbortSignal): Promise<RecordData>;
 
     /**
-     * 修改物料分类（必须带回 version；编码不可改）
+     * 修改物料分类（必须带回 version；编码不可改；上级不能是自己或自己的下级）
      * @return OK
      */
-    updateMaterialCategory(id: string, body: SaveMaterialCategoryRequest, signal?: AbortSignal): Promise<MaterialCategoryDto>;
+    updateMaterialCategory(id: string, body: SaveRecordRequest, signal?: AbortSignal): Promise<RecordData>;
 
     /**
      * 删除物料分类（有子分类或物料时不可删除）
@@ -10705,21 +10895,34 @@ export interface IBasedataClient {
     deleteMaterialCategory(id: string, signal?: AbortSignal): Promise<void>;
 
     /**
-     * 用户列表（分页；keyword 匹配账号 / 姓名 / 手机号，departmentId 只含直属）
-     * @param keyword (optional) 
-     * @param departmentId (optional) 
-     * @param isEnabled (optional) 
-     * @param page (optional) 
-     * @param pageSize (optional) 
+     * 物料分类列表查询（筛选、排序、分页；平铺，前端按 parentId 组树；列表 Schema 见 GET /api/kernel/list-schemas/basedata.material_category）
      * @return OK
      */
-    listUsers(keyword?: string | undefined, departmentId?: string | undefined, isEnabled?: boolean | undefined, page?: number | undefined, pageSize?: number | undefined, signal?: AbortSignal): Promise<UserListResponse>;
+    queryMaterialCategories(body: ListQueryRequest, signal?: AbortSignal): Promise<ListQueryResponse>;
 
     /**
-     * 新增用户（同时登记登录账号；不发送任何通知）
+     * 导出物料分类（当前筛选结果，Excel）
+     * @return OK
+     */
+    exportMaterialCategories(body: ExportRequest, signal?: AbortSignal): Promise<FileResponse>;
+
+    /**
+     * 新增物料分类（编码按编码规则自动生成或手工输入）
      * @return Created
      */
-    createUser(body: SaveUserRequest, signal?: AbortSignal): Promise<UserDto>;
+    createMaterialCategory(body: SaveRecordRequest, signal?: AbortSignal): Promise<RecordData>;
+
+    /**
+     * 用户列表查询（筛选、排序、分页；只含数据范围内的用户；按所属部门筛选用 departmentIds 的 contains / in）
+     * @return OK
+     */
+    queryUsers(body: ListQueryRequest, signal?: AbortSignal): Promise<ListQueryResponse>;
+
+    /**
+     * 导出用户（当前筛选结果，数据范围内，Excel）
+     * @return OK
+     */
+    exportUsers(body: ExportRequest, signal?: AbortSignal): Promise<FileResponse>;
 
     /**
      * 用户候选项（只要登录；只含启用的用户；keyword 匹配姓名 / 账号；不受数据范围限制，只返回 ID、姓名与账号，供审批转交等选同事）
@@ -10744,16 +10947,22 @@ export interface IBasedataClient {
     getUserQuota(signal?: AbortSignal): Promise<UserQuotaDto>;
 
     /**
-     * 单个用户
+     * 单个用户（数据范围之外返回 404）
      * @return OK
      */
-    getUser(id: string, signal?: AbortSignal): Promise<UserDto>;
+    getUser(id: string, signal?: AbortSignal): Promise<RecordData>;
 
     /**
-     * 修改用户（必须带回 version；账号、手机号不可改；停用即 isEnabled = false，停用后不能登录）
+     * 修改用户（必须带回 version；账号、手机号不可改；停用即 status = disabled，停用后不能登录）
      * @return OK
      */
-    updateUser(id: string, body: SaveUserRequest, signal?: AbortSignal): Promise<UserDto>;
+    updateUser(id: string, body: SaveRecordRequest, signal?: AbortSignal): Promise<RecordData>;
+
+    /**
+     * 新增用户（同时登记登录账号、占用名额；不发送任何通知）
+     * @return Created
+     */
+    createUser(body: SaveRecordRequest, signal?: AbortSignal): Promise<RecordData>;
 
     /**
      * 向新手机号发送换绑验证码（新号码已被占用返回 auth.phone.occupied；限流同登录验证码）
@@ -10765,7 +10974,7 @@ export interface IBasedataClient {
      * 换绑手机号（必须带回 version 与新号码上的验证码；旧号码释放，换绑记入操作日志）
      * @return OK
      */
-    changeUserPhone(id: string, body: ChangePhoneRequest, signal?: AbortSignal): Promise<UserDto>;
+    changeUserPhone(id: string, body: ChangePhoneRequest, signal?: AbortSignal): Promise<RecordData>;
 }
 
 export class BasedataClient implements IBasedataClient {
@@ -15846,7 +16055,7 @@ export class BasedataClient implements IBasedataClient {
     }
 
     /**
-     * 部门列表（全部部门，平铺；按 parentId 组树）
+     * 部门全量列表（精简视图，数据范围内，平铺；按 parentId 组树；供选择器使用）
      * @return OK
      */
     listDepartments(signal?: AbortSignal): Promise<DepartmentListResponse> {
@@ -15929,7 +16138,7 @@ export class BasedataClient implements IBasedataClient {
      * 新增部门
      * @return Created
      */
-    createDepartment(body: SaveDepartmentRequest, signal?: AbortSignal): Promise<DepartmentDto> {
+    createDepartment(body: SaveRecordRequest, signal?: AbortSignal): Promise<RecordData> {
         let url_ = this.baseUrl + "/api/basedata/departments";
         url_ = url_.replace(/[?&]$/, "");
 
@@ -15950,13 +16159,13 @@ export class BasedataClient implements IBasedataClient {
         });
     }
 
-    protected processCreateDepartment(response: Response): Promise<DepartmentDto> {
+    protected processCreateDepartment(response: Response): Promise<RecordData> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 201) {
             return response.text().then((_responseText) => {
             let result201: any = null;
-            result201 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as DepartmentDto;
+            result201 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as RecordData;
             return result201;
             });
         } else if (status === 400) {
@@ -16006,7 +16215,7 @@ export class BasedataClient implements IBasedataClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<DepartmentDto>(null as any);
+        return Promise.resolve<RecordData>(null as any);
     }
 
     /**
@@ -16090,14 +16299,26 @@ export class BasedataClient implements IBasedataClient {
     }
 
     /**
-     * 单个部门
+     * 部门候选项（只含启用且在数据范围内的部门；引用字段 lookupUrl：keyword / page / pageSize）
+     * @param keyword (optional) 
+     * @param page (optional) 
+     * @param pageSize (optional) 
      * @return OK
      */
-    getDepartment(id: string, signal?: AbortSignal): Promise<DepartmentDto> {
-        let url_ = this.baseUrl + "/api/basedata/departments/{id}";
-        if (id === undefined || id === null)
-            throw new globalThis.Error("The parameter 'id' must be defined.");
-        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+    lookupDepartments(keyword?: string | undefined, page?: number | undefined, pageSize?: number | undefined, signal?: AbortSignal): Promise<LookupResponse> {
+        let url_ = this.baseUrl + "/api/basedata/departments/lookup?";
+        if (keyword === null)
+            throw new globalThis.Error("The parameter 'keyword' cannot be null.");
+        else if (keyword !== undefined)
+            url_ += "keyword=" + encodeURIComponent("" + keyword) + "&";
+        if (page === null)
+            throw new globalThis.Error("The parameter 'page' cannot be null.");
+        else if (page !== undefined)
+            url_ += "page=" + encodeURIComponent("" + page) + "&";
+        if (pageSize === null)
+            throw new globalThis.Error("The parameter 'pageSize' cannot be null.");
+        else if (pageSize !== undefined)
+            url_ += "pageSize=" + encodeURIComponent("" + pageSize) + "&";
         url_ = url_.replace(/[?&]$/, "");
 
         let options_: RequestInit = {
@@ -16109,17 +16330,17 @@ export class BasedataClient implements IBasedataClient {
         };
 
         return this.http.fetch(url_, options_).then((_response: Response) => {
-            return this.processGetDepartment(_response);
+            return this.processLookupDepartments(_response);
         });
     }
 
-    protected processGetDepartment(response: Response): Promise<DepartmentDto> {
+    protected processLookupDepartments(response: Response): Promise<LookupResponse> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 200) {
             return response.text().then((_responseText) => {
             let result200: any = null;
-            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as DepartmentDto;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as LookupResponse;
             return result200;
             });
         } else if (status === 400) {
@@ -16169,14 +16390,97 @@ export class BasedataClient implements IBasedataClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<DepartmentDto>(null as any);
+        return Promise.resolve<LookupResponse>(null as any);
     }
 
     /**
-     * 修改部门（必须带回 version；编码不可改；停用即 isEnabled = false）
+     * 单个部门（数据范围之外返回 404）
      * @return OK
      */
-    updateDepartment(id: string, body: SaveDepartmentRequest, signal?: AbortSignal): Promise<DepartmentDto> {
+    getDepartment(id: string, signal?: AbortSignal): Promise<RecordData> {
+        let url_ = this.baseUrl + "/api/basedata/departments/{id}";
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            signal,
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processGetDepartment(_response);
+        });
+    }
+
+    protected processGetDepartment(response: Response): Promise<RecordData> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as RecordData;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<RecordData>(null as any);
+    }
+
+    /**
+     * 修改部门（必须带回 version；编码不可改；停用即 status = disabled）
+     * @return OK
+     */
+    updateDepartment(id: string, body: SaveRecordRequest, signal?: AbortSignal): Promise<RecordData> {
         let url_ = this.baseUrl + "/api/basedata/departments/{id}";
         if (id === undefined || id === null)
             throw new globalThis.Error("The parameter 'id' must be defined.");
@@ -16200,13 +16504,13 @@ export class BasedataClient implements IBasedataClient {
         });
     }
 
-    protected processUpdateDepartment(response: Response): Promise<DepartmentDto> {
+    protected processUpdateDepartment(response: Response): Promise<RecordData> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 200) {
             return response.text().then((_responseText) => {
             let result200: any = null;
-            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as DepartmentDto;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as RecordData;
             return result200;
             });
         } else if (status === 400) {
@@ -16256,7 +16560,7 @@ export class BasedataClient implements IBasedataClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<DepartmentDto>(null as any);
+        return Promise.resolve<RecordData>(null as any);
     }
 
     /**
@@ -16340,33 +16644,37 @@ export class BasedataClient implements IBasedataClient {
     }
 
     /**
-     * 计量单位列表（全部单位，按编码排序）
+     * 部门列表查询（筛选、排序、分页；平铺，前端按 parentId 组树；只含数据范围内的部门）
      * @return OK
      */
-    listUnits(signal?: AbortSignal): Promise<UnitListResponse> {
-        let url_ = this.baseUrl + "/api/basedata/units";
+    queryDepartments(body: ListQueryRequest, signal?: AbortSignal): Promise<ListQueryResponse> {
+        let url_ = this.baseUrl + "/api/basedata/departments/query";
         url_ = url_.replace(/[?&]$/, "");
 
+        const content_ = JSON.stringify(body);
+
         let options_: RequestInit = {
-            method: "GET",
+            body: content_,
+            method: "POST",
             signal,
             headers: {
+                "Content-Type": "application/json",
                 "Accept": "application/json"
             }
         };
 
         return this.http.fetch(url_, options_).then((_response: Response) => {
-            return this.processListUnits(_response);
+            return this.processQueryDepartments(_response);
         });
     }
 
-    protected processListUnits(response: Response): Promise<UnitListResponse> {
+    protected processQueryDepartments(response: Response): Promise<ListQueryResponse> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 200) {
             return response.text().then((_responseText) => {
             let result200: any = null;
-            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as UnitListResponse;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ListQueryResponse;
             return result200;
             });
         } else if (status === 400) {
@@ -16416,15 +16724,15 @@ export class BasedataClient implements IBasedataClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<UnitListResponse>(null as any);
+        return Promise.resolve<ListQueryResponse>(null as any);
     }
 
     /**
-     * 新增计量单位
-     * @return Created
+     * 导出部门（当前筛选结果，数据范围内，Excel）
+     * @return OK
      */
-    createUnit(body: SaveUnitRequest, signal?: AbortSignal): Promise<UnitDto> {
-        let url_ = this.baseUrl + "/api/basedata/units";
+    exportDepartments(body: ExportRequest, signal?: AbortSignal): Promise<FileResponse> {
+        let url_ = this.baseUrl + "/api/basedata/departments/export";
         url_ = url_.replace(/[?&]$/, "");
 
         const content_ = JSON.stringify(body);
@@ -16435,24 +16743,29 @@ export class BasedataClient implements IBasedataClient {
             signal,
             headers: {
                 "Content-Type": "application/json",
-                "Accept": "application/json"
+                "Accept": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             }
         };
 
         return this.http.fetch(url_, options_).then((_response: Response) => {
-            return this.processCreateUnit(_response);
+            return this.processExportDepartments(_response);
         });
     }
 
-    protected processCreateUnit(response: Response): Promise<UnitDto> {
+    protected processExportDepartments(response: Response): Promise<FileResponse> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
-        if (status === 201) {
-            return response.text().then((_responseText) => {
-            let result201: any = null;
-            result201 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as UnitDto;
-            return result201;
-            });
+        if (status === 200 || status === 206) {
+            const contentDisposition = response.headers ? response.headers.get("content-disposition") : undefined;
+            let fileNameMatch = contentDisposition ? /filename\*=(?:(\\?['"])(.*?)\1|(?:[^\s]+'.*?')?([^;\n]*))/g.exec(contentDisposition) : undefined;
+            let fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[3] || fileNameMatch[2] : undefined;
+            if (fileName) {
+                fileName = decodeURIComponent(fileName);
+            } else {
+                fileNameMatch = contentDisposition ? /filename="?([^"]*?)"?(;|$)/g.exec(contentDisposition) : undefined;
+                fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[1] : undefined;
+            }
+            return response.blob().then(blob => { return { fileName: fileName, data: blob, status: status, headers: _headers }; });
         } else if (status === 400) {
             return response.text().then((_responseText) => {
             let result400: any = null;
@@ -16500,7 +16813,7 @@ export class BasedataClient implements IBasedataClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<UnitDto>(null as any);
+        return Promise.resolve<FileResponse>(null as any);
     }
 
     /**
@@ -16602,7 +16915,7 @@ export class BasedataClient implements IBasedataClient {
      * 单个计量单位
      * @return OK
      */
-    getUnit(id: string, signal?: AbortSignal): Promise<UnitDto> {
+    getUnit(id: string, signal?: AbortSignal): Promise<RecordData> {
         let url_ = this.baseUrl + "/api/basedata/units/{id}";
         if (id === undefined || id === null)
             throw new globalThis.Error("The parameter 'id' must be defined.");
@@ -16622,13 +16935,13 @@ export class BasedataClient implements IBasedataClient {
         });
     }
 
-    protected processGetUnit(response: Response): Promise<UnitDto> {
+    protected processGetUnit(response: Response): Promise<RecordData> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 200) {
             return response.text().then((_responseText) => {
             let result200: any = null;
-            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as UnitDto;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as RecordData;
             return result200;
             });
         } else if (status === 400) {
@@ -16678,14 +16991,14 @@ export class BasedataClient implements IBasedataClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<UnitDto>(null as any);
+        return Promise.resolve<RecordData>(null as any);
     }
 
     /**
-     * 修改计量单位（必须带回 version；编码不可改；精度与取舍规则修改只影响之后的录入与计算）
+     * 修改计量单位（必须带回 version；编码不可改；精度与取舍规则修改只影响之后的录入与计算；启用 / 停用也走这里）
      * @return OK
      */
-    updateUnit(id: string, body: SaveUnitRequest, signal?: AbortSignal): Promise<UnitDto> {
+    updateUnit(id: string, body: SaveRecordRequest, signal?: AbortSignal): Promise<RecordData> {
         let url_ = this.baseUrl + "/api/basedata/units/{id}";
         if (id === undefined || id === null)
             throw new globalThis.Error("The parameter 'id' must be defined.");
@@ -16709,13 +17022,13 @@ export class BasedataClient implements IBasedataClient {
         });
     }
 
-    protected processUpdateUnit(response: Response): Promise<UnitDto> {
+    protected processUpdateUnit(response: Response): Promise<RecordData> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 200) {
             return response.text().then((_responseText) => {
             let result200: any = null;
-            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as UnitDto;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as RecordData;
             return result200;
             });
         } else if (status === 400) {
@@ -16765,7 +17078,7 @@ export class BasedataClient implements IBasedataClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<UnitDto>(null as any);
+        return Promise.resolve<RecordData>(null as any);
     }
 
     /**
@@ -16849,33 +17162,37 @@ export class BasedataClient implements IBasedataClient {
     }
 
     /**
-     * 物料分类列表（全部分类，平铺；按 parentId 组树）
+     * 计量单位列表查询（筛选、排序、分页；列表 Schema 见 GET /api/kernel/list-schemas/basedata.unit）
      * @return OK
      */
-    listMaterialCategories(signal?: AbortSignal): Promise<MaterialCategoryListResponse> {
-        let url_ = this.baseUrl + "/api/basedata/material-categories";
+    queryUnits(body: ListQueryRequest, signal?: AbortSignal): Promise<ListQueryResponse> {
+        let url_ = this.baseUrl + "/api/basedata/units/query";
         url_ = url_.replace(/[?&]$/, "");
 
+        const content_ = JSON.stringify(body);
+
         let options_: RequestInit = {
-            method: "GET",
+            body: content_,
+            method: "POST",
             signal,
             headers: {
+                "Content-Type": "application/json",
                 "Accept": "application/json"
             }
         };
 
         return this.http.fetch(url_, options_).then((_response: Response) => {
-            return this.processListMaterialCategories(_response);
+            return this.processQueryUnits(_response);
         });
     }
 
-    protected processListMaterialCategories(response: Response): Promise<MaterialCategoryListResponse> {
+    protected processQueryUnits(response: Response): Promise<ListQueryResponse> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 200) {
             return response.text().then((_responseText) => {
             let result200: any = null;
-            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as MaterialCategoryListResponse;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ListQueryResponse;
             return result200;
             });
         } else if (status === 400) {
@@ -16925,15 +17242,104 @@ export class BasedataClient implements IBasedataClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<MaterialCategoryListResponse>(null as any);
+        return Promise.resolve<ListQueryResponse>(null as any);
     }
 
     /**
-     * 新增物料分类（编码按编码规则自动生成或手工输入）
+     * 导出计量单位（当前筛选结果，Excel）
+     * @return OK
+     */
+    exportUnits(body: ExportRequest, signal?: AbortSignal): Promise<FileResponse> {
+        let url_ = this.baseUrl + "/api/basedata/units/export";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            signal,
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processExportUnits(_response);
+        });
+    }
+
+    protected processExportUnits(response: Response): Promise<FileResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200 || status === 206) {
+            const contentDisposition = response.headers ? response.headers.get("content-disposition") : undefined;
+            let fileNameMatch = contentDisposition ? /filename\*=(?:(\\?['"])(.*?)\1|(?:[^\s]+'.*?')?([^;\n]*))/g.exec(contentDisposition) : undefined;
+            let fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[3] || fileNameMatch[2] : undefined;
+            if (fileName) {
+                fileName = decodeURIComponent(fileName);
+            } else {
+                fileNameMatch = contentDisposition ? /filename="?([^"]*?)"?(;|$)/g.exec(contentDisposition) : undefined;
+                fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[1] : undefined;
+            }
+            return response.blob().then(blob => { return { fileName: fileName, data: blob, status: status, headers: _headers }; });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<FileResponse>(null as any);
+    }
+
+    /**
+     * 新增计量单位
      * @return Created
      */
-    createMaterialCategory(body: SaveMaterialCategoryRequest, signal?: AbortSignal): Promise<MaterialCategoryDto> {
-        let url_ = this.baseUrl + "/api/basedata/material-categories";
+    createUnit(body: SaveRecordRequest, signal?: AbortSignal): Promise<RecordData> {
+        let url_ = this.baseUrl + "/api/basedata/units";
         url_ = url_.replace(/[?&]$/, "");
 
         const content_ = JSON.stringify(body);
@@ -16949,17 +17355,17 @@ export class BasedataClient implements IBasedataClient {
         };
 
         return this.http.fetch(url_, options_).then((_response: Response) => {
-            return this.processCreateMaterialCategory(_response);
+            return this.processCreateUnit(_response);
         });
     }
 
-    protected processCreateMaterialCategory(response: Response): Promise<MaterialCategoryDto> {
+    protected processCreateUnit(response: Response): Promise<RecordData> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 201) {
             return response.text().then((_responseText) => {
             let result201: any = null;
-            result201 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as MaterialCategoryDto;
+            result201 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as RecordData;
             return result201;
             });
         } else if (status === 400) {
@@ -17009,7 +17415,7 @@ export class BasedataClient implements IBasedataClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<MaterialCategoryDto>(null as any);
+        return Promise.resolve<RecordData>(null as any);
     }
 
     /**
@@ -17111,7 +17517,7 @@ export class BasedataClient implements IBasedataClient {
      * 单个物料分类
      * @return OK
      */
-    getMaterialCategory(id: string, signal?: AbortSignal): Promise<MaterialCategoryDto> {
+    getMaterialCategory(id: string, signal?: AbortSignal): Promise<RecordData> {
         let url_ = this.baseUrl + "/api/basedata/material-categories/{id}";
         if (id === undefined || id === null)
             throw new globalThis.Error("The parameter 'id' must be defined.");
@@ -17131,13 +17537,13 @@ export class BasedataClient implements IBasedataClient {
         });
     }
 
-    protected processGetMaterialCategory(response: Response): Promise<MaterialCategoryDto> {
+    protected processGetMaterialCategory(response: Response): Promise<RecordData> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 200) {
             return response.text().then((_responseText) => {
             let result200: any = null;
-            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as MaterialCategoryDto;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as RecordData;
             return result200;
             });
         } else if (status === 400) {
@@ -17187,14 +17593,14 @@ export class BasedataClient implements IBasedataClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<MaterialCategoryDto>(null as any);
+        return Promise.resolve<RecordData>(null as any);
     }
 
     /**
-     * 修改物料分类（必须带回 version；编码不可改）
+     * 修改物料分类（必须带回 version；编码不可改；上级不能是自己或自己的下级）
      * @return OK
      */
-    updateMaterialCategory(id: string, body: SaveMaterialCategoryRequest, signal?: AbortSignal): Promise<MaterialCategoryDto> {
+    updateMaterialCategory(id: string, body: SaveRecordRequest, signal?: AbortSignal): Promise<RecordData> {
         let url_ = this.baseUrl + "/api/basedata/material-categories/{id}";
         if (id === undefined || id === null)
             throw new globalThis.Error("The parameter 'id' must be defined.");
@@ -17218,13 +17624,13 @@ export class BasedataClient implements IBasedataClient {
         });
     }
 
-    protected processUpdateMaterialCategory(response: Response): Promise<MaterialCategoryDto> {
+    protected processUpdateMaterialCategory(response: Response): Promise<RecordData> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 200) {
             return response.text().then((_responseText) => {
             let result200: any = null;
-            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as MaterialCategoryDto;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as RecordData;
             return result200;
             });
         } else if (status === 400) {
@@ -17274,7 +17680,7 @@ export class BasedataClient implements IBasedataClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<MaterialCategoryDto>(null as any);
+        return Promise.resolve<RecordData>(null as any);
     }
 
     /**
@@ -17358,58 +17764,37 @@ export class BasedataClient implements IBasedataClient {
     }
 
     /**
-     * 用户列表（分页；keyword 匹配账号 / 姓名 / 手机号，departmentId 只含直属）
-     * @param keyword (optional) 
-     * @param departmentId (optional) 
-     * @param isEnabled (optional) 
-     * @param page (optional) 
-     * @param pageSize (optional) 
+     * 物料分类列表查询（筛选、排序、分页；平铺，前端按 parentId 组树；列表 Schema 见 GET /api/kernel/list-schemas/basedata.material_category）
      * @return OK
      */
-    listUsers(keyword?: string | undefined, departmentId?: string | undefined, isEnabled?: boolean | undefined, page?: number | undefined, pageSize?: number | undefined, signal?: AbortSignal): Promise<UserListResponse> {
-        let url_ = this.baseUrl + "/api/basedata/users?";
-        if (keyword === null)
-            throw new globalThis.Error("The parameter 'keyword' cannot be null.");
-        else if (keyword !== undefined)
-            url_ += "keyword=" + encodeURIComponent("" + keyword) + "&";
-        if (departmentId === null)
-            throw new globalThis.Error("The parameter 'departmentId' cannot be null.");
-        else if (departmentId !== undefined)
-            url_ += "departmentId=" + encodeURIComponent("" + departmentId) + "&";
-        if (isEnabled === null)
-            throw new globalThis.Error("The parameter 'isEnabled' cannot be null.");
-        else if (isEnabled !== undefined)
-            url_ += "isEnabled=" + encodeURIComponent("" + isEnabled) + "&";
-        if (page === null)
-            throw new globalThis.Error("The parameter 'page' cannot be null.");
-        else if (page !== undefined)
-            url_ += "page=" + encodeURIComponent("" + page) + "&";
-        if (pageSize === null)
-            throw new globalThis.Error("The parameter 'pageSize' cannot be null.");
-        else if (pageSize !== undefined)
-            url_ += "pageSize=" + encodeURIComponent("" + pageSize) + "&";
+    queryMaterialCategories(body: ListQueryRequest, signal?: AbortSignal): Promise<ListQueryResponse> {
+        let url_ = this.baseUrl + "/api/basedata/material-categories/query";
         url_ = url_.replace(/[?&]$/, "");
 
+        const content_ = JSON.stringify(body);
+
         let options_: RequestInit = {
-            method: "GET",
+            body: content_,
+            method: "POST",
             signal,
             headers: {
+                "Content-Type": "application/json",
                 "Accept": "application/json"
             }
         };
 
         return this.http.fetch(url_, options_).then((_response: Response) => {
-            return this.processListUsers(_response);
+            return this.processQueryMaterialCategories(_response);
         });
     }
 
-    protected processListUsers(response: Response): Promise<UserListResponse> {
+    protected processQueryMaterialCategories(response: Response): Promise<ListQueryResponse> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 200) {
             return response.text().then((_responseText) => {
             let result200: any = null;
-            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as UserListResponse;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ListQueryResponse;
             return result200;
             });
         } else if (status === 400) {
@@ -17459,15 +17844,104 @@ export class BasedataClient implements IBasedataClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<UserListResponse>(null as any);
+        return Promise.resolve<ListQueryResponse>(null as any);
     }
 
     /**
-     * 新增用户（同时登记登录账号；不发送任何通知）
+     * 导出物料分类（当前筛选结果，Excel）
+     * @return OK
+     */
+    exportMaterialCategories(body: ExportRequest, signal?: AbortSignal): Promise<FileResponse> {
+        let url_ = this.baseUrl + "/api/basedata/material-categories/export";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            signal,
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processExportMaterialCategories(_response);
+        });
+    }
+
+    protected processExportMaterialCategories(response: Response): Promise<FileResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200 || status === 206) {
+            const contentDisposition = response.headers ? response.headers.get("content-disposition") : undefined;
+            let fileNameMatch = contentDisposition ? /filename\*=(?:(\\?['"])(.*?)\1|(?:[^\s]+'.*?')?([^;\n]*))/g.exec(contentDisposition) : undefined;
+            let fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[3] || fileNameMatch[2] : undefined;
+            if (fileName) {
+                fileName = decodeURIComponent(fileName);
+            } else {
+                fileNameMatch = contentDisposition ? /filename="?([^"]*?)"?(;|$)/g.exec(contentDisposition) : undefined;
+                fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[1] : undefined;
+            }
+            return response.blob().then(blob => { return { fileName: fileName, data: blob, status: status, headers: _headers }; });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<FileResponse>(null as any);
+    }
+
+    /**
+     * 新增物料分类（编码按编码规则自动生成或手工输入）
      * @return Created
      */
-    createUser(body: SaveUserRequest, signal?: AbortSignal): Promise<UserDto> {
-        let url_ = this.baseUrl + "/api/basedata/users";
+    createMaterialCategory(body: SaveRecordRequest, signal?: AbortSignal): Promise<RecordData> {
+        let url_ = this.baseUrl + "/api/basedata/material-categories";
         url_ = url_.replace(/[?&]$/, "");
 
         const content_ = JSON.stringify(body);
@@ -17483,17 +17957,17 @@ export class BasedataClient implements IBasedataClient {
         };
 
         return this.http.fetch(url_, options_).then((_response: Response) => {
-            return this.processCreateUser(_response);
+            return this.processCreateMaterialCategory(_response);
         });
     }
 
-    protected processCreateUser(response: Response): Promise<UserDto> {
+    protected processCreateMaterialCategory(response: Response): Promise<RecordData> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 201) {
             return response.text().then((_responseText) => {
             let result201: any = null;
-            result201 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as UserDto;
+            result201 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as RecordData;
             return result201;
             });
         } else if (status === 400) {
@@ -17543,7 +18017,180 @@ export class BasedataClient implements IBasedataClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<UserDto>(null as any);
+        return Promise.resolve<RecordData>(null as any);
+    }
+
+    /**
+     * 用户列表查询（筛选、排序、分页；只含数据范围内的用户；按所属部门筛选用 departmentIds 的 contains / in）
+     * @return OK
+     */
+    queryUsers(body: ListQueryRequest, signal?: AbortSignal): Promise<ListQueryResponse> {
+        let url_ = this.baseUrl + "/api/basedata/users/query";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            signal,
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processQueryUsers(_response);
+        });
+    }
+
+    protected processQueryUsers(response: Response): Promise<ListQueryResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ListQueryResponse;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<ListQueryResponse>(null as any);
+    }
+
+    /**
+     * 导出用户（当前筛选结果，数据范围内，Excel）
+     * @return OK
+     */
+    exportUsers(body: ExportRequest, signal?: AbortSignal): Promise<FileResponse> {
+        let url_ = this.baseUrl + "/api/basedata/users/export";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            signal,
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processExportUsers(_response);
+        });
+    }
+
+    protected processExportUsers(response: Response): Promise<FileResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200 || status === 206) {
+            const contentDisposition = response.headers ? response.headers.get("content-disposition") : undefined;
+            let fileNameMatch = contentDisposition ? /filename\*=(?:(\\?['"])(.*?)\1|(?:[^\s]+'.*?')?([^;\n]*))/g.exec(contentDisposition) : undefined;
+            let fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[3] || fileNameMatch[2] : undefined;
+            if (fileName) {
+                fileName = decodeURIComponent(fileName);
+            } else {
+                fileNameMatch = contentDisposition ? /filename="?([^"]*?)"?(;|$)/g.exec(contentDisposition) : undefined;
+                fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[1] : undefined;
+            }
+            return response.blob().then(blob => { return { fileName: fileName, data: blob, status: status, headers: _headers }; });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<FileResponse>(null as any);
     }
 
     /**
@@ -17807,10 +18454,10 @@ export class BasedataClient implements IBasedataClient {
     }
 
     /**
-     * 单个用户
+     * 单个用户（数据范围之外返回 404）
      * @return OK
      */
-    getUser(id: string, signal?: AbortSignal): Promise<UserDto> {
+    getUser(id: string, signal?: AbortSignal): Promise<RecordData> {
         let url_ = this.baseUrl + "/api/basedata/users/{id}";
         if (id === undefined || id === null)
             throw new globalThis.Error("The parameter 'id' must be defined.");
@@ -17830,13 +18477,13 @@ export class BasedataClient implements IBasedataClient {
         });
     }
 
-    protected processGetUser(response: Response): Promise<UserDto> {
+    protected processGetUser(response: Response): Promise<RecordData> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 200) {
             return response.text().then((_responseText) => {
             let result200: any = null;
-            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as UserDto;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as RecordData;
             return result200;
             });
         } else if (status === 400) {
@@ -17886,14 +18533,14 @@ export class BasedataClient implements IBasedataClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<UserDto>(null as any);
+        return Promise.resolve<RecordData>(null as any);
     }
 
     /**
-     * 修改用户（必须带回 version；账号、手机号不可改；停用即 isEnabled = false，停用后不能登录）
+     * 修改用户（必须带回 version；账号、手机号不可改；停用即 status = disabled，停用后不能登录）
      * @return OK
      */
-    updateUser(id: string, body: SaveUserRequest, signal?: AbortSignal): Promise<UserDto> {
+    updateUser(id: string, body: SaveRecordRequest, signal?: AbortSignal): Promise<RecordData> {
         let url_ = this.baseUrl + "/api/basedata/users/{id}";
         if (id === undefined || id === null)
             throw new globalThis.Error("The parameter 'id' must be defined.");
@@ -17917,13 +18564,13 @@ export class BasedataClient implements IBasedataClient {
         });
     }
 
-    protected processUpdateUser(response: Response): Promise<UserDto> {
+    protected processUpdateUser(response: Response): Promise<RecordData> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 200) {
             return response.text().then((_responseText) => {
             let result200: any = null;
-            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as UserDto;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as RecordData;
             return result200;
             });
         } else if (status === 400) {
@@ -17973,7 +18620,91 @@ export class BasedataClient implements IBasedataClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<UserDto>(null as any);
+        return Promise.resolve<RecordData>(null as any);
+    }
+
+    /**
+     * 新增用户（同时登记登录账号、占用名额；不发送任何通知）
+     * @return Created
+     */
+    createUser(body: SaveRecordRequest, signal?: AbortSignal): Promise<RecordData> {
+        let url_ = this.baseUrl + "/api/basedata/users";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            signal,
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processCreateUser(_response);
+        });
+    }
+
+    protected processCreateUser(response: Response): Promise<RecordData> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 201) {
+            return response.text().then((_responseText) => {
+            let result201: any = null;
+            result201 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as RecordData;
+            return result201;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<RecordData>(null as any);
     }
 
     /**
@@ -18067,7 +18798,7 @@ export class BasedataClient implements IBasedataClient {
      * 换绑手机号（必须带回 version 与新号码上的验证码；旧号码释放，换绑记入操作日志）
      * @return OK
      */
-    changeUserPhone(id: string, body: ChangePhoneRequest, signal?: AbortSignal): Promise<UserDto> {
+    changeUserPhone(id: string, body: ChangePhoneRequest, signal?: AbortSignal): Promise<RecordData> {
         let url_ = this.baseUrl + "/api/basedata/users/{id}/phone";
         if (id === undefined || id === null)
             throw new globalThis.Error("The parameter 'id' must be defined.");
@@ -18091,13 +18822,13 @@ export class BasedataClient implements IBasedataClient {
         });
     }
 
-    protected processChangeUserPhone(response: Response): Promise<UserDto> {
+    protected processChangeUserPhone(response: Response): Promise<RecordData> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 200) {
             return response.text().then((_responseText) => {
             let result200: any = null;
-            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as UserDto;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as RecordData;
             return result200;
             });
         } else if (status === 400) {
@@ -18147,7 +18878,932 @@ export class BasedataClient implements IBasedataClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<UserDto>(null as any);
+        return Promise.resolve<RecordData>(null as any);
+    }
+}
+
+export interface ISampleClient {
+
+    /**
+     * 单个样例单据
+     * @return OK
+     */
+    getVoucher(id: string, signal?: AbortSignal): Promise<RecordData>;
+
+    /**
+     * 修改样例单据（只有草稿可改；必须带回 version；状态只经流转动作变更）
+     * @return OK
+     */
+    updateVoucher(id: string, body: SaveRecordRequest, signal?: AbortSignal): Promise<RecordData>;
+
+    /**
+     * 删除样例单据（只有草稿可删）
+     * @return No Content
+     */
+    deleteVoucher(id: string, signal?: AbortSignal): Promise<void>;
+
+    /**
+     * 样例单据列表查询（筛选、排序、分页；列表 Schema 见 GET /api/kernel/list-schemas/sample.voucher）
+     * @return OK
+     */
+    queryVouchers(body: ListQueryRequest, signal?: AbortSignal): Promise<ListQueryResponse>;
+
+    /**
+     * 导出样例单据（当前筛选结果，Excel）
+     * @return OK
+     */
+    exportVouchers(body: ExportRequest, signal?: AbortSignal): Promise<FileResponse>;
+
+    /**
+     * 当前用户在该样例单据当前状态下可执行的动作
+     * @return OK
+     */
+    getVoucherActions(id: string, signal?: AbortSignal): Promise<AvailableAction[]>;
+
+    /**
+     * 新增样例单据（草稿）
+     * @return Created
+     */
+    createVoucher(body: SaveRecordRequest, signal?: AbortSignal): Promise<RecordData>;
+
+    /**
+     * 提交：草稿 → 已提交
+     * @return OK
+     */
+    submitVoucher(id: string, body: TransitionVoucherRequest, signal?: AbortSignal): Promise<RecordData>;
+
+    /**
+     * 完成：已提交 → 已完成
+     * @return OK
+     */
+    completeVoucher(id: string, body: TransitionVoucherRequest, signal?: AbortSignal): Promise<RecordData>;
+
+    /**
+     * 取消：草稿 / 已提交 → 已取消
+     * @return OK
+     */
+    cancelVoucher(id: string, body: TransitionVoucherRequest, signal?: AbortSignal): Promise<RecordData>;
+}
+
+export class SampleClient implements ISampleClient {
+    private http: { fetch(url: RequestInfo, init?: RequestInit): Promise<Response> };
+    private baseUrl: string;
+    protected jsonParseReviver: ((key: string, value: any) => any) | undefined = undefined;
+
+    constructor(baseUrl?: string, http?: { fetch(url: RequestInfo, init?: RequestInit): Promise<Response> }) {
+        this.http = http ? http : window as any;
+        this.baseUrl = baseUrl ?? "";
+    }
+
+    /**
+     * 单个样例单据
+     * @return OK
+     */
+    getVoucher(id: string, signal?: AbortSignal): Promise<RecordData> {
+        let url_ = this.baseUrl + "/api/sample/vouchers/{id}";
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            signal,
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processGetVoucher(_response);
+        });
+    }
+
+    protected processGetVoucher(response: Response): Promise<RecordData> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as RecordData;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<RecordData>(null as any);
+    }
+
+    /**
+     * 修改样例单据（只有草稿可改；必须带回 version；状态只经流转动作变更）
+     * @return OK
+     */
+    updateVoucher(id: string, body: SaveRecordRequest, signal?: AbortSignal): Promise<RecordData> {
+        let url_ = this.baseUrl + "/api/sample/vouchers/{id}";
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "PUT",
+            signal,
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processUpdateVoucher(_response);
+        });
+    }
+
+    protected processUpdateVoucher(response: Response): Promise<RecordData> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as RecordData;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<RecordData>(null as any);
+    }
+
+    /**
+     * 删除样例单据（只有草稿可删）
+     * @return No Content
+     */
+    deleteVoucher(id: string, signal?: AbortSignal): Promise<void> {
+        let url_ = this.baseUrl + "/api/sample/vouchers/{id}";
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "DELETE",
+            signal,
+            headers: {
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processDeleteVoucher(_response);
+        });
+    }
+
+    protected processDeleteVoucher(response: Response): Promise<void> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 204) {
+            return response.text().then((_responseText) => {
+            return;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<void>(null as any);
+    }
+
+    /**
+     * 样例单据列表查询（筛选、排序、分页；列表 Schema 见 GET /api/kernel/list-schemas/sample.voucher）
+     * @return OK
+     */
+    queryVouchers(body: ListQueryRequest, signal?: AbortSignal): Promise<ListQueryResponse> {
+        let url_ = this.baseUrl + "/api/sample/vouchers/query";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            signal,
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processQueryVouchers(_response);
+        });
+    }
+
+    protected processQueryVouchers(response: Response): Promise<ListQueryResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ListQueryResponse;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<ListQueryResponse>(null as any);
+    }
+
+    /**
+     * 导出样例单据（当前筛选结果，Excel）
+     * @return OK
+     */
+    exportVouchers(body: ExportRequest, signal?: AbortSignal): Promise<FileResponse> {
+        let url_ = this.baseUrl + "/api/sample/vouchers/export";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            signal,
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processExportVouchers(_response);
+        });
+    }
+
+    protected processExportVouchers(response: Response): Promise<FileResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200 || status === 206) {
+            const contentDisposition = response.headers ? response.headers.get("content-disposition") : undefined;
+            let fileNameMatch = contentDisposition ? /filename\*=(?:(\\?['"])(.*?)\1|(?:[^\s]+'.*?')?([^;\n]*))/g.exec(contentDisposition) : undefined;
+            let fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[3] || fileNameMatch[2] : undefined;
+            if (fileName) {
+                fileName = decodeURIComponent(fileName);
+            } else {
+                fileNameMatch = contentDisposition ? /filename="?([^"]*?)"?(;|$)/g.exec(contentDisposition) : undefined;
+                fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[1] : undefined;
+            }
+            return response.blob().then(blob => { return { fileName: fileName, data: blob, status: status, headers: _headers }; });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<FileResponse>(null as any);
+    }
+
+    /**
+     * 当前用户在该样例单据当前状态下可执行的动作
+     * @return OK
+     */
+    getVoucherActions(id: string, signal?: AbortSignal): Promise<AvailableAction[]> {
+        let url_ = this.baseUrl + "/api/sample/vouchers/{id}/actions";
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            signal,
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processGetVoucherActions(_response);
+        });
+    }
+
+    protected processGetVoucherActions(response: Response): Promise<AvailableAction[]> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as AvailableAction[];
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<AvailableAction[]>(null as any);
+    }
+
+    /**
+     * 新增样例单据（草稿）
+     * @return Created
+     */
+    createVoucher(body: SaveRecordRequest, signal?: AbortSignal): Promise<RecordData> {
+        let url_ = this.baseUrl + "/api/sample/vouchers";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            signal,
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processCreateVoucher(_response);
+        });
+    }
+
+    protected processCreateVoucher(response: Response): Promise<RecordData> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 201) {
+            return response.text().then((_responseText) => {
+            let result201: any = null;
+            result201 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as RecordData;
+            return result201;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<RecordData>(null as any);
+    }
+
+    /**
+     * 提交：草稿 → 已提交
+     * @return OK
+     */
+    submitVoucher(id: string, body: TransitionVoucherRequest, signal?: AbortSignal): Promise<RecordData> {
+        let url_ = this.baseUrl + "/api/sample/vouchers/{id}/submit";
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            signal,
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSubmitVoucher(_response);
+        });
+    }
+
+    protected processSubmitVoucher(response: Response): Promise<RecordData> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as RecordData;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<RecordData>(null as any);
+    }
+
+    /**
+     * 完成：已提交 → 已完成
+     * @return OK
+     */
+    completeVoucher(id: string, body: TransitionVoucherRequest, signal?: AbortSignal): Promise<RecordData> {
+        let url_ = this.baseUrl + "/api/sample/vouchers/{id}/complete";
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            signal,
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processCompleteVoucher(_response);
+        });
+    }
+
+    protected processCompleteVoucher(response: Response): Promise<RecordData> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as RecordData;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<RecordData>(null as any);
+    }
+
+    /**
+     * 取消：草稿 / 已提交 → 已取消
+     * @return OK
+     */
+    cancelVoucher(id: string, body: TransitionVoucherRequest, signal?: AbortSignal): Promise<RecordData> {
+        let url_ = this.baseUrl + "/api/sample/vouchers/{id}/cancel";
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            signal,
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processCancelVoucher(_response);
+        });
+    }
+
+    protected processCancelVoucher(response: Response): Promise<RecordData> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as RecordData;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8bf7\u6c42\u53c2\u6570\u6709\u8bef\u6216\u6821\u9a8c\u5931\u8d25\uff08common.request.invalid / common.validation.failed\uff09", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u8d44\u6e90\u4e0d\u5b58\u5728\uff0c\u542b\u5c5e\u4e8e\u5176\u4ed6\u79df\u6237\u7684\u8d44\u6e90\uff08common.resource.not_found\uff09", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<RecordData>(null as any);
     }
 }
 
@@ -18635,7 +20291,7 @@ export interface FieldRules {
 export type FieldSource = "system" | "custom";
 
 /** 字段类型（契约 §3.1，对应 PRD F-K01 的字段类型）。创建后不可变更。 */
-export type FieldType = "text" | "textarea" | "integer" | "decimal" | "date" | "datetime" | "select" | "multiSelect" | "switch" | "reference" | "attachment" | "formula";
+export type FieldType = "text" | "textarea" | "integer" | "decimal" | "date" | "datetime" | "select" | "multiSelect" | "switch" | "reference" | "multiReference" | "attachment" | "formula";
 
 /** 筛选条件（契约 §7.1）。 */
 export interface FilterCondition {
@@ -18966,21 +20622,6 @@ export interface LookupResponse {
     total: number;
     page: number;
     pageSize: number;
-}
-
-export interface MaterialCategoryDto {
-    id: string;
-    code: string;
-    name: string;
-    parentId?: string | null;
-    codeSegment?: string | null;
-    version: number;
-    createdAt: string;
-    updatedAt: string;
-}
-
-export interface MaterialCategoryListResponse {
-    items: MaterialCategoryDto[];
 }
 
 /** 菜单树节点（`GET /api/kernel/menus` 的响应）。 */
@@ -19375,15 +21016,6 @@ export interface SaveApprovalFlowRequest {
     version?: number | null;
 }
 
-export interface SaveDepartmentRequest {
-    code?: string | null;
-    name?: string | null;
-    parentId?: string | null;
-    leaderUserId?: string | null;
-    isEnabled?: boolean;
-    version?: number | null;
-}
-
 export interface SaveFormDefinitionRequest {
     version?: number | null;
     name?: string | null;
@@ -19401,14 +21033,6 @@ export interface SaveListViewRequest {
     columns?: ListColumn[] | null;
     filters?: FilterCondition[] | null;
     sort?: SortSpec[] | null;
-}
-
-export interface SaveMaterialCategoryRequest {
-    code?: string | null;
-    name?: string | null;
-    parentId?: string | null;
-    codeSegment?: string | null;
-    version?: number | null;
 }
 
 export interface SaveNotificationRuleRequest {
@@ -19445,24 +21069,6 @@ export interface SaveRoleRequest {
     permissions?: string[] | null;
     dataScopes?: DataScopeRuleDto[] | null;
     fieldRules?: FieldRuleDto[] | null;
-    version?: number | null;
-}
-
-export interface SaveUnitRequest {
-    code?: string | null;
-    name?: string | null;
-    scale?: number | null;
-    rounding?: string | null;
-    isEnabled?: boolean;
-    version?: number | null;
-}
-
-export interface SaveUserRequest {
-    account?: string | null;
-    name?: string | null;
-    phone?: string | null;
-    departmentIds?: string[] | null;
-    isEnabled?: boolean;
     version?: number | null;
 }
 
@@ -19535,6 +21141,17 @@ export interface SubmitRoutingResponse {
     approvalStatus?: string | null;
 }
 
+export interface SyncInitDataFailure {
+    tenantId: string;
+    error: string;
+}
+
+export interface SyncInitDataResult {
+    total: number;
+    succeeded: number;
+    failures: SyncInitDataFailure[];
+}
+
 export interface TenantDto {
     id: string;
     name: string;
@@ -19594,20 +21211,8 @@ export interface TransferApprovalRequest {
     comment?: string | null;
 }
 
-export interface UnitDto {
-    id: string;
-    code: string;
-    name: string;
-    scale: number;
-    rounding: string;
-    isEnabled: boolean;
-    version: number;
-    createdAt: string;
-    updatedAt: string;
-}
-
-export interface UnitListResponse {
-    items: UnitDto[];
+export interface TransitionVoucherRequest {
+    version?: number;
 }
 
 export interface UnreadCountDto {
@@ -19659,26 +21264,6 @@ export interface UploadTargetDto {
 export interface UploadTicketDto {
     id: string;
     upload: UploadTargetDto;
-}
-
-export interface UserDto {
-    id: string;
-    account: string;
-    name: string;
-    phone: string;
-    departmentIds: string[];
-    isEnabled: boolean;
-    isTenantAdmin: boolean;
-    version: number;
-    createdAt: string;
-    updatedAt: string;
-}
-
-export interface UserListResponse {
-    items: UserDto[];
-    total: number;
-    page: number;
-    pageSize: number;
 }
 
 export interface UserNameDto {

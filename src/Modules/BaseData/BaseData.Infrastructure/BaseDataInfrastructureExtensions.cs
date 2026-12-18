@@ -47,6 +47,7 @@ public static class BaseDataInfrastructureExtensions
         services.AddScoped<IReferenceDisplayResolver, UserDisplayResolver>();
         services.AddScoped<IReferenceDisplayResolver, DefectItemDisplayResolver>();
         services.AddScoped<IReferenceDisplayResolver, MaterialDisplayResolver>();
+        services.AddScoped<IReferenceDisplayResolver, DepartmentDisplayResolver>();
         services.AddScoped<IReferenceDisplayResolver, MaterialCategoryDisplayResolver>();
         services.AddScoped<IReferenceDisplayResolver, UnitDisplayResolver>();
         services.AddScoped<IUserRepository, UserRepository>();

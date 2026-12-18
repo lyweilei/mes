@@ -9,10 +9,17 @@ internal sealed class DepartmentUserDirectory(BaseDataDbContext db) : IDepartmen
     public async Task<DepartmentUserInfo?> FindUserAsync(Guid userId, CancellationToken cancellationToken) =>
         await db.Users.AsNoTracking()
             .Where(user => user.Id == userId)
-            .Select(user => new DepartmentUserInfo(user.Name, user.IsEnabled))
+            .Select(user => new DepartmentUserInfo(user.Name, user.Status == Domain.Users.UserStatuses.Active))
             .SingleOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
 
-    public Task<bool> HasUsersAsync(Guid departmentId, CancellationToken cancellationToken) =>
-        db.Set<Domain.Users.AppUserDepartment>().AnyAsync(item => item.DepartmentId == departmentId, cancellationToken);
+    /// <summary>
+    /// 先对部门行加排他锁再查：并发保存用户时对部门加的共享锁与它互斥，二者之一先提交，另一个才能继续，
+    /// 因此「删除时没有用户」与「用户刚被分配到该部门」不会同时成立。
+    /// </summary>
+    public async Task<bool> HasUsersAsync(Guid departmentId, CancellationToken cancellationToken)
+    {
+        await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM basedata.department WHERE id = {departmentId} FOR UPDATE").ToListAsync(cancellationToken).ConfigureAwait(false);
+        return await db.Users.AnyAsync(user => user.DepartmentIds.Contains(departmentId), cancellationToken).ConfigureAwait(false);
+    }
 }

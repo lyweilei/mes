@@ -15,6 +15,9 @@ internal sealed class ImportReferenceResolver(IImportLookup lookup, IObjectField
 {
     private readonly Dictionary<string, IReadOnlyList<Guid>> _unitCache = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReadOnlyList<Guid>> _categoryCache = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IReadOnlyList<Guid>> _departmentCache = new(StringComparer.Ordinal);
+
+    private static readonly char[] _listSeparators = ['、', ',', '，', ';', '；', '\n'];
     private readonly Dictionary<string, Guid?> _materialCache = new(StringComparer.Ordinal);
 
     public Task<Result<Guid>> ResolveUnitAsync(string field, string text, CancellationToken cancellationToken) =>
@@ -22,6 +25,27 @@ internal sealed class ImportReferenceResolver(IImportLookup lookup, IObjectField
 
     public Task<Result<Guid>> ResolveCategoryAsync(string field, string text, CancellationToken cancellationToken) =>
         ResolveUniqueAsync(field, text, _categoryCache, lookup.FindCategoriesAsync, cancellationToken);
+
+    /// <summary>多个部门（用 <c>、</c> <c>,</c> <c>;</c> 或换行分隔，编码或名称）；重复的只取一次。任何一个找不到或重名，整列按引用无效处理。</summary>
+    public async Task<Result<IReadOnlyList<Guid>>> ResolveDepartmentsAsync(string field, string text, CancellationToken cancellationToken)
+    {
+        var ids = new List<Guid>();
+        foreach (var item in text.Split(_listSeparators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var resolved = await ResolveUniqueAsync(field, item, _departmentCache, lookup.FindDepartmentsAsync, cancellationToken).ConfigureAwait(false);
+            if (resolved.IsFailure)
+            {
+                return resolved.Error;
+            }
+
+            if (!ids.Contains(resolved.Value))
+            {
+                ids.Add(resolved.Value);
+            }
+        }
+
+        return ids;
+    }
 
     /// <summary>按编码解析物料；一次查出文本里尚未缓存的编码。</summary>
     public async Task<IReadOnlyDictionary<string, Guid?>> ResolveMaterialsAsync(IEnumerable<string> codes, CancellationToken cancellationToken)

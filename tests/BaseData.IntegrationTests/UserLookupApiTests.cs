@@ -25,7 +25,7 @@ public class UserLookupApiTests(BaseDataHostFixture fixture)
 
         // 无任何角色：用户列表被拒绝，候选接口可用
         using var client = fixture.CreateClient(tenantId, caller["id"]!.GetValue<Guid>(), enforcePermissions: true);
-        using var denied = await client.GetAsync(Users, CancellationToken);
+        using var denied = await client.PostAsJsonAsync(Users + "/query", new { page = 1, pageSize = 20 }, CancellationToken);
         denied.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
 
         var raw = await client.GetStringAsync(Lookup, CancellationToken);
@@ -65,17 +65,13 @@ public class UserLookupApiTests(BaseDataHostFixture fixture)
 
     private static async Task<JsonObject> CreateUserAsync(HttpClient client, string account, string name)
     {
-        using var response = await client.PostAsJsonAsync(Users, new { account, name, phone = UniquePhone() }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Users, new { values = new { account, name, phone = UniquePhone() } }, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
-        return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!;
+        return UserTestApi.Flatten((await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!);
     }
 
     private static async Task DisableAsync(HttpClient client, JsonObject user)
     {
-        using var response = await client.PutAsJsonAsync(
-            $"{Users}/{user["id"]}",
-            new { name = user["name"]!.GetValue<string>(), departmentIds = Array.Empty<Guid>(), isEnabled = false, version = user["version"]!.GetValue<long>() },
-            CancellationToken);
-        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(CancellationToken));
+        await UserTestApi.UpdateAsync(client, user, CancellationToken, values => values["status"] = "disabled");
     }
 }

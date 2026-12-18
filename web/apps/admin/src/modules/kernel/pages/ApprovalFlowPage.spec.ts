@@ -41,7 +41,7 @@ function setup(permissions: string[] = ['kernel.approval.manage']) {
       saveApprovalFlow: vi.fn(() => Promise.resolve({ ...bom, version: 8 })),
     },
     basedata: {
-      listUsers: vi.fn(() => Promise.resolve({ items: [], total: 0 })),
+      queryUsers: vi.fn(() => Promise.resolve({ items: [], total: 0, page: 1, pageSize: 200 })),
       listDepartments: vi.fn(() => Promise.resolve({ items: [] })),
     },
   }

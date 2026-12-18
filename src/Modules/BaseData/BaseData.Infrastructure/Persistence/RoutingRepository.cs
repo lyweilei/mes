@@ -59,6 +59,8 @@ internal sealed class RoutingRepository(BaseDataDbContext db) : IRoutingReposito
 
     public void Add(Routing routing) => db.Routings.Add(routing);
 
+    public void DiscardPending() => db.ChangeTracker.Clear();
+
     public void Remove(Routing routing) => db.Routings.Remove(routing);
 
     public void AddMaterial(RoutingMaterial row) => db.RoutingMaterials.Add(row);

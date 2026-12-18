@@ -60,7 +60,8 @@ internal sealed class DynamicListService(
         }
 
         var sql = ListQuerySqlBuilder.BuildRows(
-            businessObject.TableName, schema, query.Filters, query.Sort, query.Limit, ListQuerySqlBuilder.NeverEmptyFields(fieldSet));
+            businessObject.TableName, schema, query.Filters, query.Sort, query.Limit, ListQuerySqlBuilder.NeverEmptyFields(fieldSet),
+            await VisibleIdsAsync(schema.ObjectCode, cancellationToken).ConfigureAwait(false));
         var db = ContextFor(businessObject.TableName);
         var rows = await db.ExecuteInTransactionAsync(
             async token =>
@@ -81,6 +82,13 @@ internal sealed class DynamicListService(
         {
             yield return record;
         }
+    }
+
+    /// <summary>对象登记了数据范围（<see cref="IListRowScope"/>）时当前用户可见的行 ID；没有登记或不受限返回 <see langword="null"/>。</summary>
+    private async Task<IReadOnlySet<Guid>?> VisibleIdsAsync(string objectCode, CancellationToken cancellationToken)
+    {
+        var scope = services.GetServices<IListRowScope>().FirstOrDefault(item => item.ObjectCode == objectCode);
+        return scope is null ? null : await scope.GetVisibleIdsAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>字段清单，已按当前用户的字段权限处理：隐藏的字段不能出现在列、筛选、排序与导出里（F-K07）。</summary>
@@ -134,7 +142,8 @@ internal sealed class DynamicListService(
         var page = request.Page ?? 1;
         var pageSize = request.PageSize ?? schema.DefaultPageSize;
         var sql = ListQuerySqlBuilder.Build(
-            businessObject.TableName, schema, request, sort, page, pageSize, ListQuerySqlBuilder.NeverEmptyFields(fieldSet));
+            businessObject.TableName, schema, request, sort, page, pageSize, ListQuerySqlBuilder.NeverEmptyFields(fieldSet),
+            await VisibleIdsAsync(objectCode, cancellationToken).ConfigureAwait(false));
         var offset = (long)(page - 1) * pageSize;
 
         var db = ContextFor(businessObject.TableName);
@@ -230,7 +239,7 @@ internal sealed class DynamicListService(
 
     private async Task<List<RecordData>> AttachReferenceDisplayAsync(List<RecordData> records, ObjectFieldSet fields, CancellationToken cancellationToken)
     {
-        var references = fields.Fields.Where(field => field.Type == FieldType.Reference && field.Reference is not null).ToList();
+        var references = fields.Fields.Where(field => field.Type is FieldType.Reference or FieldType.MultiReference && field.Reference is not null).ToList();
         if (references.Count == 0)
         {
             return records;
@@ -246,8 +255,7 @@ internal sealed class DynamicListService(
             }
 
             var ids = records
-                .SelectMany(record => group.Select(field => IdOf(record, field.Key)))
-                .OfType<Guid>()
+                .SelectMany(record => group.SelectMany(field => IdsOf(record, field.Key)))
                 .ToHashSet();
             if (ids.Count > 0)
             {
@@ -260,7 +268,20 @@ internal sealed class DynamicListService(
             var display = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
             foreach (var field in references)
             {
-                if (IdOf(record, field.Key) is { } id && names.TryGetValue(field.Reference!.ObjectCode, out var map) && map.TryGetValue(id, out var name))
+                if (!names.TryGetValue(field.Reference!.ObjectCode, out var map))
+                {
+                    continue;
+                }
+
+                if (field.Type == FieldType.MultiReference)
+                {
+                    var labels = IdsOf(record, field.Key).Select(id => map.TryGetValue(id, out var label) ? label : id.ToString("D")).ToList(); // 与值一一对应
+                    if (labels.Count > 0)
+                    {
+                        display[field.Key] = JsonSerializer.SerializeToElement(labels);
+                    }
+                }
+                else if (IdsOf(record, field.Key).FirstOrDefault() is { } id && id != Guid.Empty && map.TryGetValue(id, out var name))
                 {
                     display[field.Key] = JsonSerializer.SerializeToElement(name);
                 }
@@ -269,8 +290,15 @@ internal sealed class DynamicListService(
             return display.Count == 0 ? record : record with { Display = display };
         })];
 
-        static Guid? IdOf(RecordData record, string key) =>
-            RecordValues.Get(record.Values, key) is { ValueKind: JsonValueKind.String } value && Guid.TryParse(value.GetString(), out var id) ? id : null;
+        static IEnumerable<Guid> IdsOf(RecordData record, string key) =>
+            RecordValues.Get(record.Values, key) switch
+            {
+                { ValueKind: JsonValueKind.String } value when Guid.TryParse(value.GetString(), out var id) => [id],
+                { ValueKind: JsonValueKind.Array } array => array.EnumerateArray()
+                    .Select(item => item.ValueKind == JsonValueKind.String && Guid.TryParse(item.GetString(), out var id) ? id : (Guid?)null)
+                    .OfType<Guid>(),
+                _ => [],
+            };
     }
 
     /// <summary>

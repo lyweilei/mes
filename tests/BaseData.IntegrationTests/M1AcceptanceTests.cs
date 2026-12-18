@@ -48,8 +48,8 @@ public class M1AcceptanceTests(BaseDataHostFixture fixture)
             rule.StatusCode.ShouldBe(HttpStatusCode.OK, await rule.Content.ReadAsStringAsync(CancellationToken));
         }
 
-        var bolt = await PostAsync(admin, "/api/basedata/material-categories", new { code = "BOLT", name = "螺栓" });
-        var plate = await PostAsync(admin, "/api/basedata/material-categories", new { code = "PLATE", name = "板材" });
+        var bolt = await PostAsync(admin, "/api/basedata/material-categories", new { values = new { code = "BOLT", name = "螺栓" } });
+        var plate = await PostAsync(admin, "/api/basedata/material-categories", new { values = new { code = "PLATE", name = "板材" } });
         var unit = await MaterialTestData.UnitAsync(admin, CancellationToken);
 
         // 附件：物料图纸（申请 → 直传 → 确认）
@@ -127,15 +127,15 @@ public class M1AcceptanceTests(BaseDataHostFixture fixture)
         edit.StatusCode.ShouldBe(HttpStatusCode.OK, await edit.Content.ReadAsStringAsync(CancellationToken));
 
         // 数据权限：数据范围「所属部门」的用户只看到本部门的用户
-        var dept1 = (await PostAsync(admin, "/api/basedata/departments", new { code = "D1", name = "一车间", isEnabled = true }))["id"]!.GetValue<Guid>();
-        var dept2 = (await PostAsync(admin, "/api/basedata/departments", new { code = "D2", name = "二车间", isEnabled = true }))["id"]!.GetValue<Guid>();
+        var dept1 = (await PostAsync(admin, "/api/basedata/departments", new { values = new { code = "D1", name = "一车间" } }))["id"]!.GetValue<Guid>();
+        var dept2 = (await PostAsync(admin, "/api/basedata/departments", new { values = new { code = "D2", name = "二车间" } }))["id"]!.GetValue<Guid>();
         var lead = await CreateUserAsync(admin, "lead", dept1);
         await CreateUserAsync(admin, "mate", dept1);
         await CreateUserAsync(admin, "other", dept2);
         var scoped = await PostAsync(admin, Roles, new { name = "部门可见", defaultScope = "department", permissions = _userView });
         await SetUsersAsync(admin, scoped, lead);
         using var leadClient = fixture.CreateClient(tenantId, lead, enforcePermissions: true);
-        var visible = await leadClient.GetFromJsonAsync<JsonObject>(Users + "?pageSize=100", CancellationToken);
+        var visible = await UserTestApi.ListAsync(leadClient, CancellationToken);
         visible!["items"]!.AsArray().Select(user => user!["account"]!.GetValue<string>()).Order(StringComparer.Ordinal).ShouldBe(["lead", "mate"]);
 
         // 操作日志：物料字段变更前后值；权限变更日志
@@ -176,12 +176,12 @@ public class M1AcceptanceTests(BaseDataHostFixture fixture)
 
     private static async Task<Guid> AdminIdAsync(HttpClient client)
     {
-        var list = await client.GetFromJsonAsync<JsonObject>(Users + "?pageSize=100", CancellationToken);
+        var list = await UserTestApi.ListAsync(client, CancellationToken);
         return list!["items"]!.AsArray().Single(user => user!["isTenantAdmin"]!.GetValue<bool>())!["id"]!.GetValue<Guid>();
     }
 
     private static async Task<Guid> CreateUserAsync(HttpClient client, string account, params Guid[] departmentIds) =>
-        (await PostAsync(client, Users, new { account, name = account, phone = Phone(), departmentIds }))["id"]!.GetValue<Guid>();
+        (await PostAsync(client, Users, new { values = new { account, name = account, phone = Phone(), departmentIds } }))["id"]!.GetValue<Guid>();
 
     private static async Task<JsonObject> CreateMaterialAsync(HttpClient client, Guid unit, JsonObject? category, string name, object ext, string? code = null) =>
         await PostAsync(client, Materials, new { values = new { code, name, materialType = "self_made", uomId = unit, categoryId = category?["id"]!.GetValue<Guid>(), ext } });

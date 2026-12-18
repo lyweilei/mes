@@ -59,6 +59,9 @@ export function formatFieldValue(
   if (type === 'reference' && typeof shown === 'string') {
     return shown
   }
+  if (type === 'multiReference') {
+    return Array.isArray(shown) ? shown : []
+  }
   if (type === 'attachment') {
     return Array.isArray(shown) ? shown : []
   }
@@ -100,6 +103,12 @@ const EDITABLE_TYPES = new Set([
 export const isEditableType = (type: string): boolean => EDITABLE_TYPES.has(type)
 
 /** 契约中已知的字段类型；不认识的类型（新的次版本）按只读文本展示并告警（契约 §2） */
-const KNOWN_TYPES = new Set([...EDITABLE_TYPES, 'reference', 'attachment', 'formula'])
+const KNOWN_TYPES = new Set([
+  ...EDITABLE_TYPES,
+  'reference',
+  'multiReference',
+  'attachment',
+  'formula',
+])
 
 export const isKnownType = (type: string): boolean => KNOWN_TYPES.has(type)

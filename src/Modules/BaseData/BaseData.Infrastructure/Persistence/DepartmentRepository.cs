@@ -23,6 +23,25 @@ internal sealed class DepartmentRepository(BaseDataDbContext db, ITenantContext 
             .ToDictionaryAsync(department => department.Id, department => department.ParentDepartmentId, cancellationToken)
             .ConfigureAwait(false);
 
+    public async Task<(IReadOnlyList<Department> Items, long Total)> LookupAsync(string? keyword, IReadOnlySet<Guid>? visibleIds, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var query = db.Departments.AsNoTracking().Where(department => department.Status == DepartmentStatuses.Active);
+        if (visibleIds is not null)
+        {
+            var ids = visibleIds.ToArray();
+            query = query.Where(department => ids.Contains(department.Id));
+        }
+
+        if (LikePattern.For(keyword) is { } pattern)
+        {
+            query = query.Where(department => EF.Functions.ILike(department.Code, pattern, LikePattern.Escape) || EF.Functions.ILike(department.Name, pattern, LikePattern.Escape));
+        }
+
+        var total = await query.LongCountAsync(cancellationToken).ConfigureAwait(false);
+        var items = await query.OrderBy(department => department.Code).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return (items, total);
+    }
+
     public Task<bool> CodeExistsAsync(string code, CancellationToken cancellationToken) =>
         db.Departments.AnyAsync(department => department.Code == code, cancellationToken);
 
@@ -36,6 +55,8 @@ internal sealed class DepartmentRepository(BaseDataDbContext db, ITenantContext 
     }
 
     public void Add(Department department) => db.Departments.Add(department);
+
+    public void DiscardPending() => db.ChangeTracker.Clear();
 
     public void Remove(Department department) => db.Departments.Remove(department);
 
@@ -61,7 +82,9 @@ internal sealed class DepartmentRepository(BaseDataDbContext db, ITenantContext 
             ConstraintName: BaseDataDbContext.DepartmentParentForeignKey,
         })
         {
-            throw new DepartmentRelationViolatedException(exception);
+            throw exception.Entries.Any(entry => entry.State == EntityState.Deleted)
+                ? new DepartmentChildrenAppearedException(exception)
+                : new DepartmentRelationViolatedException(exception);
         }
     }
 }

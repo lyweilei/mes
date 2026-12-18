@@ -475,7 +475,7 @@ public class ApprovalFlowTests(IsolationHostFixture fixture)
     {
         var account = "U-" + Guid.CreateVersion7().ToString("N")[^20..];
         var phone = "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var user = await admin.PostAsync<JsonElement>("/api/basedata/users", new { account, name = "审批人", phone }, cancellationToken);
+        var user = await admin.PostAsync<JsonElement>("/api/basedata/users", new { values = new { account, name = "审批人", phone } }, cancellationToken);
         return fixture.CreateClient(tenantId, user.GetProperty("id").GetGuid());
     }
 

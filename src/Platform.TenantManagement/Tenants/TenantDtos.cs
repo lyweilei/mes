@@ -126,3 +126,9 @@ public sealed record UpdateTenantFeaturesRequest(IReadOnlyList<string>? Features
 /// <summary>调整租户购买的启用用户数（PRD F-O02）。调到已启用人数以下不动现有用户，只是在降回上限以内前不能新增或启用用户。</summary>
 /// <param name="UserLimit">新的购买用户数，1 ~ 100000。</param>
 public sealed record UpdateTenantUserLimitRequest(int? UserLimit);
+
+/// <summary>单个租户补齐预置数据失败的原因。</summary>
+public sealed record SyncInitDataFailure(Guid TenantId, string Error);
+
+/// <summary>批量补齐预置数据的结果：<c>Total</c> 为已开通的租户数。</summary>
+public sealed record SyncInitDataResult(int Total, int Succeeded, IReadOnlyList<SyncInitDataFailure> Failures);

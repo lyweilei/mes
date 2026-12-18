@@ -62,7 +62,7 @@ public sealed class PrintValueFilter(IObjectFieldProvider fieldProvider, IFieldA
             FieldType.Select => element is null ? null : OptionLabel(field, element),
             FieldType.MultiSelect when node is JsonArray array => string.Join("、", array.Select(item => OptionLabel(field, item?.GetValue<string>() ?? string.Empty))),
             // 引用、附件在这里没有显示名 / 文件名可用，不印原始 ID
-            FieldType.Reference or FieldType.Attachment => null,
+            FieldType.Reference or FieldType.MultiReference or FieldType.Attachment => null,
             _ => element,
         };
     }

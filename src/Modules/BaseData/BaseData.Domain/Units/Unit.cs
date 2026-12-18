@@ -1,17 +1,19 @@
+using System.Text.Json.Nodes;
 using BuildingBlocks.Auditing;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Errors;
+using BuildingBlocks.Metadata;
 using BuildingBlocks.MultiTenancy;
 using Platform.Kernel.Quantities;
 
 namespace BaseData.Domain.Units;
 
 /// <summary>
-/// 计量单位（PRD F-B01），表 <c>basedata.unit</c>：编码、名称、精度位数（0–6）、取舍规则、启用 / 停用。
+/// 计量单位（PRD F-B01），表 <c>basedata.unit</c>：编码、名称、精度位数（0–6）、取舍规则、启用 / 停用，另有自定义字段（<see cref="Ext"/>）。
 /// 全系统不做单位换算。精度与取舍规则修改后只影响之后的录入与计算（历史数据不回改）。
 /// </summary>
 [Audited("basedata.unit", LabelProperty = "Code")]
-public sealed class Unit : ITenantOwned, IVersioned
+public sealed class Unit : ITenantOwned, IExtensible, IVersioned
 {
     public const int CodeMaxLength = 20;
 
@@ -36,7 +38,13 @@ public sealed class Unit : ITenantOwned, IVersioned
 
     public RoundingRule Rounding { get; private set; }
 
-    public bool IsEnabled { get; private set; }
+    /// <summary>状态，见 <see cref="UnitStatuses"/>；停用后物料不能再选，已选它的物料保留引用。</summary>
+    public string Status { get; private set; } = UnitStatuses.Active;
+
+    public bool IsEnabled => Status == UnitStatuses.Active;
+
+    /// <summary>自定义字段值，只经由内核的 <c>ExtensionValues</c> 读写。</summary>
+    public JsonObject Ext { get; private set; } = [];
 
     public DateTimeOffset CreatedAt { get; private set; }
 
@@ -54,12 +62,15 @@ public sealed class Unit : ITenantOwned, IVersioned
     public decimal Round(decimal value) => QuantityRounding.Round(value, Scale, Rounding);
 
     public static Result<Unit> Create(
-        string? code, string? name, int? scale, string? rounding, bool isEnabled, DateTimeOffset now, Guid? userId)
+        string? code, string? name, int? scale, string? rounding, string? status, JsonObject ext, DateTimeOffset now, Guid? userId)
     {
+        ArgumentNullException.ThrowIfNull(ext);
+
         var errors = new List<FieldError>();
         Check(errors, UnitFields.Code, code, CodeMaxLength);
         Check(errors, UnitFields.Name, name, NameMaxLength);
         var rule = CheckQuantityRules(errors, scale, rounding);
+        CheckStatus(errors, status);
         if (errors.Count > 0)
         {
             return AppError.Validation(errors);
@@ -72,7 +83,8 @@ public sealed class Unit : ITenantOwned, IVersioned
             Name = name!.Trim(), // 同上
             Scale = scale!.Value, // CheckQuantityRules 已保证
             Rounding = rule!.Value,
-            IsEnabled = isEnabled,
+            Status = string.IsNullOrWhiteSpace(status) ? UnitStatuses.Active : status,
+            Ext = ext,
             CreatedAt = now,
             CreatedBy = userId,
             UpdatedAt = now,
@@ -81,11 +93,14 @@ public sealed class Unit : ITenantOwned, IVersioned
     }
 
     /// <summary>修改名称、精度、取舍规则与状态；编码不可修改。</summary>
-    public Result Update(string? name, int? scale, string? rounding, bool isEnabled, DateTimeOffset now, Guid? userId)
+    public Result Update(string? name, int? scale, string? rounding, string? status, JsonObject ext, DateTimeOffset now, Guid? userId)
     {
+        ArgumentNullException.ThrowIfNull(ext);
+
         var errors = new List<FieldError>();
         Check(errors, UnitFields.Name, name, NameMaxLength);
         var rule = CheckQuantityRules(errors, scale, rounding);
+        CheckStatus(errors, status);
         if (errors.Count > 0)
         {
             return AppError.Validation(errors);
@@ -94,7 +109,8 @@ public sealed class Unit : ITenantOwned, IVersioned
         Name = name!.Trim(); // Check 已保证非空
         Scale = scale!.Value;
         Rounding = rule!.Value;
-        IsEnabled = isEnabled;
+        Status = string.IsNullOrWhiteSpace(status) ? Status : status;
+        Ext = ext;
         UpdatedAt = now;
         UpdatedBy = userId;
         return Result.Ok();
@@ -128,6 +144,14 @@ public sealed class Unit : ITenantOwned, IVersioned
         return rule;
     }
 
+    private static void CheckStatus(List<FieldError> errors, string? status)
+    {
+        if (!string.IsNullOrWhiteSpace(status) && !UnitStatuses.All.Contains(status))
+        {
+            errors.Add(FieldError.Validation(UnitFields.Status, "validation.option_invalid"));
+        }
+    }
+
     private static void Check(List<FieldError> errors, string key, string? value, int maxLength)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -151,4 +175,22 @@ public static class UnitFields
     public const string Scale = "scale";
 
     public const string Rounding = "rounding";
+
+    public const string Status = "status";
+}
+
+/// <summary>计量单位状态：启用 / 停用；停用后物料不能再选，已选它的物料保留引用。</summary>
+public static class UnitStatuses
+{
+    public const string Active = "active";
+
+    public const string Disabled = "disabled";
+
+    public static IReadOnlyList<string> All { get; } = [Active, Disabled];
+}
+
+/// <summary>取舍规则的传输值（与 <c>QuantityRounding</c> 的线上取值一致）。</summary>
+public static class UnitRoundings
+{
+    public static IReadOnlyList<string> All { get; } = ["half_up", "up", "down"];
 }

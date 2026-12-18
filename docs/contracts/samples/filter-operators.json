@@ -8,6 +8,7 @@
   "select": ["eq", "ne", "in", "notIn", "isEmpty", "isNotEmpty"],
   "multiSelect": ["contains", "in", "notIn", "isEmpty", "isNotEmpty"],
   "switch": ["eq"],
+  "multiReference": ["contains", "in", "notIn", "isEmpty", "isNotEmpty"],
   "reference": ["eq", "ne", "in", "notIn", "isEmpty", "isNotEmpty"],
   "attachment": ["isEmpty", "isNotEmpty"]
 }

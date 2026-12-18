@@ -1,6 +1,6 @@
 # Schema 契约（表单 / 列表）
 
-- 契约版本：**1.2**（1.1 新增明细子表、行内带出与数量即时舍入，见 CO-002 / ADR 0057；1.2 新增子表选择器 `layout` / `pickerColumn`，见 CO-003 / ADR 0064。两端类型、检查器、样例已随 CO-003 落地）
+- 契约版本：**1.3**（1.3 新增字段类型 `multiReference`（多值引用，只开放给预置字段），见 ADR 0087；1.1 新增明细子表、行内带出与数量即时舍入，见 CO-002 / ADR 0057；1.2 新增子表选择器 `layout` / `pickerColumn`，见 CO-003 / ADR 0064。两端类型、检查器、样例已随 CO-003 落地）
 - 对应任务：task.md CO-001、CO-002、CO-003；需求 PRD F-K01（自定义字段）、F-K02（动态表单）、F-K03（列表、筛选与视图）、F-K09（导出）
 - 实现：后端 `src/Platform.Kernel/Schemas/`，前端 `web/packages/shared/src/schema/`
 - 样例：`docs/contracts/samples/`（前端模拟数据与前后端契约测试共用，见第 9 节）
@@ -35,7 +35,7 @@
 
 | 字段 | 含义 | 何时变化 |
 | --- | --- | --- |
-| `schemaVersion` | 契约格式版本，`主.次`，当前 `"1.2"` | 契约本身修改时 |
+| `schemaVersion` | 契约格式版本，`主.次`，当前 `"1.3"` | 契约本身修改时 |
 | `revision` | 元数据修订号，不透明字符串 | 租户改了字段、表单、列表配置，或用户角色变化时 |
 
 **`schemaVersion` 规则**
@@ -66,6 +66,7 @@
 | `multiSelect` | 多选 | `string[]`（选项值，不重复） | 必须带 `options`；空选为 `[]` 或 `null` |
 | `switch` | 开关 | `boolean` | |
 | `reference` | 引用业务对象 | `string`（被引用记录的 UUID） | 必须带 `reference`；显示文本见第 6 节 `display` |
+| `multiReference` | 多值引用业务对象 | `string[]`（被引用记录的 UUID，不重复） | 1.3。必须带 `reference`；只开放给预置字段（自定义字段暂不支持）；显示文本为 `display` 里与值一一对应的 `string[]`；预置字段在列表表里对应 `uuid[]` 列 |
 | `attachment` | 附件 | `string[]`（附件 UUID） | 可带 `attachment`；文件名见 `display` |
 | `formula` | 计算字段 | 与 `formula.resultType` 对应类型一致 | **永远只读**，只在服务端求值（F-K06）；保存时前端不提交，提交了也忽略 |
 
@@ -106,7 +107,7 @@
 | `labelKey` / `label` | string | 至少其一 | 见 3.3 |
 | `helpKey` / `help` | string | 否 | |
 | `options` | FieldOption[] | `select`、`multiSelect` 必有 | 见下 |
-| `reference` | ReferenceOptions | `reference` 必有 | 见下 |
+| `reference` | ReferenceOptions | `reference`、`multiReference` 必有 | 见下 |
 | `attachment` | AttachmentOptions | 否 | 仅 `attachment` |
 | `formula` | FormulaOptions | `formula` 必有 | 见下 |
 | `scale` | integer 0–6 | 否 | 仅 `decimal`（及 `formula` 结果为 `decimal`）：小数位数，用于输入校验与显示。省略时按 6 位。带 `quantity` 的数量字段取 6（输入上限），按单位的舍入见 3.5 |
@@ -226,6 +227,7 @@ PRD F-K02 要求「页面上的必填、长度、范围校验与保存时的服�
 | （类型本身） | `decimal` | 必须匹配 `^-?\d{1,12}(\.\d{1,6})?$`（`numeric(18,6)`），小数位数不超过 `scale` | `validation.decimal` / `validation.decimal_scale` |
 | （类型本身） | `date`、`datetime` | 格式见 3.1，且是合法日期 | `validation.date` |
 | （类型本身） | `select`、`multiSelect` | 值必须在 `options` 中；新录入或变更的值不能是 `disabled` 选项 | `validation.option_invalid` |
+| （类型本身） | `multiReference` | 必须是不重复的 UUID 数组；每一项的存在 / 启用同 `reference`（仅后端能判定） | `validation.reference_invalid` / `common.record.disabled` |
 | （类型本身） | `reference` | 被引用记录存在且启用（仅后端能判定） | `common.record.disabled` / `validation.reference_invalid` |
 
 - 只有「有值」时才检查类型、长度、范围、正则；「未填」只由 `required` 判定
@@ -406,7 +408,7 @@ F-K03 的个人视图 / 公共视图保存的是「列 + 筛选 + 排序」：
 | `between` | 范围 | 二元数组 `[from, to]`，任一端可为 `null` 表示不限；`integer`、`decimal`、`date` 两端都含；**`datetime` 为左闭右开 `[from, to)`** |
 | `isEmpty` / `isNotEmpty` | 为空 / 不为空（`null`、空字符串、空数组都算空） | 省略 |
 
-- 「单值」的类型与字段值类型一致（3.1）；`multiSelect` 的单值是一个选项值
+- 「单值」的类型与字段值类型一致（3.1）；`multiSelect` 的单值是一个选项值，`multiReference` 的单值是一个 UUID
 - 文本匹配时，后端负责转义 `%`、`_`、`\`；前端原样传用户输入
 - `ne`、`notContains`、`notIn` **不包含**空值记录（与 SQL 语义一致）；需要时用户再加 `isEmpty` 条件
 
@@ -420,7 +422,7 @@ F-K03 的个人视图 / 公共视图保存的是「列 + 筛选 + 排序」：
 | `date` | `between`、`eq`、`gte`、`lte`、`isEmpty`、`isNotEmpty` |
 | `datetime` | `between`、`gte`、`lt`、`isEmpty`、`isNotEmpty` |
 | `select`、`reference` | `eq`、`ne`、`in`、`notIn`、`isEmpty`、`isNotEmpty` |
-| `multiSelect` | `contains`、`in`、`notIn`、`isEmpty`、`isNotEmpty` |
+| `multiSelect`、`multiReference` | `contains`、`in`、`notIn`、`isEmpty`、`isNotEmpty` |
 | `switch` | `eq` |
 | `attachment` | `isEmpty`、`isNotEmpty` |
 | `formula` | 按 `formula.resultType` 取上面对应类型的行 |
@@ -435,7 +437,7 @@ F-K03 的个人视图 / 公共视图保存的是「列 + 筛选 + 排序」：
 - `direction`：`asc` / `desc`；空值排在最后（两个方向都是）
 - 后端总是在最后追加 `id` 作为决胜键，保证翻页稳定
 - 请求未给 `sort` 时用 Schema 的 `defaultSort`
-- `multiSelect`、`textarea`、`attachment` 不可排序
+- `multiSelect`、`multiReference`、`textarea`、`attachment` 不可排序
 
 ### 7.4 列表查询 `ListQueryRequest` / `ListQueryResponse`
 

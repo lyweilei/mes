@@ -55,6 +55,8 @@ internal sealed class MaterialRepository(BaseDataDbContext db) : IMaterialReposi
 
     public void Add(Material material) => db.Materials.Add(material);
 
+    public void DiscardPending() => db.ChangeTracker.Clear();
+
     public void Remove(Material material) => db.Materials.Remove(material);
 
     public void ExpectVersion(Material material, long version) => db.ExpectVersion(material, version);

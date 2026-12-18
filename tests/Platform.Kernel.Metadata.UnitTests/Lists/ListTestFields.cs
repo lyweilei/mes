@@ -29,6 +29,7 @@ internal static class ListTestFields
         yield return System("createdAt", FieldType.DateTime);
         yield return System("status", FieldType.Select) with { Options = Choices };
         yield return System("tags", FieldType.MultiSelect) with { Options = Choices };
+        yield return System("members", FieldType.MultiReference) with { Reference = new ReferenceOptions { ObjectCode = "basedata.department", LookupUrl = "/api/basedata/departments/lookup" } };
         yield return System("isKey", FieldType.Switch);
         yield return System("files", FieldType.Attachment);
     }

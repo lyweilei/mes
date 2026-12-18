@@ -67,7 +67,7 @@ public class BomFieldAccessTests(BaseDataHostFixture fixture)
     private static async Task<Guid> CreateUserAsync(HttpClient client)
     {
         var phone = "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        using var response = await client.PostAsJsonAsync("/api/basedata/users", new { account = "limited", name = "受限用户", phone }, CancellationToken);
+        using var response = await client.PostAsJsonAsync("/api/basedata/users", new { values = new { account = "limited", name = "受限用户", phone } }, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
         return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
     }

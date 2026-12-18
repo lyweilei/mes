@@ -65,7 +65,7 @@ public class UserPhoneChangeTests(BaseDataHostFixture fixture)
 
         (await response.Content.ReadAsStringAsync(CancellationToken)).ShouldContain("auth.sms.code_invalid");
         response.StatusCode.ShouldNotBe(HttpStatusCode.OK);
-        (await client.GetFromJsonAsync<JsonObject>($"{Users}/{user["id"]}", CancellationToken))!["phone"]!.GetValue<string>().ShouldBe(oldPhone);
+        (await UserTestApi.GetAsync(client, user["id"]!, CancellationToken))["phone"]!.GetValue<string>().ShouldBe(oldPhone);
         (await AccountUserIdAsync(oldPhone)).ShouldBe(user["id"]!.GetValue<Guid>());
         (await AccountUserIdAsync(newPhone)).ShouldBeNull();
     }
@@ -139,9 +139,9 @@ public class UserPhoneChangeTests(BaseDataHostFixture fixture)
 
     private static async Task<JsonObject> CreateAsync(HttpClient client, string account, string phone)
     {
-        using var response = await client.PostAsJsonAsync(Users, new { account, name = "用户-" + account, phone }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Users, new { values = new { account, name = "用户-" + account, phone } }, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
-        return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!;
+        return UserTestApi.Flatten((await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!);
     }
 
     private static async Task SendCodeAsync(HttpClient client, JsonObject user, string newPhone)
@@ -157,7 +157,7 @@ public class UserPhoneChangeTests(BaseDataHostFixture fixture)
     {
         using var response = await PostChangeAsync(client, user, newPhone, code);
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(CancellationToken));
-        return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!;
+        return UserTestApi.Flatten((await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!);
     }
 
     /// <summary>以超级用户读平台层账号对应的用户 ID（绕过 RLS）；号码没有账号返回 null。</summary>

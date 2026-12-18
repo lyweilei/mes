@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 样例模块（BE-408）的领域规则，不需要数据库 -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Modules\Sample\Sample.Domain\Sample.Domain.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using BaseData.Api.Boms;
 using BaseData.Api.DefectItems;
 using BaseData.Api.Departments;
@@ -24,6 +25,7 @@ using BaseData.Application.Units;
 using BaseData.Application.Users;
 using BaseData.Contracts.Boms;
 using BaseData.Contracts.DefectItems;
+using BaseData.Contracts.Departments;
 using BaseData.Contracts.Equipments;
 using BaseData.Contracts.EquipmentTypes;
 using BaseData.Contracts.MaterialCategories;
@@ -34,8 +36,12 @@ using BaseData.Contracts.Units;
 using BaseData.Contracts.Users;
 using BaseData.Domain.Boms;
 using BaseData.Domain.DefectItems;
+using BaseData.Domain.Departments;
+using BaseData.Domain.Users;
 using BaseData.Domain.Equipments;
 using BaseData.Domain.EquipmentTypes;
+using BaseData.Domain.MaterialCategories;
+using BaseData.Domain.Units;
 using BaseData.Domain.Materials;
 using BaseData.Domain.Processes;
 using BaseData.Domain.Routings;
@@ -46,6 +52,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Platform.Kernel.Approval;
 using Platform.Kernel.Attachments;
 using Platform.Kernel.Importing;
+using Platform.Kernel.Lists;
 using Platform.Kernel.Modularity;
 using Platform.Kernel.Numbering;
 using Platform.Kernel.Permissions;
@@ -85,6 +92,7 @@ public sealed class BaseDataModule : IAppModule
     /// <summary>物料编码可配置规则（BE-107）：默认手工输入；分类段取物料分类编码（BE-114 接入）。</summary>
     public IEnumerable<ReferenceTargetDefinition> ReferenceTargets =>
     [
+        new(DepartmentObject.Code, "/api/basedata/departments/lookup"),
         new(MaterialCategoryObject.Code, "/api/basedata/material-categories/lookup"),
         new(UnitObject.Code, "/api/basedata/units/lookup"),
         new(MaterialObject.Code, "/api/basedata/materials/lookup"),
@@ -97,7 +105,10 @@ public sealed class BaseDataModule : IAppModule
     public IEnumerable<NumberingObjectDefinition> NumberingObjects =>
     [
         new(MaterialObject.Code) { CategoryKeys = ["category"] },
+        new(DepartmentObject.Code),
+        new(UserObject.Code),
         new(MaterialCategoryObject.Code),
+        new(UnitObject.Code),
         new(BomObject.Code),
         new(DefectItemObject.Code),
         new(EquipmentTypeObject.Code),
@@ -146,6 +157,10 @@ public sealed class BaseDataModule : IAppModule
     [
         new(MaterialObject.Code, BaseDataPermissions.MaterialView, BaseDataPermissions.MaterialUpdate),
         new(DefectItemObject.Code, BaseDataPermissions.DefectItemView, BaseDataPermissions.DefectItemUpdate),
+        new(UnitObject.Code, BaseDataPermissions.UnitView, BaseDataPermissions.UnitUpdate),
+        new(MaterialCategoryObject.Code, BaseDataPermissions.MaterialCategoryView, BaseDataPermissions.MaterialCategoryUpdate),
+        new(DepartmentObject.Code, BaseDataPermissions.DepartmentView, BaseDataPermissions.DepartmentUpdate),
+        new(UserObject.Code, BaseDataPermissions.UserView, BaseDataPermissions.UserUpdate),
         new(EquipmentTypeObject.Code, BaseDataPermissions.EquipmentTypeView, BaseDataPermissions.EquipmentTypeUpdate),
 
         // 设备档案的附件：说明书、照片（F-B08）
@@ -162,6 +177,7 @@ public sealed class BaseDataModule : IAppModule
     [
         new(MaterialObject.Code) { ImportPermission = BaseDataPermissions.MaterialCreate },
         new(BomObject.Code) { ImportPermission = BaseDataPermissions.BomCreate, KeyField = BomFields.Code },
+        new(UserObject.Code) { ImportPermission = BaseDataPermissions.UserCreate },
     ];
 
     /// <summary>可打印的对象（FE-306）：物料（二维码标签）与工艺路线（路线卡，明细表为工序行）；打印随各自的查看权限。</summary>
@@ -219,6 +235,7 @@ public sealed class BaseDataModule : IAppModule
                 },
                 new SystemFieldDefinition(MaterialFields.Status, FieldType.Select)
                 {
+                    DefaultValue = JsonSerializer.SerializeToElement(MaterialStatuses.Draft),
                     Filterable = true,
                     Options = [.. MaterialStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.material_status.{value}" })],
                 },
@@ -244,8 +261,156 @@ public sealed class BaseDataModule : IAppModule
                 },
                 new SystemFieldDefinition(DefectItemFields.Status, FieldType.Select)
                 {
+                    DefaultValue = JsonSerializer.SerializeToElement(DefectItemStatuses.Active),
                     Filterable = true,
                     Options = [.. DefectItemStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.defect_item_status.{value}" })],
+                },
+            ],
+        },
+
+        // 计量单位（F-B01）：精度位数 0–6 为整数，取舍规则三选一，状态启用 / 停用（表里存布尔列）
+        new BusinessObjectDefinition(UnitObject.Code, UnitObject.TableName)
+        {
+            SystemFields =
+            [
+                new SystemFieldDefinition(UnitFields.Code, FieldType.Text)
+                {
+                    Immutable = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = Unit.CodeMaxLength },
+                },
+                new SystemFieldDefinition(UnitFields.Name, FieldType.Text)
+                {
+                    Required = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = Unit.NameMaxLength },
+                },
+                new SystemFieldDefinition(UnitFields.Scale, FieldType.Integer)
+                {
+                    Required = true,
+                    Filterable = true,
+                    Rules = new FieldRules { Min = "0", Max = "6" },
+                },
+                new SystemFieldDefinition(UnitFields.Rounding, FieldType.Select)
+                {
+                    Required = true,
+                    Filterable = true,
+                    Options = [.. UnitRoundings.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.unit_rounding.{value}" })],
+                },
+                new SystemFieldDefinition(UnitFields.Status, FieldType.Select)
+                {
+                    DefaultValue = JsonSerializer.SerializeToElement(UnitStatuses.Active),
+                    Filterable = true,
+                    Options = [.. UnitStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.unit_status.{value}" })],
+                },
+            ],
+        },
+
+        // 部门（F-B07）：树形，上级为同对象的引用字段，负责人引用用户；数据范围由 DepartmentRowScope 限定
+        new BusinessObjectDefinition(DepartmentObject.Code, DepartmentObject.TableName)
+        {
+            SystemFields =
+            [
+                new SystemFieldDefinition(DepartmentFields.Code, FieldType.Text)
+                {
+                    Immutable = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = Department.CodeMaxLength },
+                },
+                new SystemFieldDefinition(DepartmentFields.Name, FieldType.Text)
+                {
+                    Required = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = Department.NameMaxLength },
+                },
+                new SystemFieldDefinition(DepartmentFields.ParentId, FieldType.Reference)
+                {
+                    Filterable = true,
+                    Reference = new ReferenceOptions { ObjectCode = DepartmentObject.Code, LookupUrl = "/api/basedata/departments/lookup" },
+                },
+                new SystemFieldDefinition(DepartmentFields.LeaderUserId, FieldType.Reference)
+                {
+                    Filterable = true,
+                    Reference = new ReferenceOptions { ObjectCode = UserObject.Code, LookupUrl = "/api/basedata/users/lookup" },
+                },
+                new SystemFieldDefinition(DepartmentFields.Status, FieldType.Select)
+                {
+                    DefaultValue = JsonSerializer.SerializeToElement(DepartmentStatuses.Active),
+                    Filterable = true,
+                    Options = [.. DepartmentStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.department_status.{value}" })],
+                },
+            ],
+        },
+
+        // 用户（F-B09）：账号即编码；所属部门是多值引用（契约 1.3，库中 uuid[] 列）；手机号创建后只能经换绑改；数据范围由 UserRowScope 限定
+        new BusinessObjectDefinition(UserObject.Code, UserObject.TableName)
+        {
+            SystemFields =
+            [
+                new SystemFieldDefinition(UserFields.Account, FieldType.Text)
+                {
+                    Immutable = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = AppUser.AccountMaxLength },
+                },
+                new SystemFieldDefinition(UserFields.Name, FieldType.Text)
+                {
+                    Required = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = AppUser.NameMaxLength },
+                },
+                new SystemFieldDefinition(UserFields.Phone, FieldType.Text)
+                {
+                    Required = true,
+                    Immutable = true,
+                    Filterable = true,
+                    Rules = new FieldRules { Pattern = "^1[0-9]{10}$" },
+                },
+                new SystemFieldDefinition(UserFields.DepartmentIds, FieldType.MultiReference)
+                {
+                    Filterable = true,
+                    Reference = new ReferenceOptions { ObjectCode = DepartmentObject.Code, LookupUrl = "/api/basedata/departments/lookup" },
+                },
+                new SystemFieldDefinition(UserFields.Status, FieldType.Select)
+                {
+                    DefaultValue = JsonSerializer.SerializeToElement(UserStatuses.Active),
+                    Filterable = true,
+                    Options = [.. UserStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.user_status.{value}" })],
+                },
+                new SystemFieldDefinition(UserFields.IsTenantAdmin, FieldType.Switch)
+                {
+                    ReadOnly = true,
+                    Filterable = true,
+                },
+            ],
+        },
+
+        // 物料分类（F-B02）：树形，上级为同对象的引用字段；列表是全部分类的平铺结果，前端按 parentId 组树
+        new BusinessObjectDefinition(MaterialCategoryObject.Code, MaterialCategoryObject.TableName)
+        {
+            SystemFields =
+            [
+                new SystemFieldDefinition(MaterialCategoryFields.Code, FieldType.Text)
+                {
+                    Immutable = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = MaterialCategory.CodeMaxLength },
+                },
+                new SystemFieldDefinition(MaterialCategoryFields.Name, FieldType.Text)
+                {
+                    Required = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = MaterialCategory.NameMaxLength },
+                },
+                new SystemFieldDefinition(MaterialCategoryFields.ParentId, FieldType.Reference)
+                {
+                    Filterable = true,
+                    Reference = new ReferenceOptions { ObjectCode = MaterialCategoryObject.Code, LookupUrl = "/api/basedata/material-categories/lookup" },
+                },
+                new SystemFieldDefinition(MaterialCategoryFields.CodeSegment, FieldType.Text)
+                {
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = MaterialCategory.CodeSegmentMaxLength, Pattern = "^[A-Za-z0-9_\\-./]+$" },
                 },
             ],
         },
@@ -269,6 +434,7 @@ public sealed class BaseDataModule : IAppModule
                 },
                 new SystemFieldDefinition(EquipmentTypeFields.Status, FieldType.Select)
                 {
+                    DefaultValue = JsonSerializer.SerializeToElement(EquipmentTypeStatuses.Active),
                     Filterable = true,
                     Options = [.. EquipmentTypeStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.equipment_type_status.{value}" })],
                 },
@@ -313,6 +479,7 @@ public sealed class BaseDataModule : IAppModule
                 },
                 new SystemFieldDefinition(EquipmentFields.Status, FieldType.Select)
                 {
+                    DefaultValue = JsonSerializer.SerializeToElement(EquipmentStatuses.InUse),
                     Filterable = true,
                     Options = [.. EquipmentStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.equipment_status.{value}" })],
                 },
@@ -344,6 +511,7 @@ public sealed class BaseDataModule : IAppModule
                 },
                 new SystemFieldDefinition(ProcessFields.Status, FieldType.Select)
                 {
+                    DefaultValue = JsonSerializer.SerializeToElement(ProcessStatuses.Active),
                     Filterable = true,
                     Options = [.. ProcessStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.process_status.{value}" })],
                 },
@@ -409,6 +577,7 @@ public sealed class BaseDataModule : IAppModule
                 new SystemFieldDefinition(RoutingFields.Status, FieldType.Select)
                 {
                     ReadOnly = true,
+                    DefaultValue = JsonSerializer.SerializeToElement(RoutingStatuses.Draft),
                     Filterable = true,
                     Options = [.. RoutingStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.routing_status.{value}" })],
                 },
@@ -512,6 +681,7 @@ public sealed class BaseDataModule : IAppModule
                 new SystemFieldDefinition(BomFields.Status, FieldType.Select)
                 {
                     ReadOnly = true,
+                    DefaultValue = JsonSerializer.SerializeToElement(BomStatuses.Draft),
                     Filterable = true,
                     Options = [.. BomStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.bom_status.{value}" })],
                 },
@@ -564,6 +734,7 @@ public sealed class BaseDataModule : IAppModule
         services.AddPrintDataSource<RoutingPrintDataSource>();
         services.AddImportHandler<MaterialImportHandler>();
         services.AddImportHandler<BomImportHandler>();
+        services.AddImportHandler<UserImportHandler>();
         services.AddScoped<BomService>();
         services.AddScoped<RoutingService>();
         services.AddScoped<DefectItemService>();
@@ -573,9 +744,13 @@ public sealed class BaseDataModule : IAppModule
         services.AddScoped<IApprovalCallback, BomApprovalCallback>();
         services.AddScoped<IApprovalCallback, RoutingApprovalCallback>();
         services.AddScoped<DepartmentService>();
+        services.AddScoped<DepartmentRowScope>();
+        services.AddScoped<IListRowScope>(provider => provider.GetRequiredService<DepartmentRowScope>());
         services.AddScoped<UnitService>();
         services.AddScoped<MaterialCategoryService>();
         services.AddScoped<UserService>();
+        services.AddScoped<UserRowScope>();
+        services.AddScoped<IListRowScope>(provider => provider.GetRequiredService<UserRowScope>());
     }
 
     public void RegisterEndpoints(IEndpointRouteBuilder endpoints)

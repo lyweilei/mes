@@ -61,6 +61,7 @@ internal sealed partial class ListQuerySqlBuilder
     /// <param name="sort">实际使用的排序（请求未给时为默认排序）。</param>
     /// <param name="page">页码，从 1 开始。</param>
     /// <param name="pageSize">每页条数。</param>
+    /// <param name="restrictToIds">数据范围：只返回这些 ID 的行；<see langword="null"/> 不限制。</param>
     /// <param name="neverEmpty">值必然非空（非 null、非空串）的预置字段键，见 <see cref="NeverEmptyFields"/>；排序时不必为空值调整顺序。</param>
     public static ListQuerySql Build(
         string tableName,
@@ -69,12 +70,13 @@ internal sealed partial class ListQuerySqlBuilder
         IReadOnlyList<SortSpec> sort,
         int page,
         int pageSize,
-        IReadOnlySet<string>? neverEmpty = null)
+        IReadOnlySet<string>? neverEmpty = null,
+        IReadOnlySet<Guid>? restrictToIds = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
-        return Build(tableName, schema, request.Filters ?? [], sort, pageSize, (long)(page - 1) * pageSize, neverEmpty);
+        return Build(tableName, schema, request.Filters ?? [], sort, pageSize, (long)(page - 1) * pageSize, neverEmpty, restrictToIds);
     }
 
     /// <summary>
@@ -100,14 +102,15 @@ internal sealed partial class ListQuerySqlBuilder
         IReadOnlyList<FilterCondition> filters,
         IReadOnlyList<SortSpec> sort,
         int? limit,
-        IReadOnlySet<string>? neverEmpty = null)
+        IReadOnlySet<string>? neverEmpty = null,
+        IReadOnlySet<Guid>? restrictToIds = null)
     {
         if (limit is { } value)
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
         }
 
-        return Build(tableName, schema, filters, sort, limit, offset: null, neverEmpty);
+        return Build(tableName, schema, filters, sort, limit, offset: null, neverEmpty, restrictToIds);
     }
 
     private static ListQuerySql Build(
@@ -117,7 +120,8 @@ internal sealed partial class ListQuerySqlBuilder
         IReadOnlyList<SortSpec> sort,
         int? limit,
         long? offset,
-        IReadOnlySet<string>? neverEmpty)
+        IReadOnlySet<string>? neverEmpty,
+        IReadOnlySet<Guid>? restrictToIds)
     {
         ArgumentNullException.ThrowIfNull(schema);
         ArgumentNullException.ThrowIfNull(filters);
@@ -131,6 +135,12 @@ internal sealed partial class ListQuerySqlBuilder
             .Select(condition => builder.Condition(Lookup(fields, condition.Field), condition))
             .Where(condition => condition is not null)
             .ToList();
+        if (restrictToIds is not null)
+        {
+            // 数据范围：只能看到可见 ID 之内的行（空集即什么都看不到）
+            conditions.Add($"t.\"id\" = ANY({builder.Add(restrictToIds.ToArray(), NpgsqlDbType.Array | NpgsqlDbType.Uuid)})");
+        }
+
         var where = conditions.Count == 0 ? string.Empty : " WHERE " + string.Join(" AND ", conditions);
 
         var orderBy = string.Join(
@@ -204,7 +214,7 @@ internal sealed partial class ListQuerySqlBuilder
 
     private static bool IsTextual(FieldType type) => type is FieldType.Text or FieldType.Textarea or FieldType.Select;
 
-    private static bool IsArray(FieldType type) => type is FieldType.MultiSelect or FieldType.Attachment;
+    private static bool IsArray(FieldType type) => type is FieldType.MultiSelect or FieldType.MultiReference or FieldType.Attachment;
 
     private string Add(object value, NpgsqlDbType type)
     {
@@ -301,14 +311,14 @@ internal sealed partial class ListQuerySqlBuilder
             FilterOperator.IsNotEmpty => NotEmptyOf(field),
             FilterOperator.Eq => Equal(field, value),
             FilterOperator.Ne => $"({NotEmptyOf(field)} AND {ValueOf(field)} <> {Scalar(field, value)})",
-            FilterOperator.Contains when field.Type == FieldType.MultiSelect => ArrayContains(field, value),
+            FilterOperator.Contains when field.Type is FieldType.MultiSelect or FieldType.MultiReference => ArrayContains(field, value),
             FilterOperator.Contains => $"{ValueOf(field)} ILIKE {Like(value, prefix: false)} ESCAPE '\\'",
             FilterOperator.NotContains => $"({NotEmptyOf(field)} AND {ValueOf(field)} NOT ILIKE {Like(value, prefix: false)} ESCAPE '\\')",
             FilterOperator.StartsWith => $"{ValueOf(field)} ILIKE {Like(value, prefix: true)} ESCAPE '\\'",
-            FilterOperator.In when field.Type == FieldType.MultiSelect => ArrayOverlaps(field, value),
+            FilterOperator.In when field.Type is FieldType.MultiSelect or FieldType.MultiReference => ArrayOverlaps(field, value),
             FilterOperator.In when IsContainable(field) => $"{Ext} @> ANY({ContainmentsOf(field, value, asArray: false)})",
             FilterOperator.In => $"{ValueOf(field)} = ANY({Array(field, value)})",
-            FilterOperator.NotIn when field.Type == FieldType.MultiSelect => $"({NotEmptyOf(field)} AND NOT {ArrayOverlaps(field, value)})",
+            FilterOperator.NotIn when field.Type is FieldType.MultiSelect or FieldType.MultiReference => $"({NotEmptyOf(field)} AND NOT {ArrayOverlaps(field, value)})",
             FilterOperator.NotIn => $"({NotEmptyOf(field)} AND {ValueOf(field)} <> ALL({Array(field, value)}))",
             FilterOperator.Gt => $"{ValueOf(field)} > {Scalar(field, value)}",
             FilterOperator.Gte => $"{ValueOf(field)} >= {Scalar(field, value)}",
@@ -358,6 +368,12 @@ internal sealed partial class ListQuerySqlBuilder
         if (IsCustom(field))
         {
             return $"({Ext} @> ANY({ContainmentsOf(field, value, asArray: true)}))";
+        }
+
+        if (field.Type == FieldType.MultiReference)
+        {
+            var ids = Add(value.EnumerateArray().Select(item => Guid.ParseExact(item.GetString()!, "D")).ToArray(), NpgsqlDbType.Array | NpgsqlDbType.Uuid);
+            return $"({Column(field)} && {ids})";
         }
 
         var values = Add(value.EnumerateArray().Select(item => item.GetString()!).ToArray(), NpgsqlDbType.Array | NpgsqlDbType.Text);
@@ -437,7 +453,7 @@ internal sealed partial class ListQuerySqlBuilder
         {
             FieldType.Text or FieldType.Textarea or FieldType.Select or FieldType.MultiSelect => (value.GetString()!, NpgsqlDbType.Text),
             FieldType.Reference when custom => (Guid.ParseExact(value.GetString()!, "D").ToString("D"), NpgsqlDbType.Text),
-            FieldType.Reference => (Guid.ParseExact(value.GetString()!, "D"), NpgsqlDbType.Uuid),
+            FieldType.Reference or FieldType.MultiReference => (Guid.ParseExact(value.GetString()!, "D"), NpgsqlDbType.Uuid),
             FieldType.Integer when custom => ((decimal)value.GetInt64(), NpgsqlDbType.Numeric),
             FieldType.Integer => (value.GetInt64(), NpgsqlDbType.Bigint),
             FieldType.Decimal => (decimal.Parse(value.GetString()!, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture), NpgsqlDbType.Numeric),

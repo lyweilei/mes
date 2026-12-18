@@ -39,7 +39,7 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
     internal const string MaterialCategoryCodeIndex = "ux_material_category_tenant_id_code";
 
     /// <summary>物料分类上级外键：禁止删除有子分类的分类，也禁止挂到不存在的上级下。</summary>
-    internal const string MaterialCategoryParentForeignKey = "fk_material_category_parent_category_id";
+    internal const string MaterialCategoryParentForeignKey = "fk_material_category_parent_id";
 
     /// <summary>计量单位编码唯一索引。</summary>
     internal const string UnitCodeIndex = "ux_unit_tenant_id_code";
@@ -51,7 +51,6 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
     internal const string TenantAdminIndex = "ux_app_user_tenant_id_admin";
 
     /// <summary>用户所属部门外键：有用户的部门不能删除。</summary>
-    internal const string UserDepartmentForeignKey = "fk_app_user_department_department_id";
 
     /// <summary>BOM 编码唯一索引。</summary>
     internal const string BomCodeIndex = "ux_bom_tenant_id_code";
@@ -393,6 +392,12 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
             entity.Property(user => user.Account).IsRequired();
             entity.Property(user => user.Name).IsRequired();
             entity.Property(user => user.Phone).IsRequired();
+            entity.Property(user => user.Status).IsRequired();
+            entity.Ignore(user => user.IsEnabled);
+
+            // 所属部门：uuid[] 列（契约 1.3 multiReference），GIN 索引供数据范围与按部门筛选（&& / = ANY）
+            entity.Property(user => user.DepartmentIds).HasColumnType("uuid[]").HasDefaultValueSql("ARRAY[]::uuid[]");
+            entity.HasIndex(user => user.DepartmentIds).HasMethod("gin").HasDatabaseName("gx_app_user_department_ids");
 
             entity.HasIndex(user => new { user.TenantId, user.Account })
                 .IsUnique()
@@ -406,23 +411,6 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
 
             // 手机号的全平台唯一由平台层账号表保证（ITenantUserAccountRegistry），这里只加租户内普通索引供列表搜索
             entity.HasIndex(user => new { user.TenantId, user.Phone }).HasDatabaseName("ix_app_user_tenant_id_phone");
-
-            entity.HasMany(user => user.Departments)
-                .WithOne()
-                .HasForeignKey(item => item.UserId)
-                .OnDelete(DeleteBehavior.Cascade);
-            entity.Navigation(user => user.Departments).UsePropertyAccessMode(PropertyAccessMode.Field);
-        });
-
-        modelBuilder.Entity<AppUserDepartment>(entity =>
-        {
-            entity.HasKey(item => new { item.UserId, item.DepartmentId });
-            entity.HasOne<Department>()
-                .WithMany()
-                .HasForeignKey(item => item.DepartmentId)
-                .OnDelete(DeleteBehavior.Restrict)
-                .HasConstraintName(UserDepartmentForeignKey);
-            entity.HasIndex(item => item.DepartmentId).HasDatabaseName("ix_app_user_department_department_id");
         });
     }
 
@@ -433,6 +421,11 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
             entity.Property(department => department.Id).ValueGeneratedNever();
             entity.Property(department => department.Code).IsRequired();
             entity.Property(department => department.Name).IsRequired();
+            entity.Property(department => department.Status).IsRequired();
+            entity.Ignore(department => department.IsEnabled);
+
+            // 内核动态列表按字段键的蛇形取同名列：字段 parentId ↔ 列 parent_id
+            entity.Property(department => department.ParentDepartmentId).HasColumnName("parent_id");
 
             entity.HasIndex(department => new { department.TenantId, department.Code })
                 .IsUnique()
@@ -454,6 +447,8 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
             entity.Property(unit => unit.Id).ValueGeneratedNever();
             entity.Property(unit => unit.Code).IsRequired();
             entity.Property(unit => unit.Name).IsRequired();
+            entity.Property(unit => unit.Status).IsRequired();
+            entity.Ignore(unit => unit.IsEnabled);
             entity.Property(unit => unit.Rounding).HasConversion(
                 rule => QuantityRounding.ToWire(rule),
                 value => QuantityRounding.FromWire(value)!.Value).IsRequired();
@@ -477,10 +472,10 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
             // 同一 schema 内的外键（规范 06：只禁止跨 schema）；RESTRICT：有子分类不能删
             entity.HasOne<MaterialCategory>()
                 .WithMany()
-                .HasForeignKey(category => category.ParentCategoryId)
+                .HasForeignKey(category => category.ParentId)
                 .OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName(MaterialCategoryParentForeignKey);
-            entity.HasIndex(category => category.ParentCategoryId).HasDatabaseName("ix_material_category_parent_category_id");
+            entity.HasIndex(category => category.ParentId).HasDatabaseName("ix_material_category_parent_id");
         });
 
     private static void ConfigureMaterial(ModelBuilder modelBuilder) =>

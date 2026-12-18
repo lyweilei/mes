@@ -2,22 +2,15 @@ using BaseData.Domain.Boms;
 using BaseData.Domain.Materials;
 using BaseData.Domain.Units;
 using BuildingBlocks.Concurrency;
+using Platform.Kernel.Records;
 
 namespace BaseData.Application.Boms;
 
-/// <summary>BOM 聚合的持久化与查询（实现在 Infrastructure，EF Core + 手写 SQL）。读写都要包在 <see cref="ExecuteInTransactionAsync{T}(Func{CancellationToken, Task{T}}, CancellationToken)"/> 里。</summary>
-public interface IBomRepository
+/// <summary>BOM 聚合的持久化与查询（实现在 Infrastructure，EF Core + 手写 SQL）。读写都要包在 <c>ExecuteInTransactionAsync</c> 里。</summary>
+public interface IBomRepository : IRecordStore<Bom>
 {
-    /// <summary>在一个事务内执行（RLS 租户变量只在事务内设置，ADR 0005 #6）。已在事务内时复用（含审批回调加入的跨模块事务）。</summary>
-    Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken);
-
     /// <summary><paramref name="commitWhen"/> 对结果为假（如失败的 <c>Result</c>）时回滚整个事务。</summary>
     Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, Func<T, bool> commitWhen, CancellationToken cancellationToken);
-
-    /// <summary>按 ID 取 BOM（含明细行，已跟踪）；不存在或属于其他租户返回 <see langword="null"/>。</summary>
-    Task<Bom?> FindAsync(Guid id, CancellationToken cancellationToken);
-
-    Task<bool> CodeExistsAsync(string code, CancellationToken cancellationToken);
 
     /// <summary>同一父项下该版本号是否已被占用（<paramref name="exceptBomId"/> 自己除外）。</summary>
     Task<bool> VersionExistsAsync(Guid parentMaterialId, string versionNo, Guid? exceptBomId, CancellationToken cancellationToken);
@@ -53,22 +46,9 @@ public interface IBomRepository
     /// <summary>反查：某物料被哪些 BOM 使用；<paramref name="levels"/> &gt; 1 时继续向上找使用了这些父项的 BOM（只沿生效 BOM 向上）。</summary>
     Task<(IReadOnlyList<BomWhereUsedRow> Rows, long Total)> WhereUsedAsync(Guid materialId, int levels, string? status, int page, int pageSize, CancellationToken cancellationToken);
 
-    void Add(Bom bom);
-
-    void Remove(Bom bom);
-
     void AddLine(BomLine line);
 
     void RemoveLine(BomLine line);
-
-    /// <summary>以客户端带回的版本作为并发检查的原值；超出 <c>xmin</c> 范围时抛 <see cref="ConcurrencyConflictException"/>。</summary>
-    void ExpectVersion(Bom bom, long version);
-
-    /// <summary>
-    /// 保存。并发冲突抛 <see cref="ConcurrencyConflictException"/>；编码重复、版本号重复、同一父项出现第二个生效 BOM、引用的物料被并发删除
-    /// 分别抛 <see cref="BomCodeDuplicatedException"/>、<see cref="BomVersionDuplicatedException"/>、<see cref="BomActiveConflictException"/>、<see cref="BomRelationViolatedException"/>。
-    /// </summary>
-    Task SaveChangesAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>展开的一行（SQL 结果）。</summary>
@@ -82,7 +62,7 @@ public sealed record BomWhereUsedRow(
     int LineNo, decimal Qty, decimal LossRate, bool IsKeyPart);
 
 /// <summary>BOM 编码重复（唯一索引兜底）。</summary>
-public sealed class BomCodeDuplicatedException(Exception innerException) : Exception("BOM 编码重复。", innerException);
+public sealed class BomCodeDuplicatedException(Exception innerException) : RecordCodeDuplicatedException("BOM 编码重复。", innerException);
 
 /// <summary>同一父项下版本号重复（唯一索引兜底）。</summary>
 public sealed class BomVersionDuplicatedException(Exception innerException) : Exception("BOM 版本号重复。", innerException);

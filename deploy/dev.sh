@@ -22,6 +22,7 @@ usage() {
   status     查看容器状态
   logs       跟踪日志，可附服务名：./deploy/dev.sh logs postgres
   psql       以指定角色进入数据库，默认 erp_app：./deploy/dev.sh psql erp_owner
+  migrate    执行待执行的数据库迁移（erp_owner，deploy/postgres/migrations）
   bootstrap  初始化开发库：建表并登记开发账号（幂等），可附 --phone <手机号> / --tenant-id <UUID>
 EOF
 }
@@ -70,6 +71,11 @@ case "$command" in
     esac
     # 容器内经 Unix socket 连接（镜像默认 trust），以该角色身份登录，便于验证权限与 RLS
     compose exec postgres sh -c "exec psql -U $role -d \"\$ERP_DB\""
+    ;;
+  migrate)
+    # 迁移执行器（ADR 0088）：连接串缺省为开发库的 erp_owner，可用 ConnectionStrings__Migrations 覆盖
+    export ConnectionStrings__Migrations="${ConnectionStrings__Migrations:-Host=localhost;Port=5432;Database=erp;Username=erp_owner;Password=erp_owner_dev}"
+    dotnet run --project ../tools/Mes.Migrate -- "$@"
     ;;
   bootstrap)
     # 仅开发用（ADR 0023）：以 erp_owner 为宿主的全部 DbContext 建表，并登记开发账号

@@ -28,6 +28,7 @@ const ALL_TYPES: FieldType[] = [
   'multiSelect',
   'switch',
   'reference',
+  'multiReference',
   'attachment',
   'formula',
 ]

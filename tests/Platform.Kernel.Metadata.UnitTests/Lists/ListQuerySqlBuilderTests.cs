@@ -112,6 +112,19 @@ public class ListQuerySqlBuilderTests
     }
 
     [Fact]
+    public void Build_SystemMultiReference_UsesUuidArrayColumn()
+    {
+        const string id = "01939c5e-0000-7000-8000-000000000201";
+        Where("members", FilterOperator.Contains, id).ShouldBe("@p0 = ANY(t.\"members\")");
+        Parameter("members", FilterOperator.Contains, id).ShouldBe(new SqlParameterValue(Guid.Parse(id), NpgsqlDbType.Uuid));
+        Where("members", FilterOperator.In, Strings(id)).ShouldBe("(t.\"members\" && @p0)");
+        var array = Parameter("members", FilterOperator.In, Strings(id));
+        array.Type.ShouldBe(NpgsqlDbType.Array | NpgsqlDbType.Uuid);
+        ((Guid[])array.Value).ShouldBe([Guid.Parse(id)]);
+        Where("members", FilterOperator.IsEmpty, null).ShouldBe("COALESCE(cardinality(t.\"members\"), 0) = 0");
+    }
+
+    [Fact]
     public void Build_CustomEquality_UsesJsonbContainmentForGinIndex()
     {
         Where("ext.text", FilterOperator.Eq, "X").ShouldBe("t.\"ext\" @> @p0");
@@ -284,6 +297,7 @@ public class ListQuerySqlBuilderTests
         {
             FieldType.Text or FieldType.Textarea => "v'1",
             FieldType.Select or FieldType.MultiSelect => "a",
+            FieldType.MultiReference => "01939c5e-0000-7000-8000-000000000201",
             FieldType.Integer => 7,
             FieldType.Decimal => "1.5",
             FieldType.Date => "2026-12-01",

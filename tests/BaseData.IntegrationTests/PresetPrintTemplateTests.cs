@@ -88,7 +88,7 @@ public class PresetPrintTemplateTests(BaseDataHostFixture fixture)
     private async Task<HttpClient> AdminClientAsync(Guid tenantId)
     {
         using var setup = fixture.CreateClient(tenantId);
-        var users = await setup.GetFromJsonAsync<JsonObject>("/api/basedata/users?pageSize=100", CancellationToken);
+        var users = await UserTestApi.ListAsync(setup, CancellationToken);
         var adminId = users!["items"]!.AsArray().Single(user => user!["isTenantAdmin"]!.GetValue<bool>())!["id"]!.GetValue<Guid>();
         return fixture.CreateClient(tenantId, adminId, enforcePermissions: true);
     }

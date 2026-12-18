@@ -134,6 +134,12 @@ function checkType(
         value.every((item) => isSelectable(field, item, kept.includes(item) ? item : undefined))
       return valid ? null : fail(key, 'validation.option_invalid')
     }
+    case 'multiReference':
+      return Array.isArray(value) &&
+        new Set(value).size === value.length &&
+        value.every((item) => typeof item === 'string' && isUuid(item))
+        ? null
+        : fail(key, 'validation.reference_invalid')
     case 'reference':
       return typeof value === 'string' && isUuid(value)
         ? null

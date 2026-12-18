@@ -52,20 +52,24 @@ internal static class BaseDataPermissions
     public const string DepartmentCreate = "basedata.department.create";
     public const string DepartmentUpdate = "basedata.department.update";
     public const string DepartmentDelete = "basedata.department.delete";
+    public const string DepartmentExport = "basedata.department.export";
 
     public const string UnitView = "basedata.unit.view";
     public const string UnitCreate = "basedata.unit.create";
     public const string UnitUpdate = "basedata.unit.update";
     public const string UnitDelete = "basedata.unit.delete";
+    public const string UnitExport = "basedata.unit.export";
 
     public const string MaterialCategoryView = "basedata.material_category.view";
     public const string MaterialCategoryCreate = "basedata.material_category.create";
     public const string MaterialCategoryUpdate = "basedata.material_category.update";
     public const string MaterialCategoryDelete = "basedata.material_category.delete";
+    public const string MaterialCategoryExport = "basedata.material_category.export";
 
     public const string UserView = "basedata.user.view";
     public const string UserCreate = "basedata.user.create";
     public const string UserUpdate = "basedata.user.update";
+    public const string UserExport = "basedata.user.export";
 
     /// <summary>
     /// 全部权限项及预置角色的默认授权（租户管理员隐含全部）：工艺员维护物料与 BOM（「生效」权限默认不授予任何预置角色：开启审批时由审批人决定，关闭审批时由租户管理员或被授权者生效）；车间主管、车间工人只读物料，主管另可查看部门与用户。
@@ -114,16 +118,20 @@ internal static class BaseDataPermissions
         new(UnitCreate) { PresetRoles = [PresetRoles.ProcessEngineer] },
         new(UnitUpdate) { PresetRoles = [PresetRoles.ProcessEngineer] },
         new(UnitDelete) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(UnitExport) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor] },
         new(MaterialCategoryView) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor, PresetRoles.ShopWorker] },
         new(MaterialCategoryCreate) { PresetRoles = [PresetRoles.ProcessEngineer] },
         new(MaterialCategoryUpdate) { PresetRoles = [PresetRoles.ProcessEngineer] },
         new(MaterialCategoryDelete) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(MaterialCategoryExport) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor] },
         new(DepartmentView) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor] },
         new(DepartmentCreate),
         new(DepartmentUpdate),
         new(DepartmentDelete),
+        new(DepartmentExport) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor] },
         new(UserView) { PresetRoles = [PresetRoles.ShopSupervisor] },
         new(UserCreate),
         new(UserUpdate),
+        new(UserExport) { PresetRoles = [PresetRoles.ShopSupervisor] },
     ];
 }

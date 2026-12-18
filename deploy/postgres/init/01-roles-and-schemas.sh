@@ -34,7 +34,8 @@ GRANT USAGE ON SCHEMA platform TO erp_platform, erp_readonly;
 -- 租户数据 schema：内核 + 业务模块。新增业务模块时在此追加一行
 CREATE SCHEMA kernel   AUTHORIZATION erp_owner;
 CREATE SCHEMA basedata AUTHORIZATION erp_owner;
-GRANT USAGE ON SCHEMA kernel, basedata TO erp_app, erp_platform, erp_readonly;
+CREATE SCHEMA sample   AUTHORIZATION erp_owner;
+GRANT USAGE ON SCHEMA kernel, basedata, sample TO erp_app, erp_platform, erp_readonly;
 
 -- 迁移（erp_owner）以后新建的对象自动授权，应用角色永远不是表属主
 ALTER DEFAULT PRIVILEGES FOR ROLE erp_owner
@@ -47,7 +48,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE erp_owner
   GRANT EXECUTE ON FUNCTIONS TO erp_app, erp_platform;
 
 -- erp_app 只获得租户 schema 的表权限，拿不到 platform 下的表。新增业务模块时在此追加
-ALTER DEFAULT PRIVILEGES FOR ROLE erp_owner IN SCHEMA kernel, basedata
+ALTER DEFAULT PRIVILEGES FOR ROLE erp_owner IN SCHEMA kernel, basedata, sample
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO erp_app;
 
 -- 框架自带表（CAP 本地消息表、Hangfire）：由框架在启动时自建，归 erp_app 所有

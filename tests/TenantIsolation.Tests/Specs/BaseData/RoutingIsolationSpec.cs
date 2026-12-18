@@ -118,7 +118,7 @@ public sealed class RoutingIsolationSpec : TenantIsolationSpec
     private static async Task<CreatedRouting> CreateAsync(TenantClient owner, CancellationToken cancellationToken, bool activate = false)
     {
         var suffix = Guid.CreateVersion7().ToString("N")[^10..];
-        var unit = await owner.PostAsync<JsonElement>(Units, new { code = "U" + suffix, name = "个", scale = 0, rounding = "half_up" }, cancellationToken);
+        var unit = await owner.PostAsync<JsonElement>(Units, new { values = new { code = "U" + suffix, name = "个", scale = 0, rounding = "half_up" } }, cancellationToken);
         var material = await owner.PostAsync<JsonElement>(Materials, new { values = new { code = "P-" + suffix, name = "成品-" + suffix, materialType = "self_made", uomId = unit.GetProperty("id").GetGuid(), status = "active" } }, cancellationToken);
         var process = await owner.PostAsync<JsonElement>(Processes, new { values = new { code = "OP-" + suffix, name = "车削-" + suffix, processingType = "self_made" } }, cancellationToken);
         var (materialId, processId) = (material.GetProperty("id").GetGuid(), process.GetProperty("id").GetGuid());

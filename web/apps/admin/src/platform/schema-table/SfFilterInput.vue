@@ -35,6 +35,7 @@ const kind = computed(() => {
     case 'switch':
       return 'options'
     case 'reference':
+    case 'multiReference':
       return 'reference'
     case 'date':
     case 'datetime':

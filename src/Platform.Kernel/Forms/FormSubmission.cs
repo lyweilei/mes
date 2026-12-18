@@ -45,7 +45,9 @@ public static class FormSubmission
         {
             var original = previous is null ? null : RecordValues.Get(previous, field.Key);
             var submittedValue = RecordValues.Get(submitted, field.Key);
-            if (submittedValue is { } given && CheckSubmitted(field, given, original) is { } rejected)
+            // 只读字段新建时可原样回传 Schema 下发的内置默认值（如 BOM 状态「草稿」），其他值仍是越权
+            var allowed = previous is null && field.Readonly == true ? field.DefaultValue : original;
+            if (submittedValue is { } given && CheckSubmitted(field, given, allowed) is { } rejected)
             {
                 return rejected;
             }

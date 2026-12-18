@@ -4,4 +4,7 @@ namespace BaseData.Contracts.Units;
 public static class UnitObject
 {
     public const string Code = "basedata.unit";
+
+    /// <summary>带 schema 的表名。</summary>
+    public const string TableName = "basedata.unit";
 }

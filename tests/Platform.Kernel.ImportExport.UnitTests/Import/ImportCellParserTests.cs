@@ -96,6 +96,24 @@ public sealed class ImportCellParserTests
     }
 
     [Fact]
+    public void Parse_MultiReferenceFields_KeepDisplayText()
+    {
+        var field = new Platform.Kernel.Schemas.FormFieldSchema
+        {
+            Key = "departmentIds",
+            Type = Platform.Kernel.Schemas.FieldType.MultiReference,
+            Source = Platform.Kernel.Schemas.FieldSource.System,
+            Label = "所属部门",
+        };
+
+        var parsed = _parser.Parse([new ImportColumn(field, "所属部门", false)], ["机加部、装配部"]);
+
+        parsed.Errors.ShouldBeEmpty();
+        parsed.References["departmentIds"].ShouldBe("机加部、装配部");
+        parsed.Values.ShouldNotContainKey("departmentIds");
+    }
+
+    [Fact]
     public void Parse_IntegerWrittenAsWholeDecimal_IsAccepted()
     {
         ParseWith(("ext.shelf_life_days", "12.0")).Values["ext"].GetProperty("shelf_life_days").GetInt64().ShouldBe(12);

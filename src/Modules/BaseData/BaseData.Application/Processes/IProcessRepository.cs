@@ -1,19 +1,13 @@
 using BaseData.Domain.DefectItems;
 using BaseData.Domain.Processes;
 using BuildingBlocks.Concurrency;
+using Platform.Kernel.Records;
 
 namespace BaseData.Application.Processes;
 
-/// <summary>工序聚合（表头 + 报工用户 + 不良品项）的持久化。读写都要包在 <see cref="ExecuteInTransactionAsync{T}"/> 里。</summary>
-public interface IProcessRepository
+/// <summary>工序聚合（表头 + 报工用户 + 不良品项）的持久化。读写都要包在 <see cref="IRecordStore{TEntity}.ExecuteInTransactionAsync{T}(Func{CancellationToken, Task{T}}, CancellationToken)"/> 里。</summary>
+public interface IProcessRepository : IRecordStore<Process>
 {
-    Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken);
-
-    /// <summary>按 ID 取工序（含两个子表，已跟踪）。</summary>
-    Task<Process?> FindAsync(Guid id, CancellationToken cancellationToken);
-
-    Task<bool> CodeExistsAsync(string code, CancellationToken cancellationToken);
-
     /// <summary>候选项：只含启用的工序，<paramref name="keyword"/> 匹配编号或名称；按编号排序分页。</summary>
     Task<(IReadOnlyList<Process> Items, long Total)> LookupAsync(string? keyword, int page, int pageSize, CancellationToken cancellationToken);
 
@@ -26,10 +20,6 @@ public interface IProcessRepository
     /// <summary>按 ID 取不良品项（只含存在的）。</summary>
     Task<IReadOnlyDictionary<Guid, DefectItem>> FindDefectItemsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 
-    void Add(Process process);
-
-    void Remove(Process process);
-
     void AddReportUser(ProcessReportUser row);
 
     void RemoveReportUser(ProcessReportUser row);
@@ -38,17 +28,15 @@ public interface IProcessRepository
 
     void RemoveDefectItem(ProcessDefectItem row);
 
-    void ExpectVersion(Process process, long version);
-
-    /// <summary>保存。并发冲突抛 <see cref="ConcurrencyConflictException"/>，编号重复抛 <see cref="ProcessCodeDuplicatedException"/>，引用的用户 / 不良品项被并发删除抛 <see cref="ProcessRelationViolatedException"/>。</summary>
-    Task SaveChangesAsync(CancellationToken cancellationToken);
+    // FindAsync 返回含两个子表的已跟踪工序；SaveChangesAsync 在编号重复时抛 ProcessCodeDuplicatedException，
+    // 引用的用户 / 不良品项被并发删除时抛 ProcessRelationViolatedException。
 }
 
 public sealed record ProcessUserRef(Guid Id, string Name, bool IsEnabled);
 
 /// <summary>并发新增了同一编号，被唯一索引 <c>ux_process_tenant_id_code</c> 拦下。</summary>
 public sealed class ProcessCodeDuplicatedException(Exception innerException)
-    : Exception("工序编号重复。", innerException);
+    : RecordCodeDuplicatedException("工序编号重复。", innerException);
 
 /// <summary>违反子表对用户或不良品项的外键（校验之后被并发删除）。</summary>
 public sealed class ProcessRelationViolatedException(Exception innerException)

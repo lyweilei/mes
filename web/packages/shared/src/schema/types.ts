@@ -20,6 +20,7 @@ export type FieldType =
   | 'multiSelect'
   | 'switch'
   | 'reference'
+  | 'multiReference'
   | 'attachment'
   | 'formula'
 

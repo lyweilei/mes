@@ -1,7 +1,9 @@
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using BuildingBlocks.Auditing;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Errors;
+using BuildingBlocks.Metadata;
 using BuildingBlocks.MultiTenancy;
 
 namespace BaseData.Domain.Users;
@@ -12,7 +14,7 @@ namespace BaseData.Domain.Users;
 /// 账号（<see cref="Account"/>）只用于在系统内区分用户，<b>不用于登录</b>。
 /// </summary>
 [Audited("basedata.user", LabelProperty = "Name")]
-public sealed partial class AppUser : ITenantOwned, IVersioned
+public sealed partial class AppUser : ITenantOwned, IExtensible, IVersioned
 {
     public const int AccountMaxLength = 50;
 
@@ -22,8 +24,6 @@ public sealed partial class AppUser : ITenantOwned, IVersioned
     public const string AdminAccount = "admin";
 
     public const string AdminName = "租户管理员";
-
-    private readonly List<AppUserDepartment> _departments = [];
 
     private AppUser()
     {
@@ -47,8 +47,13 @@ public sealed partial class AppUser : ITenantOwned, IVersioned
     /// </summary>
     public bool IsTenantAdmin { get; private set; }
 
-    /// <summary>启用 / 停用。停用后不能登录（F-A05）。</summary>
-    public bool IsEnabled { get; private set; }
+    /// <summary>状态，见 <see cref="UserStatuses"/>。停用后不能登录（F-A05）。</summary>
+    public string Status { get; private set; } = UserStatuses.Active;
+
+    public bool IsEnabled => Status == UserStatuses.Active;
+
+    /// <summary>自定义字段值，只经由内核的 <c>ExtensionValues</c> 读写。</summary>
+    public JsonObject Ext { get; private set; } = [];
 
     public DateTimeOffset CreatedAt { get; private set; }
 
@@ -61,17 +66,17 @@ public sealed partial class AppUser : ITenantOwned, IVersioned
     /// <summary>乐观并发版本（PostgreSQL <c>xmin</c>）。</summary>
     public uint Version { get; private set; }
 
-    /// <summary>所属部门（多选，可为空）。</summary>
-    public IReadOnlyCollection<AppUserDepartment> Departments => _departments;
-
-    public IReadOnlyCollection<Guid> DepartmentIds => [.. _departments.Select(item => item.DepartmentId)];
+    /// <summary>所属部门（多选，可为空），库中为 <c>uuid[]</c> 列（契约 1.3 <c>multiReference</c>）；没有外键，存在性与删除保护由用例保证。</summary>
+    public Guid[] DepartmentIds { get; private set; } = [];
 
     public static Result<AppUser> Create(
-        string? account, string? name, string? phone, IEnumerable<Guid> departmentIds, bool isEnabled, DateTimeOffset now, Guid operatorId)
+        string? account, string? name, string? phone, IEnumerable<Guid> departmentIds, string? status, JsonObject ext, DateTimeOffset now, Guid operatorId)
     {
         ArgumentNullException.ThrowIfNull(departmentIds);
+        ArgumentNullException.ThrowIfNull(ext);
 
         var errors = new List<FieldError>();
+        CheckStatus(errors, status);
         CheckText(errors, UserFields.Account, account, AccountMaxLength);
         CheckText(errors, UserFields.Name, name, NameMaxLength);
         CheckPhone(errors, phone);
@@ -86,13 +91,14 @@ public sealed partial class AppUser : ITenantOwned, IVersioned
             Account = account!.Trim(), // CheckText 已保证非空
             Name = name!.Trim(), // 同上
             Phone = phone!.Trim(), // CheckPhone 已保证非空
-            IsEnabled = isEnabled,
+            Status = string.IsNullOrWhiteSpace(status) ? UserStatuses.Active : status,
+            Ext = ext,
+            DepartmentIds = [.. departmentIds.Distinct()],
             CreatedAt = now,
             CreatedBy = operatorId,
             UpdatedAt = now,
             UpdatedBy = operatorId,
         };
-        user.SetDepartments(departmentIds);
         return user;
     }
 
@@ -113,7 +119,7 @@ public sealed partial class AppUser : ITenantOwned, IVersioned
             Account = AdminAccount,
             Name = AdminName,
             Phone = phone!.Trim(), // CheckPhone 已保证非空
-            IsEnabled = true,
+            Status = UserStatuses.Active,
             IsTenantAdmin = true,
             CreatedAt = now,
             CreatedBy = id,
@@ -123,25 +129,29 @@ public sealed partial class AppUser : ITenantOwned, IVersioned
     }
 
     /// <summary>修改姓名、所属部门与状态。租户管理员不能停用。账号、手机号不可修改（由调用方先行比对）。</summary>
-    public Result Update(string? name, IEnumerable<Guid> departmentIds, bool isEnabled, DateTimeOffset now, Guid operatorId)
+    public Result Update(string? name, IEnumerable<Guid> departmentIds, string? status, JsonObject ext, DateTimeOffset now, Guid operatorId)
     {
         ArgumentNullException.ThrowIfNull(departmentIds);
+        ArgumentNullException.ThrowIfNull(ext);
 
         var errors = new List<FieldError>();
+        CheckStatus(errors, status);
         CheckText(errors, UserFields.Name, name, NameMaxLength);
         if (errors.Count > 0)
         {
             return AppError.Validation(errors);
         }
 
-        if (IsTenantAdmin && !isEnabled)
+        var nextStatus = string.IsNullOrWhiteSpace(status) ? Status : status;
+        if (IsTenantAdmin && nextStatus != UserStatuses.Active)
         {
             return UserErrors.AdminProtected;
         }
 
         Name = name!.Trim(); // CheckText 已保证非空
-        IsEnabled = isEnabled;
-        SetDepartments(departmentIds);
+        Status = nextStatus;
+        Ext = ext;
+        DepartmentIds = [.. departmentIds.Distinct()];
         UpdatedAt = now;
         UpdatedBy = operatorId;
         return Result.Ok();
@@ -177,14 +187,11 @@ public sealed partial class AppUser : ITenantOwned, IVersioned
         return string.Equals(newPhone!.Trim(), Phone, StringComparison.Ordinal) ? new AppError(UserErrors.PhoneUnchanged) : null; // CheckPhone 已保证非空
     }
 
-    /// <summary>按差异增删所属部门（重复的 ID 合并）。</summary>
-    private void SetDepartments(IEnumerable<Guid> departmentIds)
+    private static void CheckStatus(List<FieldError> errors, string? status)
     {
-        var wanted = departmentIds.ToHashSet();
-        _departments.RemoveAll(item => !wanted.Contains(item.DepartmentId));
-        foreach (var departmentId in wanted.Except(_departments.Select(item => item.DepartmentId)))
+        if (!string.IsNullOrWhiteSpace(status) && !UserStatuses.All.Contains(status))
         {
-            _departments.Add(new AppUserDepartment(Id, departmentId));
+            errors.Add(FieldError.Validation(UserFields.Status, "validation.option_invalid"));
         }
     }
 
@@ -217,26 +224,6 @@ public sealed partial class AppUser : ITenantOwned, IVersioned
     private static partial Regex PhonePattern();
 }
 
-/// <summary>用户与部门的多对多关联，表 <c>basedata.app_user_department</c>（规范 06 §3）。</summary>
-public sealed class AppUserDepartment : ITenantOwned
-{
-    private AppUserDepartment()
-    {
-    }
-
-    internal AppUserDepartment(Guid userId, Guid departmentId)
-    {
-        UserId = userId;
-        DepartmentId = departmentId;
-    }
-
-    public Guid TenantId { get; private set; }
-
-    public Guid UserId { get; private set; }
-
-    public Guid DepartmentId { get; private set; }
-}
-
 /// <summary>用户请求 / 响应字段键（camelCase，同时是字段错误的路径）。</summary>
 public static class UserFields
 {
@@ -247,4 +234,18 @@ public static class UserFields
     public const string Phone = "phone";
 
     public const string DepartmentIds = "departmentIds";
+
+    public const string Status = "status";
+
+    public const string IsTenantAdmin = "isTenantAdmin";
+}
+
+/// <summary>用户状态：启用 / 停用（停用后不能登录）。</summary>
+public static class UserStatuses
+{
+    public const string Active = "active";
+
+    public const string Disabled = "disabled";
+
+    public static IReadOnlyList<string> All { get; } = [Active, Disabled];
 }

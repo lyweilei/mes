@@ -146,6 +146,19 @@ public static partial class FormValueValidator
                     return valid ? null : Fail(key, "validation.option_invalid");
                 }
 
+            case FieldType.MultiReference:
+                {
+                    if (value.ValueKind != JsonValueKind.Array)
+                    {
+                        return Fail(key, "validation.reference_invalid");
+                    }
+
+                    var ids = value.EnumerateArray().Select(StringOf).ToList();
+                    var valid = ids.All(item => item is not null && UuidPattern().IsMatch(item))
+                        && ids.Distinct(StringComparer.Ordinal).Count() == ids.Count;
+                    return valid ? null : Fail(key, "validation.reference_invalid");
+                }
+
             case FieldType.Reference:
                 return StringOf(value) is { } id && UuidPattern().IsMatch(id) ? null : Fail(key, "validation.reference_invalid");
 

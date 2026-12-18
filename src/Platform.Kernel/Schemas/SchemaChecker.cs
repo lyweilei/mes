@@ -387,7 +387,7 @@ public static partial class SchemaChecker
             problems.Add($"{path}.options: not allowed for type '{Name(field.Type)}'");
         }
 
-        CheckPresence(problems, path, "reference", field.Reference is not null, field.Type == FieldType.Reference, field.Type);
+        CheckPresence(problems, path, "reference", field.Reference is not null, field.Type is FieldType.Reference or FieldType.MultiReference, field.Type);
         CheckPresence(problems, path, "formula", field.Formula is not null, field.Type == FieldType.Formula, field.Type);
         if (field.Attachment is not null && field.Type != FieldType.Attachment)
         {
@@ -660,6 +660,7 @@ public static partial class SchemaChecker
     private static bool IsValidScalar(FieldBase field, JsonElement value) => field.EffectiveType switch
     {
         FieldType.MultiSelect => IsOptionValue(field, value),
+        FieldType.MultiReference => Guid.TryParseExact(StringOf(value), "D", out _),
         FieldType.Attachment => false,
         _ => IsValidValue(field, value),
     };
@@ -679,6 +680,9 @@ public static partial class SchemaChecker
             && value.EnumerateArray().Select(item => item.GetString()).Distinct().Count() == value.GetArrayLength(),
         FieldType.Switch => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
         FieldType.Reference => Guid.TryParseExact(StringOf(value), "D", out _),
+        FieldType.MultiReference => value.ValueKind == JsonValueKind.Array
+            && value.EnumerateArray().All(item => Guid.TryParseExact(StringOf(item), "D", out _))
+            && value.EnumerateArray().Select(item => item.GetString()).Distinct(StringComparer.Ordinal).Count() == value.GetArrayLength(),
         FieldType.Attachment => value.ValueKind == JsonValueKind.Array
             && value.EnumerateArray().All(item => Guid.TryParseExact(StringOf(item), "D", out _)),
         _ => false,

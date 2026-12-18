@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.2",
+  "schemaVersion": "1.3",
   "objectCode": "basedata.routing",
   "formCode": "basedata.routing.default",
   "mode": "create",

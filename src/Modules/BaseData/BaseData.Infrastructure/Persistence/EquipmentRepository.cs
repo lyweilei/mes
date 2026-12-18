@@ -23,6 +23,8 @@ internal sealed class EquipmentRepository(BaseDataDbContext db) : IEquipmentRepo
 
     public void Add(Equipment item) => db.Equipments.Add(item);
 
+    public void DiscardPending() => db.ChangeTracker.Clear();
+
     public void Remove(Equipment item) => db.Equipments.Remove(item);
 
     public void ExpectVersion(Equipment item, long version) => db.ExpectVersion(item, version);

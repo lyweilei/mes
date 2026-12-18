@@ -11,7 +11,7 @@ public class MaterialCategoryTests
     [Fact]
     public void Create_Valid_TrimsAndNormalizes()
     {
-        var result = MaterialCategory.Create(" C-1 ", " 结构件 ", null, "  ", _now, _user);
+        var result = MaterialCategory.Create(" C-1 ", " 结构件 ", null, "  ", [], _now, _user);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.Code.ShouldBe("C-1");
@@ -23,7 +23,7 @@ public class MaterialCategoryTests
     [Fact]
     public void EffectiveCodeSegment_PrefersExplicitSegment()
     {
-        var category = MaterialCategory.Create("C-1", "A", null, " JG ", _now, _user).Value;
+        var category = MaterialCategory.Create("C-1", "A", null, " JG ", [], _now, _user).Value;
 
         category.CodeSegment.ShouldBe("JG");
         category.EffectiveCodeSegment.ShouldBe("JG");
@@ -35,7 +35,7 @@ public class MaterialCategoryTests
     [InlineData("0123456789012345678901234567890")]
     public void Create_InvalidSegment_Fails(string segment)
     {
-        var result = MaterialCategory.Create("C-1", "A", null, segment, _now, _user);
+        var result = MaterialCategory.Create("C-1", "A", null, segment, [], _now, _user);
 
         result.Error.FieldErrors.ShouldContain(error => error.Field == MaterialCategoryFields.CodeSegment);
     }
@@ -43,14 +43,14 @@ public class MaterialCategoryTests
     [Fact]
     public void Create_BlankCodeAndName_ReportsBoth()
     {
-        var result = MaterialCategory.Create(" ", null, null, null, _now, _user);
+        var result = MaterialCategory.Create(" ", null, null, null, [], _now, _user);
 
         result.Error.FieldErrors.Select(error => error.Field).ShouldBe([MaterialCategoryFields.Code, MaterialCategoryFields.Name]);
     }
 
     [Fact]
     public void Create_TooLongName_Fails() =>
-        MaterialCategory.Create("C", new string('名', MaterialCategory.NameMaxLength + 1), null, null, _now, _user)
+        MaterialCategory.Create("C", new string('名', MaterialCategory.NameMaxLength + 1), null, null, [], _now, _user)
             .Error.FieldErrors.ShouldContain(error => error.Field == MaterialCategoryFields.Name);
 
     [Fact]
@@ -63,15 +63,15 @@ public class MaterialCategoryTests
     [Fact]
     public void Update_ChangesNameParentAndSegment_KeepsCode()
     {
-        var category = MaterialCategory.Create("C-1", "A", null, null, _now, _user).Value;
+        var category = MaterialCategory.Create("C-1", "A", null, null, [], _now, _user).Value;
         var parent = Guid.CreateVersion7();
 
-        var result = category.Update("B", parent, "SEG", _now.AddHours(1), _user);
+        var result = category.Update("B", parent, "SEG", [], _now.AddHours(1), _user);
 
         result.IsSuccess.ShouldBeTrue();
         category.Code.ShouldBe("C-1");
         category.Name.ShouldBe("B");
-        category.ParentCategoryId.ShouldBe(parent);
+        category.ParentId.ShouldBe(parent);
         category.CodeSegment.ShouldBe("SEG");
         category.UpdatedAt.ShouldBe(_now.AddHours(1));
     }
@@ -79,9 +79,9 @@ public class MaterialCategoryTests
     [Fact]
     public void Update_Invalid_LeavesUnchanged()
     {
-        var category = MaterialCategory.Create("C-1", "A", null, null, _now, _user).Value;
+        var category = MaterialCategory.Create("C-1", "A", null, null, [], _now, _user).Value;
 
-        category.Update(" ", null, null, _now, _user).IsFailure.ShouldBeTrue();
+        category.Update(" ", null, null, [], _now, _user).IsFailure.ShouldBeTrue();
 
         category.Name.ShouldBe("A");
     }

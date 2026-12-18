@@ -22,6 +22,7 @@ public partial class PermissionMatrixTests(BaseDataHostFixture fixture)
     private const string Departments = "/api/basedata/departments";
     private const string Materials = "/api/basedata/materials";
 
+    private static readonly string[] _departmentWrite = ["basedata.department.view", "basedata.department.update", "basedata.department.delete"];
     private static readonly string[] _userAndDepartmentView = ["basedata.user.view", "basedata.department.view"];
     private static readonly string[] _userView = ["basedata.user.view"];
     private static readonly string[] _materialEdit = ["basedata.material.view", "basedata.material.create", "basedata.material.update"];
@@ -115,6 +116,34 @@ public partial class PermissionMatrixTests(BaseDataHostFixture fixture)
         departments!["items"]!.AsArray().Select(item => item!["code"]!.GetValue<string>()).Order(StringComparer.Ordinal).ShouldBe(["D1", "D2"]);
         using var outside = await client.GetAsync($"{Departments}/{d3}", CancellationToken);
         outside.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        // 记录接口同样受数据范围限制：列表查询、候选项、导出看不到范围外的部门，范围外的修改 / 删除按「不存在」处理
+        using var query = await client.PostAsJsonAsync(Departments + "/query", new { pageSize = 100 }, CancellationToken);
+        (await query.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["items"]!.AsArray()
+            .Select(item => item!["values"]!["code"]!.GetValue<string>()).Order(StringComparer.Ordinal).ShouldBe(["D1", "D2"]);
+        var lookup = await client.GetFromJsonAsync<JsonObject>(Departments + "/lookup", CancellationToken);
+        lookup!["total"]!.GetValue<long>().ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task DataScope_DepartmentWriteOutsideScope_IsNotFound()
+    {
+        var tenantId = await ProvisionAsync();
+        using var setup = fixture.CreateClient(tenantId);
+        var d1 = await CreateDepartmentAsync(setup, "D1");
+        var d2 = await CreateDepartmentAsync(setup, "D2");
+        var member = await CreateUserAsync(setup, "member", d1);
+        var role = await SendAsync(setup, HttpMethod.Post, Roles, new { name = "部门维护", defaultScope = "department", permissions = _departmentWrite });
+        await SetUsersAsync(setup, role, member);
+        using var client = fixture.CreateClient(tenantId, member, enforcePermissions: true);
+
+        using var update = await client.PutAsJsonAsync($"{Departments}/{d2}", new { values = new { code = "D2", name = "越权" }, version = 1 }, CancellationToken);
+        update.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        using var delete = await client.DeleteAsync($"{Departments}/{d2}", CancellationToken);
+        delete.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        using var ownUpdate = await client.GetAsync($"{Departments}/{d1}", CancellationToken);
+        ownUpdate.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -287,21 +316,21 @@ public partial class PermissionMatrixTests(BaseDataHostFixture fixture)
 
     private static async Task<Guid> CreateUserAsync(HttpClient client, string account, params Guid[] departmentIds)
     {
-        using var response = await client.PostAsJsonAsync(Users, new { account, name = account, phone = UniquePhone(), departmentIds }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Users, new { values = new { account, name = account, phone = UniquePhone(), departmentIds } }, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
         return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
     }
 
     private static async Task<Guid> CreateDepartmentAsync(HttpClient client, string code, Guid? parentId = null)
     {
-        using var response = await client.PostAsJsonAsync(Departments, new { code, name = code, parentId, isEnabled = true }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Departments, new { values = new { code, name = code, parentId } }, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
         return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
     }
 
     private static async Task<List<string>> AccountsAsync(HttpClient client)
     {
-        var list = await client.GetFromJsonAsync<JsonObject>(Users + "?pageSize=100", CancellationToken);
+        var list = await UserTestApi.ListAsync(client, CancellationToken);
         return [.. list!["items"]!.AsArray().Select(user => user!["account"]!.GetValue<string>()).Where(account => account != "admin").Order(StringComparer.Ordinal)];
     }
 

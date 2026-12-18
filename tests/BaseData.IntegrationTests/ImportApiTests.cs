@@ -25,6 +25,8 @@ public class ImportApiTests(BaseDataHostFixture fixture)
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
+    private static readonly string[] _rejectedAccounts = ["imp-u3", "imp-u4"];
+
     [Fact]
     public async Task ImportMaterials_ResolvesUnitByNameAndCategoryByCode_AndReportsBadRows()
     {
@@ -99,6 +101,91 @@ public class ImportApiTests(BaseDataHostFixture fixture)
 
         var detail = await client.GetFromJsonAsync<JsonObject>($"{Boms}/{bom["id"]!.GetValue<Guid>()}", CancellationToken);
         detail!["values"]!["lines"]!.AsArray().Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task ImportUsers_ResolvesSeveralDepartmentsByCodeOrName_AndReportsBadRows()
+    {
+        using var client = fixture.CreateClient();
+        await CreateDepartmentAsync(client, "D-IMP-1", "装配部");
+        await CreateDepartmentAsync(client, "D-IMP-2", "机加部");
+        var occupied = UniquePhone();
+        await UserTestApi.CreateAsync(client, "u-occupied", "已有", occupied, CancellationToken);
+
+        var file = Workbook(
+            ("用户", ["账号*", "姓名*", "手机号*", "所属部门", "状态"], [
+                ["imp-u1", "张三", UniquePhone(), "D-IMP-1、机加部", "启用"],
+                ["imp-u2", "李四", UniquePhone(), null, "停用"],
+                ["imp-u3", "王五", UniquePhone(), "不存在的部门", null],
+                ["imp-u4", "赵六", occupied, null, null],
+            ]));
+
+        var result = await RunAsync(client, "basedata.user", file, "partial", dryRun: false);
+
+        result.GetProperty("total").GetInt32().ShouldBe(4);
+        result.GetProperty("succeeded").GetInt32().ShouldBe(2);
+        result.GetProperty("failed").GetInt32().ShouldBe(2);
+
+        var users = await UserTestApi.QueryAsync(client, CancellationToken, UserTestApi.Filter("account", "eq", "imp-u1"));
+        var imported = users.ShouldHaveSingleItem();
+        imported["departmentIds"]!.AsArray().Count.ShouldBe(2);
+        imported["status"]!.GetValue<string>().ShouldBe("active");
+
+        var stopped = (await UserTestApi.QueryAsync(client, CancellationToken, UserTestApi.Filter("account", "eq", "imp-u2"))).ShouldHaveSingleItem();
+        stopped["status"]!.GetValue<string>().ShouldBe("disabled");
+        (await UserTestApi.QueryAsync(client, CancellationToken, UserTestApi.Filter("account", "in", _rejectedAccounts))).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ImportUsers_PartialMode_RejectedRowIsNotSavedWithALaterRow()
+    {
+        var tenantId = Guid.CreateVersion7();
+        using var client = fixture.CreateClient(tenantId);
+        fixture.SetUserLimit(tenantId, 1);
+        await UserTestApi.CreateAsync(client, "q-seat", "占名额", UniquePhone(), CancellationToken);
+
+        // 名额已满：启用的行被拒绝；紧随其后的停用行不占名额，保存时不能把被拒绝的行一并写入
+        var file = Workbook(
+            ("用户", ["账号*", "姓名*", "手机号*", "所属部门", "状态"], [
+                ["q-full", "被拒", UniquePhone(), null, "启用"],
+                ["q-off", "停用", UniquePhone(), null, "停用"],
+            ]));
+
+        var result = await RunAsync(client, "basedata.user", file, "partial", dryRun: false);
+
+        result.GetProperty("succeeded").GetInt32().ShouldBe(1);
+        (await UserTestApi.QueryAsync(client, CancellationToken, UserTestApi.Filter("account", "eq", "q-off"))).ShouldHaveSingleItem();
+        (await UserTestApi.QueryAsync(client, CancellationToken, UserTestApi.Filter("account", "eq", "q-full"))).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ImportUsers_AllMode_RollsBackBatch_AndReleasesThePhoneNumbers()
+    {
+        using var client = fixture.CreateClient();
+        var phone = UniquePhone();
+        var failing = Workbook(
+            ("用户", ["账号*", "姓名*", "手机号*", "所属部门"], [
+                ["all-u1", "好的", phone, null],
+                ["all-u2", "坏的", UniquePhone(), "不存在的部门"],
+            ]));
+
+        var result = await RunAsync(client, "basedata.user", failing, "all", dryRun: false);
+
+        result.GetProperty("committed").GetBoolean().ShouldBeFalse();
+        (await UserTestApi.QueryAsync(client, CancellationToken, UserTestApi.Filter("account", "eq", "all-u1"))).ShouldBeEmpty();
+
+        // 手机号没有被失败的整批占住：同一个号码再导入一次能成功
+        var retry = Workbook(("用户", ["账号*", "姓名*", "手机号*"], [["all-u1", "好的", phone]]));
+        var second = await RunAsync(client, "basedata.user", retry, "all", dryRun: false);
+        second.GetProperty("committed").GetBoolean().ShouldBeTrue();
+    }
+
+    private static string UniquePhone() => "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString(CultureInfo.InvariantCulture);
+
+    private static async Task CreateDepartmentAsync(HttpClient client, string code, string name)
+    {
+        using var response = await client.PostAsJsonAsync("/api/basedata/departments", new { values = new { code, name } }, CancellationToken);
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
     }
 
     [Fact(Skip = PerfSkipReason, SkipType = typeof(ImportApiTests), SkipUnless = nameof(PerfEnabled))]

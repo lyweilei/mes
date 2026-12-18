@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using BaseData.Contracts.Users;
 using BaseData.Domain.Users;
 using BuildingBlocks.Concurrency;
@@ -6,44 +7,49 @@ using BuildingBlocks.Errors;
 using Platform.Kernel.Accounts;
 using Platform.Kernel.Errors;
 using Platform.Kernel.Lists;
+using Platform.Kernel.Metadata;
 using Platform.Kernel.MultiTenancy;
-using Platform.Kernel.Permissions;
+using Platform.Kernel.Records;
+using Platform.Kernel.Schemas;
+
+using FieldError = BuildingBlocks.Errors.FieldError;
+using RecordValues = Platform.Kernel.Records.RecordValues;
 
 namespace BaseData.Application.Users;
 
 /// <summary>
-/// 用户用例（F-B09，BE-102）。一个命令一个事务；平台层登录账号（手机号 → 租户 + 用户）经 <see cref="ITenantUserAccountRegistry"/> 同步，
-/// 它在另一个库上下文里，不在本事务内：先保存用户、再同步账号，账号同步失败就让用户事务回滚；提交之后才失败则补偿账号。
-/// 规则：账号租户内唯一且不可改；手机号全平台唯一且不可改；所属部门必须存在，新选的不能是已停用的；
-/// 停用用户 = 停用其登录账号（不能登录、不能续期，立即失效整体由 BE-105 完成）。
+/// 用户用例（F-B09，BE-102）：读写、校验、并发、列表查询等通用流程由内核 <see cref="RecordService{TEntity}"/> 提供，
+/// 本类只声明用户自己的差异：字段映射（账号即编码、所属部门是多值引用）、所属部门必须存在且新选的不能已停用、
+/// 启用名额、平台层登录账号同步（手机号 → 租户 + 用户，经 <see cref="ITenantUserAccountRegistry"/>，在 <see cref="BeforeSaveAsync"/> 里做，
+/// 保存或提交失败由补偿动作撤销）、换绑手机号、候选 / 姓名解析。用户的数据范围由 <see cref="UserRowScope"/> 提供。
+/// 规则：账号租户内唯一且不可改；手机号全平台唯一，创建后只能经换绑改；停用用户 = 停用其登录账号。
 /// </summary>
 public sealed class UserService(
     IUserRepository repository,
     ITenantUserAccountRegistry accounts,
     IAccountPhoneChanger phoneChanger,
     ITenantEntitlements entitlements,
-    IDataScopeProvider scopes,
-    ITenantContext tenantContext,
-    TimeProvider timeProvider)
+    RecordServiceDependencies dependencies)
+    : RecordService<AppUser>(repository, dependencies)
 {
-    public async Task<Result<UserListResponse>> ListAsync(UserListQuery query, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(query);
-        if (!tenantContext.IsResolved)
-        {
-            return AuthErrors.SessionExpired;
-        }
+    private bool _wasEnabled;
 
-        if (query.Page < 1 || query.PageSize < 1 || query.PageSize > UserListQuery.MaxPageSize)
-        {
-            return new AppError(CommonErrors.RequestInvalid, detail: $"page ≥ 1，pageSize 在 1–{UserListQuery.MaxPageSize} 之间");
-        }
+    protected override string ObjectCode => UserObject.Code;
 
-        var scope = await scopes.GetAsync(BaseDataDataScopes.User, cancellationToken).ConfigureAwait(false);
-        var (items, total) = await repository.ExecuteInTransactionAsync(
-            token => repository.QueryAsync(query, scope, tenantContext.UserId, token), cancellationToken).ConfigureAwait(false);
-        return new UserListResponse { Items = [.. items.Select(ToDto)], Total = total, Page = query.Page, PageSize = query.PageSize };
-    }
+    protected override IReadOnlyList<RecordInputField> InputFields { get; } =
+    [
+        new(UserFields.Account),
+        new(UserFields.Name),
+        new(UserFields.Phone),
+        new(UserFields.DepartmentIds, RecordInputKind.MultiReference),
+        new(UserFields.Status),
+    ];
+
+    protected override RecordAccessors<AppUser> Accessors { get; } = new(item => item.Id, item => item.Account, item => item.Version, item => item.Ext, UserFields.Account);
+
+    protected override bool ChecksReferences => true;
+
+    private ITenantContext TenantContext => Dependencies.TenantContext;
 
     /// <summary>
     /// 用户候选（只要登录，ADR 0066）：只含启用的用户，标签为姓名，<c>attrs.account</c> 带出账号以区分重名；不受用户数据范围限制，
@@ -51,7 +57,7 @@ public sealed class UserService(
     /// </summary>
     public async Task<Result<LookupResponse>> LookupAsync(string? keyword, int? page, int? pageSize, CancellationToken cancellationToken)
     {
-        if (!tenantContext.IsResolved)
+        if (!TenantContext.IsResolved)
         {
             return AuthErrors.SessionExpired;
         }
@@ -79,7 +85,7 @@ public sealed class UserService(
     /// </summary>
     public async Task<Result<UserNamesResponse>> GetNamesAsync(IReadOnlyCollection<Guid>? ids, CancellationToken cancellationToken)
     {
-        if (!tenantContext.IsResolved)
+        if (!TenantContext.IsResolved)
         {
             return AuthErrors.SessionExpired;
         }
@@ -100,40 +106,13 @@ public sealed class UserService(
         return new UserNamesResponse { Items = [.. found.Select(user => new UserNameDto { Id = user.Id, Name = user.Name })] };
     }
 
-    public async Task<Result<UserDto>> GetAsync(Guid id, CancellationToken cancellationToken)
-    {
-        if (!tenantContext.IsResolved)
-        {
-            return AuthErrors.SessionExpired;
-        }
-
-        var scope = await scopes.GetAsync(BaseDataDataScopes.User, cancellationToken).ConfigureAwait(false);
-        var user = await repository.ExecuteInTransactionAsync(token => repository.FindAsync(id, token), cancellationToken).ConfigureAwait(false);
-        return user is null || !CanSee(scope, user) ? AppError.NotFound() : ToDto(user); // 范围之外与不存在不作区分
-    }
-
-    public async Task<Result<UserDto>> CreateAsync(SaveUserRequest request, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        if (RequireUser() is { } unauthorized)
-        {
-            return unauthorized;
-        }
-
-        // 租户管理员只能由开通租户生成（ProvisionTenantAdminAsync），普通新增永远是普通用户
-        return await CreateCoreAsync(
-            () => AppUser.Create(request.Account, request.Name, request.Phone, request.DepartmentIds ?? [], request.IsEnabled, timeProvider.GetUtcNow(), tenantContext.UserId!.Value), // RequireUser 已确认
-            enforceQuota: true,
-            cancellationToken).ConfigureAwait(false);
-    }
-
     /// <summary>
     /// 开通租户时创建租户管理员（PRD F-A07；<c>OnTenantProvisionedAsync</c> 调用）。调用方须已把租户上下文设为新租户（没有用户）。
-    /// <b>幂等</b>：本租户已有管理员则直接返回其用户 ID（BE-402 要求开通失败可重试不重复）。
+    /// <b>幂等</b>：本租户已有管理员则直接返回其用户 ID（BE-402 要求开通失败可重试不重复）。不占名额，不走记录接口。
     /// </summary>
     public async Task<Result<Guid>> ProvisionTenantAdminAsync(string adminPhone, CancellationToken cancellationToken)
     {
-        if (!tenantContext.IsResolved)
+        if (!TenantContext.IsResolved)
         {
             return AuthErrors.SessionExpired;
         }
@@ -143,182 +122,175 @@ public sealed class UserService(
             return existing;
         }
 
-        var created = await CreateCoreAsync(() => AppUser.CreateTenantAdmin(adminPhone, timeProvider.GetUtcNow()), enforceQuota: false, cancellationToken).ConfigureAwait(false);
-        return created.IsSuccess ? created.Value.Id : created.Error;
-    }
+        var created = AppUser.CreateTenantAdmin(adminPhone, Dependencies.Time.GetUtcNow());
+        if (created.IsFailure)
+        {
+            return created.Error;
+        }
 
-    private bool CanSee(DataScope scope, AppUser user) =>
-        DataScopeRules.CanSeeUser(scope, tenantContext.UserId, user.Id, user.DepartmentIds);
-
-    private async Task<Result<UserDto>> CreateCoreAsync(Func<Result<AppUser>> build, bool enforceQuota, CancellationToken cancellationToken)
-    {
-        var registered = (Guid?)null;
-        var account = "";
+        var user = created.Value;
+        var registered = false;
         try
         {
-            return await repository.ExecuteInTransactionAsync<Result<UserDto>>(
+            return await repository.ExecuteInTransactionAsync<Result<Guid>>(
                 async token =>
                 {
-                    var created = build();
-                    if (created.IsFailure)
-                    {
-                        return created.Error;
-                    }
-
-                    var user = created.Value;
-                    account = user.Account;
-                    if (await repository.AccountExistsAsync(user.Account, token).ConfigureAwait(false))
-                    {
-                        return CodeDuplicated(user.Account);
-                    }
-
-                    if (await CheckDepartmentsAsync(user.DepartmentIds, current: [], token).ConfigureAwait(false) is { } invalid)
-                    {
-                        return invalid;
-                    }
-
-                    // 租户管理员是开通时自带的，不受购买数限制；其余启用的新用户占一个名额
-                    if (enforceQuota && user.IsEnabled && await CheckQuotaAsync(token).ConfigureAwait(false) is { } full)
-                    {
-                        return full;
-                    }
-
                     repository.Add(user);
                     await repository.SaveChangesAsync(token).ConfigureAwait(false);
 
                     // 手机号全平台唯一由平台层判定；失败则回滚本事务（异常离开事务即回滚）
-                    var registration = await accounts.RegisterAsync(tenantContext.TenantId!.Value, user.Id, user.Phone, token).ConfigureAwait(false); // 调用方已确认租户
+                    var registration = await accounts.RegisterAsync(TenantContext.TenantId!.Value, user.Id, user.Phone, token).ConfigureAwait(false); // 调用方已确认租户
                     if (registration.IsFailure)
                     {
                         throw new AccountSyncFailedException(registration.Error);
                     }
 
-                    registered = user.Id;
-                    if (!user.IsEnabled)
-                    {
-                        await SyncEnabledAsync(user.Id, enabled: false, token).ConfigureAwait(false);
-                    }
-
-                    return ToDto(user);
+                    registered = true;
+                    return user.Id;
                 },
                 cancellationToken).ConfigureAwait(false);
         }
         catch (AccountSyncFailedException failure)
         {
-            if (registered is { } userId)
-            {
-                // 登记成功、随后的状态同步失败：事务已回滚，撤销已登记的账号
-                await accounts.UnregisterAsync(userId, CancellationToken.None).ConfigureAwait(false);
-            }
-
             return failure.Error;
-        }
-        catch (UserAccountDuplicatedException)
-        {
-            return CodeDuplicated(account);
         }
         catch (TenantAdminDuplicatedException)
         {
             return CommonErrors.RequestDuplicated; // 并发开通：另一个请求已创建管理员
         }
-        catch (UserRelationViolatedException)
+        catch when (registered)
         {
-            return DepartmentInvalid();
-        }
-        catch when (registered is not null)
-        {
-            // 提交（或其后）失败：撤销刚登记的账号，免得手机号被一个不存在的用户占着
-            await accounts.UnregisterAsync(registered!.Value, CancellationToken.None).ConfigureAwait(false); // when 条件已确认
+            // 提交失败：撤销刚登记的账号，免得手机号被一个不存在的用户占着
+            await accounts.UnregisterAsync(user.Id, CancellationToken.None).ConfigureAwait(false);
             throw;
         }
     }
 
-    /// <summary>修改：账号、手机号不可改（提交的值与库中相同放行）；所属部门整体替换；状态变化同步登录账号。</summary>
-    public async Task<Result<UserDto>> UpdateAsync(Guid id, SaveUserRequest request, CancellationToken cancellationToken)
+    protected override Result<AppUser> CreateEntity(RecordValues input, string? code, JsonObject ext, DateTimeOffset now, Guid userId) =>
+        // 租户管理员只能由开通租户生成（ProvisionTenantAdminAsync），普通新增永远是普通用户
+        AppUser.Create(code, input.Text(UserFields.Name), input.Text(UserFields.Phone), input.References(UserFields.DepartmentIds), input.Text(UserFields.Status), ext, now, userId);
+
+    protected override Result UpdateEntity(AppUser item, RecordValues input, JsonObject ext, DateTimeOffset now, Guid userId)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        if (RequireUser() is { } unauthorized)
+        _wasEnabled = item.IsEnabled;
+        return item.Update(
+            input.Has(UserFields.Name) ? input.Text(UserFields.Name) : item.Name,
+            input.Has(UserFields.DepartmentIds) ? input.References(UserFields.DepartmentIds) : item.DepartmentIds,
+            input.Has(UserFields.Status) ? input.Text(UserFields.Status) : item.Status,
+            ext,
+            now,
+            userId);
+    }
+
+    protected override void WriteValues(AppUser item, RecordValueWriter writer)
+    {
+        writer.Add(UserFields.Account, item.Account);
+        writer.Add(UserFields.Name, item.Name);
+        writer.Add(UserFields.Phone, item.Phone);
+        writer.Add(UserFields.DepartmentIds, item.DepartmentIds);
+        writer.Add(UserFields.Status, item.Status);
+        writer.Add(UserFields.IsTenantAdmin, item.IsTenantAdmin);
+    }
+
+    /// <summary>所属部门必须存在（400 字段错误）；新选的（不在原值中的）不能是已停用的（422 <c>common.record.disabled</c>）。</summary>
+    protected override async Task<Result> CheckReferencesAsync(RecordValues input, AppUser? existing, CancellationToken cancellationToken)
+    {
+        var ids = input.Has(UserFields.DepartmentIds) || existing is null ? input.References(UserFields.DepartmentIds) : existing.DepartmentIds;
+        if (ids.Count == 0)
         {
-            return unauthorized;
+            return Result.Ok();
         }
 
-        var scope = await scopes.GetAsync(BaseDataDataScopes.User, cancellationToken).ConfigureAwait(false);
-        (Guid UserId, bool Previous)? synced = null;
-        try
-        {
-            return await repository.ExecuteInTransactionAsync<Result<UserDto>>(
-                async token =>
-                {
-                    if (await repository.FindAsync(id, token).ConfigureAwait(false) is not { } user || !CanSee(scope, user))
-                    {
-                        return AppError.NotFound();
-                    }
-
-                    if (request.Version is not { } version)
-                    {
-                        return AppError.Validation(FieldError.Validation("version", "validation.required"));
-                    }
-
-                    if (request.Account is not null && !string.Equals(request.Account.Trim(), user.Account, StringComparison.Ordinal))
-                    {
-                        return ReadOnly(UserFields.Account);
-                    }
-
-                    if (request.Phone is not null && !string.Equals(request.Phone.Trim(), user.Phone, StringComparison.Ordinal))
-                    {
-                        return ReadOnly(UserFields.Phone);
-                    }
-
-                    var departmentIds = request.DepartmentIds ?? [];
-                    if (await CheckDepartmentsAsync([.. departmentIds.Distinct()], user.DepartmentIds, token).ConfigureAwait(false) is { } invalid)
-                    {
-                        return invalid;
-                    }
-
-                    var previous = user.IsEnabled;
-                    if (!previous && request.IsEnabled && await CheckQuotaAsync(token).ConfigureAwait(false) is { } full)
-                    {
-                        return full; // 重新启用同样占一个名额
-                    }
-
-                    var updated = user.Update(request.Name, departmentIds, request.IsEnabled, timeProvider.GetUtcNow(), tenantContext.UserId!.Value); // RequireUser 已确认
-                    if (updated.IsFailure)
-                    {
-                        return updated.Error;
-                    }
-
-                    repository.ExpectVersion(user, version);
-                    await repository.SaveChangesAsync(token).ConfigureAwait(false);
-
-                    if (previous != user.IsEnabled)
-                    {
-                        await SyncEnabledAsync(user.Id, user.IsEnabled, token).ConfigureAwait(false);
-                        synced = (user.Id, previous);
-                    }
-
-                    return ToDto(user);
-                },
-                cancellationToken).ConfigureAwait(false);
-        }
-        catch (AccountSyncFailedException failure)
-        {
-            return failure.Error;
-        }
-        catch (ConcurrencyConflictException)
-        {
-            return CommonErrors.ConcurrencyConflict;
-        }
-        catch (UserRelationViolatedException)
+        var distinct = ids.Distinct().ToList();
+        var found = await repository.FindDepartmentsAsync(distinct, cancellationToken).ConfigureAwait(false);
+        if (found.Count != distinct.Count)
         {
             return DepartmentInvalid();
         }
-        catch when (synced is { } done)
+
+        var current = existing?.DepartmentIds ?? [];
+        if (found.FirstOrDefault(department => !department.IsEnabled && !current.Contains(department.Id)) is { } disabled)
         {
-            // 提交失败：把登录账号恢复成原状态
-            await accounts.SetEnabledAsync(done.UserId, done.Previous, CancellationToken.None).ConfigureAwait(false);
-            throw;
+            return new AppError(CommonErrors.RecordDisabled, new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = disabled.Name });
         }
+
+        return Result.Ok();
     }
+
+    /// <summary>
+    /// 保存前（事务内）：新增启用的用户或重新启用要占一个名额（租户管理员除外，它不走这里）；新增登记登录账号，状态变化同步登录账号。
+    /// 平台层在另一个库上下文里，不在本事务内：这里先于保存执行，保存或提交失败由补偿动作撤销。
+    /// </summary>
+    protected override async Task<Result<Func<CancellationToken, Task>>> BeforeSaveAsync(AppUser item, bool isNew, CancellationToken cancellationToken)
+    {
+        // 引用检查在另一个事务里，部门可能在这之后被删除：在保存事务内锁住部门行并再确认一次存在
+        if (item.DepartmentIds.Length > 0)
+        {
+            var distinct = item.DepartmentIds.Distinct().ToList();
+            if (await repository.LockDepartmentsAsync(distinct, cancellationToken).ConfigureAwait(false) != distinct.Count)
+            {
+                return DepartmentInvalid();
+            }
+        }
+
+        if ((isNew || !_wasEnabled) && item.IsEnabled && await CheckQuotaAsync(cancellationToken).ConfigureAwait(false) is { } full)
+        {
+            return full;
+        }
+
+        if (isNew)
+        {
+            var registration = await accounts.RegisterAsync(TenantContext.TenantId!.Value, item.Id, item.Phone, cancellationToken).ConfigureAwait(false); // RequireUser 已确认
+            if (registration.IsFailure)
+            {
+                return registration.Error;
+            }
+
+            if (!item.IsEnabled)
+            {
+                var disabled = await accounts.SetEnabledAsync(item.Id, false, cancellationToken).ConfigureAwait(false);
+                if (disabled.IsFailure)
+                {
+                    await accounts.UnregisterAsync(item.Id, CancellationToken.None).ConfigureAwait(false);
+                    return disabled.Error;
+                }
+            }
+
+            return Result.Ok<Func<CancellationToken, Task>>(token => accounts.UnregisterAsync(item.Id, token));
+        }
+
+        if (_wasEnabled == item.IsEnabled)
+        {
+            return Result.Ok(NoCompensation);
+        }
+
+        var synced = await accounts.SetEnabledAsync(item.Id, item.IsEnabled, cancellationToken).ConfigureAwait(false);
+        if (synced.IsFailure)
+        {
+            return synced.Error;
+        }
+
+        var previous = _wasEnabled;
+        return Result.Ok<Func<CancellationToken, Task>>(token => accounts.SetEnabledAsync(item.Id, previous, token));
+    }
+
+    /// <summary>所属部门的显示名：与 <c>departmentIds</c> 一一对应，库里已不存在的显示 ID。</summary>
+    protected override async Task AddDisplayAsync(AppUser item, ObjectFieldSet fields, IDictionary<string, JsonElement> display, CancellationToken cancellationToken)
+    {
+        if (item.DepartmentIds.Length == 0 || !fields.Fields.Any(field => field.Key == UserFields.DepartmentIds))
+        {
+            return;
+        }
+
+        var found = (await repository.FindDepartmentsAsync(item.DepartmentIds, cancellationToken).ConfigureAwait(false)).ToDictionary(department => department.Id, department => department.Name);
+        display[UserFields.DepartmentIds] = JsonSerializer.SerializeToElement(item.DepartmentIds.Select(id => found.TryGetValue(id, out var name) ? name : id.ToString("D")));
+    }
+
+    protected override AppError? TranslateSaveFailure(Exception exception) => exception switch
+    {
+        TenantAdminDuplicatedException => new AppError(CommonErrors.RequestDuplicated),
+        _ => null,
+    };
 
     /// <summary>
     /// 向新手机号发送换绑验证码（BE-103）。只检查用户存在且在数据范围内、新号码合法且不同于当前号码、未被占用（占用返回 422 <c>auth.phone.occupied</c>）。
@@ -332,9 +304,10 @@ public sealed class UserService(
             return unauthorized;
         }
 
-        var scope = await scopes.GetAsync(BaseDataDataScopes.User, cancellationToken).ConfigureAwait(false);
-        var user = await repository.ExecuteInTransactionAsync(token => repository.FindAsync(id, token), cancellationToken).ConfigureAwait(false);
-        if (user is null || !CanSee(scope, user))
+        var user = await repository.ExecuteInTransactionAsync(
+            async token => await repository.FindAsync(id, token).ConfigureAwait(false) is { } found && await IsVisibleAsync(id, token).ConfigureAwait(false) ? found : null,
+            cancellationToken).ConfigureAwait(false);
+        if (user is null)
         {
             return AppError.NotFound();
         }
@@ -345,7 +318,7 @@ public sealed class UserService(
             return invalid;
         }
 
-        return await phoneChanger.SendCodeAsync(tenantContext.TenantId!.Value, request.NewPhone!.Trim(), clientIp, deviceId, cancellationToken).ConfigureAwait(false); // RequireUser 已确认
+        return await phoneChanger.SendCodeAsync(TenantContext.TenantId!.Value, request.NewPhone!.Trim(), clientIp, deviceId, cancellationToken).ConfigureAwait(false); // RequireUser 已确认
     }
 
     /// <summary>
@@ -353,7 +326,7 @@ public sealed class UserService(
     /// 同一事务里先改资料，再让平台层校验验证码并换号；平台层失败则回滚资料，提交阶段才失败则把账号换回旧号码。
     /// 历史单据、操作日志按用户 ID 关联，不受影响；已有会话照常有效，下次登录用新号码。
     /// </summary>
-    public async Task<Result<UserDto>> ChangePhoneAsync(Guid id, ChangePhoneRequest request, CancellationToken cancellationToken)
+    public async Task<Result<RecordData>> ChangePhoneAsync(Guid id, ChangePhoneRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (RequireUser() is { } unauthorized)
@@ -366,14 +339,14 @@ public sealed class UserService(
             return AppError.Validation(FieldError.Validation("code", "validation.required"));
         }
 
-        var scope = await scopes.GetAsync(BaseDataDataScopes.User, cancellationToken).ConfigureAwait(false);
+        var fields = await GetFieldsAsync(cancellationToken).ConfigureAwait(false);
         string? oldPhone = null;
         try
         {
-            return await repository.ExecuteInTransactionAsync<Result<UserDto>>(
+            return await repository.ExecuteInTransactionAsync<Result<RecordData>>(
                 async token =>
                 {
-                    if (await repository.FindAsync(id, token).ConfigureAwait(false) is not { } user || !CanSee(scope, user))
+                    if (await repository.FindAsync(id, token).ConfigureAwait(false) is not { } user || !await IsVisibleAsync(id, token).ConfigureAwait(false))
                     {
                         return AppError.NotFound();
                     }
@@ -384,7 +357,7 @@ public sealed class UserService(
                     }
 
                     var previous = user.Phone;
-                    var changed = user.ChangePhone(request.NewPhone, timeProvider.GetUtcNow(), tenantContext.UserId!.Value); // RequireUser 已确认
+                    var changed = user.ChangePhone(request.NewPhone, Dependencies.Time.GetUtcNow(), TenantContext.UserId!.Value); // RequireUser 已确认
                     if (changed.IsFailure)
                     {
                         return changed.Error;
@@ -393,14 +366,14 @@ public sealed class UserService(
                     repository.ExpectVersion(user, version);
                     await repository.SaveChangesAsync(token).ConfigureAwait(false);
 
-                    var result = await phoneChanger.ChangeAsync(tenantContext.TenantId!.Value, user.Id, user.Phone, request.Code.Trim(), token).ConfigureAwait(false);
+                    var result = await phoneChanger.ChangeAsync(TenantContext.TenantId!.Value, user.Id, user.Phone, request.Code.Trim(), token).ConfigureAwait(false);
                     if (result.IsFailure)
                     {
                         throw new AccountSyncFailedException(result.Error);
                     }
 
                     oldPhone = previous;
-                    return ToDto(user);
+                    return await ToRecordAsync(user, fields, token).ConfigureAwait(false);
                 },
                 cancellationToken).ConfigureAwait(false);
         }
@@ -423,12 +396,12 @@ public sealed class UserService(
     /// <summary>用户数配额：已用 / 购买。</summary>
     public async Task<Result<UserQuotaDto>> GetQuotaAsync(CancellationToken cancellationToken)
     {
-        if (!tenantContext.IsResolved)
+        if (!TenantContext.IsResolved)
         {
             return AuthErrors.SessionExpired;
         }
 
-        var limit = await entitlements.GetUserLimitAsync(tenantContext.TenantId!.Value, cancellationToken).ConfigureAwait(false); // 上面已确认
+        var limit = await entitlements.GetUserLimitAsync(TenantContext.TenantId!.Value, cancellationToken).ConfigureAwait(false); // 上面已确认
         var used = await repository.ExecuteInTransactionAsync(repository.CountEnabledAsync, cancellationToken).ConfigureAwait(false);
         return new UserQuotaDto { Used = used, Limit = limit, CanAdd = limit is null || used < limit };
     }
@@ -439,7 +412,7 @@ public sealed class UserService(
     /// </summary>
     private async Task<AppError?> CheckQuotaAsync(CancellationToken cancellationToken)
     {
-        if (await entitlements.GetUserLimitAsync(tenantContext.TenantId!.Value, cancellationToken).ConfigureAwait(false) is not { } limit) // 调用方已确认租户
+        if (await entitlements.GetUserLimitAsync(TenantContext.TenantId!.Value, cancellationToken).ConfigureAwait(false) is not { } limit) // 调用方已确认租户
         {
             return null;
         }
@@ -451,62 +424,8 @@ public sealed class UserService(
             : null;
     }
 
-    private async Task SyncEnabledAsync(Guid userId, bool enabled, CancellationToken cancellationToken)
-    {
-        var result = await accounts.SetEnabledAsync(userId, enabled, cancellationToken).ConfigureAwait(false);
-        if (result.IsFailure)
-        {
-            throw new AccountSyncFailedException(result.Error);
-        }
-    }
-
-    /// <summary>所属部门必须存在（400 字段错误）；新选的（不在 <paramref name="current"/> 中的）不能是已停用的（422 <c>common.record.disabled</c>）。</summary>
-    private async Task<AppError?> CheckDepartmentsAsync(IReadOnlyCollection<Guid> ids, IReadOnlyCollection<Guid> current, CancellationToken cancellationToken)
-    {
-        if (ids.Count == 0)
-        {
-            return null;
-        }
-
-        var found = await repository.FindDepartmentsAsync(ids, cancellationToken).ConfigureAwait(false);
-        if (found.Count != ids.Distinct().Count())
-        {
-            return DepartmentInvalid();
-        }
-
-        if (found.FirstOrDefault(department => !department.IsEnabled && !current.Contains(department.Id)) is { } disabled)
-        {
-            return new AppError(CommonErrors.RecordDisabled, new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = disabled.Name });
-        }
-
-        return null;
-    }
-
-    private static UserDto ToDto(AppUser user) => new()
-    {
-        Id = user.Id,
-        Account = user.Account,
-        Name = user.Name,
-        Phone = user.Phone,
-        DepartmentIds = [.. user.DepartmentIds.Order()],
-        IsEnabled = user.IsEnabled,
-        IsTenantAdmin = user.IsTenantAdmin,
-        Version = user.Version,
-        CreatedAt = user.CreatedAt,
-        UpdatedAt = user.UpdatedAt,
-    };
-
-    private static AppError ReadOnly(string field) =>
-        new(PermErrors.FieldReadonly, new Dictionary<string, object?>(StringComparer.Ordinal) { ["field"] = field });
-
-    private static AppError CodeDuplicated(string code) =>
-        new(CommonErrors.CodeDuplicated, new Dictionary<string, object?>(StringComparer.Ordinal) { ["code"] = code });
-
     private static AppError DepartmentInvalid() =>
         AppError.Validation(FieldError.Validation(UserFields.DepartmentIds, "validation.reference_invalid"));
-
-    private AppError? RequireUser() =>
-        tenantContext.IsResolved && tenantContext.UserId is not null ? null : new AppError(AuthErrors.SessionExpired);
 
     /// <summary>平台层账号同步失败：带着错误离开事务（回滚），由用例转换为响应。</summary>
     private sealed class AccountSyncFailedException(AppError error) : Exception("登录账号同步失败。")

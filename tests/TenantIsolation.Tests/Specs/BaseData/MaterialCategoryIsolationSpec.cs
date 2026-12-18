@@ -9,6 +9,8 @@ public sealed class MaterialCategoryIsolationSpec : TenantIsolationSpec
 {
     private const string Categories = "/api/basedata/material-categories";
     private const string Category = "/api/basedata/material-categories/{id:guid}";
+    private const string Query = "/api/basedata/material-categories/query";
+    private const string Export = "/api/basedata/material-categories/export";
 
     public override IEnumerable<CrossTenantCase> Cases =>
     [
@@ -22,7 +24,7 @@ public sealed class MaterialCategoryIsolationSpec : TenantIsolationSpec
 
             // 其他租户不能把本租户的分类当作上级（按「不存在」处理）
             using var asParent = await other.SendAsync(
-                HttpMethod.Post, Categories, new { code = UniqueCode(), name = "越权子类", parentId = created.Id }, cancellationToken);
+                HttpMethod.Post, Categories, new { values = new { code = UniqueCode(), name = "越权子类", parentId = created.Id } }, cancellationToken);
             asParent.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 
             // 编码唯一性按租户判定：其他租户可使用同一编码
@@ -30,10 +32,28 @@ public sealed class MaterialCategoryIsolationSpec : TenantIsolationSpec
             sameCode.Id.ShouldNotBe(created.Id);
         }),
 
-        CrossTenantCase.NotListed("GET", Categories, async (owner, cancellationToken) =>
+        CrossTenantCase.NotListed("POST", Query, async (owner, cancellationToken) =>
         {
             var created = await CreateAsync(owner, UniqueCode(), parentId: null, cancellationToken);
-            return new CrossTenantRequest(Categories, Marker: created.Code);
+            return new CrossTenantRequest(
+                Query,
+                new { filters = new[] { new { field = "code", @operator = "eq", value = created.Code } } },
+                Marker: created.Id.ToString());
+        }),
+
+        CrossTenantCase.Custom("POST", Export, async (owner, other, cancellationToken) =>
+        {
+            var created = await CreateAsync(owner, UniqueCode(), parentId: null, cancellationToken);
+            var request = new { filters = new[] { new { field = "code", @operator = "eq", value = created.Code } } };
+
+            using var mine = await owner.SendAsync(HttpMethod.Post, Export, request, cancellationToken);
+            using var theirs = await other.SendAsync(HttpMethod.Post, Export, request, cancellationToken);
+
+            mine.StatusCode.ShouldBe(HttpStatusCode.OK);
+            theirs.StatusCode.ShouldBe(HttpStatusCode.OK);
+            // 其他租户的导出里只有表头，文件明显小于含数据行的本租户导出
+            (await theirs.Content.ReadAsByteArrayAsync(cancellationToken)).Length
+                .ShouldBeLessThan((await mine.Content.ReadAsByteArrayAsync(cancellationToken)).Length);
         }),
 
         CrossTenantCase.NotListed("GET", Categories + "/lookup", async (owner, cancellationToken) =>
@@ -53,7 +73,7 @@ public sealed class MaterialCategoryIsolationSpec : TenantIsolationSpec
             var created = await CreateAsync(owner, UniqueCode(), parentId: null, cancellationToken);
             return new CrossTenantRequest(
                 $"{Categories}/{created.Id}",
-                new { code = created.Code, name = "改名", version = created.Version },
+                new { version = created.Version, values = new { code = created.Code, name = "改名" } },
                 Marker: created.Code);
         }),
 
@@ -66,7 +86,7 @@ public sealed class MaterialCategoryIsolationSpec : TenantIsolationSpec
 
     private static async Task<CreatedCategory> CreateAsync(TenantClient client, string code, Guid? parentId, CancellationToken cancellationToken)
     {
-        var record = await client.PostAsync<JsonElement>(Categories, new { code, name = "分类-" + code, parentId }, cancellationToken);
+        var record = await client.PostAsync<JsonElement>(Categories, new { values = new { code, name = "分类-" + code, parentId } }, cancellationToken);
         return new CreatedCategory(record.GetProperty("id").GetGuid(), record.GetProperty("version").GetInt64(), code);
     }
 

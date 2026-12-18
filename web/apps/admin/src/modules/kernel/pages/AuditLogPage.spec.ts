@@ -35,7 +35,7 @@ function setup() {
     },
     basedata: {
       getUserNames: vi.fn(() => Promise.resolve({ items: [{ id: 'u1', name: '张三' }] })),
-      listUsers: vi.fn(() => Promise.resolve({ items: [], total: 0, page: 1, pageSize: 20 })),
+      queryUsers: vi.fn(() => Promise.resolve({ items: [], total: 0, page: 1, pageSize: 20 })),
     },
   }
   const wrapper = mount(AuditLogPage, {
