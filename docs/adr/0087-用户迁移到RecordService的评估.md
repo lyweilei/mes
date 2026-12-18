@@ -57,15 +57,5 @@
 - **后端**：`UserService` 派生 `RecordService<AppUser>`；`IUserRepository` 实现 `IRecordStore<AppUser>`；`UserRowScope`（`IListRowScope`）按部门范围 + 本人过滤；权限新增 `basedata.user.export`；接口改为 `POST /users/query`、`POST /users/export`，`GET/POST/PUT /users` 用记录体 `{ values, version }`，保留 `lookup` / `names` / `quota` / 换绑。用户导入：`UserImportHandler`（权限 `basedata.user.create`），`ImportCellParser` 把 `multiReference` 列与 `reference` 一样保留显示文本，处理器按编码优先、名称其次解析「所属部门」（多个值用 `、` `,` `;` 换行分隔，任一解析失败即整行 `validation.reference_invalid`）；试运行阶段即检查手机号占用与（手工编码时）账号重复；整批模式失败回滚时，平台层手机号登记不在批事务内，处理器逐个注销已登记的号码（尽力补偿）；名额与手机号并发冲突只在保存时才能确定。
 - **内核接缝**：`RecordService.BeforeSaveAsync(item, isNew)` 在事务内、`SaveChanges` 前执行，返回补偿委托；保存或提交失败时执行补偿。用户用它做名额校验与平台层账号登记 / 启停同步（失败则撤销账号登记）。
 - **前端**：`UserFormDialog` 删除；审批流、角色成员、审计日志的选人下拉改用 `queryUserOptions`（`platform/api/users.ts`，基于 `queryUsers`）。
-- **存量库迁移 SQL**（尚无迁移执行器，需手工执行）：
-  ```sql
-  ALTER TABLE basedata.app_user ADD COLUMN status text;
-  UPDATE basedata.app_user SET status = CASE WHEN is_enabled THEN 'active' ELSE 'disabled' END;
-  ALTER TABLE basedata.app_user ALTER COLUMN status SET NOT NULL, DROP COLUMN is_enabled;
-  ALTER TABLE basedata.app_user ADD COLUMN department_ids uuid[] NOT NULL DEFAULT ARRAY[]::uuid[], ADD COLUMN ext jsonb NOT NULL DEFAULT '{}';
-  UPDATE basedata.app_user u SET department_ids = COALESCE((SELECT array_agg(d.department_id) FROM basedata.app_user_department d WHERE d.user_id = u.id), ARRAY[]::uuid[]);
-  DROP TABLE basedata.app_user_department;
-  CREATE INDEX gx_app_user_ext ON basedata.app_user USING gin (ext);
-  CREATE INDEX gx_app_user_department_ids ON basedata.app_user USING gin (department_ids);
-  ```
+- **存量库迁移 SQL**（尚无迁移执行器，需手工执行）：本次 BE-408 对部门、计量单位、物料分类、用户的全部表结构变更合并在 `deploy/postgres/migrations/2026-12-be408-recordservice-schema.sql`（单事务，erp_owner 执行，执行前停宿主，不可重复执行；用法见脚本头注释）。验证方式：用迁移前代码（`6e3966d`）建库并造数，执行脚本后与当前代码建出的库做 `pg_dump -s` 对比，仅列顺序不同；数据抽查 `is_enabled→status`、关联表 → `department_ids` 正确。物料 / 工序 / BOM / 工艺路线 / 设备无表结构变更。脚本不含租户初始化数据（预置表单 / 列表视图等）的补齐。
 - **未验证**：浏览器里的页面效果；可见用户 ID 很多时 `id = ANY(@ids)` 的性能。
