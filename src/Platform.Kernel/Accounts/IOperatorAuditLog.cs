@@ -39,6 +39,9 @@ public static class OperatorAuditActions
     /// <summary>调整租户开通的模块（BE-403）。</summary>
     public const string TenantModulesUpdate = "tenant.modules_update";
 
+    /// <summary>对已开通的租户重新执行模块的开通钩子，补齐新版本新增的预置数据。</summary>
+    public const string TenantInitDataSync = "tenant.init_data_sync";
+
     /// <summary>调整租户的功能开关（BE-403）。</summary>
     public const string TenantFeaturesUpdate = "tenant.features_update";
 

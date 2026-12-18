@@ -105,6 +105,68 @@ public sealed class TenantSubscriptionTests(TenantHostFixture fixture)
         (await response.Content.ReadAsStringAsync(CancellationToken)).ShouldContain("modules");
     }
 
+    private static async Task<int> UnitCountAsync(HttpClient client)
+    {
+        using var document = JsonDocument.Parse(await client.GetStringAsync("/api/basedata/units/lookup", CancellationToken));
+        return document.RootElement.ValueKind == JsonValueKind.Array ? document.RootElement.GetArrayLength() : document.RootElement.GetProperty("items").GetArrayLength();
+    }
+
+    [Fact]
+    public async Task SyncInitData_RestoresMissingPresetData_WithoutDuplicatingAdmin_AndWritesAuditLog()
+    {
+        var tenant = await CreateTenantAsync();
+        var admin = await AdminUserIdAsync(tenant.Id);
+        using var client = fixture.CreateTenantClient(tenant.Id, admin);
+        var before = await UnitCountAsync(client);
+        before.ShouldBeGreaterThan(0);
+        await fixture.WithSystemAsync(db => db.Database.ExecuteSqlAsync($"DELETE FROM basedata.unit WHERE tenant_id = {tenant.Id}", CancellationToken));
+        (await UnitCountAsync(client)).ShouldBe(0);
+        using var ops = fixture.CreateOperatorClient();
+
+        var response = await ops.PostAsync($"/ops-api/tenants/{tenant.Id}/sync-init-data", null, CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(CancellationToken));
+        (await UnitCountAsync(client)).ShouldBe(before);
+        var accounts = await fixture.WithSystemAsync(db => db.Database
+            .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM platform.tenant_user_account WHERE tenant_id = {tenant.Id}").FirstAsync(CancellationToken));
+        accounts.ShouldBe(1);
+        using var superAdmin = fixture.CreateOperatorClient("super_admin");
+        (await superAdmin.GetStringAsync("/ops-api/audit-logs?action=tenant.init_data_sync&pageSize=100", CancellationToken)).ShouldContain(tenant.Id.ToString());
+    }
+
+    [Fact]
+    public async Task SyncInitData_NotProvisionedOrUnknownTenant_Returns422Or404()
+    {
+        var tenant = await CreateTenantAsync();
+        await fixture.WithSystemAsync(db => db.Set<Tenant>().Where(item => item.Id == tenant.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.ProvisionStatus, ProvisionStatuses.Failed), CancellationToken));
+        using var ops = fixture.CreateOperatorClient();
+
+        var notReady = await ops.PostAsync($"/ops-api/tenants/{tenant.Id}/sync-init-data", null, CancellationToken);
+        var unknown = await ops.PostAsync($"/ops-api/tenants/{Guid.CreateVersion7()}/sync-init-data", null, CancellationToken);
+
+        notReady.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await ErrorCodeAsync(notReady)).ShouldBe("ops.tenant.not_ready");
+        unknown.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task SyncAllInitData_CoversProvisionedTenants_AndReportsNoFailures()
+    {
+        var tenant = await CreateTenantAsync();
+        using var ops = fixture.CreateOperatorClient();
+
+        var response = await ops.PostAsync("/ops-api/tenants/sync-init-data", null, CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(CancellationToken));
+        var result = (await response.Content.ReadFromJsonAsync<SyncInitDataResult>(_json, CancellationToken))!;
+        result.Total.ShouldBeGreaterThanOrEqualTo(1);
+        result.Failures.ShouldBeEmpty();
+        result.Succeeded.ShouldBe(result.Total);
+        (await fixture.CreateAnonymousClient().PostAsync("/ops-api/tenants/sync-init-data", null, CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        tenant.Id.ShouldNotBe(Guid.Empty);
+    }
+
     [Fact]
     public async Task UpdateModules_KeepsRequiredModule_AndWritesAuditLog()
     {

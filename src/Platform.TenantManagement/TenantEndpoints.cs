@@ -88,6 +88,18 @@ public static class TenantEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
+        group.MapPost("/tenants/{id:guid}/sync-init-data", SyncInitDataAsync)
+            .WithName("SyncTenantInitData")
+            .WithSummary("补齐预置数据：对已开通的租户重新执行各模块的开通钩子（幂等），已有数据不覆盖")
+            .Produces<TenantDto>()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        group.MapPost("/tenants/sync-init-data", SyncAllInitDataAsync)
+            .WithName("SyncAllTenantsInitData")
+            .WithSummary("发版后批量补齐所有已开通租户的预置数据：单个租户失败不影响其他租户，失败原因逐个返回")
+            .Produces<SyncInitDataResult>();
+
         group.MapPut("/tenants/{id:guid}/features", UpdateFeaturesAsync)
             .WithName("UpdateTenantFeatures")
             .WithSummary("设置租户的功能开关：整体替换，即时生效，用于灰度新功能，与收费无关")
@@ -118,6 +130,16 @@ public static class TenantEndpoints
             ? new AppError(CommonErrors.RequestInvalid).ToHttpResult()
             : (await subscriptions.UpdateModulesAsync(actorId, id, request, cancellationToken).ConfigureAwait(false)).ToHttpResult();
     }
+
+    private static async Task<IResult> SyncInitDataAsync(Guid id, HttpContext httpContext, TenantSubscriptionService subscriptions, CancellationToken cancellationToken) =>
+        ActorIdOf(httpContext) is not { } actorId
+            ? new AppError(AuthErrors.SessionExpired).ToHttpResult()
+            : (await subscriptions.SyncInitDataAsync(actorId, id, cancellationToken).ConfigureAwait(false)).ToHttpResult();
+
+    private static async Task<IResult> SyncAllInitDataAsync(HttpContext httpContext, TenantSubscriptionService subscriptions, CancellationToken cancellationToken) =>
+        ActorIdOf(httpContext) is not { } actorId
+            ? new AppError(AuthErrors.SessionExpired).ToHttpResult()
+            : Results.Ok(await subscriptions.SyncAllInitDataAsync(actorId, cancellationToken).ConfigureAwait(false));
 
     private static async Task<IResult> UpdateUserLimitAsync(Guid id, UpdateTenantUserLimitRequest? request, HttpContext httpContext, TenantSubscriptionService subscriptions, CancellationToken cancellationToken)
     {
