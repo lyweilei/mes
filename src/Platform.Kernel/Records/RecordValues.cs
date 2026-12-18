@@ -10,6 +10,9 @@ public enum RecordInputKind
     Text,
     Reference,
     WholeNumber,
+
+    /// <summary>多个引用：UUID 字符串数组（<see cref="RecordValues.References"/>）。</summary>
+    MultiReference,
 }
 
 /// <summary>预置字段声明：键与取值类型。</summary>
@@ -35,6 +38,9 @@ public sealed class RecordValues
                     break;
                 case RecordInputKind.WholeNumber:
                     _ = WholeNumber(field.Key);
+                    break;
+                case RecordInputKind.MultiReference:
+                    _ = References(field.Key);
                     break;
                 default:
                     _ = Reference(field.Key);
@@ -79,6 +85,37 @@ public sealed class RecordValues
 
         Problem ??= new AppError(CommonErrors.RequestInvalid, detail: $"{key} 必须是整数");
         return null;
+    }
+
+    /// <summary>多引用字段：UUID 字符串数组或 <c>null</c>（缺省 / null 得到空列表）；形态不符记入 <see cref="Problem"/>。</summary>
+    public IReadOnlyList<Guid> References(string key)
+    {
+        if (!_raw.TryGetValue(key, out var value) || value.ValueKind == JsonValueKind.Null)
+        {
+            return [];
+        }
+
+        if (value.ValueKind != JsonValueKind.Array)
+        {
+            Problem ??= new AppError(CommonErrors.RequestInvalid, detail: $"{key} 必须是 UUID 数组");
+            return [];
+        }
+
+        var ids = new List<Guid>();
+        foreach (var item in value.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.String && Guid.TryParse(item.GetString(), out var id))
+            {
+                ids.Add(id);
+            }
+            else
+            {
+                Problem ??= new AppError(CommonErrors.RequestInvalid, detail: $"{key} 必须是 UUID 数组");
+                return [];
+            }
+        }
+
+        return ids;
     }
 
     public Guid? Reference(string key)

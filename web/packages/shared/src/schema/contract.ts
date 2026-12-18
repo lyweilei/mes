@@ -1,7 +1,7 @@
 import type { FieldBase, FieldType, FilterOperator } from './types'
 
 /** 当前契约版本（契约 §2），与后端 SchemaContract.Version 一致 */
-export const SCHEMA_CONTRACT_VERSION = '1.2'
+export const SCHEMA_CONTRACT_VERSION = '1.3'
 
 /** 前端支持的主版本 */
 export const SCHEMA_MAJOR_VERSION = 1
@@ -34,6 +34,7 @@ export const FILTER_OPERATORS: Readonly<
   datetime: ['between', 'gte', 'lt', 'isEmpty', 'isNotEmpty'],
   select: ['eq', 'ne', 'in', 'notIn', 'isEmpty', 'isNotEmpty'],
   multiSelect: ['contains', 'in', 'notIn', 'isEmpty', 'isNotEmpty'],
+  multiReference: ['contains', 'in', 'notIn', 'isEmpty', 'isNotEmpty'],
   switch: ['eq'],
   reference: ['eq', 'ne', 'in', 'notIn', 'isEmpty', 'isNotEmpty'],
   attachment: ['isEmpty', 'isNotEmpty'],
@@ -54,5 +55,10 @@ export function operatorsFor(
 
 /** 是否可排序（契约 §7.3） */
 export function isSortableType(type: FieldType): boolean {
-  return type !== 'multiSelect' && type !== 'textarea' && type !== 'attachment'
+  return (
+    type !== 'multiSelect' &&
+    type !== 'multiReference' &&
+    type !== 'textarea' &&
+    type !== 'attachment'
+  )
 }

@@ -239,7 +239,7 @@ internal sealed class DynamicListService(
 
     private async Task<List<RecordData>> AttachReferenceDisplayAsync(List<RecordData> records, ObjectFieldSet fields, CancellationToken cancellationToken)
     {
-        var references = fields.Fields.Where(field => field.Type == FieldType.Reference && field.Reference is not null).ToList();
+        var references = fields.Fields.Where(field => field.Type is FieldType.Reference or FieldType.MultiReference && field.Reference is not null).ToList();
         if (references.Count == 0)
         {
             return records;
@@ -255,8 +255,7 @@ internal sealed class DynamicListService(
             }
 
             var ids = records
-                .SelectMany(record => group.Select(field => IdOf(record, field.Key)))
-                .OfType<Guid>()
+                .SelectMany(record => group.SelectMany(field => IdsOf(record, field.Key)))
                 .ToHashSet();
             if (ids.Count > 0)
             {
@@ -269,7 +268,20 @@ internal sealed class DynamicListService(
             var display = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
             foreach (var field in references)
             {
-                if (IdOf(record, field.Key) is { } id && names.TryGetValue(field.Reference!.ObjectCode, out var map) && map.TryGetValue(id, out var name))
+                if (!names.TryGetValue(field.Reference!.ObjectCode, out var map))
+                {
+                    continue;
+                }
+
+                if (field.Type == FieldType.MultiReference)
+                {
+                    var labels = IdsOf(record, field.Key).Select(id => map.TryGetValue(id, out var label) ? label : id.ToString("D")).ToList(); // 与值一一对应
+                    if (labels.Count > 0)
+                    {
+                        display[field.Key] = JsonSerializer.SerializeToElement(labels);
+                    }
+                }
+                else if (IdsOf(record, field.Key).FirstOrDefault() is { } id && id != Guid.Empty && map.TryGetValue(id, out var name))
                 {
                     display[field.Key] = JsonSerializer.SerializeToElement(name);
                 }
@@ -278,8 +290,15 @@ internal sealed class DynamicListService(
             return display.Count == 0 ? record : record with { Display = display };
         })];
 
-        static Guid? IdOf(RecordData record, string key) =>
-            RecordValues.Get(record.Values, key) is { ValueKind: JsonValueKind.String } value && Guid.TryParse(value.GetString(), out var id) ? id : null;
+        static IEnumerable<Guid> IdsOf(RecordData record, string key) =>
+            RecordValues.Get(record.Values, key) switch
+            {
+                { ValueKind: JsonValueKind.String } value when Guid.TryParse(value.GetString(), out var id) => [id],
+                { ValueKind: JsonValueKind.Array } array => array.EnumerateArray()
+                    .Select(item => item.ValueKind == JsonValueKind.String && Guid.TryParse(item.GetString(), out var id) ? id : (Guid?)null)
+                    .OfType<Guid>(),
+                _ => [],
+            };
     }
 
     /// <summary>

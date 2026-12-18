@@ -1,6 +1,6 @@
 # ADR 0087：用户是否迁移到 RecordService / Schema 记录的评估
 
-- 状态：评估结论；**未实施**，需先完成 §3 的前置决定
+- 状态：评估结论；§3 第 1 项已决定并实施（§6：新增 `multiReference`），用户本身的迁移**未实施**
 - 日期：2026-12-18
 - 关联：ADR 0026、0045（换绑手机号）、0084、0085、0086；PRD F-B09、F-A05 / F-A06、F-O03；`docs/contracts/schema-contract.md`
 
@@ -36,3 +36,15 @@
 2. `RecordService` 增加「保存前后外部副作用 + 补偿」接缝。
 3. 迁移 `UserService`、`UserRowScope`、列、端点；保留 `lookup` / `names` / `quota` / 换绑端点。
 4. 前端页面改造与测试更新。
+
+## 6. 已实施：多值引用字段类型 `multiReference`（契约 1.3）
+
+§3 第 1 项选定「新增字段类型」。本次只做内核与契约，**不动用户**：
+
+- **契约**：`multiReference`，值为不重复的 UUID 数组，必须带 `reference`；筛选运算符同 `multiSelect`（`contains` / `in` / `notIn` / `isEmpty` / `isNotEmpty`），不可排序；版本升到 1.3（后端常量、前端常量、样例同步；`schema-contract.md` 的类型表、校验表、运算符表已更新）。
+- **范围**：只开放给**预置字段**。自定义字段暂不支持（`CustomSupported` 不含它；`FieldTypes` 只为 13 种类型保留库内取值 `multi_reference`）。预置字段在列表表里要有 `uuid[]` 列：列表查询用 `= ANY(列)`、`列 && @uuid[]`、`cardinality(列)`。
+- **后端**：`SchemaChecker`、`FormValueValidator`（`validation.reference_invalid`）、`FilterOperatorMatrix`、`ListQuerySqlBuilder`、`ListSchemaFactory`、`AppModuleCatalog`（预置字段须声明引用配置）、`RecordValues.References` + `RecordInputKind.MultiReference`；列表显示名 `display[字段]` 是与值一一对应的名称数组（解析不到的项显示 ID），导出按「、」连接。
+- **前端**：`@mes/shared` 的类型 / 矩阵 / 检查器 / 校验 / 筛选；表单新增 `SfMultiReferenceSelect`（远程搜索多选），只读时按标签显示；筛选输入按 `reference` 处理；字段类型显示名 `enum.kernel.field_type.multi_reference`。
+- **未做**：导入（`multiReference` 列暂按文本解析，会得到 `validation.reference_invalid`；用户导入需要时再补）；引用存在 / 启用性校验仍由各服务的 `CheckReferencesAsync` 负责（内核 `ReferenceExistence` 只处理自定义字段）；没有任何对象使用该类型，所以没有端到端的 PostgreSQL 用例，列表 SQL 由单元测试断言。
+
+用户迁移的 §3 第 2 项（页面扩展点）与 §5 的 2–4 步仍待办。

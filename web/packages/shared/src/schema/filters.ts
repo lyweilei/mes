@@ -76,7 +76,7 @@ function checkScalar(field: ListFieldSchema, value: JsonValue): FieldError | nul
   const probe: FormFieldSchema = {
     key: field.key,
     source: field.source,
-    type: type === 'multiSelect' ? 'select' : type,
+    type: type === 'multiSelect' ? 'select' : type === 'multiReference' ? 'reference' : type,
     options: field.options,
     scale: field.scale,
   }

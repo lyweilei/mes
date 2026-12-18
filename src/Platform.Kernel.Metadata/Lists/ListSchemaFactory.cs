@@ -50,7 +50,7 @@ internal static class ListSchemaFactory
     /// 计算字段需要 <c>formula</c> 配置，字段清单目前不携带（BE-110），暂不列出。
     /// </summary>
     private static bool IsListed(ObjectField field) =>
-        (field.ListVisible || field.Filterable) && field.Type != FieldType.Formula && (field.Type != FieldType.Reference || field.Reference is not null);
+        (field.ListVisible || field.Filterable) && field.Type != FieldType.Formula && (field.Type is not (FieldType.Reference or FieldType.MultiReference) || field.Reference is not null);
 
     private static ListFieldSchema ToListField(ObjectField field) => new()
     {

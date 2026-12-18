@@ -41,6 +41,7 @@
   "enum.kernel.field_type.decimal": "小数",
   "enum.kernel.field_type.formula": "计算字段",
   "enum.kernel.field_type.integer": "整数",
+  "enum.kernel.field_type.multi_reference": "多值引用",
   "enum.kernel.field_type.multi_select": "多选",
   "enum.kernel.field_type.reference": "引用",
   "enum.kernel.field_type.select": "单选",
