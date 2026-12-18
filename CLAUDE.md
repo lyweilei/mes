@@ -24,6 +24,7 @@ dotnet test --project tests/Platform.Kernel.UnitTests --filter-method "*FromModu
 dotnet format Mes.slnx --verify-no-changes              # 完整格式检查；去掉 --verify-no-changes 即自动修复。CI 只跑 `dotnet format whitespace`，样式与分析器由构建保证
 dotnet list Mes.slnx package --vulnerable --include-transitive   # 依赖漏洞扫描
 ./deploy/dev.sh up                                      # 启动本地依赖：PostgreSQL / Redis / RabbitMQ / MinIO / Jaeger（见 deploy/README.md）
+./deploy/dev.sh migrate                                # 执行待执行的数据库迁移（tools/Mes.Migrate，脚本在 deploy/postgres/migrations，ADR 0088）；改了表结构要同时新增迁移脚本
 ./deploy/dev.sh bootstrap                               # 初始化开发库（幂等）：建全部表 + 开发账号 13800138000（--phone 可改），新数据卷 / reset 后执行一次
 dotnet run --project src/Platform.Host                  # 宿主 http://localhost:5100，健康检查 /health
 dotnet run --project src/Platform.Gateway               # 网关 http://localhost:5000，/api/** 与 /ops-api/** 转发到宿主

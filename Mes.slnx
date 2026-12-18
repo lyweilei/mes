@@ -74,5 +74,6 @@
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/Mes.DevBootstrap/Mes.DevBootstrap.csproj" />
+    <Project Path="tools/Mes.Migrate/Mes.Migrate.csproj" />
   </Folder>
 </Solution>

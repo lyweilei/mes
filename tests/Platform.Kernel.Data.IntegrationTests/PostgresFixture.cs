@@ -20,6 +20,10 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     public string AppConnectionString => _database.AppConnectionString;
 
+    public string OwnerConnectionString => _database.OwnerConnectionString;
+
+    public string SuperuserConnectionString => _database.SuperuserConnectionString;
+
     public string PlatformConnectionString => _database.PlatformConnectionString;
 
     /// <summary>与宿主相同方式装配的服务：<c>AddKernelData</c> + <c>AddTenantDbContext</c>。</summary>

@@ -8,7 +8,7 @@ namespace Mes.DevBootstrap;
 
 /// <summary>
 /// 以 <c>erp_owner</c>（表属主，默认权限自动授予应用角色）执行各 DbContext 的 <c>GenerateCreateScript()</c>。
-/// 迁移执行器就绪后改为执行迁移（ADR 0023）。
+/// 全新库建表后由 <c>Program</c> 把现有迁移脚本记为已执行，已有库则执行待执行迁移（ADR 0088）。
 /// </summary>
 /// <remarks>
 /// 标注 <see cref="PlatformOperationAttribute"/>：要解析 <see cref="SystemDbContext"/> 以生成 <c>platform</c> schema 的建表脚本
@@ -17,11 +17,15 @@ namespace Mes.DevBootstrap;
 [PlatformOperation]
 internal sealed class TableBootstrapper(IServiceProvider services, string ownerConnectionString)
 {
+    /// <summary>本次是否把全部上下文的表都新建了（即全新的库，结构已是最新，迁移脚本只需记为已执行）。</summary>
+    public bool CreatedAll { get; private set; }
+
     /// <summary>为每个上下文建表。已全部存在则跳过；只存在一部分说明库与模型不一致，报错并提示重建。</summary>
     public async Task<bool> RunAsync(IEnumerable<Type> contextTypes, CancellationToken cancellationToken)
     {
         await using var dataSource = NpgsqlDataSource.Create(ownerConnectionString);
         var succeeded = true;
+        var skipped = 0;
 
         foreach (var contextType in contextTypes)
         {
@@ -42,6 +46,7 @@ internal sealed class TableBootstrapper(IServiceProvider services, string ownerC
             if (missing.Count == 0)
             {
                 Console.WriteLine($"  {contextType.Name}: 已存在 {tables.Count} 张表，跳过");
+                skipped++;
                 continue;
             }
 
@@ -66,6 +71,7 @@ internal sealed class TableBootstrapper(IServiceProvider services, string ownerC
             Console.WriteLine($"  {contextType.Name}: 已建 {tables.Count} 张表（{string.Join("、", tables)}）");
         }
 
+        CreatedAll = succeeded && skipped == 0;
         return succeeded;
     }
 

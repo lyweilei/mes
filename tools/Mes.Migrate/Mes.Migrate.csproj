@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    迁移执行器命令行（ADR 0088）：以 erp_owner 执行 deploy/postgres/migrations 下尚未执行的 SQL 脚本。
+    只依赖数据层，不装配宿主；开发、CI、生产部署（发布前一步）共用。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Platform.Kernel.Data\Platform.Kernel.Data.csproj" />
+  </ItemGroup>
+</Project>

@@ -59,9 +59,19 @@ Windows 上没有 bash 时，可直接执行等价命令：`docker compose -f de
 
 应用连接串在 `src/Platform.Host/appsettings.Development.json`。
 
+## 数据库迁移
+
+表结构变更以 SQL 脚本放在 `deploy/postgres/migrations/`，由迁移执行器自动执行（ADR 0088）：
+
+```bash
+./deploy/dev.sh migrate        # 执行待执行的迁移（erp_owner）
+```
+
+等价于 `ConnectionStrings__Migrations=<erp_owner 连接串> dotnet run --project tools/Mes.Migrate`；生产部署在发布新版本前运行同一命令。`bootstrap` 会自动处理：全新库把现有脚本记为已执行，已有库执行待执行的脚本。
+
 ## 初始化开发库
 
-新建的数据卷只有 schema 与角色，**没有表**（仓库还没有 EF 迁移），也没有可登录的账号（租户开通 BE-402 未完成）。`up` 或 `reset` 之后执行一次：
+新建的数据卷只有 schema 与角色，**没有表**，也没有可登录的账号（租户开通 BE-402 未完成）。`up` 或 `reset` 之后执行一次：
 
 ```bash
 ./deploy/dev.sh bootstrap                        # 默认手机号 13800138000
