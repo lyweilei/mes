@@ -81,6 +81,10 @@ public abstract class RecordService<TEntity>(IRecordStore<TEntity> store, Record
     protected virtual Task<Result> CheckReferencesAsync(RecordValues input, TEntity? existing, CancellationToken cancellationToken) =>
         Task.FromResult(Result.Ok());
 
+    /// <summary>自动编号取号时的分段上下文（如物料编码的分类段）；在取号前、事务之外调用，需要读库时自行开事务。缺省无上下文。</summary>
+    protected virtual Task<NumberingContext?> BuildNumberingContextAsync(RecordValues input, CancellationToken cancellationToken) =>
+        Task.FromResult<NumberingContext?>(null);
+
     /// <summary>事务内判定能否修改（如只有草稿可改）。</summary>
     protected virtual Task<Result> CheckEditableAsync(TEntity item, CancellationToken cancellationToken) => Task.FromResult(Result.Ok());
 
@@ -190,7 +194,8 @@ public abstract class RecordService<TEntity>(IRecordStore<TEntity> store, Record
                 return dryRun.Error;
             }
 
-            var resolved = await dependencies.Numbering.ResolveCodeAsync(ObjectCode, code, null, cancellationToken).ConfigureAwait(false);
+            var numberingContext = await BuildNumberingContextAsync(input, cancellationToken).ConfigureAwait(false);
+            var resolved = await dependencies.Numbering.ResolveCodeAsync(ObjectCode, code, numberingContext, cancellationToken).ConfigureAwait(false);
             if (resolved.IsFailure)
             {
                 return resolved.Error;

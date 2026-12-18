@@ -11,7 +11,7 @@ using FieldError = BuildingBlocks.Errors.FieldError;
 namespace BaseData.Application.Import;
 
 /// <summary>
-/// 物料导入（BE-304，F-K09）：引用列（物料分类、计量单位）文件里是编码或名称，解析成 ID 后复用 <see cref="MaterialService.CreateAsync"/>，
+/// 物料导入（BE-304，F-K09）：引用列（物料分类、计量单位）文件里是编码或名称，解析成 ID 后复用 <see cref="Platform.Kernel.Records.RecordService{TEntity}.CreateAsync"/>，
 /// 编码规则、字段权限、校验与操作日志同页面新建；整批导入用同一个事务。
 /// </summary>
 public sealed class MaterialImportHandler(
