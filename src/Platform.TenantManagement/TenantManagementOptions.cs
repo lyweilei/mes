@@ -22,4 +22,7 @@ public sealed class TenantManagementOptions
 
     /// <summary>到期扫描（提醒、自动停用、补做会话下线）的间隔；0 表示不启动后台扫描（只由运营手工操作与测试直接调用）。</summary>
     public TimeSpan LifecycleSweepInterval { get; set; } = TimeSpan.FromHours(1);
+
+    /// <summary>用量采集（BE-405，短信条数、附件存储）的间隔；0 表示不启动后台采集（只由运营接口与测试直接调用）。</summary>
+    public TimeSpan UsageCollectInterval { get; set; } = TimeSpan.FromHours(1);
 }

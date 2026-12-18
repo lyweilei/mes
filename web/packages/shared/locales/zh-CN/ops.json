@@ -115,6 +115,7 @@
   "ui.ops.nav.accounts": "账号管理",
   "ui.ops.nav.config_packages": "配置包",
   "ui.ops.nav.tenants": "租户管理",
+  "ui.ops.nav.usage": "用量统计",
   "ui.ops.shell.load_failed": "账号信息加载失败，部分功能暂不可用",
   "ui.ops.tenant.action.disable": "停用",
   "ui.ops.tenant.action.enable": "开启",
@@ -177,5 +178,17 @@
   "ui.ops.tenant.step.module": "初始化模块：{module}",
   "ui.ops.tenant.title": "租户管理",
   "ui.ops.tenant.user_limit.hint": "即时生效。调到已启用人数以下不影响现有用户，但降回上限以内之前不能新增或启用用户",
-  "ui.ops.tenant.user_limit.title": "调整用户数"
+  "ui.ops.tenant.user_limit.title": "调整用户数",
+  "ui.ops.usage.action.trend": "查看趋势",
+  "ui.ops.usage.chart.sms": "每日短信条数",
+  "ui.ops.usage.chart.storage": "附件存储量",
+  "ui.ops.usage.column.attachments": "附件个数",
+  "ui.ops.usage.column.date": "日期",
+  "ui.ops.usage.column.sms": "短信条数",
+  "ui.ops.usage.column.storage": "附件存储",
+  "ui.ops.usage.column.tenant": "企业名称",
+  "ui.ops.usage.hint": "按北京时间自然日采集；短信为所选月份合计，存储为该月最后一次采集值。只统计、不限制。",
+  "ui.ops.usage.sms_total": "区间内短信共 {count} 条",
+  "ui.ops.usage.title": "用量统计",
+  "ui.ops.usage.trend_title": "{name} 用量趋势"
 }

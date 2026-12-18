@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Platform.TenantManagement.ConfigPackages;
 using Platform.TenantManagement.Tenants;
+using Platform.TenantManagement.Usage;
 
 namespace Platform.TenantManagement;
 
@@ -26,6 +27,7 @@ internal static class TenantManagementModel
         modelBuilder.ApplyConfiguration(new ConfigPackageConfiguration());
         modelBuilder.ApplyConfiguration(new ConfigPackageVersionConfiguration());
         modelBuilder.ApplyConfiguration(new ConfigPackageApplicationConfiguration());
+        modelBuilder.ApplyConfiguration(new TenantUsageDailyConfiguration());
     }
 
     private sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
@@ -134,6 +136,22 @@ internal static class TenantManagementModel
             builder.HasIndex(application => new { application.TenantId, application.AppliedAt }).HasDatabaseName("ix_config_package_application_tenant_id_applied_at");
             builder.HasOne<ConfigPackage>().WithMany().HasForeignKey(application => application.PackageId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_config_package_application_package_id");
             builder.HasOne<Tenant>().WithMany().HasForeignKey(application => application.TenantId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_config_package_application_tenant_id");
+        }
+    }
+
+    private sealed class TenantUsageDailyConfiguration : IEntityTypeConfiguration<TenantUsageDaily>
+    {
+        public void Configure(EntityTypeBuilder<TenantUsageDaily> builder)
+        {
+            builder.ToTable("tenant_usage_daily", table =>
+            {
+                table.HasCheckConstraint("ck_tenant_usage_daily_sms_count", "sms_count >= 0");
+                table.HasCheckConstraint("ck_tenant_usage_daily_storage_bytes", "storage_bytes >= 0");
+                table.HasCheckConstraint("ck_tenant_usage_daily_attachment_count", "attachment_count >= 0");
+            });
+            builder.HasKey(usage => new { usage.TenantId, usage.UsageDate }).HasName("pk_tenant_usage_daily");
+            builder.Property(usage => usage.UsageDate).HasColumnType("date");
+            builder.HasOne<Tenant>().WithMany().HasForeignKey(usage => usage.TenantId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_tenant_usage_daily_tenant_id");
         }
     }
 }
