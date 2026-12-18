@@ -1250,6 +1250,13 @@ export interface IOpsTenantsClient {
     updateTenantFeatures(id: string, body?: UpdateTenantFeaturesRequest | null | undefined, signal?: AbortSignal): Promise<TenantDto>;
 
     /**
+     * 调整租户购买的启用用户数：即时生效；调到已启用人数以下不动现有用户，降回上限以内前不能新增或启用用户
+     * @param body (optional) 
+     * @return OK
+     */
+    updateTenantUserLimit(id: string, body?: UpdateTenantUserLimitRequest | null | undefined, signal?: AbortSignal): Promise<TenantDto>;
+
+    /**
      * 配置包列表；templates=true 只看已发布的行业模板
      * @param templates (optional) 
      * @return OK
@@ -2123,6 +2130,94 @@ export class OpsTenantsClient implements IOpsTenantsClient {
     }
 
     protected processUpdateTenantFeatures(response: Response): Promise<TenantDto> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as TenantDto;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("Bad Request", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u767b\u5f55\u6216\u4ee4\u724c\u5931\u6548\uff08auth.session.expired\uff09", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u6ca1\u6709\u6743\u9650\uff08perm.function.denied \u7b49\uff09", status, _responseText, _headers, result403);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            result404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("Not Found", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u5e76\u53d1\u51b2\u7a81\u6216\u91cd\u590d\u63d0\u4ea4\uff08common.concurrency.conflict / common.request.duplicated\uff09", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            result422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u4e1a\u52a1\u89c4\u5219\u4e0d\u5141\u8bb8\uff08\u89c1\u9519\u8bef\u7801\u8868\uff09", status, _responseText, _headers, result422);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            result500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("\u672a\u9884\u671f\u9519\u8bef\uff08common.server.error\uff09", status, _responseText, _headers, result500);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<TenantDto>(null as any);
+    }
+
+    /**
+     * 调整租户购买的启用用户数：即时生效；调到已启用人数以下不动现有用户，降回上限以内前不能新增或启用用户
+     * @param body (optional) 
+     * @return OK
+     */
+    updateTenantUserLimit(id: string, body?: UpdateTenantUserLimitRequest | null | undefined, signal?: AbortSignal): Promise<TenantDto> {
+        let url_ = this.baseUrl + "/ops-api/tenants/{id}/user-limit";
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "PUT",
+            signal,
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processUpdateTenantUserLimit(_response);
+        });
+    }
+
+    protected processUpdateTenantUserLimit(response: Response): Promise<TenantDto> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 200) {
@@ -19540,6 +19635,10 @@ export interface UpdateTenantFeaturesRequest {
 
 export interface UpdateTenantModulesRequest {
     modules: string[] | null;
+}
+
+export interface UpdateTenantUserLimitRequest {
+    userLimit: number | null;
 }
 
 export interface UploadConfigPackageRequest {

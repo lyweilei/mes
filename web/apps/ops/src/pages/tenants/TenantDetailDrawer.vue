@@ -6,6 +6,8 @@ import { useI18n } from 'vue-i18n'
 import { useApi } from '@/platform/context'
 import { errorText } from '@/platform/errors'
 
+import TenantModulesDialog from './TenantModulesDialog.vue'
+import TenantUserLimitDialog from './TenantUserLimitDialog.vue'
 import { formatDateTime, moduleLabel, stepModuleCode } from './tenant-display'
 
 const props = defineProps<{ tenantId: string | null }>()
@@ -19,6 +21,8 @@ const tenant = ref<TenantDto | null>(null)
 const loading = ref(false)
 const failed = ref<string | null>(null)
 const retrying = ref(false)
+const modulesOpen = ref(false)
+const userLimitOpen = ref(false)
 
 /** 请求序号：抽屉切换租户或关闭后，较早发出的响应不得覆盖当前内容 */
 let generation = 0
@@ -84,6 +88,12 @@ async function retry(): Promise<void> {
   }
 }
 
+/** 模块 / 用户数保存后：以返回的租户记录刷新抽屉，并通知列表刷新 */
+function onSaved(result: TenantDto): void {
+  tenant.value = result
+  emit('changed')
+}
+
 function stepLabel(key: string): string {
   const code = stepModuleCode(key)
   return code
@@ -131,9 +141,26 @@ function stepType(status: string): 'success' | 'danger' | 'primary' | 'info' {
           </el-descriptions-item>
           <el-descriptions-item :label="t('ui.ops.tenant.column.user_limit')">
             {{ tenant.userLimit }}
+            <el-button
+              class="tenant-detail__set-user-limit"
+              link
+              type="primary"
+              @click="userLimitOpen = true"
+            >
+              {{ t('ui.ops.tenant.action.set_user_limit') }}
+            </el-button>
           </el-descriptions-item>
           <el-descriptions-item :label="t('ui.ops.tenant.column.modules')">
             {{ tenant.modules.map((m) => moduleLabel(m, t, te)).join('、') }}
+            <el-button
+              class="tenant-detail__set-modules"
+              link
+              type="primary"
+              :disabled="tenant.provisionStatus !== 'succeeded'"
+              @click="modulesOpen = true"
+            >
+              {{ t('ui.ops.tenant.action.set_modules') }}
+            </el-button>
           </el-descriptions-item>
           <el-descriptions-item :label="t('ui.ops.tenant.field.config_package')">
             {{ tenant.configPackageCode ?? '-' }}
@@ -189,6 +216,8 @@ function stepType(status: string): 'success' | 'danger' | 'primary' | 'info' {
         </el-button>
       </template>
     </div>
+    <TenantModulesDialog v-model="modulesOpen" :tenant="tenant" @saved="onSaved" />
+    <TenantUserLimitDialog v-model="userLimitOpen" :tenant="tenant" @saved="onSaved" />
   </el-drawer>
 </template>
 

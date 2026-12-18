@@ -95,6 +95,13 @@ public static class TenantEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        group.MapPut("/tenants/{id:guid}/user-limit", UpdateUserLimitAsync)
+            .WithName("UpdateTenantUserLimit")
+            .WithSummary("调整租户购买的启用用户数：即时生效；调到已启用人数以下不动现有用户，降回上限以内前不能新增或启用用户")
+            .Produces<TenantDto>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         group.MapConfigPackages();
 
         return group;
@@ -110,6 +117,18 @@ public static class TenantEndpoints
         return request is null
             ? new AppError(CommonErrors.RequestInvalid).ToHttpResult()
             : (await subscriptions.UpdateModulesAsync(actorId, id, request, cancellationToken).ConfigureAwait(false)).ToHttpResult();
+    }
+
+    private static async Task<IResult> UpdateUserLimitAsync(Guid id, UpdateTenantUserLimitRequest? request, HttpContext httpContext, TenantSubscriptionService subscriptions, CancellationToken cancellationToken)
+    {
+        if (ActorIdOf(httpContext) is not { } actorId)
+        {
+            return new AppError(AuthErrors.SessionExpired).ToHttpResult();
+        }
+
+        return request is null
+            ? new AppError(CommonErrors.RequestInvalid).ToHttpResult()
+            : (await subscriptions.UpdateUserLimitAsync(actorId, id, request, cancellationToken).ConfigureAwait(false)).ToHttpResult();
     }
 
     private static async Task<IResult> UpdateFeaturesAsync(Guid id, UpdateTenantFeaturesRequest? request, HttpContext httpContext, TenantSubscriptionService subscriptions, CancellationToken cancellationToken)

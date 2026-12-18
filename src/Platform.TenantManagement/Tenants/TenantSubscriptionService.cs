@@ -107,6 +107,43 @@ internal sealed partial class TenantSubscriptionService(SystemDbContext db, Tena
         return await tenants.GetAsync(tenantId, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>调整购买的启用用户数：即时生效（额度每次现读），不影响现有用户；超出范围按 <c>userLimit</c> 字段报错。</summary>
+    public async Task<Result<TenantDto>> UpdateUserLimitAsync(Guid actorId, Guid tenantId, UpdateTenantUserLimitRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.UserLimit is not { } limit)
+        {
+            return AppError.Validation(FieldError.Validation("userLimit", "validation.required"));
+        }
+
+        if (limit < 1)
+        {
+            return AppError.Validation(FieldError.Validation("userLimit", "validation.min", new Dictionary<string, object?>(StringComparer.Ordinal) { ["min"] = 1 }));
+        }
+
+        if (limit > TenantService.MaxUserLimit)
+        {
+            return AppError.Validation(FieldError.Validation("userLimit", "validation.max", new Dictionary<string, object?>(StringComparer.Ordinal) { ["max"] = TenantService.MaxUserLimit }));
+        }
+
+        var previous = await db.Set<Tenant>().AsNoTracking().Where(item => item.Id == tenantId).Select(item => (int?)item.UserLimit).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        if (previous is null)
+        {
+            return AppError.NotFound();
+        }
+
+        var now = timeProvider.GetUtcNow();
+        await db.Set<Tenant>().Where(item => item.Id == tenantId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.UserLimit, limit).SetProperty(item => item.UpdatedAt, now), cancellationToken)
+            .ConfigureAwait(false);
+
+        await audit.WriteAsync(
+            actorId,
+            new OperatorAuditEntry(OperatorAuditActions.TenantUserLimitUpdate, TenantService.TargetType, tenantId.ToString(), $"from={previous}; to={limit}"),
+            cancellationToken).ConfigureAwait(false);
+        return await tenants.GetAsync(tenantId, cancellationToken).ConfigureAwait(false);
+    }
+
     [GeneratedRegex("^[a-z][a-z0-9_.]*$", RegexOptions.CultureInvariant)]
     private static partial Regex FeatureKeyPattern();
 }

@@ -121,6 +121,8 @@
   "ui.ops.tenant.action.extend": "延期",
   "ui.ops.tenant.action.provision": "开通租户",
   "ui.ops.tenant.action.retry_provision": "重试开通",
+  "ui.ops.tenant.action.set_modules": "设置模块",
+  "ui.ops.tenant.action.set_user_limit": "调整",
   "ui.ops.tenant.column.admin_phone": "管理员手机号",
   "ui.ops.tenant.column.kind": "类型",
   "ui.ops.tenant.column.modules": "开通模块",
@@ -158,6 +160,8 @@
   "ui.ops.tenant.kind.trial": "试用",
   "ui.ops.tenant.module.basedata": "基础资料",
   "ui.ops.tenant.module.kernel": "系统设置",
+  "ui.ops.tenant.modules.hint": "整体替换、即时生效；必选模块不可取消，去掉的模块数据保留，重新开通后可继续使用",
+  "ui.ops.tenant.modules.title": "设置开通模块",
   "ui.ops.tenant.phase.disabled": "已停用",
   "ui.ops.tenant.phase.expired": "已过期",
   "ui.ops.tenant.phase.grace": "宽限期",
@@ -171,5 +175,7 @@
   "ui.ops.tenant.step.config_package": "导入配置包",
   "ui.ops.tenant.step.line": "{step}：{status}",
   "ui.ops.tenant.step.module": "初始化模块：{module}",
-  "ui.ops.tenant.title": "租户管理"
+  "ui.ops.tenant.title": "租户管理",
+  "ui.ops.tenant.user_limit.hint": "即时生效。调到已启用人数以下不影响现有用户，但降回上限以内之前不能新增或启用用户",
+  "ui.ops.tenant.user_limit.title": "调整用户数"
 }

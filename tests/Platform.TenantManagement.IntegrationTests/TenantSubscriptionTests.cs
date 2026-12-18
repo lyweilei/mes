@@ -189,4 +189,52 @@ public sealed class TenantSubscriptionTests(TenantHostFixture fixture)
         (await tenantClient.PutAsJsonAsync($"/ops-api/tenants/{tenant.Id}/features", new UpdateTenantFeaturesRequest(["x"]), _json, CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await anonymous.PutAsJsonAsync($"/ops-api/tenants/{tenant.Id}/modules", new UpdateTenantModulesRequest([]), _json, CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
+
+    [Fact]
+    public async Task UpdateUserLimit_ChangesLimit_AndLimitTakesEffectImmediately()
+    {
+        var tenant = await CreateTenantAsync();
+        using var ops = fixture.CreateOperatorClient();
+
+        var response = await ops.PutAsJsonAsync($"/ops-api/tenants/{tenant.Id}/user-limit", new UpdateTenantUserLimitRequest(25), _json, CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await response.Content.ReadFromJsonAsync<TenantDto>(_json, CancellationToken))!.UserLimit.ShouldBe(25);
+        var stored = await fixture.WithSystemAsync(db => db.Set<Tenant>().AsNoTracking().Where(item => item.Id == tenant.Id).Select(item => item.UserLimit).SingleAsync(CancellationToken));
+        stored.ShouldBe(25);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(100_001)]
+    public async Task UpdateUserLimit_OutOfRange_Returns400(int limit)
+    {
+        var tenant = await CreateTenantAsync();
+        using var ops = fixture.CreateOperatorClient();
+
+        var response = await ops.PutAsJsonAsync($"/ops-api/tenants/{tenant.Id}/user-limit", new UpdateTenantUserLimitRequest(limit), _json, CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task UpdateUserLimit_MissingValue_Returns400_AndUnknownTenant_Returns404()
+    {
+        var tenant = await CreateTenantAsync();
+        using var ops = fixture.CreateOperatorClient();
+
+        (await ops.PutAsJsonAsync($"/ops-api/tenants/{tenant.Id}/user-limit", new UpdateTenantUserLimitRequest(null), _json, CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await ops.PutAsJsonAsync($"/ops-api/tenants/{Guid.CreateVersion7()}/user-limit", new UpdateTenantUserLimitRequest(5), _json, CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task UpdateUserLimit_RequiresOperator()
+    {
+        var tenant = await CreateTenantAsync();
+        using var tenantClient = fixture.CreateTenantClient(tenant.Id, await AdminUserIdAsync(tenant.Id));
+        using var anonymous = fixture.CreateAnonymousClient();
+
+        (await tenantClient.PutAsJsonAsync($"/ops-api/tenants/{tenant.Id}/user-limit", new UpdateTenantUserLimitRequest(5), _json, CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await anonymous.PutAsJsonAsync($"/ops-api/tenants/{tenant.Id}/user-limit", new UpdateTenantUserLimitRequest(5), _json, CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
 }
