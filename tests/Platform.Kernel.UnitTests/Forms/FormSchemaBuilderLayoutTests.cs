@@ -141,6 +141,29 @@ public class FormSchemaBuilderLayoutTests
     }
 
     [Fact]
+    public void Build_WithLayout_LayoutDefaultWinsOverBuiltInDefault_AndBuiltInFillsTheRest()
+    {
+        var fieldSet = _fieldSet with
+        {
+            Fields =
+            [
+                .. _fieldSet.Fields.Select(field => field.Key switch
+                {
+                    "name" => field with { DefaultValue = JsonSerializer.SerializeToElement("内置名") },
+                    "spec" => field with { DefaultValue = JsonSerializer.SerializeToElement("内置规格") },
+                    _ => field,
+                }),
+            ],
+        };
+        var layout = Layout(Group("a", "甲", null, At("name"), At("spec", defaultValue: JsonSerializer.SerializeToElement("布局规格"))));
+
+        var fields = FormSchemaBuilder.Build(fieldSet, FormMode.Create, layout).Fields;
+
+        fields.Single(field => field.Key == "name").DefaultValue!.Value.GetString().ShouldBe("内置名");
+        fields.Single(field => field.Key == "spec").DefaultValue!.Value.GetString().ShouldBe("布局规格");
+    }
+
+    [Fact]
     public void Build_WithEmptyGroupTitle_FallsBackToDefaultTitleKey()
     {
         var schema = FormSchemaBuilder.Build(_fieldSet, FormMode.Create, Layout(Group("basic", "", null, At("name"))));

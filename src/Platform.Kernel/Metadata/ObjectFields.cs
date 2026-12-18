@@ -63,6 +63,9 @@ public sealed record ObjectField
     /// <summary>当前用户只能查看、不能修改本字段（字段权限，F-K07）；由 <c>FieldAccessExtensions.Apply</c> 设置，不来自元数据。</summary>
     public bool ReadOnlyByPermission { get; init; }
 
+    /// <summary>新建表单的内置默认值（仅预置字段，来自 <c>SystemFieldDefinition.DefaultValue</c>）；表单布局里的默认值优先。</summary>
+    public System.Text.Json.JsonElement? DefaultValue { get; init; }
+
     /// <summary>可在列表筛选。</summary>
     public bool Filterable { get; init; }
 

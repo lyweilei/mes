@@ -122,6 +122,9 @@ public sealed record SystemFieldDefinition(string Key, Schemas.FieldType Type)
     /// <summary>创建后不可修改（如物料编码）：编辑表单中只读，保存时值与库中不同返回 <c>perm.field.readonly</c>（ADR 0014）。</summary>
     public bool Immutable { get; init; }
 
+    /// <summary>新建表单的内置默认值，类型同字段值（如状态默认「启用」）；租户设计的表单布局里同一字段的默认值优先。只影响表单下发，服务端不因此补值。</summary>
+    public System.Text.Json.JsonElement? DefaultValue { get; init; }
+
     /// <summary>可在列表筛选。</summary>
     public bool Filterable { get; init; }
 

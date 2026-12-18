@@ -28,6 +28,30 @@ public class FormSchemaBuilderTests
             Custom("is_key_part", FieldType.Switch, required: true),
         ]);
 
+    [Fact]
+    public void Build_BuiltInFieldDefault_OnlyInCreateMode_AndPassesSchemaChecker()
+    {
+        var statusOptions = new[] { new FieldOption { Value = "active", Label = "启用" }, new FieldOption { Value = "disabled", Label = "停用" } };
+        var fieldSet = new ObjectFieldSet(
+            "basedata.unit",
+            "r-1",
+            [
+                new ObjectField { Key = "name", Source = FieldSource.System, Type = FieldType.Text, LabelKey = "field.basedata.unit.name" },
+                new ObjectField
+                {
+                    Key = "status", Source = FieldSource.System, Type = FieldType.Select, LabelKey = "field.basedata.unit.status", Options = statusOptions,
+                    DefaultValue = System.Text.Json.JsonSerializer.SerializeToElement("active"),
+                },
+            ]);
+
+        var create = FormSchemaBuilder.Build(fieldSet, FormMode.Create);
+
+        SchemaChecker.CheckFormSchema(create).ShouldBeEmpty();
+        create.Fields.Single(field => field.Key == "status").DefaultValue!.Value.GetString().ShouldBe("active");
+        create.Fields.Single(field => field.Key == "name").DefaultValue.ShouldBeNull();
+        FormSchemaBuilder.Build(fieldSet, FormMode.Edit).Fields.ShouldAllBe(field => field.DefaultValue == null);
+    }
+
     [Theory]
     [InlineData(FormMode.Create)]
     [InlineData(FormMode.Edit)]

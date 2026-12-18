@@ -1,3 +1,4 @@
+using System.Text.Json;
 using BaseData.Api.Boms;
 using BaseData.Api.DefectItems;
 using BaseData.Api.Departments;
@@ -234,6 +235,7 @@ public sealed class BaseDataModule : IAppModule
                 },
                 new SystemFieldDefinition(MaterialFields.Status, FieldType.Select)
                 {
+                    DefaultValue = JsonSerializer.SerializeToElement(MaterialStatuses.Draft),
                     Filterable = true,
                     Options = [.. MaterialStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.material_status.{value}" })],
                 },
@@ -259,6 +261,7 @@ public sealed class BaseDataModule : IAppModule
                 },
                 new SystemFieldDefinition(DefectItemFields.Status, FieldType.Select)
                 {
+                    DefaultValue = JsonSerializer.SerializeToElement(DefectItemStatuses.Active),
                     Filterable = true,
                     Options = [.. DefectItemStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.defect_item_status.{value}" })],
                 },
@@ -296,6 +299,7 @@ public sealed class BaseDataModule : IAppModule
                 },
                 new SystemFieldDefinition(UnitFields.Status, FieldType.Select)
                 {
+                    DefaultValue = JsonSerializer.SerializeToElement(UnitStatuses.Active),
                     Filterable = true,
                     Options = [.. UnitStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.unit_status.{value}" })],
                 },
@@ -331,6 +335,7 @@ public sealed class BaseDataModule : IAppModule
                 },
                 new SystemFieldDefinition(DepartmentFields.Status, FieldType.Select)
                 {
+                    DefaultValue = JsonSerializer.SerializeToElement(DepartmentStatuses.Active),
                     Filterable = true,
                     Options = [.. DepartmentStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.department_status.{value}" })],
                 },
@@ -368,6 +373,7 @@ public sealed class BaseDataModule : IAppModule
                 },
                 new SystemFieldDefinition(UserFields.Status, FieldType.Select)
                 {
+                    DefaultValue = JsonSerializer.SerializeToElement(UserStatuses.Active),
                     Filterable = true,
                     Options = [.. UserStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.user_status.{value}" })],
                 },
@@ -428,6 +434,7 @@ public sealed class BaseDataModule : IAppModule
                 },
                 new SystemFieldDefinition(EquipmentTypeFields.Status, FieldType.Select)
                 {
+                    DefaultValue = JsonSerializer.SerializeToElement(EquipmentTypeStatuses.Active),
                     Filterable = true,
                     Options = [.. EquipmentTypeStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.equipment_type_status.{value}" })],
                 },
@@ -472,6 +479,7 @@ public sealed class BaseDataModule : IAppModule
                 },
                 new SystemFieldDefinition(EquipmentFields.Status, FieldType.Select)
                 {
+                    DefaultValue = JsonSerializer.SerializeToElement(EquipmentStatuses.InUse),
                     Filterable = true,
                     Options = [.. EquipmentStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.equipment_status.{value}" })],
                 },
@@ -503,6 +511,7 @@ public sealed class BaseDataModule : IAppModule
                 },
                 new SystemFieldDefinition(ProcessFields.Status, FieldType.Select)
                 {
+                    DefaultValue = JsonSerializer.SerializeToElement(ProcessStatuses.Active),
                     Filterable = true,
                     Options = [.. ProcessStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.process_status.{value}" })],
                 },

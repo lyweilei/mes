@@ -240,7 +240,7 @@ public static class FormSchemaBuilder
             Readonly = isReadonly ? true : null,
             Hidden = placement?.Hidden == true ? true : null,
             Span = span > 1 ? span : null,
-            DefaultValue = mode == FormMode.Create && field.Type != FieldType.Formula && !field.ReadOnlyByPermission ? placement?.DefaultValue : null,
+            DefaultValue = mode == FormMode.Create && field.Type != FieldType.Formula && !field.ReadOnlyByPermission ? placement?.DefaultValue ?? field.DefaultValue : null,
         };
     }
 }
