@@ -40,6 +40,7 @@ internal sealed class S3ObjectStorage(IOptions<StorageOptions> options, TimeProv
             BucketName = options.Value.Bucket,
             Key = key,
             Verb = HttpVerb.PUT,
+            Protocol = PublicProtocol(),
             Expires = expires.UtcDateTime,
             ContentType = contentType,
         });
@@ -52,6 +53,7 @@ internal sealed class S3ObjectStorage(IOptions<StorageOptions> options, TimeProv
             BucketName = options.Value.Bucket,
             Key = key,
             Verb = HttpVerb.GET,
+            Protocol = PublicProtocol(),
             Expires = (timeProvider.GetUtcNow() + lifetime).UtcDateTime,
             ResponseHeaderOverrides = new ResponseHeaderOverrides
             {
@@ -117,6 +119,12 @@ internal sealed class S3ObjectStorage(IOptions<StorageOptions> options, TimeProv
         var fallback = new string([.. fileName.Select(character => character is >= ' ' and < '\u007f' and not '"' and not '\\' and not '%' ? character : '_')]);
         return $"{(inline ? "inline" : "attachment")}; filename=\"{fallback}\"; filename*=UTF-8''{Uri.EscapeDataString(fileName)}";
     }
+
+    /// <summary>预签名地址的协议跟随浏览器访问地址：SDK 默认总是 https，对 http 的 MinIO（本地开发、内网）会让浏览器连不上。</summary>
+    private Protocol PublicProtocol() =>
+        Uri.TryCreate(options.Value.PublicEndpoint ?? options.Value.Endpoint, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttp
+            ? Protocol.HTTP
+            : Protocol.HTTPS;
 
     private static AmazonS3Client Create(StorageOptions storage, string? endpoint)
     {

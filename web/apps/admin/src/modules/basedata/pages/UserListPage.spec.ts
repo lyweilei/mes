@@ -117,6 +117,16 @@ describe('UserListPage', () => {
     expect(buttons(t('ui.basedata.user.action.change_phone'))).toHaveLength(3)
   })
 
+  it('换绑：打开前重读最新资料，带最新版本与当前手机号', async () => {
+    const ctx = setup()
+    await mountPage(ctx)
+    buttons(t('ui.basedata.user.action.change_phone'))[1]?.click()
+    await settle()
+
+    expect(ctx.api.basedata.getUser).toHaveBeenCalledWith('u1')
+    expect(document.body.textContent).toContain('13900139000')
+  })
+
   it('停用：确认后重读最新资料，只改状态并带最新版本提交', async () => {
     vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never)
     const ctx = setup()

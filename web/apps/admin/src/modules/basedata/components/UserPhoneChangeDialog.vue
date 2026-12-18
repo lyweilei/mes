@@ -115,7 +115,12 @@ function reset(user: PhoneChangeTarget | null): void {
 /** 把后端的字段错误（路径 newPhone / code / version）放到对应输入框下，其余错误弹提示 */
 function showError(error: unknown): void {
   if (isProblemDetails(error) && error.errors && error.errors.length > 0) {
-    errorList.value = error.errors as FieldError[]
+    const fields = error.errors as FieldError[]
+    errorList.value = fields
+    // 版本号等没有输入框的字段错误不能悄悄丢掉：同时弹提示
+    if (fields.some((item) => item.field !== 'newPhone' && item.field !== 'code')) {
+      notifyError(error, t)
+    }
     return
   }
   const known = new Map([

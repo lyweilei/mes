@@ -46,13 +46,19 @@ async function refresh(): Promise<void> {
   await Promise.all([list.value?.reload(), loadQuota()])
 }
 
-function openChangePhone(user: RecordData): void {
-  phoneUser.value = {
-    id: user.id,
-    phone: String(user.values.phone ?? ''),
-    version: user.version ?? null,
+/** 列表行不带版本号：打开前重新读取最新资料，换绑才能带回 version（与启用 / 停用一致） */
+async function openChangePhone(user: RecordData): Promise<void> {
+  try {
+    const current = await api.basedata.getUser(user.id)
+    phoneUser.value = {
+      id: current.id,
+      phone: String(current.values.phone ?? ''),
+      version: current.version ?? null,
+    }
+    phoneDialogOpen.value = true
+  } catch (error) {
+    notifyError(error, t)
   }
-  phoneDialogOpen.value = true
 }
 
 /** 启用 / 停用见 user-toggle.ts；结束后重新加载列表与已用数 */
