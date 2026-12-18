@@ -102,6 +102,12 @@ describe('UserListPage', () => {
     expect(document.body.textContent).toContain(t('ui.basedata.user.quota_full'))
   })
 
+  it('工具栏有导入入口（用户导入，需新增权限）', async () => {
+    await mountPage(setup())
+
+    expect(buttons(t('ui.kernel.import.wizard.entry'))).toHaveLength(1)
+  })
+
   it('用户不能删除；租户管理员没有启用 / 停用按钮', async () => {
     await mountPage(setup())
 

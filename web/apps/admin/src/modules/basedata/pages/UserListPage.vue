@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n'
 
 import { useApi } from '@/platform/api/api-clients'
 import { notifyError } from '@/platform/api/errors'
+import ImportButton from '@/platform/import-wizard/ImportButton.vue'
 import RecordListPage from '@/platform/record-page/RecordListPage.vue'
 
 import UserPhoneChangeDialog, {
@@ -63,6 +64,11 @@ void loadQuota()
 <template>
   <RecordListPage ref="list" :config="userPage" :create-disabled="quotaFull" @saved="loadQuota">
     <template #toolbar>
+      <ImportButton
+        v-permission="'basedata.user.create'"
+        :object-code="userPage.objectCode"
+        @imported="refresh"
+      />
       <el-tag v-if="quota" class="user-list__quota" :type="quotaFull ? 'danger' : 'info'">
         {{ quotaText }}
       </el-tag>
