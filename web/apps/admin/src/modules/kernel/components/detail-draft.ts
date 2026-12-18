@@ -16,6 +16,7 @@ import type { FieldError } from '@mes/shared'
 import type { DefaultValue } from './form-draft'
 
 export const MIN_COLUMN_WIDTH = 1
+const DECIMAL_PATTERN = /^-?\d+(\.\d+)?$/
 /** 列宽输入的上限提示（后端只要求 ≥ 1，这里防止误输入过大值） */
 export const MAX_COLUMN_WIDTH_HINT = 2000
 export const MAX_DETAILS = 10
@@ -44,6 +45,14 @@ export interface DetailDeclared {
 export interface DetailDraft {
   key: string
   columns: DetailColumnDraft[]
+  /**
+   * 已保存、但当前声明里没有的列（被当前用户的字段权限过滤，或列已不存在）：设计页不显示，
+   * 保存时原样带回，避免别的用户的设置被悄悄删掉（渲染时对不存在的列本就忽略，ADR 0058 #2）
+   */
+  preserved?: Readonly<Record<string, unknown>>[]
+  // 用宽松类型：`FormLayoutDetailColumn` 含递归的 JsonElement，放进 ref 会触发 TS2589
+  /** 整张子表在当前声明里没有（同上原因）：设计页不显示，原样带回 */
+  undeclared?: boolean
 }
 
 export const detailColumn = (key: string): DetailColumnDraft => ({
@@ -67,19 +76,23 @@ export function declaredFromSchema(
 }
 
 /**
- * 把已保存的设计与声明合并：每个声明的子表都有草稿；已设计的列在前（保持顺序，已不存在的忽略），
- * 之后新增的列按声明顺序追加（与渲染规则一致，ADR 0058 #2）；声明里没有的子表设计不保留。
+ * 把已保存的设计与声明合并：每个声明的子表都有草稿；已设计的列在前（保持顺序），
+ * 之后新增的列按声明顺序追加（与渲染规则一致，ADR 0058 #2）；
+ * 声明里没有的列与子表不显示，但保留并在保存时带回（ADR 0089 #6）。
  */
 export function mergeDetails(
   saved: readonly FormLayoutDetail[] | null | undefined,
   declared: readonly DetailDeclared[],
 ): DetailDraft[] {
   const savedByKey = new Map((saved ?? []).map((detail) => [detail.key, detail]))
-  return declared.map((detail) => {
+  const merged = declared.map((detail) => {
     const known = new Set(detail.columnKeys)
     const placed = new Map<string, DetailColumnDraft>()
+    const preserved: Record<string, unknown>[] = []
     for (const column of savedByKey.get(detail.key)?.columns ?? []) {
-      if (known.has(column.key) && !placed.has(column.key)) {
+      if (!known.has(column.key)) {
+        preserved.push({ ...column })
+      } else if (!placed.has(column.key)) {
         placed.set(column.key, {
           key: column.key,
           hidden: column.hidden ?? false,
@@ -94,21 +107,45 @@ export function mergeDetails(
         placed.set(key, detailColumn(key))
       }
     }
-    return { key: detail.key, columns: [...placed.values()] }
+    return {
+      key: detail.key,
+      columns: [...placed.values()],
+      ...(preserved.length > 0 ? { preserved } : {}),
+    }
   })
+  const declaredKeys = new Set(declared.map((detail) => detail.key))
+  const undeclared = (saved ?? [])
+    .filter((detail) => !declaredKeys.has(detail.key))
+    .map((detail) => ({
+      key: detail.key,
+      undeclared: true,
+      columns: detail.columns.map((column) => ({
+        key: column.key,
+        hidden: column.hidden ?? false,
+        readonly: column.readonly ?? false,
+        width: column.width ?? null,
+        defaultValue: (column.defaultValue ?? null) as DefaultValue | null,
+      })),
+    }))
+  return [...merged, ...undeclared]
 }
 
 /** 只提交有意义的列属性：false / null 省略 */
 export function detailsToRequest(details: readonly DetailDraft[]): FormLayoutDetail[] {
   return details.map((detail) => ({
     key: detail.key,
-    columns: detail.columns.map((column): FormLayoutDetailColumn => ({
-      key: column.key,
-      ...(column.hidden ? { hidden: true } : {}),
-      ...(column.readonly ? { readonly: true } : {}),
-      ...(column.width !== null ? { width: column.width } : {}),
-      ...(column.defaultValue !== null ? { defaultValue: column.defaultValue as JsonElement } : {}),
-    })),
+    columns: [
+      ...detail.columns.map((column): FormLayoutDetailColumn => ({
+        key: column.key,
+        ...(column.hidden ? { hidden: true } : {}),
+        ...(column.readonly ? { readonly: true } : {}),
+        ...(column.width !== null ? { width: column.width } : {}),
+        ...(column.defaultValue !== null
+          ? { defaultValue: column.defaultValue as JsonElement }
+          : {}),
+      })),
+      ...((detail.preserved ?? []) as unknown as FormLayoutDetailColumn[]),
+    ],
   }))
 }
 
@@ -154,8 +191,23 @@ export function validateDetails(
       if (column.width !== null && column.width < MIN_COLUMN_WIDTH) {
         errors.push(error(`${columnPath}.width`, 'validation.min', { min: MIN_COLUMN_WIDTH }))
       }
-      if (column.hidden && byKey.get(column.key)?.required && column.defaultValue === null) {
+      const field = byKey.get(column.key)
+      // 隐藏、或只读（子表列的只读在新建时同样生效）的必填列，新增行没有默认值就填不了、保存必败
+      if (
+        field?.required &&
+        field.type !== 'formula' &&
+        (column.hidden || column.readonly) &&
+        column.defaultValue === null
+      ) {
         errors.push(error(`${columnPath}.defaultValue`, 'validation.required'))
+      }
+      // 默认值按列类型自检：后端暂不校验子表默认值（ADR 0058 #3），小数必须是数值串
+      if (
+        field?.type === 'decimal' &&
+        typeof column.defaultValue === 'string' &&
+        !DECIMAL_PATTERN.test(column.defaultValue.trim())
+      ) {
+        errors.push(error(`${columnPath}.defaultValue`, 'validation.pattern'))
       }
     })
   })

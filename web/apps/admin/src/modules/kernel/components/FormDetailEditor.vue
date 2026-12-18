@@ -54,7 +54,7 @@ function labelOf(detailKey: string, key: string): string {
 </script>
 
 <template>
-  <div v-if="details.length > 0" class="form-detail">
+  <div v-if="details.some((detail) => !detail.undeclared)" class="form-detail">
     <div class="form-detail__heading">{{ t('ui.kernel.form_design.details') }}</div>
     <el-alert
       v-if="errors.get('details')"
@@ -62,100 +62,106 @@ function labelOf(detailKey: string, key: string): string {
       :closable="false"
       :title="errors.get('details')"
     />
-    <el-card v-for="(detail, di) in details" :key="detail.key" shadow="never">
-      <template #header>{{ titleOf(detail) }}</template>
-      <el-alert
-        v-if="errors.get(`details[${di}].columns`)"
-        type="error"
-        :closable="false"
-        :title="errors.get(`details[${di}].columns`)"
-        class="form-detail__alert"
-      />
-      <el-table :data="detail.columns" row-key="key" size="small">
-        <el-table-column :label="t('ui.kernel.form_design.column.field')" min-width="170">
-          <template #default="{ row }">
-            {{ labelOf(detail.key, row.key) }}
-            <el-tag
-              v-if="fieldOf(detail.key, row.key)?.required"
-              size="small"
-              type="danger"
-              class="form-detail__tag"
-            >
-              {{ t('ui.kernel.field_manage.column.required') }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column :label="t('ui.kernel.field_manage.column.type')" width="100">
-          <template #default="{ row }">
-            {{ typeLabel(detail.key, row.key) }}
-          </template>
-        </el-table-column>
-        <el-table-column :label="t('ui.kernel.form_design.column.hidden')" width="70">
-          <template #default="{ row }">
-            <el-checkbox v-model="row.hidden" :disabled="disabled" />
-          </template>
-        </el-table-column>
-        <el-table-column :label="t('ui.kernel.form_design.column.readonly')" width="90">
-          <template #default="{ row }">
-            <el-checkbox v-model="row.readonly" :disabled="disabled" />
-          </template>
-        </el-table-column>
-        <el-table-column :label="t('ui.kernel.form_design.column.width')" width="130">
-          <template #default="{ row, $index }">
-            <el-form-item
-              :error="errors.get(`details[${di}].columns[${$index}].width`)"
-              class="form-detail__cell"
-            >
-              <el-input-number
-                v-model="row.width"
-                :min="1"
-                :max="MAX_COLUMN_WIDTH_HINT"
-                :controls="false"
-                :value-on-clear="null"
-                :disabled="disabled"
-              />
-            </el-form-item>
-          </template>
-        </el-table-column>
-        <el-table-column
-          :label="t('ui.kernel.form_design.column.row_default_value')"
-          min-width="200"
-        >
-          <template #default="{ row, $index }">
-            <el-form-item
-              :error="errors.get(`details[${di}].columns[${$index}].defaultValue`)"
-              class="form-detail__cell"
-            >
-              <DefaultValueInput
-                v-if="fieldOf(detail.key, row.key)"
-                v-model="row.defaultValue"
-                :field="fieldOf(detail.key, row.key)!"
-                :disabled="disabled"
-              />
-            </el-form-item>
-          </template>
-        </el-table-column>
-        <el-table-column
-          v-if="!disabled"
-          :label="t('common.label.actions')"
-          width="130"
-          fixed="right"
-        >
-          <template #default="{ $index }">
-            <el-button link :disabled="$index === 0" @click="moveDetailColumn(detail, $index, -1)">
-              {{ t('ui.kernel.form_design.move_up') }}
-            </el-button>
-            <el-button
-              link
-              :disabled="$index === detail.columns.length - 1"
-              @click="moveDetailColumn(detail, $index, 1)"
-            >
-              {{ t('ui.kernel.form_design.move_down') }}
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-    </el-card>
+    <template v-for="(detail, di) in details" :key="detail.key">
+      <el-card v-if="!detail.undeclared" shadow="never">
+        <template #header>{{ titleOf(detail) }}</template>
+        <el-alert
+          v-if="errors.get(`details[${di}].columns`)"
+          type="error"
+          :closable="false"
+          :title="errors.get(`details[${di}].columns`)"
+          class="form-detail__alert"
+        />
+        <el-table :data="detail.columns" row-key="key" size="small">
+          <el-table-column :label="t('ui.kernel.form_design.column.field')" min-width="170">
+            <template #default="{ row }">
+              {{ labelOf(detail.key, row.key) }}
+              <el-tag
+                v-if="fieldOf(detail.key, row.key)?.required"
+                size="small"
+                type="danger"
+                class="form-detail__tag"
+              >
+                {{ t('ui.kernel.field_manage.column.required') }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('ui.kernel.field_manage.column.type')" width="100">
+            <template #default="{ row }">
+              {{ typeLabel(detail.key, row.key) }}
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('ui.kernel.form_design.column.hidden')" width="70">
+            <template #default="{ row }">
+              <el-checkbox v-model="row.hidden" :disabled="disabled" />
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('ui.kernel.form_design.column.readonly')" width="90">
+            <template #default="{ row }">
+              <el-checkbox v-model="row.readonly" :disabled="disabled" />
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('ui.kernel.form_design.column.width')" width="130">
+            <template #default="{ row, $index }">
+              <el-form-item
+                :error="errors.get(`details[${di}].columns[${$index}].width`)"
+                class="form-detail__cell"
+              >
+                <el-input-number
+                  v-model="row.width"
+                  :min="1"
+                  :max="MAX_COLUMN_WIDTH_HINT"
+                  :controls="false"
+                  :value-on-clear="null"
+                  :disabled="disabled"
+                />
+              </el-form-item>
+            </template>
+          </el-table-column>
+          <el-table-column
+            :label="t('ui.kernel.form_design.column.row_default_value')"
+            min-width="200"
+          >
+            <template #default="{ row, $index }">
+              <el-form-item
+                :error="errors.get(`details[${di}].columns[${$index}].defaultValue`)"
+                class="form-detail__cell"
+              >
+                <DefaultValueInput
+                  v-if="fieldOf(detail.key, row.key)"
+                  v-model="row.defaultValue"
+                  :field="fieldOf(detail.key, row.key)!"
+                  :disabled="disabled"
+                />
+              </el-form-item>
+            </template>
+          </el-table-column>
+          <el-table-column
+            v-if="!disabled"
+            :label="t('common.label.actions')"
+            width="130"
+            fixed="right"
+          >
+            <template #default="{ $index }">
+              <el-button
+                link
+                :disabled="$index === 0"
+                @click="moveDetailColumn(detail, $index, -1)"
+              >
+                {{ t('ui.kernel.form_design.move_up') }}
+              </el-button>
+              <el-button
+                link
+                :disabled="$index === detail.columns.length - 1"
+                @click="moveDetailColumn(detail, $index, 1)"
+              >
+                {{ t('ui.kernel.form_design.move_down') }}
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </el-card>
+    </template>
   </div>
 </template>
 

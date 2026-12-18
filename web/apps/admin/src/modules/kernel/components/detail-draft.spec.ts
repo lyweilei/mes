@@ -34,7 +34,7 @@ describe('detail-draft', () => {
     expect(lines!.columns[0]).toMatchObject({ hidden: false, readonly: false, width: null })
   })
 
-  it('已设计的列在前，新增的列追加，已不存在的列与子表忽略', () => {
+  it('已设计的列在前，新增的列追加；声明里没有的列与子表不显示但保留带回', () => {
     const saved: FormLayoutDetail[] = [
       {
         key: 'lines',
@@ -48,7 +48,11 @@ describe('detail-draft', () => {
       { key: 'removed', columns: [{ key: 'qty' }] },
     ]
     const merged = mergeDetails(saved, declared)
-    expect(merged).toHaveLength(1)
+    expect(merged.filter((detail) => !detail.undeclared)).toHaveLength(1)
+    expect(merged[0]!.preserved).toEqual([{ key: 'gone' }])
+    expect(merged[1]).toMatchObject({ key: 'removed', undeclared: true })
+    expect(detailsToRequest(merged)[0]!.columns.at(-1)).toEqual({ key: 'gone' })
+    expect(detailsToRequest(merged)[1]).toEqual({ key: 'removed', columns: [{ key: 'qty' }] })
     expect(merged[0]!.columns.map((column) => column.key)).toEqual(['qty', 'materialId', 'remark'])
     expect(merged[0]!.columns[0]).toMatchObject({ width: 120, readonly: true })
     expect(merged[0]!.columns[1]).toMatchObject({ hidden: true, defaultValue: 'a' })
@@ -83,6 +87,20 @@ describe('detail-draft', () => {
     expect(paths()).toEqual(['details[0].columns[0].defaultValue', 'details[0].columns[1].width'])
     lines!.columns[0]!.defaultValue = 'x'
     lines!.columns[1]!.width = 80
+    expect(paths()).toEqual([])
+  })
+
+  it('必填列只读也要有默认值；小数默认值须是数值串', () => {
+    const [lines] = mergeDetails(undefined, declared)
+    lines!.columns[0]!.readonly = true
+    lines!.columns[1]!.defaultValue = 'abc'
+    const paths = (): string[] => validateDetails([lines!], fieldMap).map((error) => error.field)
+    expect(paths()).toEqual([
+      'details[0].columns[0].defaultValue',
+      'details[0].columns[1].defaultValue',
+    ])
+    lines!.columns[0]!.readonly = false
+    lines!.columns[1]!.defaultValue = '1.5'
     expect(paths()).toEqual([])
   })
 
