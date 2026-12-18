@@ -39,8 +39,8 @@ Windows 上没有 bash 时，可直接执行等价命令：`docker compose -f de
 
 | 角色 | 默认密码 | 用途 | 权限 |
 | --- | --- | --- | --- |
-| `erp_owner` | `erp_owner_dev` | 执行迁移、表属主 | 拥有 `platform` / `kernel` / `basedata` schema；不被应用使用 |
-| `erp_app` | `erp_app_dev` | 应用日常连接 | 租户 schema（`kernel`、`basedata`）的增删改查；**非表属主、受 RLS 约束**；无权访问 `platform` |
+| `erp_owner` | `erp_owner_dev` | 执行迁移、表属主 | 拥有 `platform` / `kernel` / `basedata` / `sample` schema；不被应用使用 |
+| `erp_app` | `erp_app_dev` | 应用日常连接 | 租户 schema（`kernel`、`basedata`、`sample`）的增删改查；**非表属主、受 RLS 约束**；无权访问 `platform` |
 | `erp_platform` | `erp_platform_dev` | `SystemDbContext`（登录链路、租户开通、跨租户统计） | 全部 schema 的增删改查；`BYPASSRLS` |
 | `erp_readonly` | `erp_readonly_dev` | 运维排查 | 只读；受 RLS 约束 |
 

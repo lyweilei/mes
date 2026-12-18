@@ -31,6 +31,13 @@
     <Project Path="src/Modules/BaseData/BaseData.Domain/BaseData.Domain.csproj" />
     <Project Path="src/Modules/BaseData/BaseData.Infrastructure/BaseData.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Sample/">
+    <Project Path="src/Modules/Sample/Sample.Api/Sample.Api.csproj" />
+    <Project Path="src/Modules/Sample/Sample.Application/Sample.Application.csproj" />
+    <Project Path="src/Modules/Sample/Sample.Contracts/Sample.Contracts.csproj" />
+    <Project Path="src/Modules/Sample/Sample.Domain/Sample.Domain.csproj" />
+    <Project Path="src/Modules/Sample/Sample.Infrastructure/Sample.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Architecture.Tests/Architecture.Tests.csproj" />
     <Project Path="tests/BaseData.IntegrationTests/BaseData.IntegrationTests.csproj" />
@@ -61,6 +68,8 @@
     <Project Path="tests/Platform.Kernel.Web.UnitTests/Platform.Kernel.Web.UnitTests.csproj" />
     <Project Path="tests/Platform.Observability.UnitTests/Platform.Observability.UnitTests.csproj" />
     <Project Path="tests/Platform.Testing/Platform.Testing.csproj" />
+    <Project Path="tests/Sample.IntegrationTests/Sample.IntegrationTests.csproj" />
+    <Project Path="tests/Sample.UnitTests/Sample.UnitTests.csproj" />
     <Project Path="tests/TenantIsolation.Tests/TenantIsolation.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">

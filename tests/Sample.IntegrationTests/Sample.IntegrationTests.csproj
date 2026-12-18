@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 样例模块（BE-408）在真实宿主 + PostgreSQL（Testcontainers）上的行为：增删改查、编号、状态机、权限 -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Platform.Host\Platform.Host.csproj" />
+    <ProjectReference Include="..\Platform.Testing\Platform.Testing.csproj" />
+  </ItemGroup>
+</Project>
