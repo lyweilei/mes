@@ -98,6 +98,35 @@ public abstract class RecordService<TEntity>(IRecordStore<TEntity> store, Record
     /// <summary>把保存时仓储抛出的对象特有异常（外键冲突等）翻译成业务错误；不认识返回 <see langword="null"/>，异常继续抛出。</summary>
     protected virtual AppError? TranslateSaveFailure(Exception exception) => null;
 
+    /// <summary>表单 Schema（校验提交用）；有子表的对象改用 <c>ObjectFormSchema</c> 带上子表。</summary>
+    protected virtual async Task<FormSchema> BuildSchemaAsync(ObjectFieldSet fields, FormMode mode, CancellationToken cancellationToken) =>
+        FormSchemaBuilder.Build(fields, mode, await dependencies.FormLayouts.ResolveAsync(ObjectCode, cancellationToken).ConfigureAwait(false));
+
+    /// <summary>读出并检查提交的子表（行自定义字段、引用、附件）；返回的草稿传给 <see cref="CheckDetailsAsync"/> 与 <see cref="ApplyDetails"/>。新增时 <paramref name="existing"/> 为空。缺省无子表。</summary>
+    protected virtual Task<Result<object?>> ReadDetailsAsync(IReadOnlyDictionary<string, JsonElement> values, TEntity? existing, CancellationToken cancellationToken) =>
+        Task.FromResult(Result.Ok<object?>(NoDetails));
+
+    /// <summary>没有子表时 <see cref="ReadDetailsAsync"/> 的返回值（<c>Result</c> 的值不能为 null）。</summary>
+    protected static readonly object NoDetails = new();
+
+    /// <summary>新增是否需要在事务内检查子表（<see cref="CheckDetailsAsync"/>）。</summary>
+    protected virtual bool ChecksDetails => false;
+
+    /// <summary>事务内的子表业务校验（目标存在、不重复、新选须启用等）。</summary>
+    protected virtual Task<Result> CheckDetailsAsync(object? details, TEntity? existing, CancellationToken cancellationToken) => Task.FromResult(Result.Ok());
+
+    /// <summary>把子表草稿应用到聚合与仓储：新增时在 <c>Add</c> 之后调用，修改时在 <see cref="UpdateEntity"/> 之后调用。</summary>
+    protected virtual void ApplyDetails(TEntity item, object? details, bool isNew)
+    {
+    }
+
+    /// <summary>修改校验用的原子表行值（<see cref="FormSubmission.Validate"/> 的 <c>previousDetails</c>）。</summary>
+    protected virtual Task<IReadOnlyDictionary<string, IReadOnlyList<KeyValuePair<Guid, IReadOnlyDictionary<string, JsonElement>>>>?> PreviousDetailsAsync(TEntity item, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<KeyValuePair<Guid, IReadOnlyDictionary<string, JsonElement>>>>?>(null);
+
+    /// <summary>输出子表的行值与显示名；在事务内调用。</summary>
+    protected virtual Task WriteDetailsAsync(TEntity item, RecordDetailOutput output, CancellationToken cancellationToken) => Task.CompletedTask;
+
     protected RecordServiceDependencies Dependencies => dependencies;
 
     protected IRecordStore<TEntity> Store => store;
@@ -146,8 +175,7 @@ public abstract class RecordService<TEntity>(IRecordStore<TEntity> store, Record
             return mode.Error;
         }
 
-        var layout = await dependencies.FormLayouts.ResolveAsync(ObjectCode, cancellationToken).ConfigureAwait(false);
-        var validated = FormSubmission.Validate(FormSchemaBuilder.Build(fields, FormMode.Create, layout), request.Values);
+        var validated = FormSubmission.Validate(await BuildSchemaAsync(fields, FormMode.Create, cancellationToken).ConfigureAwait(false), request.Values);
         if (validated.IsFailure)
         {
             var error = validated.Error;
@@ -173,9 +201,21 @@ public abstract class RecordService<TEntity>(IRecordStore<TEntity> store, Record
             return checkedExt.Error;
         }
 
-        if (ChecksReferences)
+        var details = await ReadDetailsAsync(request.Values, null, cancellationToken).ConfigureAwait(false);
+        if (details.IsFailure)
         {
-            var referenced = await store.ExecuteInTransactionAsync(token => CheckReferencesAsync(input, default, token), cancellationToken).ConfigureAwait(false);
+            return details.Error;
+        }
+
+        if (ChecksReferences || ChecksDetails)
+        {
+            var referenced = await store.ExecuteInTransactionAsync(
+                async token =>
+                {
+                    var references = ChecksReferences ? await CheckReferencesAsync(input, default, token).ConfigureAwait(false) : Result.Ok();
+                    return references.IsFailure ? references : await CheckDetailsAsync(details.Value, null, token).ConfigureAwait(false);
+                },
+                cancellationToken).ConfigureAwait(false);
             if (referenced.IsFailure)
             {
                 return referenced.Error;
@@ -223,6 +263,7 @@ public abstract class RecordService<TEntity>(IRecordStore<TEntity> store, Record
                     }
 
                     store.Add(item);
+                    ApplyDetails(item, details.Value, true);
                     await store.SaveChangesAsync(token).ConfigureAwait(false);
                     return false;
                 },
@@ -256,7 +297,7 @@ public abstract class RecordService<TEntity>(IRecordStore<TEntity> store, Record
         }
 
         var fields = await GetFieldsAsync(cancellationToken).ConfigureAwait(false);
-        var schema = FormSchemaBuilder.Build(fields, FormMode.Edit, await dependencies.FormLayouts.ResolveAsync(ObjectCode, cancellationToken).ConfigureAwait(false));
+        var schema = await BuildSchemaAsync(fields, FormMode.Edit, cancellationToken).ConfigureAwait(false);
         var input = new RecordValues(request.Values, InputFields);
         if (input.Problem is not null)
         {
@@ -286,7 +327,7 @@ public abstract class RecordService<TEntity>(IRecordStore<TEntity> store, Record
 
                     // 编码在编辑表单中只读：值与库中相同视为未修改、放行，不同则拒绝（契约 §6.2）；未提交的字段按原值校验
                     var current = await ToRecordAsync(item, fields, token).ConfigureAwait(false);
-                    var validated = FormSubmission.Validate(schema, request.Values, current.Values);
+                    var validated = FormSubmission.Validate(schema, request.Values, current.Values, await PreviousDetailsAsync(item, token).ConfigureAwait(false));
                     if (validated.IsFailure)
                     {
                         return validated.Error;
@@ -307,10 +348,22 @@ public abstract class RecordService<TEntity>(IRecordStore<TEntity> store, Record
                         return checkedExt.Error;
                     }
 
+                    var details = await ReadDetailsAsync(request.Values, item, token).ConfigureAwait(false);
+                    if (details.IsFailure)
+                    {
+                        return details.Error;
+                    }
+
                     var referenced = await CheckReferencesAsync(input, item, token).ConfigureAwait(false);
                     if (referenced.IsFailure)
                     {
                         return referenced.Error;
+                    }
+
+                    var detailsChecked = await CheckDetailsAsync(details.Value, item, token).ConfigureAwait(false);
+                    if (detailsChecked.IsFailure)
+                    {
+                        return detailsChecked.Error;
                     }
 
                     var updated = UpdateEntity(item, input, ext.Value, dependencies.Time.GetUtcNow(), dependencies.TenantContext.UserId!.Value); // RequireUser 已确认
@@ -319,6 +372,7 @@ public abstract class RecordService<TEntity>(IRecordStore<TEntity> store, Record
                         return updated.Error;
                     }
 
+                    ApplyDetails(item, details.Value, false);
                     store.ExpectVersion(item, version);
                     await store.SaveChangesAsync(token).ConfigureAwait(false);
                     return await ToRecordAsync(item, fields, token).ConfigureAwait(false);
@@ -377,11 +431,14 @@ public abstract class RecordService<TEntity>(IRecordStore<TEntity> store, Record
     }
 
     /// <summary>字段清单，已按当前用户的字段权限处理（F-K07）：隐藏的字段不返回、不接受；只读的字段不能改。</summary>
-    protected async Task<ObjectFieldSet> GetFieldsAsync(CancellationToken cancellationToken)
+    protected Task<ObjectFieldSet> GetFieldsAsync(CancellationToken cancellationToken) => GetFieldsAsync(ObjectCode, cancellationToken);
+
+    /// <summary>另一个业务对象（如子表行对象）的字段清单，同样按字段权限处理。</summary>
+    protected async Task<ObjectFieldSet> GetFieldsAsync(string objectCode, CancellationToken cancellationToken)
     {
-        var fields = await dependencies.FieldProvider.GetAsync(ObjectCode, cancellationToken).ConfigureAwait(false)
-            ?? throw new InvalidOperationException($"业务对象 {ObjectCode} 未登记到元数据内核。");
-        return fields.Apply(await dependencies.FieldAccess.GetAsync(ObjectCode, cancellationToken).ConfigureAwait(false));
+        var fields = await dependencies.FieldProvider.GetAsync(objectCode, cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidOperationException($"业务对象 {objectCode} 未登记到元数据内核。");
+        return fields.Apply(await dependencies.FieldAccess.GetAsync(objectCode, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>实体转记录数据；在事务内调用。</summary>
@@ -403,12 +460,16 @@ public abstract class RecordService<TEntity>(IRecordStore<TEntity> store, Record
         var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         WriteValues(item, new RecordValueWriter(values, [.. fields.Fields.Select(field => field.Key)]));
         values[ExtensionValues.ValuesKey] = JsonSerializer.SerializeToElement(ExtensionValues.Visible(ext, fields));
+        var detailOutput = new RecordDetailOutput(values);
+        await WriteDetailsAsync(item, detailOutput, cancellationToken).ConfigureAwait(false);
         return new RecordData
         {
             Id = Accessors.Id(item),
             Version = Accessors.Version(item),
             Values = values,
             Display = display.Count == 0 ? null : display,
+            DetailDisplay = detailOutput.Display.Count == 0 ? null : detailOutput.Display,
+            DetailAttrs = detailOutput.Attrs.Count == 0 ? null : detailOutput.Attrs,
         };
     }
 
