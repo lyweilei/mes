@@ -27,5 +27,11 @@
   "state.sample.voucher.cancelled": "已取消",
   "state.sample.voucher.completed": "已完成",
   "state.sample.voucher.draft": "草稿",
-  "state.sample.voucher.submitted": "已提交"
+  "state.sample.voucher.submitted": "已提交",
+  "ui.sample.voucher.action_confirm": "确定对样例单据「{code}」执行「{action}」吗？",
+  "ui.sample.voucher.delete_confirm": "确定删除样例单据「{code}」吗？",
+  "ui.sample.voucher.dialog.create": "新增样例单据",
+  "ui.sample.voucher.dialog.edit": "编辑样例单据",
+  "ui.sample.voucher.schema_failed": "列表配置加载失败",
+  "ui.sample.voucher.title": "样例单据"
 }
