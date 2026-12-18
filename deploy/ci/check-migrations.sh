@@ -40,7 +40,8 @@ git -C "$repo" worktree add -q --detach "$work/base" "$base_commit"
 
 echo "== A. 基线版本建库 + 当前迁移执行器升级"
 reset_database
-dotnet run --project "$work/base/tools/Mes.DevBootstrap" -c Release >/dev/null
+# 在基线工作树里执行：DevBootstrap 从当前目录找仓库根并读取迁移脚本，不切目录会把本次新增的迁移也记为「已执行」
+(cd "$work/base" && dotnet run --project tools/Mes.DevBootstrap -c Release >/dev/null)
 dotnet run --project "$repo/tools/Mes.Migrate" -c Release --  --dir "$repo/deploy/postgres/migrations"
 snapshot > "$work/migrated.sql"
 
