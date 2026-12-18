@@ -42,6 +42,12 @@ export interface DetailDeclared {
   columnKeys: string[]
 }
 
+/** 未声明的已保存列及其在已保存设计里的位置（保存时放回原位） */
+export interface PreservedColumn {
+  at: number
+  column: Readonly<Record<string, unknown>>
+}
+
 export interface DetailDraft {
   key: string
   columns: DetailColumnDraft[]
@@ -49,7 +55,7 @@ export interface DetailDraft {
    * 已保存、但当前声明里没有的列（被当前用户的字段权限过滤，或列已不存在）：设计页不显示，
    * 保存时原样带回，避免别的用户的设置被悄悄删掉（渲染时对不存在的列本就忽略，ADR 0058 #2）
    */
-  preserved?: Readonly<Record<string, unknown>>[]
+  preserved?: PreservedColumn[]
   // 用宽松类型：`FormLayoutDetailColumn` 含递归的 JsonElement，放进 ref 会触发 TS2589
   /** 整张子表在当前声明里没有（同上原因）：设计页不显示，原样带回 */
   undeclared?: boolean
@@ -88,10 +94,11 @@ export function mergeDetails(
   const merged = declared.map((detail) => {
     const known = new Set(detail.columnKeys)
     const placed = new Map<string, DetailColumnDraft>()
-    const preserved: Record<string, unknown>[] = []
-    for (const column of savedByKey.get(detail.key)?.columns ?? []) {
+    const preserved: PreservedColumn[] = []
+    const savedColumns = savedByKey.get(detail.key)?.columns ?? []
+    savedColumns.forEach((column, at) => {
       if (!known.has(column.key)) {
-        preserved.push({ ...column })
+        preserved.push({ at, column: { ...column } })
       } else if (!placed.has(column.key)) {
         placed.set(column.key, {
           key: column.key,
@@ -101,7 +108,7 @@ export function mergeDetails(
           defaultValue: (column.defaultValue ?? null) as DefaultValue | null,
         })
       }
-    }
+    })
     for (const key of detail.columnKeys) {
       if (!placed.has(key)) {
         placed.set(key, detailColumn(key))
@@ -132,21 +139,25 @@ export function mergeDetails(
 
 /** 只提交有意义的列属性：false / null 省略 */
 export function detailsToRequest(details: readonly DetailDraft[]): FormLayoutDetail[] {
-  return details.map((detail) => ({
-    key: detail.key,
-    columns: [
-      ...detail.columns.map((column): FormLayoutDetailColumn => ({
-        key: column.key,
-        ...(column.hidden ? { hidden: true } : {}),
-        ...(column.readonly ? { readonly: true } : {}),
-        ...(column.width !== null ? { width: column.width } : {}),
-        ...(column.defaultValue !== null
-          ? { defaultValue: column.defaultValue as JsonElement }
-          : {}),
-      })),
-      ...((detail.preserved ?? []) as unknown as FormLayoutDetailColumn[]),
-    ],
-  }))
+  return details.map((detail) => {
+    const columns = detail.columns.map((column): FormLayoutDetailColumn => ({
+      key: column.key,
+      ...(column.hidden ? { hidden: true } : {}),
+      ...(column.readonly ? { readonly: true } : {}),
+      ...(column.width !== null ? { width: column.width } : {}),
+      ...(column.defaultValue !== null ? { defaultValue: column.defaultValue as JsonElement } : {}),
+    }))
+    // 未声明的列放回它们在已保存设计里的位置，别的用户看到的顺序不变
+    const preserved = [...(detail.preserved ?? [])].sort((a, b) => a.at - b.at)
+    for (const item of preserved) {
+      columns.splice(
+        Math.min(item.at, columns.length),
+        0,
+        item.column as unknown as FormLayoutDetailColumn,
+      )
+    }
+    return { key: detail.key, columns }
+  })
 }
 
 export function moveDetailColumn(detail: DetailDraft, index: number, delta: -1 | 1): void {
@@ -188,7 +199,9 @@ export function validateDetails(
     const byKey = new Map((columnFields.get(detail.key) ?? []).map((field) => [field.key, field]))
     detail.columns.forEach((column, position) => {
       const columnPath = `${path}.columns[${position}]`
-      if (column.width !== null && column.width < MIN_COLUMN_WIDTH) {
+      if (column.width !== null && !Number.isInteger(column.width)) {
+        errors.push(error(`${columnPath}.width`, 'validation.integer'))
+      } else if (column.width !== null && column.width < MIN_COLUMN_WIDTH) {
         errors.push(error(`${columnPath}.width`, 'validation.min', { min: MIN_COLUMN_WIDTH }))
       }
       const field = byKey.get(column.key)

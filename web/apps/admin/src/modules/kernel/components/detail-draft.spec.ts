@@ -49,9 +49,9 @@ describe('detail-draft', () => {
     ]
     const merged = mergeDetails(saved, declared)
     expect(merged.filter((detail) => !detail.undeclared)).toHaveLength(1)
-    expect(merged[0]!.preserved).toEqual([{ key: 'gone' }])
+    expect(merged[0]!.preserved).toEqual([{ at: 0, column: { key: 'gone' } }])
     expect(merged[1]).toMatchObject({ key: 'removed', undeclared: true })
-    expect(detailsToRequest(merged)[0]!.columns.at(-1)).toEqual({ key: 'gone' })
+    expect(detailsToRequest(merged)[0]!.columns[0]).toEqual({ key: 'gone' })
     expect(detailsToRequest(merged)[1]).toEqual({ key: 'removed', columns: [{ key: 'qty' }] })
     expect(merged[0]!.columns.map((column) => column.key)).toEqual(['qty', 'materialId', 'remark'])
     expect(merged[0]!.columns[0]).toMatchObject({ width: 120, readonly: true })
@@ -88,6 +88,25 @@ describe('detail-draft', () => {
     lines!.columns[0]!.defaultValue = 'x'
     lines!.columns[1]!.width = 80
     expect(paths()).toEqual([])
+  })
+
+  it('未声明的列保存时放回原位置', () => {
+    const merged = mergeDetails(
+      [{ key: 'lines', columns: [{ key: 'secret' }, { key: 'qty' }, { key: 'remark' }] }],
+      declared,
+    )
+    moveDetailColumn(merged[0]!, 0, 1)
+    const keys = detailsToRequest(merged)[0]!.columns.map((column) => column.key)
+    expect(keys[0]).toBe('secret')
+    expect(keys.sort()).toEqual(['materialId', 'qty', 'remark', 'secret'])
+  })
+
+  it('列宽必须是整数', () => {
+    const [lines] = mergeDetails(undefined, declared)
+    lines!.columns[2]!.width = 120.5
+    expect(validateDetails([lines!], fieldMap).map((error) => error.field)).toEqual([
+      'details[0].columns[2].width',
+    ])
   })
 
   it('必填列只读也要有默认值；小数默认值须是数值串', () => {
