@@ -12,6 +12,9 @@ internal sealed class UserRepository(BaseDataDbContext db, ITenantContext tenant
     public Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken) =>
         db.ExecuteInTransactionAsync(action, cancellationToken);
 
+    public Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, Func<T, bool> commitWhen, CancellationToken cancellationToken) =>
+        db.ExecuteInTransactionAsync(action, commitWhen, cancellationToken);
+
     public Task<AppUser?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         db.Users.SingleOrDefaultAsync(user => user.Id == id, cancellationToken);
 

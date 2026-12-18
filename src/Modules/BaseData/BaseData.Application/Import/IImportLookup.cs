@@ -20,4 +20,10 @@ public interface IImportLookup
 
     /// <summary>BOM 编码是否已存在。</summary>
     Task<bool> BomCodeExistsAsync(string code, CancellationToken cancellationToken);
+
+    /// <summary>部门：先按编码精确匹配，没有再按名称匹配。</summary>
+    Task<IReadOnlyList<Guid>> FindDepartmentsAsync(string text, CancellationToken cancellationToken);
+
+    /// <summary>用户账号是否已存在（租户内唯一）。</summary>
+    Task<bool> UserAccountExistsAsync(string account, CancellationToken cancellationToken);
 }

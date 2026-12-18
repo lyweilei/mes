@@ -176,6 +176,7 @@ public sealed class BaseDataModule : IAppModule
     [
         new(MaterialObject.Code) { ImportPermission = BaseDataPermissions.MaterialCreate },
         new(BomObject.Code) { ImportPermission = BaseDataPermissions.BomCreate, KeyField = BomFields.Code },
+        new(UserObject.Code) { ImportPermission = BaseDataPermissions.UserCreate },
     ];
 
     /// <summary>可打印的对象（FE-306）：物料（二维码标签）与工艺路线（路线卡，明细表为工序行）；打印随各自的查看权限。</summary>
@@ -722,6 +723,7 @@ public sealed class BaseDataModule : IAppModule
         services.AddPrintDataSource<RoutingPrintDataSource>();
         services.AddImportHandler<MaterialImportHandler>();
         services.AddImportHandler<BomImportHandler>();
+        services.AddImportHandler<UserImportHandler>();
         services.AddScoped<BomService>();
         services.AddScoped<RoutingService>();
         services.AddScoped<DefectItemService>();

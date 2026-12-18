@@ -80,6 +80,7 @@ internal static class ImportTemplateBuilder
             FieldType.MultiSelect => messages.Format("ui.kernel.import.hint.multi_select", ("options", options)),
             FieldType.Switch => messages.Format("ui.kernel.import.hint.switch"),
             FieldType.Reference => messages.Format("ui.kernel.import.hint.reference"),
+            FieldType.MultiReference => messages.Format("ui.kernel.import.hint.multi_reference"),
             _ => string.Empty,
         };
     }

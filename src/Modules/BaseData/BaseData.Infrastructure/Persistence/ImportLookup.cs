@@ -45,4 +45,18 @@ internal sealed class ImportLookup(BaseDataDbContext db) : IImportLookup
 
     public Task<bool> BomCodeExistsAsync(string code, CancellationToken cancellationToken) =>
         db.ExecuteInTransactionAsync(token => db.Boms.AnyAsync(bom => bom.Code == code, token), cancellationToken);
+
+    public Task<IReadOnlyList<Guid>> FindDepartmentsAsync(string text, CancellationToken cancellationToken) =>
+        db.ExecuteInTransactionAsync<IReadOnlyList<Guid>>(
+            async token =>
+            {
+                var byCode = await db.Departments.AsNoTracking().Where(department => department.Code == text).Select(department => department.Id).ToListAsync(token).ConfigureAwait(false);
+                return byCode.Count > 0
+                    ? byCode
+                    : await db.Departments.AsNoTracking().Where(department => department.Name == text).Select(department => department.Id).Take(2).ToListAsync(token).ConfigureAwait(false);
+            },
+            cancellationToken);
+
+    public Task<bool> UserAccountExistsAsync(string account, CancellationToken cancellationToken) =>
+        db.ExecuteInTransactionAsync(token => db.Users.AnyAsync(user => user.Account == account, token), cancellationToken);
 }

@@ -45,7 +45,7 @@
 - **范围**：只开放给**预置字段**。自定义字段暂不支持（`CustomSupported` 不含它；`FieldTypes` 只为 13 种类型保留库内取值 `multi_reference`）。预置字段在列表表里要有 `uuid[]` 列：列表查询用 `= ANY(列)`、`列 && @uuid[]`、`cardinality(列)`。
 - **后端**：`SchemaChecker`、`FormValueValidator`（`validation.reference_invalid`）、`FilterOperatorMatrix`、`ListQuerySqlBuilder`、`ListSchemaFactory`、`AppModuleCatalog`（预置字段须声明引用配置）、`RecordValues.References` + `RecordInputKind.MultiReference`；列表显示名 `display[字段]` 是与值一一对应的名称数组（解析不到的项显示 ID），导出按「、」连接。
 - **前端**：`@mes/shared` 的类型 / 矩阵 / 检查器 / 校验 / 筛选；表单新增 `SfMultiReferenceSelect`（远程搜索多选），只读时按标签显示；筛选输入按 `reference` 处理；字段类型显示名 `enum.kernel.field_type.multi_reference`。
-- **未做**：导入（`multiReference` 列暂按文本解析，会得到 `validation.reference_invalid`；用户导入需要时再补）；引用存在 / 启用性校验仍由各服务的 `CheckReferencesAsync` 负责（内核 `ReferenceExistence` 只处理自定义字段）；没有任何对象使用该类型，所以没有端到端的 PostgreSQL 用例，列表 SQL 由单元测试断言。
+- **未做**：导入已补（见 §7）；引用存在 / 启用性校验仍由各服务的 `CheckReferencesAsync` 负责（内核 `ReferenceExistence` 只处理自定义字段）；没有任何对象使用该类型，所以没有端到端的 PostgreSQL 用例，列表 SQL 由单元测试断言。
 
 用户迁移的 §3 第 2 项（页面扩展点）与 §5 的 2–4 步仍待办。
 
@@ -54,7 +54,7 @@
 §3 第 2 项选「通用记录页 + 页面级扩展」：`UserListPage` 包一层通用 `RecordListPage`，只补已用 / 购买条（满额禁用新增）、换绑手机号、启用 / 停用三处；通用页新增 `createDisabled` 属性、`toolbar` / `rowActions` 插槽与 `reload()`，`RecordSource.remove` 改为可选（缺省即不可删，用户只能停用）。
 
 - **数据**：`app_user` 的 `is_enabled` 改为 `status` 文本列（`active` / `disabled`），新增 `ext jsonb`（GIN 索引 `gx_app_user_ext`）与 `department_ids uuid[]`（GIN 索引 `gx_app_user_department_ids`）。关联表 `app_user_department` 及其外键取消，部门存在性由用例校验、部门删除由 `DepartmentUserDirectory.HasUsersAsync` 兜底（并发删除窗口不再由外键兜底，已知取舍）。
-- **后端**：`UserService` 派生 `RecordService<AppUser>`；`IUserRepository` 实现 `IRecordStore<AppUser>`；`UserRowScope`（`IListRowScope`）按部门范围 + 本人过滤；权限新增 `basedata.user.export`；接口改为 `POST /users/query`、`POST /users/export`，`GET/POST/PUT /users` 用记录体 `{ values, version }`，保留 `lookup` / `names` / `quota` / 换绑。用户导入暂不支持。
+- **后端**：`UserService` 派生 `RecordService<AppUser>`；`IUserRepository` 实现 `IRecordStore<AppUser>`；`UserRowScope`（`IListRowScope`）按部门范围 + 本人过滤；权限新增 `basedata.user.export`；接口改为 `POST /users/query`、`POST /users/export`，`GET/POST/PUT /users` 用记录体 `{ values, version }`，保留 `lookup` / `names` / `quota` / 换绑。用户导入：`UserImportHandler`（权限 `basedata.user.create`），`ImportCellParser` 把 `multiReference` 列与 `reference` 一样保留显示文本，处理器按编码优先、名称其次解析「所属部门」（多个值用 `、` `,` `;` 换行分隔，任一解析失败即整行 `validation.reference_invalid`）；试运行阶段即检查手机号占用与（手工编码时）账号重复；整批模式失败回滚时，平台层手机号登记不在批事务内，处理器逐个注销已登记的号码（尽力补偿）；名额与手机号并发冲突只在保存时才能确定。
 - **内核接缝**：`RecordService.BeforeSaveAsync(item, isNew)` 在事务内、`SaveChanges` 前执行，返回补偿委托；保存或提交失败时执行补偿。用户用它做名额校验与平台层账号登记 / 启停同步（失败则撤销账号登记）。
 - **前端**：`UserFormDialog` 删除；审批流、角色成员、审计日志的选人下拉改用 `queryUserOptions`（`platform/api/users.ts`，基于 `queryUsers`）。
 - **存量库迁移 SQL**（尚无迁移执行器，需手工执行）：

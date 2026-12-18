@@ -7,6 +7,9 @@ namespace BaseData.Application.Users;
 /// <summary>用户聚合的持久化（实现在 Infrastructure，EF Core）。读写都要包在 <c>ExecuteInTransactionAsync</c> 里。</summary>
 public interface IUserRepository : IRecordStore<AppUser>
 {
+    /// <summary><paramref name="commitWhen"/> 对结果为假（如失败的 <c>Result</c>）时回滚整个事务（整批导入用）。</summary>
+    Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, Func<T, bool> commitWhen, CancellationToken cancellationToken);
+
     /// <summary>本租户已启用的用户数（占用名额的用户）。</summary>
     Task<int> CountEnabledAsync(CancellationToken cancellationToken);
 

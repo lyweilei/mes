@@ -67,9 +67,9 @@ internal sealed class ImportCellParser(LocaleResources texts, TimeZoneInfo timeZ
             var text = index < cells.Count ? cells[index] : null;
             var type = field.EffectiveType;
 
-            if (type == FieldType.Reference)
+            if (type is FieldType.Reference or FieldType.MultiReference)
             {
-                // 引用字段文件里只有显示文本，由处理器解析成记录 ID
+                // 引用字段文件里只有显示文本（多引用是用分隔符连接的多个文本），由处理器解析成记录 ID
                 if (text is not null)
                 {
                     references[field.Key] = text;
