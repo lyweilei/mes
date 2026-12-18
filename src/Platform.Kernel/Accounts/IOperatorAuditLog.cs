@@ -42,6 +42,9 @@ public static class OperatorAuditActions
     /// <summary>调整租户的功能开关（BE-403）。</summary>
     public const string TenantFeaturesUpdate = "tenant.features_update";
 
+    /// <summary>调整租户购买的启用用户数。</summary>
+    public const string TenantUserLimitUpdate = "tenant.user_limit_update";
+
     /// <summary>把租户当前配置导出为配置包的一个版本（BE-406）。</summary>
     public const string ConfigPackageExport = "config_package.export";
 

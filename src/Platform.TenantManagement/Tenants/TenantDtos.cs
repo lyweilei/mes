@@ -122,3 +122,7 @@ public sealed record UpdateTenantModulesRequest(IReadOnlyList<string>? Modules);
 /// <summary>设置租户的功能开关（PRD F-O02）。整体替换。</summary>
 /// <param name="Features">开启的功能开关键：小写字母开头，由小写字母、数字、下划线、点组成，最长 64 位。</param>
 public sealed record UpdateTenantFeaturesRequest(IReadOnlyList<string>? Features);
+
+/// <summary>调整租户购买的启用用户数（PRD F-O02）。调到已启用人数以下不动现有用户，只是在降回上限以内前不能新增或启用用户。</summary>
+/// <param name="UserLimit">新的购买用户数，1 ~ 100000。</param>
+public sealed record UpdateTenantUserLimitRequest(int? UserLimit);

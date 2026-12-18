@@ -40,7 +40,7 @@ internal sealed partial class TenantService(
     public const string TargetType = "tenant";
     public const int DefaultPageSize = 20;
     public const int MaxPageSize = 100;
-    private const int MaxUserLimit = 100_000;
+    public const int MaxUserLimit = 100_000;
     private const string UniqueViolation = "23505";
 
     /// <summary>可开通的模块（来自已装配的业务模块），必选模块标出。</summary>
