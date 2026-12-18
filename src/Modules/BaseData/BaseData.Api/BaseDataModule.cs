@@ -577,6 +577,7 @@ public sealed class BaseDataModule : IAppModule
                 new SystemFieldDefinition(RoutingFields.Status, FieldType.Select)
                 {
                     ReadOnly = true,
+                    DefaultValue = JsonSerializer.SerializeToElement(RoutingStatuses.Draft),
                     Filterable = true,
                     Options = [.. RoutingStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.routing_status.{value}" })],
                 },
@@ -680,6 +681,7 @@ public sealed class BaseDataModule : IAppModule
                 new SystemFieldDefinition(BomFields.Status, FieldType.Select)
                 {
                     ReadOnly = true,
+                    DefaultValue = JsonSerializer.SerializeToElement(BomStatuses.Draft),
                     Filterable = true,
                     Options = [.. BomStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.bom_status.{value}" })],
                 },

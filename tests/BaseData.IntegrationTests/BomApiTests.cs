@@ -14,6 +14,33 @@ public class BomApiTests(BaseDataHostFixture fixture)
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task Create_EchoingTheFormDefaultStatus_Succeeds_ButAnyOtherStatusIsRejected()
+    {
+        using var client = NewClient();
+        var scene = await SceneAsync(client);
+        var form = await client.GetFromJsonAsync<JsonObject>("/api/kernel/form-schemas/basedata.bom?mode=create", CancellationToken);
+        form!["fields"]!.AsArray().Single(field => field!["key"]!.GetValue<string>() == "status")!["defaultValue"]!.GetValue<string>().ShouldBe("draft");
+
+        JsonObject Body(string status) => new()
+        {
+            ["values"] = new JsonObject
+            {
+                ["code"] = "BOM-" + Guid.CreateVersion7().ToString("N")[^12..],
+                ["parentMaterialId"] = scene.Parent,
+                ["status"] = status,
+                ["lines"] = new JsonArray(Line(scene.ChildA, "1")),
+            },
+        };
+
+        using var echoed = await client.PostAsJsonAsync(Boms, Body("draft"), CancellationToken);
+        echoed.StatusCode.ShouldBe(HttpStatusCode.Created, await echoed.Content.ReadAsStringAsync(CancellationToken));
+        (await echoed.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["values"]!["status"]!.GetValue<string>().ShouldBe("draft");
+
+        using var forged = await client.PostAsJsonAsync(Boms, Body("active"), CancellationToken);
+        forged.IsSuccessStatusCode.ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task Create_WithLines_ReturnsDraftWithRenumberedLinesAndDisplays()
     {
         using var client = NewClient();
