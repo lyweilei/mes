@@ -14,13 +14,10 @@ internal sealed class MaterialCategoryRepository(BaseDataDbContext db, ITenantCo
     public Task<MaterialCategory?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         db.MaterialCategories.SingleOrDefaultAsync(category => category.Id == id, cancellationToken);
 
-    public async Task<IReadOnlyList<MaterialCategory>> ListAsync(CancellationToken cancellationToken) =>
-        await db.MaterialCategories.AsNoTracking().OrderBy(category => category.Code).ToListAsync(cancellationToken).ConfigureAwait(false);
-
     public async Task<IReadOnlyDictionary<Guid, Guid?>> GetParentMapAsync(CancellationToken cancellationToken) =>
         await db.MaterialCategories.AsNoTracking()
-            .Select(category => new { category.Id, category.ParentCategoryId })
-            .ToDictionaryAsync(category => category.Id, category => category.ParentCategoryId, cancellationToken)
+            .Select(category => new { category.Id, category.ParentId })
+            .ToDictionaryAsync(category => category.Id, category => category.ParentId, cancellationToken)
             .ConfigureAwait(false);
 
     public async Task<(IReadOnlyList<MaterialCategory> Items, long Total)> LookupAsync(string? keyword, int page, int pageSize, CancellationToken cancellationToken)
@@ -40,7 +37,7 @@ internal sealed class MaterialCategoryRepository(BaseDataDbContext db, ITenantCo
         db.MaterialCategories.AnyAsync(category => category.Code == code, cancellationToken);
 
     public Task<bool> HasChildrenAsync(Guid id, CancellationToken cancellationToken) =>
-        db.MaterialCategories.AnyAsync(category => category.ParentCategoryId == id, cancellationToken);
+        db.MaterialCategories.AnyAsync(category => category.ParentId == id, cancellationToken);
 
     public async Task LockTreeAsync(CancellationToken cancellationToken)
     {
@@ -74,7 +71,9 @@ internal sealed class MaterialCategoryRepository(BaseDataDbContext db, ITenantCo
             ConstraintName: BaseDataDbContext.MaterialCategoryParentForeignKey,
         })
         {
-            throw new MaterialCategoryRelationViolatedException(exception);
+            throw exception.Entries.Any(entry => entry.State == EntityState.Deleted)
+                ? new MaterialCategoryChildrenAppearedException(exception)
+                : new MaterialCategoryRelationViolatedException(exception);
         }
     }
 }

@@ -125,7 +125,7 @@ public class MaterialCodeConcurrencyTests(BaseDataHostFixture fixture)
 
     private static async Task<Guid> CreateCategoryAsync(HttpClient client, string code)
     {
-        using var response = await client.PostAsJsonAsync(Categories, new { code, name = code }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Categories, new { values = new { code, name = code } }, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
         return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
     }

@@ -25,11 +25,8 @@ public class MaterialCategoryApiTests(BaseDataHostFixture fixture)
 
         var created = await CreateAsync(client, "C-01", "结构件", codeSegment: "JG");
 
-        created["parentId"].ShouldBeNull();
-        created["codeSegment"]!.GetValue<string>().ShouldBe("JG");
         var fetched = await client.GetFromJsonAsync<JsonObject>($"{Categories}/{created["id"]}", CancellationToken);
-        fetched!["code"]!.GetValue<string>().ShouldBe("C-01");
-        fetched["name"]!.GetValue<string>().ShouldBe("结构件");
+        JsonNode.DeepEquals(fetched!["values"], JsonNode.Parse("""{"code":"C-01","name":"结构件","parentId":null,"codeSegment":"JG","ext":{}}""")).ShouldBeTrue(fetched.ToJsonString());
         fetched["version"]!.GetValue<long>().ShouldBe(created["version"]!.GetValue<long>());
     }
 
@@ -38,7 +35,7 @@ public class MaterialCategoryApiTests(BaseDataHostFixture fixture)
     {
         using var client = fixture.CreateClient();
 
-        using var response = await client.PostAsJsonAsync(Categories, new { code = " ", name = (string?)null }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Categories, new { values = new { code = " ", name = (string?)null } }, CancellationToken);
 
         var problem = await ReadProblemAsync(response, HttpStatusCode.BadRequest, "common.validation.failed");
         FieldErrors(problem).ShouldBe(["code:validation.required", "name:validation.required"]);
@@ -49,7 +46,7 @@ public class MaterialCategoryApiTests(BaseDataHostFixture fixture)
     {
         using var client = fixture.CreateClient();
 
-        using var response = await client.PostAsJsonAsync(Categories, new { code = "C-1", name = "A", codeSegment = "含 空格" }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Categories, new { values = new { code = "C-1", name = "A", codeSegment = "含 空格" } }, CancellationToken);
 
         var problem = await ReadProblemAsync(response, HttpStatusCode.BadRequest, "common.validation.failed");
         FieldErrors(problem).ShouldBe(["codeSegment:validation.pattern"]);
@@ -62,7 +59,7 @@ public class MaterialCategoryApiTests(BaseDataHostFixture fixture)
         using var client = fixture.CreateClient(tenant);
         await CreateAsync(client, "C-DUP", "A");
 
-        using var duplicated = await client.PostAsJsonAsync(Categories, new { code = "C-DUP", name = "B" }, CancellationToken);
+        using var duplicated = await client.PostAsJsonAsync(Categories, new { values = new { code = "C-DUP", name = "B" } }, CancellationToken);
         await ReadProblemAsync(duplicated, HttpStatusCode.UnprocessableEntity, "common.code.duplicated");
 
         using var otherTenant = fixture.CreateClient();
@@ -74,14 +71,14 @@ public class MaterialCategoryApiTests(BaseDataHostFixture fixture)
     {
         using var client = fixture.CreateClient();
 
-        using var response = await client.PostAsJsonAsync(Categories, new { code = "C-1", name = "A", parentId = Guid.CreateVersion7() }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Categories, new { values = new { code = "C-1", name = "A", parentId = Guid.CreateVersion7() } }, CancellationToken);
 
         var problem = await ReadProblemAsync(response, HttpStatusCode.BadRequest, "common.validation.failed");
         FieldErrors(problem).ShouldBe(["parentId:validation.reference_invalid"]);
     }
 
     [Fact]
-    public async Task Tree_IsUnlimitedDepth_ListIsFlatAndOrderedByCode()
+    public async Task Tree_IsUnlimitedDepth_QueryReturnsFlatRows()
     {
         using var client = fixture.CreateClient();
         var parentId = (Guid?)null;
@@ -91,12 +88,14 @@ public class MaterialCategoryApiTests(BaseDataHostFixture fixture)
             parentId = node["id"]!.GetValue<Guid>();
         }
 
-        var list = await client.GetFromJsonAsync<JsonObject>(Categories, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Categories + "/query", new { pageSize = 100 }, CancellationToken);
+        response.EnsureSuccessStatusCode();
+        var list = (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!;
 
-        var items = list!["items"]!.AsArray();
+        var items = list["items"]!.AsArray().OrderBy(item => item!["values"]!["code"]!.GetValue<string>(), StringComparer.Ordinal).ToList();
         items.Count.ShouldBe(12);
-        items.Select(item => item!["code"]!.GetValue<string>()).ShouldBe(Enumerable.Range(1, 12).Select(level => $"L{level:00}"));
-        items[11]!["parentId"]!.GetValue<Guid>().ShouldBe(items[10]!["id"]!.GetValue<Guid>());
+        items.Select(item => item!["values"]!["code"]!.GetValue<string>()).ShouldBe(Enumerable.Range(1, 12).Select(level => $"L{level:00}"));
+        items[11]!["values"]!["parentId"]!.GetValue<Guid>().ShouldBe(items[10]!["id"]!.GetValue<Guid>());
     }
 
     [Fact]
@@ -106,18 +105,18 @@ public class MaterialCategoryApiTests(BaseDataHostFixture fixture)
         var root = await CreateAsync(client, "R", "根");
         var child = await CreateAsync(client, "K", "子");
 
-        using var codeChange = await client.PutAsJsonAsync($"{Categories}/{child["id"]}", new { code = "K2", name = "子", version = child["version"] }, CancellationToken);
+        using var codeChange = await client.PutAsJsonAsync($"{Categories}/{child["id"]}", new { values = new { code = "K2", name = "子" }, version = child["version"] }, CancellationToken);
         await ReadProblemAsync(codeChange, HttpStatusCode.UnprocessableEntity, "perm.field.readonly");
 
         using var ok = await client.PutAsJsonAsync(
             $"{Categories}/{child["id"]}",
-            new { code = "K", name = "子（改）", parentId = root["id"], codeSegment = "KK", version = child["version"] },
+            new { values = new { code = "K", name = "子（改）", parentId = root["id"], codeSegment = "KK" }, version = child["version"] },
             CancellationToken);
         ok.StatusCode.ShouldBe(HttpStatusCode.OK, await ok.Content.ReadAsStringAsync(CancellationToken));
         var updated = (await ok.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!;
-        updated["name"]!.GetValue<string>().ShouldBe("子（改）");
-        updated["parentId"]!.GetValue<Guid>().ShouldBe(root["id"]!.GetValue<Guid>());
-        updated["codeSegment"]!.GetValue<string>().ShouldBe("KK");
+        updated["values"]!["name"]!.GetValue<string>().ShouldBe("子（改）");
+        updated["values"]!["parentId"]!.GetValue<Guid>().ShouldBe(root["id"]!.GetValue<Guid>());
+        updated["values"]!["codeSegment"]!.GetValue<string>().ShouldBe("KK");
     }
 
     [Fact]
@@ -126,12 +125,12 @@ public class MaterialCategoryApiTests(BaseDataHostFixture fixture)
         using var client = fixture.CreateClient();
         var created = await CreateAsync(client, "V", "版本");
 
-        using var missing = await client.PutAsJsonAsync($"{Categories}/{created["id"]}", new { name = "x" }, CancellationToken);
+        using var missing = await client.PutAsJsonAsync($"{Categories}/{created["id"]}", new { values = new { name = "x" } }, CancellationToken);
         await ReadProblemAsync(missing, HttpStatusCode.BadRequest, "common.validation.failed");
 
-        using var first = await client.PutAsJsonAsync($"{Categories}/{created["id"]}", new { name = "x", version = created["version"] }, CancellationToken);
+        using var first = await client.PutAsJsonAsync($"{Categories}/{created["id"]}", new { values = new { name = "x" }, version = created["version"] }, CancellationToken);
         first.EnsureSuccessStatusCode();
-        using var stale = await client.PutAsJsonAsync($"{Categories}/{created["id"]}", new { name = "y", version = created["version"] }, CancellationToken);
+        using var stale = await client.PutAsJsonAsync($"{Categories}/{created["id"]}", new { values = new { name = "y" }, version = created["version"] }, CancellationToken);
         await ReadProblemAsync(stale, HttpStatusCode.Conflict, "common.concurrency.conflict");
     }
 
@@ -143,10 +142,10 @@ public class MaterialCategoryApiTests(BaseDataHostFixture fixture)
         var b = await CreateAsync(client, "B", "B", a["id"]!.GetValue<Guid>());
         var c = await CreateAsync(client, "C", "C", b["id"]!.GetValue<Guid>());
 
-        using var toSelf = await client.PutAsJsonAsync($"{Categories}/{a["id"]}", new { name = "A", parentId = a["id"], version = a["version"] }, CancellationToken);
+        using var toSelf = await client.PutAsJsonAsync($"{Categories}/{a["id"]}", new { values = new { name = "A", parentId = a["id"] }, version = a["version"] }, CancellationToken);
         await ReadProblemAsync(toSelf, HttpStatusCode.UnprocessableEntity, "basedata.material_category.circular_parent");
 
-        using var toDescendant = await client.PutAsJsonAsync($"{Categories}/{a["id"]}", new { name = "A", parentId = c["id"], version = a["version"] }, CancellationToken);
+        using var toDescendant = await client.PutAsJsonAsync($"{Categories}/{a["id"]}", new { values = new { name = "A", parentId = c["id"] }, version = a["version"] }, CancellationToken);
         await ReadProblemAsync(toDescendant, HttpStatusCode.UnprocessableEntity, "basedata.material_category.circular_parent");
     }
 
@@ -176,17 +175,17 @@ public class MaterialCategoryApiTests(BaseDataHostFixture fixture)
 
         var first = await CreateAsync(client, code: null, "甲");
         var second = await CreateAsync(client, code: "忽略我", "乙");
-        first["code"]!.GetValue<string>().ShouldBe("CAT001");
-        second["code"]!.GetValue<string>().ShouldBe("CAT002");
+        first["values"]!["code"]!.GetValue<string>().ShouldBe("CAT001");
+        second["values"]!["code"]!.GetValue<string>().ShouldBe("CAT002");
 
         // 输入有误不白占号
-        using var invalid = await client.PostAsJsonAsync(Categories, new { name = " " }, CancellationToken);
+        using var invalid = await client.PostAsJsonAsync(Categories, new { values = new { name = " " } }, CancellationToken);
         invalid.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 
         using var editable = await client.PutAsJsonAsync($"/api/kernel/numbering/objects/{CategoryRule}/rule", new { mode = "auto_editable", segments = _prefixSerial, version }, CancellationToken);
         editable.EnsureSuccessStatusCode();
-        (await CreateAsync(client, "HAND", "丙"))["code"]!.GetValue<string>().ShouldBe("HAND");
-        (await CreateAsync(client, code: null, "丁"))["code"]!.GetValue<string>().ShouldBe("CAT003");
+        (await CreateAsync(client, "HAND", "丙"))["values"]!["code"]!.GetValue<string>().ShouldBe("HAND");
+        (await CreateAsync(client, code: null, "丁"))["values"]!["code"]!.GetValue<string>().ShouldBe("CAT003");
     }
 
     [Fact]
@@ -209,7 +208,7 @@ public class MaterialCategoryApiTests(BaseDataHostFixture fixture)
         var created = await Task.WhenAll(Enumerable.Range(0, 15).Select(async index =>
         {
             using var client = fixture.CreateClient(tenant);
-            return (await CreateAsync(client, code: null, $"并发-{index}"))["code"]!.GetValue<string>();
+            return (await CreateAsync(client, code: null, $"并发-{index}"))["values"]!["code"]!.GetValue<string>();
         }));
 
         created.Distinct().Count().ShouldBe(15);
@@ -233,14 +232,14 @@ public class MaterialCategoryApiTests(BaseDataHostFixture fixture)
 
         using var viewer = fixture.CreateClient(tenant, user, enforcePermissions: true);
 
-        (await viewer.GetAsync(new Uri(Categories, UriKind.Relative), CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.OK);
-        using var create = await viewer.PostAsJsonAsync(Categories, new { code = "X", name = "越权" }, CancellationToken);
+        (await viewer.PostAsJsonAsync(Categories + "/query", new { }, CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        using var create = await viewer.PostAsJsonAsync(Categories, new { values = new { code = "X", name = "越权" } }, CancellationToken);
         await ReadProblemAsync(create, HttpStatusCode.Forbidden, "perm.function.denied");
     }
 
     private static async Task<JsonObject> CreateAsync(HttpClient client, string? code, string name, Guid? parentId = null, string? codeSegment = null)
     {
-        using var response = await client.PostAsJsonAsync(Categories, new { code, name, parentId, codeSegment }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Categories, new { values = new { code, name, parentId, codeSegment } }, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
         return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!;
     }

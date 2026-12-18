@@ -48,8 +48,8 @@ public class M1AcceptanceTests(BaseDataHostFixture fixture)
             rule.StatusCode.ShouldBe(HttpStatusCode.OK, await rule.Content.ReadAsStringAsync(CancellationToken));
         }
 
-        var bolt = await PostAsync(admin, "/api/basedata/material-categories", new { code = "BOLT", name = "螺栓" });
-        var plate = await PostAsync(admin, "/api/basedata/material-categories", new { code = "PLATE", name = "板材" });
+        var bolt = await PostAsync(admin, "/api/basedata/material-categories", new { values = new { code = "BOLT", name = "螺栓" } });
+        var plate = await PostAsync(admin, "/api/basedata/material-categories", new { values = new { code = "PLATE", name = "板材" } });
         var unit = await MaterialTestData.UnitAsync(admin, CancellationToken);
 
         // 附件：物料图纸（申请 → 直传 → 确认）

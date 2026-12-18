@@ -36,6 +36,7 @@ using BaseData.Domain.Boms;
 using BaseData.Domain.DefectItems;
 using BaseData.Domain.Equipments;
 using BaseData.Domain.EquipmentTypes;
+using BaseData.Domain.MaterialCategories;
 using BaseData.Domain.Units;
 using BaseData.Domain.Materials;
 using BaseData.Domain.Processes;
@@ -149,6 +150,7 @@ public sealed class BaseDataModule : IAppModule
         new(MaterialObject.Code, BaseDataPermissions.MaterialView, BaseDataPermissions.MaterialUpdate),
         new(DefectItemObject.Code, BaseDataPermissions.DefectItemView, BaseDataPermissions.DefectItemUpdate),
         new(UnitObject.Code, BaseDataPermissions.UnitView, BaseDataPermissions.UnitUpdate),
+        new(MaterialCategoryObject.Code, BaseDataPermissions.MaterialCategoryView, BaseDataPermissions.MaterialCategoryUpdate),
         new(EquipmentTypeObject.Code, BaseDataPermissions.EquipmentTypeView, BaseDataPermissions.EquipmentTypeUpdate),
 
         // 设备档案的附件：说明书、照片（F-B08）
@@ -286,6 +288,36 @@ public sealed class BaseDataModule : IAppModule
                 {
                     Filterable = true,
                     Options = [.. UnitStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.unit_status.{value}" })],
+                },
+            ],
+        },
+
+        // 物料分类（F-B02）：树形，上级为同对象的引用字段；列表是全部分类的平铺结果，前端按 parentId 组树
+        new BusinessObjectDefinition(MaterialCategoryObject.Code, MaterialCategoryObject.TableName)
+        {
+            SystemFields =
+            [
+                new SystemFieldDefinition(MaterialCategoryFields.Code, FieldType.Text)
+                {
+                    Immutable = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = MaterialCategory.CodeMaxLength },
+                },
+                new SystemFieldDefinition(MaterialCategoryFields.Name, FieldType.Text)
+                {
+                    Required = true,
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = MaterialCategory.NameMaxLength },
+                },
+                new SystemFieldDefinition(MaterialCategoryFields.ParentId, FieldType.Reference)
+                {
+                    Filterable = true,
+                    Reference = new ReferenceOptions { ObjectCode = MaterialCategoryObject.Code, LookupUrl = "/api/basedata/material-categories/lookup" },
+                },
+                new SystemFieldDefinition(MaterialCategoryFields.CodeSegment, FieldType.Text)
+                {
+                    Filterable = true,
+                    Rules = new FieldRules { MaxLength = MaterialCategory.CodeSegmentMaxLength, Pattern = "^[A-Za-z0-9_\\-./]+$" },
                 },
             ],
         },

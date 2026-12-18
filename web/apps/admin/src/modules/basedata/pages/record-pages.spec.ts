@@ -5,6 +5,7 @@ import {
   defectItemPage,
   equipmentPage,
   equipmentTypePage,
+  materialCategoryPage,
   processPage,
   unitPage,
 } from './record-pages'
@@ -25,6 +26,12 @@ const cases = [
     plural: 'DefectItems',
   },
   { page: processPage, object: 'basedata.process', name: 'Process', plural: 'Processes' },
+  {
+    page: materialCategoryPage,
+    object: 'basedata.material_category',
+    name: 'MaterialCategory',
+    plural: 'MaterialCategories',
+  },
   { page: unitPage, object: 'basedata.unit', name: 'Unit', plural: 'Units' },
 ] as const
 

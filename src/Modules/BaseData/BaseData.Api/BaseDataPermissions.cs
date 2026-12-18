@@ -63,6 +63,7 @@ internal static class BaseDataPermissions
     public const string MaterialCategoryCreate = "basedata.material_category.create";
     public const string MaterialCategoryUpdate = "basedata.material_category.update";
     public const string MaterialCategoryDelete = "basedata.material_category.delete";
+    public const string MaterialCategoryExport = "basedata.material_category.export";
 
     public const string UserView = "basedata.user.view";
     public const string UserCreate = "basedata.user.create";
@@ -120,6 +121,7 @@ internal static class BaseDataPermissions
         new(MaterialCategoryCreate) { PresetRoles = [PresetRoles.ProcessEngineer] },
         new(MaterialCategoryUpdate) { PresetRoles = [PresetRoles.ProcessEngineer] },
         new(MaterialCategoryDelete) { PresetRoles = [PresetRoles.ProcessEngineer] },
+        new(MaterialCategoryExport) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor] },
         new(DepartmentView) { PresetRoles = [PresetRoles.ProcessEngineer, PresetRoles.ShopSupervisor] },
         new(DepartmentCreate),
         new(DepartmentUpdate),

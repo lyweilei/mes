@@ -30,6 +30,8 @@ const props = defineProps<{
   source: RecordSource
   /** 编辑的记录 ID；`null` 为新增 */
   recordId: string | null
+  /** 新增时的初始值（如树形页「新增下级」预填上级），按字段键 */
+  initialValues?: Record<string, JsonValue>
 }>()
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ saved: [record: RecordData] }>()
@@ -65,6 +67,9 @@ async function load(): Promise<void> {
     }
     record.value = data
     values.value = createFormValues(formSchema, data ?? undefined)
+    if (id === null && props.initialValues) {
+      values.value = { ...values.value, ...props.initialValues }
+    }
     schema.value = formSchema
   } catch (error) {
     if (current === sequence) {

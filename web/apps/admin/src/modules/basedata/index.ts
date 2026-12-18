@@ -5,6 +5,7 @@ import {
   defectItemPage,
   equipmentPage,
   equipmentTypePage,
+  materialCategoryPage,
   processPage,
   unitPage,
 } from './pages/record-pages'
@@ -17,7 +18,7 @@ export default defineModule({
     'basedata.user.list': () => import('./pages/UserListPage.vue'),
     // FE-110：路由 /basedata/unit（记录页）、/basedata/material-category、/basedata/material
     'basedata.unit.list': () => recordPage(unitPage),
-    'basedata.material_category.list': () => import('./pages/MaterialCategoryListPage.vue'),
+    'basedata.material_category.list': () => recordPage(materialCategoryPage),
     'basedata.material.list': () => import('./pages/MaterialListPage.vue'),
     // FE-210：路由 /basedata/bom
     'basedata.bom.list': () => import('./pages/BomListPage.vue'),

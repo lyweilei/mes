@@ -39,7 +39,7 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
     internal const string MaterialCategoryCodeIndex = "ux_material_category_tenant_id_code";
 
     /// <summary>物料分类上级外键：禁止删除有子分类的分类，也禁止挂到不存在的上级下。</summary>
-    internal const string MaterialCategoryParentForeignKey = "fk_material_category_parent_category_id";
+    internal const string MaterialCategoryParentForeignKey = "fk_material_category_parent_id";
 
     /// <summary>计量单位编码唯一索引。</summary>
     internal const string UnitCodeIndex = "ux_unit_tenant_id_code";
@@ -479,10 +479,10 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
             // 同一 schema 内的外键（规范 06：只禁止跨 schema）；RESTRICT：有子分类不能删
             entity.HasOne<MaterialCategory>()
                 .WithMany()
-                .HasForeignKey(category => category.ParentCategoryId)
+                .HasForeignKey(category => category.ParentId)
                 .OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName(MaterialCategoryParentForeignKey);
-            entity.HasIndex(category => category.ParentCategoryId).HasDatabaseName("ix_material_category_parent_category_id");
+            entity.HasIndex(category => category.ParentId).HasDatabaseName("ix_material_category_parent_id");
         });
 
     private static void ConfigureMaterial(ModelBuilder modelBuilder) =>

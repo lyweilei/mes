@@ -229,7 +229,7 @@ public class MaterialReferenceTests(BaseDataHostFixture fixture)
 
     private static async Task<Guid> CreateCategoryAsync(HttpClient client, string code, string name, string? codeSegment = null)
     {
-        using var response = await client.PostAsJsonAsync(Categories, new { code, name, codeSegment }, CancellationToken);
+        using var response = await client.PostAsJsonAsync(Categories, new { values = new { code, name, codeSegment } }, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
         return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
     }

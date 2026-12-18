@@ -33,6 +33,14 @@ export interface RecordWorkflow {
   confirm?: readonly string[]
 }
 
+/** 树形展示（物料分类等自引用对象）：一次取全部记录，按上级字段组树，搜索时展开命中节点的路径 */
+export interface RecordTree {
+  /** 上级引用字段键，如 `parentId` */
+  parentField: string
+  /** 树表展示的列（字段键，按序）；缺省取列表 Schema 的列 */
+  columns?: readonly string[]
+}
+
 /**
  * 记录页配置（BE-408 / FE-406）：新模块的 CRUD 页面不手写，只写这一份映射。
  * 列、筛选、表单控件全部来自后端 Schema；文案按 `ui.<模块>.<对象>.*` 约定取。
@@ -45,6 +53,8 @@ export interface RecordPageConfig {
   /** 记录主键显示用的字段键，缺省 `code` */
   labelField?: string
   workflow?: RecordWorkflow
+  /** 声明后用树形页展示（一次取全部、按上级组树）；不支持与 `workflow` 同用 */
+  tree?: RecordTree
   /** 从生成客户端取记录接口 */
   source: (api: ApiClients) => RecordSource
 }

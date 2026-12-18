@@ -54,6 +54,24 @@ export const unitPage: RecordPageConfig = {
   }),
 }
 
+/** 物料分类（F-B02）：树形，一次取全部分类按 parentId 组树；删除确认里显示分类名称 */
+export const materialCategoryPage: RecordPageConfig = {
+  objectCode: 'basedata.material_category',
+  permission: 'basedata.material_category',
+  labelField: 'name',
+  tree: { parentField: 'parentId', columns: ['name', 'code', 'codeSegment'] },
+  source: (api) => ({
+    query: (request) => api.basedata.queryMaterialCategories(request),
+    exportData: async (request) => {
+      saveFile(await api.basedata.exportMaterialCategories(request), 'material-categories.xlsx')
+    },
+    get: (id) => api.basedata.getMaterialCategory(id),
+    create: (request) => api.basedata.createMaterialCategory(request),
+    update: (id, request) => api.basedata.updateMaterialCategory(id, request),
+    remove: (id) => api.basedata.deleteMaterialCategory(id),
+  }),
+}
+
 /** 不良品项（F-B11） */
 export const defectItemPage: RecordPageConfig = {
   objectCode: 'basedata.defect_item',
