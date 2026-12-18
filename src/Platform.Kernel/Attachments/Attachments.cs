@@ -51,6 +51,24 @@ public interface IAttachmentService
     Task<IReadOnlyDictionary<Guid, AttachmentInfo>> GetInfosAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 }
 
+/// <summary>一个已上传完成的附件，供全量数据导出打包（BE-407）。</summary>
+/// <param name="Id">附件 ID。</param>
+/// <param name="ObjectCode">所属业务对象代码。</param>
+/// <param name="FileName">原始文件名。</param>
+/// <param name="Size">字节数。</param>
+/// <param name="StorageKey">对象存储键。</param>
+public sealed record AttachmentExportItem(Guid Id, string ObjectCode, string FileName, long Size, string StorageKey);
+
+/// <summary>按租户枚举全部已就绪附件（只给内核的全量数据导出用，没有权限判断：调用方负责确认操作人是租户管理员）。Scoped。</summary>
+public interface IAttachmentExportSource
+{
+    /// <summary>
+    /// 按 ID 升序读取当前租户的已就绪附件，从 <paramref name="afterId"/>（不含）之后取最多 <paramref name="limit"/> 条；
+    /// 游标分页，附件很多时不会一次读入内存。
+    /// </summary>
+    Task<IReadOnlyList<AttachmentExportItem>> ListReadyAsync(Guid? afterId, int limit, CancellationToken cancellationToken);
+}
+
 /// <summary>对象存储（MinIO / S3 兼容）。实现不感知租户，调用方负责把租户放进对象键。</summary>
 public interface IObjectStorage
 {

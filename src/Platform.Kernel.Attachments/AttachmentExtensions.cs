@@ -30,6 +30,7 @@ public static class AttachmentExtensions
         services.TryAddSingleton<IObjectStorage, S3ObjectStorage>();
         services.TryAddScoped<AttachmentService>();
         services.TryAddScoped<IAttachmentService>(provider => provider.GetRequiredService<AttachmentService>());
+        services.TryAddScoped<IAttachmentExportSource, AttachmentExportSource>();
         return services;
     }
 

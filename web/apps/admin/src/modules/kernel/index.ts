@@ -19,6 +19,8 @@ export default defineModule({
     'kernel.notification_rule.list': () => import('./pages/NotificationRulePage.vue'),
     // 打印模板设计（FE-301）：菜单路由 /kernel/print-template，需 kernel.print_template.manage
     'kernel.print_template.list': () => import('./pages/PrintTemplatePage.vue'),
+    // 租户数据导出（FE-405）：菜单路由 /kernel/tenant-export，需 kernel.tenant_export.manage
+    'kernel.tenant_export.list': () => import('./pages/TenantExportPage.vue'),
     'kernel.workbench.home': () => import('./pages/WorkbenchHomePage.vue'),
     // 字段管理（FE-008、FE-108）：菜单路由 /kernel/field
     'kernel.field.list': () => import('./pages/FieldManagePage.vue'),
