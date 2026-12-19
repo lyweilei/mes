@@ -3,6 +3,7 @@ using BaseData.Application.Materials;
 using BaseData.Application.Units;
 using BaseData.Domain.MaterialCategories;
 using BaseData.Domain.Materials;
+using BaseData.Domain.Routings;
 using BaseData.Domain.Units;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -25,6 +26,9 @@ internal sealed class MaterialRepository(BaseDataDbContext db) : IMaterialReposi
 
     public Task<Unit?> FindUnitAsync(Guid id, CancellationToken cancellationToken) =>
         db.Units.AsNoTracking().SingleOrDefaultAsync(unit => unit.Id == id, cancellationToken);
+
+    public Task<Routing?> FindRoutingAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Routings.AsNoTracking().SingleOrDefaultAsync(routing => routing.Id == id, cancellationToken);
 
     public Task<bool> CodeExistsAsync(string code, CancellationToken cancellationToken) =>
         db.Materials.AnyAsync(material => material.Code == code, cancellationToken);
@@ -78,7 +82,7 @@ internal sealed class MaterialRepository(BaseDataDbContext db) : IMaterialReposi
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException
         {
             SqlState: PostgresErrorCodes.ForeignKeyViolation,
-            ConstraintName: BaseDataDbContext.MaterialCategoryForeignKey or BaseDataDbContext.MaterialUnitForeignKey,
+            ConstraintName: BaseDataDbContext.MaterialCategoryForeignKey or BaseDataDbContext.MaterialUnitForeignKey or BaseDataDbContext.MaterialDefaultRoutingForeignKey,
         })
         {
             throw new MaterialRelationViolatedException(exception);

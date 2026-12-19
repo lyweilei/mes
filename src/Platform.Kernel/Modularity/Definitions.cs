@@ -116,6 +116,12 @@ public sealed record SystemFieldDefinition(string Key, Schemas.FieldType Type)
     /// <summary>必填。</summary>
     public bool Required { get; init; }
 
+    /// <summary>
+    /// 值必然非空（领域层保证非 null、非空白），但表单里不标必填的预置字段（如编码规则可自动生成的编码）。
+    /// 列表按它排序时不必为空值调整顺序，可由索引直接提供顺序（ADR 0093）。
+    /// </summary>
+    public bool NeverEmpty { get; init; }
+
     /// <summary>由系统维护的只读字段（如 BOM 状态、明细行号）：任何模式下表单里都只读，提交时值必须为空或与库中相同（契约 §6.2），值由服务端写入。</summary>
     public bool ReadOnly { get; init; }
 

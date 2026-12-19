@@ -59,9 +59,7 @@ public class BomFieldAccessTests(BaseDataHostFixture fixture)
 
     private static async Task<Guid> MaterialAsync(HttpClient client, string code, string name, string type, Guid uom)
     {
-        using var response = await client.PostAsJsonAsync(Materials, new { values = new { code, name, materialType = type, uomId = uom, status = "active" } }, CancellationToken);
-        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
-        return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
+        return await MaterialTestData.CreateAsync(client, code, name, type, uom, CancellationToken);
     }
 
     private static async Task<Guid> CreateUserAsync(HttpClient client)

@@ -753,9 +753,7 @@ public class BomApiTests(BaseDataHostFixture fixture)
 
     private static async Task SetMaterialStatusAsync(HttpClient client, Guid id, string status)
     {
-        var material = await client.GetFromJsonAsync<JsonObject>($"{Materials}/{id}", CancellationToken);
-        using var response = await client.PutAsJsonAsync($"{Materials}/{id}", new { version = material!["version"]!.GetValue<long>(), values = new JsonObject { ["status"] = status } }, CancellationToken);
-        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(CancellationToken));
+        await MaterialTestData.FireAsync(client, id, status == "disabled" ? "disable" : "enable", CancellationToken);
     }
 
     /// <summary>开启 BOM 的审批流（一个审批人的单节点），返回审批人的客户端。</summary>
@@ -834,9 +832,7 @@ public class BomApiTests(BaseDataHostFixture fixture)
 
     private static async Task<Guid> MaterialAsync(HttpClient client, string code, string name, string type, Guid uom, string status = "active")
     {
-        using var response = await client.PostAsJsonAsync(Materials, new { values = new { code, name, materialType = type, uomId = uom, status } }, CancellationToken);
-        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
-        return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
+        return await MaterialTestData.CreateAsync(client, code, name, type, uom, CancellationToken, status);
     }
 
     private static async Task<JsonObject> ReadProblemAsync(HttpResponseMessage response, HttpStatusCode status, string code)

@@ -30,8 +30,8 @@ public class FormSchemaApiTests(BaseDataHostFixture fixture)
         SchemaChecker.CheckFormSchema(schema).ShouldBeEmpty();
         schema.Mode.ShouldBe(FormMode.Create);
         schema.FormCode.ShouldBe("basedata.material.default");
-        schema.Fields.Select(field => field.Key).ShouldBe(["code", "name", "spec", "categoryId", "materialType", "uomId", "status", "ext.customer_part_no"]);
-        schema.Groups.ShouldHaveSingleItem().Fields.ShouldBe(["code", "name", "spec", "categoryId", "materialType", "uomId", "status", "ext.customer_part_no"]);
+        schema.Fields.Select(field => field.Key).ShouldBe(["code", "name", "spec", "categoryId", "materialType", "uomId", "defaultRoutingId", "status", "ext.customer_part_no"]);
+        schema.Groups.ShouldHaveSingleItem().Fields.ShouldBe(["code", "name", "spec", "categoryId", "materialType", "uomId", "defaultRoutingId", "status", "ext.customer_part_no"]);
 
         var code = schema.Fields[0];
         code.LabelKey.ShouldBe("field.basedata.material.code");
@@ -39,7 +39,7 @@ public class FormSchemaApiTests(BaseDataHostFixture fixture)
         code.Readonly.ShouldBeNull();
         code.Rules!.MaxLength.ShouldBe(50);
 
-        var custom = schema.Fields[7];
+        var custom = schema.Fields[8];
         custom.Source.ShouldBe(FieldSource.Custom);
         custom.Label.ShouldBe("客户料号");
         custom.Help.ShouldBe("客户图纸上的料号");
@@ -58,7 +58,7 @@ public class FormSchemaApiTests(BaseDataHostFixture fixture)
         using var client = fixture.CreateClient();
 
         var edit = await client.GetFromJsonAsync<FormSchema>(MaterialForm + "?mode=edit", SchemaJson.Options, CancellationToken);
-        edit!.Fields.Where(field => field.Readonly == true).Select(field => field.Key).ShouldBe(["code"]);
+        edit!.Fields.Where(field => field.Readonly == true).Select(field => field.Key).ShouldBe(["code", "status"]); // 状态只经状态机流转
 
         var view = await client.GetFromJsonAsync<FormSchema>(MaterialForm + "?mode=view", SchemaJson.Options, CancellationToken);
         view!.Fields.ShouldAllBe(field => field.Readonly == true);

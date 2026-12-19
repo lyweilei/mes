@@ -108,7 +108,7 @@ public class DynamicListServiceTests
         registry.Find(ListTestFields.ObjectCode).Returns(new BusinessObjectDefinition(ListTestFields.ObjectCode, ListTestFields.TableName));
 
         var services = Substitute.For<IServiceProvider>();
-        return new DynamicListService(fieldProvider, fieldAccess, registry, new FakeTenantContext(withTenant ? Guid.CreateVersion7() : null), services);
+        return new DynamicListService(fieldProvider, fieldAccess, registry, new FakeTenantContext(withTenant ? Guid.CreateVersion7() : null), new ListTotalCache(TimeProvider.System), services);
     }
 
     private sealed class FakeTenantContext(Guid? tenantId) : ITenantContext

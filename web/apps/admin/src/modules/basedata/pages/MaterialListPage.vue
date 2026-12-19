@@ -14,6 +14,8 @@ import { fetchListSchema } from '@/platform/api/schemas'
 import ImportButton from '@/platform/import-wizard/ImportButton.vue'
 import PrintButton from '@/platform/print/PrintButton.vue'
 import SfTable from '@/platform/schema-table/SfTable.vue'
+import { createActionsCache } from '@/platform/workflow/state-actions'
+import SfStatusActions from '@/platform/workflow/SfStatusActions.vue'
 
 import MaterialFormDialog from './MaterialFormDialog.vue'
 import { MATERIAL_OBJECT, materialListSource } from './material-api'
@@ -22,6 +24,8 @@ const { t } = useI18n()
 const api = useApi()
 const { query, exportData } = materialListSource(api)
 const views = listViewSource(api, MATERIAL_OBJECT)
+/** 动作按「对象 + 行状态」取并缓存：接口按状态而非按记录返回，缓存 key 与响应天然一致 */
+const actionsCache = createActionsCache()
 const table = useTemplateRef<InstanceType<typeof SfTable>>('table')
 
 const schema = shallowRef<ListSchema | null>(null)
@@ -81,6 +85,41 @@ async function remove(row: RecordData): Promise<void> {
   }
 }
 
+const statusOf = (row: RecordData) => String(row.values.status ?? '')
+
+/**
+ * 启用 / 停用（状态机动作，ADR 0092）：确认后以最新版本号调用；列表行不一定带版本号，先取一次详情。
+ * 失败（如并发修改、无权限）按错误码提示。
+ */
+async function runAction(row: RecordData, action: string): Promise<void> {
+  const code = String(row.values.code ?? '')
+  const confirmed = await ElMessageBox.confirm(
+    t(`ui.basedata.material.confirm.${action}`, { code }),
+    {
+      type: action === 'disable' ? 'warning' : 'info',
+      confirmButtonText: t('common.action.confirm'),
+      cancelButtonText: t('common.action.cancel'),
+    },
+  ).then(
+    () => true,
+    () => false,
+  )
+  if (!confirmed) {
+    return
+  }
+  try {
+    const current = await api.basedata.getMaterial(row.id)
+    const body = { version: current.version ?? 0 }
+    await (action === 'disable'
+      ? api.basedata.disableMaterial(row.id, body)
+      : api.basedata.enableMaterial(row.id, body))
+    ElMessage.success(t(`ui.basedata.material.message.${action}d`))
+    await table.value?.reload()
+  } catch (error) {
+    notifyError(error, t)
+  }
+}
+
 void loadSchema()
 </script>
 
@@ -126,6 +165,19 @@ void loadSchema()
         >
           {{ t('common.action.edit') }}
         </el-button>
+        <SfStatusActions
+          :object-code="MATERIAL_OBJECT"
+          :state="statusOf(row)"
+          :load="
+            () =>
+              actionsCache.load(MATERIAL_OBJECT, statusOf(row), () =>
+                api.basedata.getMaterialActionsByStatus(statusOf(row)),
+              )
+          "
+          :handled="['enable', 'disable']"
+          :dangerous="['disable']"
+          @run="runAction(row, $event)"
+        />
         <el-button v-permission="'kernel.audit.view'" link type="primary" @click="openHistory(row)">
           {{ t('ui.kernel.audit.record_title') }}
         </el-button>

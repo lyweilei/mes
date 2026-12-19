@@ -31,7 +31,9 @@ public class AuditLogApiTests(BaseDataHostFixture fixture)
         var id = created["id"]!.GetValue<Guid>();
         var updated = await SaveAsync(
             client, HttpMethod.Put, $"{Materials}/{id}",
-            new { version = created["version"], values = new { name = "支架（新）", status = "active", ext = new { customer_part_no = "B-2" } } });
+            new { version = created["version"], values = new { name = "支架（新）", ext = new { customer_part_no = "B-2" } } });
+        var enabled = await MaterialTestData.FireAsync(client, id, "enable", CancellationToken);
+        enabled["values"]!["status"]!.GetValue<string>().ShouldBe("active");
         using var deleted = await client.DeleteAsync($"{Materials}/{id}", CancellationToken);
         deleted.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         updated["values"]!["name"]!.GetValue<string>().ShouldBe("支架（新）");
@@ -39,19 +41,23 @@ public class AuditLogApiTests(BaseDataHostFixture fixture)
         var history = await client.GetFromJsonAsync<JsonObject>($"{Logs}/records/basedata.material/{id}", CancellationToken);
 
         var items = history!["items"]!.AsArray();
-        items.Select(item => item!["action"]!.GetValue<string>()).ShouldBe(["delete", "update", "create"]); // 时间倒序
+        items.Select(item => item!["action"]!.GetValue<string>()).ShouldBe(["delete", "update", "update", "create"]); // 时间倒序：删除、启用（状态流转）、改名、创建
         items.ShouldAllBe(item => item!["userId"]!.GetValue<Guid>() == userId && item["recordLabel"]!.GetValue<string>() == "M-AUDIT" && item["category"]!.GetValue<string>() == "data");
 
-        var update = items[1]!["changes"]!.AsArray().ToDictionary(change => change!["field"]!.GetValue<string>(), change => change!);
-        update.Keys.Order().ShouldBe(["ext.customer_part_no", "name", "status"]);
+        // 状态流转（启用）也记入操作日志：只有状态一个字段变化
+        var transition = items[1]!["changes"]!.AsArray().ToDictionary(change => change!["field"]!.GetValue<string>(), change => change!);
+        transition.Keys.ShouldBe(["status"]);
+        transition["status"]["old"]!.GetValue<string>().ShouldBe("draft");
+        transition["status"]["new"]!.GetValue<string>().ShouldBe("active");
+
+        var update = items[2]!["changes"]!.AsArray().ToDictionary(change => change!["field"]!.GetValue<string>(), change => change!);
+        update.Keys.Order().ShouldBe(["ext.customer_part_no", "name"]);
         update["name"]["old"]!.GetValue<string>().ShouldBe("支架");
         update["name"]["new"]!.GetValue<string>().ShouldBe("支架（新）");
-        update["status"]["old"]!.GetValue<string>().ShouldBe("draft");
-        update["status"]["new"]!.GetValue<string>().ShouldBe("active");
         update["ext.customer_part_no"]["old"]!.GetValue<string>().ShouldBe("A-1");
         update["ext.customer_part_no"]["new"]!.GetValue<string>().ShouldBe("B-2");
 
-        var create = items[2]!["changes"]!.AsArray().ToDictionary(change => change!["field"]!.GetValue<string>(), change => change!);
+        var create = items[3]!["changes"]!.AsArray().ToDictionary(change => change!["field"]!.GetValue<string>(), change => change!);
         create["code"]["old"].ShouldBeNull();
         create["code"]["new"]!.GetValue<string>().ShouldBe("M-AUDIT");
         create.ShouldContainKey("uomId");

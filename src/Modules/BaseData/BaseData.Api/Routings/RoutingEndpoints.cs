@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Platform.Kernel.Idempotency;
+using Platform.Kernel.Lists;
 using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Schemas;
 using Platform.Kernel.Web;
@@ -26,6 +27,13 @@ internal static class RoutingEndpoints
 
     public static void MapRoutings(this IEndpointRouteBuilder endpoints)
     {
+        endpoints.MapGet(Resource + "/lookup", async (string? keyword, int? page, int? pageSize, RoutingService service, CancellationToken cancellationToken) =>
+            (await service.LookupAsync(keyword, page, pageSize, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(BaseDataPermissions.RoutingView)
+            .WithName("LookupRoutings")
+            .WithSummary("工艺路线候选项（只含已生效的路线；keyword 匹配编码 / 名称；引用字段 lookupUrl，如物料的默认工艺路线）")
+            .Produces<LookupResponse>();
+
         endpoints.MapGet(Item, async (Guid id, RoutingService service, CancellationToken cancellationToken) =>
             (await service.GetAsync(id, cancellationToken).ConfigureAwait(false)).ToHttpResult())
             .RequirePermission(BaseDataPermissions.RoutingView)

@@ -19,6 +19,7 @@ public sealed class RoutingIsolationSpec : TenantIsolationSpec
     private const string Submit = "/api/basedata/routings/{id:guid}/submit";
     private const string Deactivate = "/api/basedata/routings/{id:guid}/deactivate";
     private const string Versions = "/api/basedata/routings/{id:guid}/versions";
+    private const string Lookup = "/api/basedata/routings/lookup";
 
     public override IEnumerable<CrossTenantCase> Cases =>
     [
@@ -45,6 +46,13 @@ public sealed class RoutingIsolationSpec : TenantIsolationSpec
                 },
                 cancellationToken);
             foreign.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        }),
+
+        CrossTenantCase.NotListed("GET", Lookup, async (owner, cancellationToken) =>
+        {
+            // 候选项只含已生效的路线：生效后本租户查得到，其他租户同样的查询里不出现
+            var created = await CreateAsync(owner, cancellationToken, activate: true);
+            return new CrossTenantRequest(Lookup + "?keyword=" + created.Code, Marker: created.Code);
         }),
 
         CrossTenantCase.NotListed("POST", Query, async (owner, cancellationToken) =>
@@ -119,7 +127,8 @@ public sealed class RoutingIsolationSpec : TenantIsolationSpec
     {
         var suffix = Guid.CreateVersion7().ToString("N")[^10..];
         var unit = await owner.PostAsync<JsonElement>(Units, new { values = new { code = "U" + suffix, name = "个", scale = 0, rounding = "half_up" } }, cancellationToken);
-        var material = await owner.PostAsync<JsonElement>(Materials, new { values = new { code = "P-" + suffix, name = "成品-" + suffix, materialType = "self_made", uomId = unit.GetProperty("id").GetGuid(), status = "active" } }, cancellationToken);
+        var material = await owner.PostAsync<JsonElement>(Materials, new { values = new { code = "P-" + suffix, name = "成品-" + suffix, materialType = "self_made", uomId = unit.GetProperty("id").GetGuid() } }, cancellationToken);
+        await EnableMaterialAsync(owner, material, cancellationToken);
         var process = await owner.PostAsync<JsonElement>(Processes, new { values = new { code = "OP-" + suffix, name = "车削-" + suffix, processingType = "self_made" } }, cancellationToken);
         var (materialId, processId) = (material.GetProperty("id").GetGuid(), process.GetProperty("id").GetGuid());
 
@@ -150,6 +159,10 @@ public sealed class RoutingIsolationSpec : TenantIsolationSpec
 
         return new CreatedRouting(id, version, code, materialId, processId);
     }
+
+    /// <summary>物料状态只经状态机流转：创建后用「启用」置为启用（ADR 0092）。</summary>
+    private static async Task EnableMaterialAsync(TenantClient owner, JsonElement material, CancellationToken cancellationToken) =>
+        await owner.PostAsync<JsonElement>($"{Materials}/{material.GetProperty("id").GetGuid()}/enable", new { version = material.GetProperty("version").GetInt64() }, cancellationToken);
 
     private sealed record CreatedRouting(Guid Id, long Version, string Code, Guid MaterialId, Guid ProcessId);
 }

@@ -120,8 +120,10 @@ public sealed class BomIsolationSpec : TenantIsolationSpec
         var uomId = unit.GetProperty("id").GetGuid();
         var parentCode = "P-" + suffix;
         var childCode = "C-" + suffix;
-        var parent = await owner.PostAsync<JsonElement>(Materials, new { values = new { code = parentCode, name = "成品-" + suffix, materialType = "self_made", uomId, status = "active" } }, cancellationToken);
-        var child = await owner.PostAsync<JsonElement>(Materials, new { values = new { code = childCode, name = "子件-" + suffix, materialType = "purchased", uomId, status = "active" } }, cancellationToken);
+        var parent = await owner.PostAsync<JsonElement>(Materials, new { values = new { code = parentCode, name = "成品-" + suffix, materialType = "self_made", uomId } }, cancellationToken);
+        var child = await owner.PostAsync<JsonElement>(Materials, new { values = new { code = childCode, name = "子件-" + suffix, materialType = "purchased", uomId } }, cancellationToken);
+        await EnableMaterialAsync(owner, parent, cancellationToken);
+        await EnableMaterialAsync(owner, child, cancellationToken);
         var (parentId, childId) = (parent.GetProperty("id").GetGuid(), child.GetProperty("id").GetGuid());
 
         var code = "BOM-" + suffix;
@@ -142,6 +144,10 @@ public sealed class BomIsolationSpec : TenantIsolationSpec
 
         return new CreatedBom(id, version, code, parentId, parentCode, childId, childCode);
     }
+
+    /// <summary>物料状态只经状态机流转：创建后用「启用」置为启用（ADR 0092）。</summary>
+    private static async Task EnableMaterialAsync(TenantClient owner, JsonElement material, CancellationToken cancellationToken) =>
+        await owner.PostAsync<JsonElement>($"{Materials}/{material.GetProperty("id").GetGuid()}/enable", new { version = material.GetProperty("version").GetInt64() }, cancellationToken);
 
     private sealed record CreatedBom(Guid Id, long Version, string Code, Guid ParentId, string ParentCode, Guid ChildId, string ChildCode);
 }

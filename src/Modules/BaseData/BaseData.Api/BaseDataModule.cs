@@ -96,6 +96,7 @@ public sealed class BaseDataModule : IAppModule
         new(MaterialCategoryObject.Code, "/api/basedata/material-categories/lookup"),
         new(UnitObject.Code, "/api/basedata/units/lookup"),
         new(MaterialObject.Code, "/api/basedata/materials/lookup"),
+        new(RoutingObject.Code, "/api/basedata/routings/lookup"),
         new(DefectItemObject.Code, "/api/basedata/defect-items/lookup"),
         new(EquipmentTypeObject.Code, "/api/basedata/equipment-types/lookup"),
         new(ProcessObject.Code, "/api/basedata/processes/lookup"),
@@ -123,6 +124,16 @@ public sealed class BaseDataModule : IAppModule
     /// </summary>
     public IEnumerable<StateMachineDefinition> StateMachines =>
     [
+        // 物料状态机（ADR 0092）：草稿 → 启用 ↔ 停用；启用 / 停用沿用物料修改权限。停用后不能被新的 BOM / 工艺路线选用，已有引用不受影响。
+        new(
+            MaterialObject.Code,
+            MaterialStatuses.Draft,
+            MaterialStatuses.All,
+            [
+                new TransitionDefinition(MaterialActions.Enable, [MaterialStatuses.Draft, MaterialStatuses.Disabled], MaterialStatuses.Active, BaseDataPermissions.MaterialUpdate),
+                new TransitionDefinition(MaterialActions.Disable, [MaterialStatuses.Active], MaterialStatuses.Disabled, BaseDataPermissions.MaterialUpdate),
+            ]),
+
         new(
             BomObject.Code,
             BomStatuses.Draft,
@@ -175,7 +186,8 @@ public sealed class BaseDataModule : IAppModule
     /// <summary>可导入的对象（BE-304）：物料；BOM 表头 + 明细（用 BOM 编码关联，明细行靠它找到所属表头）。</summary>
     public IEnumerable<ImportObjectDefinition> ImportObjects =>
     [
-        new(MaterialObject.Code) { ImportPermission = BaseDataPermissions.MaterialCreate },
+        // 物料状态只经状态机流转（ADR 0092），不开放导入：导入的物料一律为草稿
+        new(MaterialObject.Code) { ImportPermission = BaseDataPermissions.MaterialCreate, ExcludedFields = [MaterialFields.Status] },
         new(BomObject.Code) { ImportPermission = BaseDataPermissions.BomCreate, KeyField = BomFields.Code },
         new(UserObject.Code) { ImportPermission = BaseDataPermissions.UserCreate },
     ];
@@ -202,6 +214,7 @@ public sealed class BaseDataModule : IAppModule
                 new SystemFieldDefinition(MaterialFields.Code, FieldType.Text)
                 {
                     Immutable = true, // 编码创建后不可修改（ADR 0013 #6）
+                    NeverEmpty = true, // 领域层不允许空编码；默认按编码排序由 (tenant_id, code) 索引提供顺序（ADR 0093）
                     Filterable = true,
                     Rules = new FieldRules { MaxLength = Material.CodeMaxLength },
                 },
@@ -233,8 +246,15 @@ public sealed class BaseDataModule : IAppModule
                     Filterable = true,
                     Reference = new ReferenceOptions { ObjectCode = UnitObject.Code, LookupUrl = "/api/basedata/units/lookup" },
                 },
+                new SystemFieldDefinition(MaterialFields.DefaultRoutingId, FieldType.Reference)
+                {
+                    // 仅自制件可设；候选项只含已生效的路线（F-B03）
+                    Filterable = true,
+                    Reference = new ReferenceOptions { ObjectCode = RoutingObject.Code, LookupUrl = "/api/basedata/routings/lookup" },
+                },
                 new SystemFieldDefinition(MaterialFields.Status, FieldType.Select)
                 {
+                    ReadOnly = true, // 状态只经状态机动作（启用 / 停用）变更
                     DefaultValue = JsonSerializer.SerializeToElement(MaterialStatuses.Draft),
                     Filterable = true,
                     Options = [.. MaterialStatuses.All.Select(value => new FieldOption { Value = value, LabelKey = $"enum.basedata.material_status.{value}" })],

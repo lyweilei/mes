@@ -259,6 +259,18 @@ public class ListQuerySqlBuilderTests
     }
 
     [Fact]
+    public void NeverEmptyFields_IncludeDeclaredNeverEmptySystemFields_ButNotCustomOnes()
+    {
+        var fields = ListTestFields.Create();
+        fields = fields with
+        {
+            Fields = [.. fields.Fields.Select(field => field.Key is "code" or "ext.text" ? field with { NeverEmpty = true } : field)],
+        };
+
+        ListQuerySqlBuilder.NeverEmptyFields(fields).ShouldBe(["code"], ignoreOrder: true);
+    }
+
+    [Fact]
     public void Build_WithoutSort_StillOrdersById()
     {
         Build(new ListQueryRequest(), []).PageSql.ShouldContain("ORDER BY t.\"id\" ASC LIMIT");

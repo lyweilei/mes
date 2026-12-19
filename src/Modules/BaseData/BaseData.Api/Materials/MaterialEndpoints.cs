@@ -3,11 +3,14 @@ using BaseData.Contracts.Materials;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using BaseData.Domain.Materials;
 using Platform.Kernel.Idempotency;
 using Platform.Kernel.ImportExport;
 using Platform.Kernel.Lists;
+using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Schemas;
 using Platform.Kernel.Web;
+using Platform.Kernel.Workflow;
 
 namespace BaseData.Api.Materials;
 
@@ -69,6 +72,35 @@ internal static class MaterialEndpoints
             .RequirePermission(BaseDataPermissions.MaterialUpdate)
             .WithName("UpdateMaterial")
             .WithSummary("修改物料（必须带回 version）")
+            .Produces<RecordData>();
+
+        endpoints.MapGet(Resource + "/actions", async (string? status, MaterialService service, CancellationToken cancellationToken) =>
+            (await service.GetActionsByStatusAsync(status, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(BaseDataPermissions.MaterialView)
+            .WithName("GetMaterialActionsByStatus")
+            .WithSummary("当前用户在指定物料状态下可执行的动作（按状态而非按记录；status 必填，未知状态返回空列表）")
+            .Produces<IReadOnlyList<AvailableAction>>()
+            .ExemptFromTenantIsolation("只按状态与当前用户权限返回状态机动作，不读取任何租户数据");
+
+        endpoints.MapGet(Item + "/actions", async (Guid id, MaterialService service, CancellationToken cancellationToken) =>
+            (await service.GetActionsAsync(id, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(BaseDataPermissions.MaterialView)
+            .WithName("GetMaterialActions")
+            .WithSummary("当前用户在该物料当前状态下可执行的动作")
+            .Produces<IReadOnlyList<AvailableAction>>();
+
+        endpoints.MapPost(Item + "/enable", async (Guid id, TransitionMaterialRequest request, MaterialService service, CancellationToken cancellationToken) =>
+            (await service.FireAsync(id, MaterialActions.Enable, request.Version, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(BaseDataPermissions.MaterialUpdate)
+            .WithName("EnableMaterial")
+            .WithSummary("启用：草稿 / 停用 → 启用（必须带回 version）")
+            .Produces<RecordData>();
+
+        endpoints.MapPost(Item + "/disable", async (Guid id, TransitionMaterialRequest request, MaterialService service, CancellationToken cancellationToken) =>
+            (await service.FireAsync(id, MaterialActions.Disable, request.Version, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(BaseDataPermissions.MaterialUpdate)
+            .WithName("DisableMaterial")
+            .WithSummary("停用：启用 → 停用（必须带回 version；停用后不能被新的 BOM / 工艺路线选用，已有引用不受影响）")
             .Produces<RecordData>();
 
         endpoints.MapDelete(Item, async (Guid id, MaterialService service, CancellationToken cancellationToken) =>

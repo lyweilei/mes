@@ -29,7 +29,7 @@ public class MaterialApiTests(BaseDataHostFixture fixture)
         created["version"]!.GetValue<long>().ShouldBeGreaterThan(0);
 
         var fetched = await client.GetFromJsonAsync<JsonObject>($"{Materials}/{id}", CancellationToken);
-        JsonNode.DeepEquals(fetched!["values"], JsonNode.Parse($$$"""{"code":"M-0001","name":"电机安装支架","spec":null,"categoryId":null,"materialType":"self_made","uomId":"{{{uomId}}}","status":"draft","ext":{}}""")).ShouldBeTrue(fetched.ToJsonString());
+        JsonNode.DeepEquals(fetched!["values"], JsonNode.Parse($$$"""{"code":"M-0001","name":"电机安装支架","spec":null,"categoryId":null,"materialType":"self_made","uomId":"{{{uomId}}}","defaultRoutingId":null,"status":"draft","ext":{}}""")).ShouldBeTrue(fetched.ToJsonString());
         fetched["version"]!.GetValue<long>().ShouldBe(created["version"]!.GetValue<long>());
         fetched["display"]!["uomId"]!.GetValue<string>().ShouldBe("个");
     }

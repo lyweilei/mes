@@ -26,6 +26,7 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
     internal const string MaterialCodeIndex = "ux_material_tenant_id_code";
     internal const string MaterialCategoryForeignKey = "fk_material_category_id";
     internal const string MaterialUnitForeignKey = "fk_material_uom_id";
+    internal const string MaterialDefaultRoutingForeignKey = "fk_material_default_routing_id";
 
     public override string Schema => SchemaName;
 
@@ -499,6 +500,13 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
                 .HasForeignKey(material => material.UomId)
                 .OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName(MaterialUnitForeignKey);
+            // 默认工艺路线（F-B03）：被物料作默认路线的工艺路线不能被物理删除
+            entity.HasOne<Routing>()
+                .WithMany()
+                .HasForeignKey(material => material.DefaultRoutingId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName(MaterialDefaultRoutingForeignKey);
+            entity.HasIndex(material => material.DefaultRoutingId).HasDatabaseName("ix_material_default_routing_id");
             entity.HasIndex(material => material.CategoryId).HasDatabaseName("ix_material_category_id");
             entity.HasIndex(material => material.UomId).HasDatabaseName("ix_material_uom_id");
 

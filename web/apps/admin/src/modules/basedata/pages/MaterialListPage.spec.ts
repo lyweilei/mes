@@ -203,3 +203,84 @@ describe('MaterialListPage 按钮级权限（QA-101）', () => {
     }
   })
 })
+
+describe('MaterialListPage 启用 / 停用（状态机，ADR 0092）', () => {
+  function mountWithActions(codes: string[]) {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    usePermissionStore().apply({ isAdmin: false, codes })
+    const base = fakeApi()
+    const api = {
+      ...base,
+      basedata: {
+        ...base.basedata,
+        getMaterialActionsByStatus: vi.fn((status: string) =>
+          Promise.resolve(
+            status === 'active'
+              ? [{ action: 'disable', to: 'disabled', permissionCode: 'basedata.material.update' }]
+              : [{ action: 'enable', to: 'active', permissionCode: 'basedata.material.update' }],
+          ),
+        ),
+        getMaterial: vi.fn(() => Promise.resolve({ id: firstRow.id, version: 7, values: {} })),
+        enableMaterial: vi.fn(() => Promise.resolve({})),
+        disableMaterial: vi.fn(() => Promise.resolve({})),
+      },
+    }
+    mount(MaterialListPage, {
+      global: {
+        plugins: [ElementPlus, VxeTable, i18n, pinia],
+        directives: { permission: vPermission },
+        provide: { [API_CLIENTS]: api as unknown as ApiClients },
+      },
+      attachTo: document.body,
+    })
+    return api
+  }
+
+  const visibleTexts = () =>
+    [...document.body.querySelectorAll('button')]
+      .filter((b) => b.style.display !== 'none')
+      .map((b) => b.textContent?.trim())
+
+  it('按行状态显示动作：启用的行可停用，草稿 / 停用的行可启用；按状态只取一次动作清单', async () => {
+    const api = mountWithActions(['basedata.material.view', 'basedata.material.update'])
+    await settle()
+    expect(visibleTexts()).toContain(t('action.basedata.material.disable'))
+    expect(visibleTexts()).toContain(t('action.basedata.material.enable'))
+    const statuses = api.basedata.getMaterialActionsByStatus.mock.calls.map((call) => call[0])
+    expect(new Set(statuses).size).toBe(statuses.length)
+  })
+
+  it('没有修改权限时不显示启用 / 停用', async () => {
+    mountWithActions(['basedata.material.view'])
+    await settle()
+    expect(visibleTexts()).not.toContain(t('action.basedata.material.disable'))
+    expect(visibleTexts()).not.toContain(t('action.basedata.material.enable'))
+  })
+
+  it('停用：确认后以最新版本号调用接口并刷新列表', async () => {
+    const api = mountWithActions(['basedata.material.view', 'basedata.material.update'])
+    await settle()
+    clickButton(t('action.basedata.material.disable'))
+    await settle()
+    const box = document.body.querySelector('.el-message-box')!
+    expect(box.textContent).toContain(
+      t('ui.basedata.material.confirm.disable', { code: String(firstRow.values.code) }),
+    )
+    clickButton(t('common.action.confirm'), box)
+    await settle()
+    expect(api.basedata.getMaterial).toHaveBeenCalledWith(firstRow.id)
+    expect(api.basedata.disableMaterial).toHaveBeenCalledWith(firstRow.id, { version: 7 })
+    expect(api.basedata.queryMaterials).toHaveBeenCalledTimes(2)
+  })
+
+  it('取消确认不调用接口', async () => {
+    const api = mountWithActions(['basedata.material.view', 'basedata.material.update'])
+    await settle()
+    clickButton(t('action.basedata.material.disable'))
+    await settle()
+    clickButton(t('common.action.cancel'), document.body.querySelector('.el-message-box')!)
+    await settle()
+    expect(api.basedata.disableMaterial).not.toHaveBeenCalled()
+  })
+})
