@@ -24,8 +24,8 @@ public class BomScenarioTests(BaseDataHostFixture fixture)
     {
         using var client = fixture.CreateClient();
         var unit = await MaterialTestData.UnitAsync(client, CancellationToken);
-        const int width = 5;
-        const int fanOut = 3;
+        const int Width = 5;
+        const int FanOut = 3;
 
         // 5 级：根 → 第 1 层 5 个部件 → 每个部件用下一层 3 个部件（层内共用）→ … → 第 4 层部件用 3 种外购件。
         // 展开节点数 = 5 + 15 + 45 + 135 + 405 = 605（同一部件在不同分支重复展开）
@@ -33,8 +33,8 @@ public class BomScenarioTests(BaseDataHostFixture fixture)
         var layers = new List<Guid[]>();
         for (var level = 1; level <= 4; level++)
         {
-            var layer = new Guid[width];
-            for (var j = 0; j < width; j++)
+            var layer = new Guid[Width];
+            for (var j = 0; j < Width; j++)
             {
                 layer[j] = await MaterialAsync(client, unit, $"L{level}-{j}", "self_made");
             }
@@ -45,11 +45,11 @@ public class BomScenarioTests(BaseDataHostFixture fixture)
         var leaves = new[] { await MaterialAsync(client, unit, "LEAF-0", "purchased"), await MaterialAsync(client, unit, "LEAF-1", "purchased"), await MaterialAsync(client, unit, "LEAF-2", "purchased") };
         for (var level = 3; level >= 0; level--)
         {
-            for (var j = 0; j < width; j++)
+            for (var j = 0; j < Width; j++)
             {
                 var children = level == 3
                     ? leaves
-                    : [.. Enumerable.Range(0, fanOut).Select(k => layers[level + 1][(j + k) % width])];
+                    : [.. Enumerable.Range(0, FanOut).Select(k => layers[level + 1][(j + k) % Width])];
                 var parent = layers[level][j];
                 await SubmitAsync(client, await CreateBomAsync(client, parent, children.Select(child => Line(child, "1"))));
             }

@@ -48,15 +48,15 @@ public class IntegrationEventIsolationTests(IsolationHostFixture fixture)
     public async Task ManyTenantsPublishingConcurrently_EachGetsOnlyItsOwnEvents()
     {
         var tenants = Enumerable.Range(0, 6).Select(_ => Guid.CreateVersion7()).ToArray();
-        const int perTenant = 8;
+        const int PerTenant = 8;
 
-        await Task.WhenAll(tenants.SelectMany(tenant => Enumerable.Range(0, perTenant).Select(i =>
+        await Task.WhenAll(tenants.SelectMany(tenant => Enumerable.Range(0, PerTenant).Select(i =>
             Task.Run(() => PublishAsync(tenant, null, new ProbeItemTouchedIntegrationEvent($"{tenant:N}-{i}")), CancellationToken))));
 
         foreach (var tenant in tenants)
         {
             var names = await ItemNamesAsync(tenant);
-            names.Count.ShouldBe(perTenant, $"租户 {tenant:N} 应恰好收到自己的 {perTenant} 条事件");
+            names.Count.ShouldBe(PerTenant, $"租户 {tenant:N} 应恰好收到自己的 {PerTenant} 条事件");
             names.ShouldAllBe(item => item.StartsWith($"event:{tenant:N}-", StringComparison.Ordinal), "不能混入其他租户的事件");
         }
 
