@@ -80,14 +80,14 @@ internal sealed partial class ListQuerySqlBuilder
     }
 
     /// <summary>
-    /// 值必然非空的字段：预置且必填的字段。必填由保存时的表单校验保证（<c>FormSubmission.Validate</c>，空串同样判为未填），
+    /// 值必然非空的字段：预置且必填的字段，以及预置字段中声明 <c>NeverEmpty</c> 的（物料编码：必填由编码规则决定，但领域层不允许空编码）。必填由保存时的表单校验保证（<c>FormSubmission.Validate</c>，空串同样判为未填），
     /// 自定义字段可能在已有数据之后才改为必填，不算在内。
     /// </summary>
     public static IReadOnlySet<string> NeverEmptyFields(ObjectFieldSet fieldSet)
     {
         ArgumentNullException.ThrowIfNull(fieldSet);
         return fieldSet.Fields
-            .Where(field => field.Source == FieldSource.System && field.Required)
+            .Where(field => field.Source == FieldSource.System && (field.Required || field.NeverEmpty))
             .Select(field => field.Key)
             .ToHashSet(StringComparer.Ordinal);
     }

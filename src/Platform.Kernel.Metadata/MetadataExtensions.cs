@@ -30,6 +30,7 @@ public static class MetadataExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<ListTotalCache>();
         services.TryAddSingleton<BusinessObjectRegistry>();
         services.TryAddSingleton<IBusinessObjectRegistry>(provider => provider.GetRequiredService<BusinessObjectRegistry>());
         services.AddTenantDbContext<MetadataDbContext>(MetadataDbContext.SchemaName);

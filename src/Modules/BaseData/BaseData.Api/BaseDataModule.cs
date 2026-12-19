@@ -214,6 +214,7 @@ public sealed class BaseDataModule : IAppModule
                 new SystemFieldDefinition(MaterialFields.Code, FieldType.Text)
                 {
                     Immutable = true, // 编码创建后不可修改（ADR 0013 #6）
+                    NeverEmpty = true, // 领域层不允许空编码；默认按编码排序由 (tenant_id, code) 索引提供顺序（ADR 0093）
                     Filterable = true,
                     Rules = new FieldRules { MaxLength = Material.CodeMaxLength },
                 },

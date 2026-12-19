@@ -29,6 +29,7 @@ internal sealed class DynamicListService(
     IFieldAccessProvider fieldAccess,
     IBusinessObjectRegistry registry,
     ITenantContext tenantContext,
+    ListTotalCache totalCache,
     IServiceProvider services) : IDynamicListService, IListSchemaProvider, IListRowSource
 {
     /// <inheritdoc/>
@@ -145,6 +146,7 @@ internal sealed class DynamicListService(
             businessObject.TableName, schema, request, sort, page, pageSize, ListQuerySqlBuilder.NeverEmptyFields(fieldSet),
             await VisibleIdsAsync(objectCode, cancellationToken).ConfigureAwait(false));
         var offset = (long)(page - 1) * pageSize;
+        var totalKey = ListTotalCache.KeyFor(tenantContext.TenantId!.Value, businessObject.TableName, sql);
 
         var db = ContextFor(businessObject.TableName);
         var (total, rows) = await db.ExecuteInTransactionAsync(
@@ -159,9 +161,20 @@ internal sealed class DynamicListService(
                     new CommandDefinition(sql.PageSql, parameters, transaction, cancellationToken: token)).ConfigureAwait(false))
                     .Cast<IDictionary<string, object?>>()
                     .ToList();
-                var count = TotalFromPage(offset, pageSize, items.Count)
-                    ?? await connection.ExecuteScalarAsync<long>(
-                        new CommandDefinition(sql.CountSql, parameters, transaction, cancellationToken: token)).ConfigureAwait(false);
+                if (TotalFromPage(offset, pageSize, items.Count) is { } fromPage)
+                {
+                    return (fromPage, items);
+                }
+
+                // 大列表的总数短时缓存（ADR 0093）：同租户、同筛选、同数据范围才会命中
+                if (totalCache.TryGet(totalKey, out var cached))
+                {
+                    return (cached, items);
+                }
+
+                var count = await connection.ExecuteScalarAsync<long>(
+                    new CommandDefinition(sql.CountSql, parameters, transaction, cancellationToken: token)).ConfigureAwait(false);
+                totalCache.Set(totalKey, count);
                 return (count, items);
             },
             cancellationToken).ConfigureAwait(false);
