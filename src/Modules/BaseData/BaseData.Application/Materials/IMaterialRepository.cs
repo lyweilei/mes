@@ -1,5 +1,6 @@
 using BaseData.Domain.MaterialCategories;
 using BaseData.Domain.Materials;
+using BaseData.Domain.Routings;
 using BaseData.Domain.Units;
 using BuildingBlocks.Concurrency;
 using Platform.Kernel.Records;
@@ -21,13 +22,16 @@ public interface IMaterialRepository : IRecordStore<Material>
     /// <summary>候选项：只含启用的物料，<paramref name="keyword"/> 匹配编码、名称或规格，可按物料属性筛选；按编码排序分页。</summary>
     Task<(IReadOnlyList<Material> Items, long Total)> LookupAsync(string? keyword, string? materialType, int page, int pageSize, CancellationToken cancellationToken);
 
+    /// <summary>工艺路线（用于校验默认工艺路线的引用与生效状态；只读）。</summary>
+    Task<Routing?> FindRoutingAsync(Guid id, CancellationToken cancellationToken);
+
     /// <summary>按 ID 取计量单位（只读）。</summary>
     Task<IReadOnlyDictionary<Guid, Unit>> FindUnitsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 }
 
-/// <summary>违反分类或计量单位外键（引用的记录在校验之后被并发删除）。</summary>
+/// <summary>违反分类、计量单位或默认工艺路线外键（引用的记录在校验之后被并发删除）。</summary>
 public sealed class MaterialRelationViolatedException(Exception innerException)
-    : Exception("物料引用的分类或计量单位不存在。", innerException);
+    : Exception("物料引用的分类、计量单位或默认工艺路线不存在。", innerException);
 
 /// <summary>
 /// 物料被后续业务引用的判定（F-B03：BOM、工艺路线、业务单据引用后不可改计量单位）。BOM / 工艺路线（M2）上线前默认没有引用；

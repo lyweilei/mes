@@ -334,6 +334,38 @@ public sealed class RoutingService(
     /// <summary>
     /// 当前用户在指定状态下可执行的动作（列表页按行状态取，不依赖具体记录；状态未知返回空列表）。
     /// </summary>
+    /// <summary>候选项（引用字段 <c>lookupUrl</c>，如物料的默认工艺路线）：只含已生效的路线，标签为「编码 名称」，<c>attrs</c> 带出版本号。</summary>
+    public async Task<Result<LookupResponse>> LookupAsync(string? keyword, int? page, int? pageSize, CancellationToken cancellationToken)
+    {
+        if (!Dependencies.TenantContext.IsResolved)
+        {
+            return AuthErrors.SessionExpired;
+        }
+
+        var (currentPage, size) = Paging.Normalize(page, pageSize);
+        return await repository.ExecuteInTransactionAsync<Result<LookupResponse>>(
+            async token =>
+            {
+                var (items, total) = await repository.LookupAsync(keyword, currentPage, size, token).ConfigureAwait(false);
+                return new LookupResponse
+                {
+                    Items =
+                    [
+                        .. items.Select(routing => new LookupItem
+                        {
+                            Id = routing.Id,
+                            Label = $"{routing.Code} {routing.Name}",
+                            Attrs = new Dictionary<string, JsonElement>(StringComparer.Ordinal) { ["versionNo"] = JsonSerializer.SerializeToElement(routing.VersionNo) },
+                        }),
+                    ],
+                    Total = total,
+                    Page = currentPage,
+                    PageSize = size,
+                };
+            },
+            cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<Result<IReadOnlyList<AvailableAction>>> GetActionsByStatusAsync(string? status, CancellationToken cancellationToken)
     {
         if (!Dependencies.TenantContext.IsResolved)

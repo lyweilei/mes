@@ -31,8 +31,8 @@ public class MaterialQueryTests(BaseDataHostFixture fixture)
         SchemaChecker.CheckListSchema(schema).ShouldBeEmpty();
         schema.ObjectCode.ShouldBe("basedata.material");
         schema.ListCode.ShouldBe("basedata.material.default");
-        schema.Fields.Select(field => field.Key).ShouldBe(["code", "name", "spec", "categoryId", "materialType", "uomId", "status", "ext.customer_part_no", "ext.colors"]);
-        schema.Columns.Select(column => column.Key).ShouldBe(["code", "name", "spec", "categoryId", "materialType", "uomId", "status", "ext.customer_part_no", "ext.colors"]);
+        schema.Fields.Select(field => field.Key).ShouldBe(["code", "name", "spec", "categoryId", "materialType", "uomId", "defaultRoutingId", "status", "ext.customer_part_no", "ext.colors"]);
+        schema.Columns.Select(column => column.Key).ShouldBe(["code", "name", "spec", "categoryId", "materialType", "uomId", "defaultRoutingId", "status", "ext.customer_part_no", "ext.colors"]);
         schema.DefaultSort.ShouldNotBeNull().ShouldHaveSingleItem().ShouldBe(new SortSpec { Field = "code", Direction = SortDirection.Asc });
         schema.DefaultPageSize.ShouldBe(20);
         schema.PageSizes.ShouldBe([20, 50, 100, 200]);

@@ -22,10 +22,10 @@ public class MaterialReferenceTests(BaseDataHostFixture fixture)
         var uom = await MaterialTestData.UnitAsync(client, CancellationToken);
         var category = await CreateCategoryAsync(client, "STRUCT", "结构件");
 
-        var created = await CreateAsync(client, new { code = "M-1", name = "支架", spec = "100x20", categoryId = category, materialType = "purchased", uomId = uom, status = "active" });
+        var created = await CreateAsync(client, new { code = "M-1", name = "支架", spec = "100x20", categoryId = category, materialType = "purchased", uomId = uom });
 
         created["values"]!["categoryId"]!.GetValue<Guid>().ShouldBe(category);
-        created["values"]!["status"]!.GetValue<string>().ShouldBe("active");
+        created["values"]!["status"]!.GetValue<string>().ShouldBe("draft");
         created["display"]!["categoryId"]!.GetValue<string>().ShouldBe("结构件");
         created["display"]!["uomId"]!.GetValue<string>().ShouldBe("个");
 
@@ -85,16 +85,16 @@ public class MaterialReferenceTests(BaseDataHostFixture fixture)
     }
 
     [Fact]
-    public async Task Create_WithInvalidMaterialTypeOrStatus_ReturnsOptionInvalid()
+    public async Task Create_WithInvalidMaterialType_ReturnsOptionInvalid()
     {
         using var client = fixture.CreateClient();
         var uom = await MaterialTestData.UnitAsync(client, CancellationToken);
 
-        using var response = await PostAsync(client, new { code = "M-1", name = "a", materialType = "unknown", uomId = uom, status = "gone" });
+        using var response = await PostAsync(client, new { code = "M-1", name = "a", materialType = "unknown", uomId = uom });
 
         var problem = await ReadProblemAsync(response, HttpStatusCode.BadRequest, "common.validation.failed");
         problem["errors"]!.AsArray().Select(error => $"{error!["field"]}:{error["code"]}").Order(StringComparer.Ordinal)
-            .ShouldBe(["materialType:validation.option_invalid", "status:validation.option_invalid"]);
+            .ShouldBe(["materialType:validation.option_invalid"]);
     }
 
     [Fact]
@@ -116,7 +116,7 @@ public class MaterialReferenceTests(BaseDataHostFixture fixture)
     }
 
     [Fact]
-    public async Task Update_ChangesCategoryUnitAndStatus_AndClearsCategory()
+    public async Task Update_ChangesCategoryAndUnit_AndClearsCategory()
     {
         using var client = fixture.CreateClient();
         var pcs = await MaterialTestData.UnitAsync(client, CancellationToken);
@@ -126,14 +126,14 @@ public class MaterialReferenceTests(BaseDataHostFixture fixture)
 
         using var changed = await client.PutAsJsonAsync(
             $"{Materials}/{material["id"]}",
-            new { version = material["version"], values = new { materialType = "outsourced", uomId = kg, status = "active", categoryId = (Guid?)null } },
+            new { version = material["version"], values = new { materialType = "outsourced", uomId = kg, categoryId = (Guid?)null } },
             CancellationToken);
 
         changed.StatusCode.ShouldBe(HttpStatusCode.OK, await changed.Content.ReadAsStringAsync(CancellationToken));
         var values = (await changed.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["values"]!;
         values["materialType"]!.GetValue<string>().ShouldBe("outsourced");
         values["uomId"]!.GetValue<Guid>().ShouldBe(kg);
-        values["status"]!.GetValue<string>().ShouldBe("active");
+        values["status"]!.GetValue<string>().ShouldBe("draft");
         values["categoryId"].ShouldBeNull();
     }
 

@@ -354,7 +354,7 @@ public class M2AcceptanceTests(BaseDataHostFixture fixture)
     }
 
     private static async Task<Guid> MaterialAsync(HttpClient client, Guid unit, string code, string type) =>
-        (await PostAsync(client, Materials, new { values = new { code, name = code, materialType = type, uomId = unit, status = "active" } }))["id"]!.GetValue<Guid>();
+        await MaterialTestData.CreateAsync(client, code, code, type, unit, CancellationToken);
 
     private static async Task<Guid> ProcessAsync(HttpClient client, string code, string name) =>
         (await PostAsync(client, Processes, new { values = new { code, name, processingType = "self_made" } }))["id"]!.GetValue<Guid>();

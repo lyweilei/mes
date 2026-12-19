@@ -794,9 +794,7 @@ public class ApprovalScenarioTests(BaseDataHostFixture fixture)
 
         private async Task<Guid> MaterialAsync(string code, string type)
         {
-            using var response = await Admin.PostAsJsonAsync(Materials, new { values = new { code, name = code, materialType = type, uomId = _unit, status = "active" } }, CancellationToken);
-            response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
-            return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
+            return await MaterialTestData.CreateAsync(Admin, code, code, type, _unit!.Value, CancellationToken);
         }
     }
 }

@@ -607,9 +607,15 @@ public class RoutingApiTests(BaseDataHostFixture fixture)
         return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!;
     }
 
-    /// <summary>通过修改接口切换物料 / 工序的启用状态（<c>status</c> 取 <c>active</c> / <c>disabled</c>）。</summary>
+    /// <summary>切换物料（状态机动作）/ 工序（修改接口）的启用状态（<c>status</c> 取 <c>active</c> / <c>disabled</c>）。</summary>
     private static async Task SetStatusAsync(HttpClient client, string resource, Guid id, string status)
     {
+        if (resource == Materials)
+        {
+            await MaterialTestData.FireAsync(client, id, status == "disabled" ? "disable" : "enable", CancellationToken);
+            return;
+        }
+
         var record = await client.GetFromJsonAsync<JsonObject>($"{resource}/{id}", CancellationToken);
         using var response = await client.PutAsJsonAsync($"{resource}/{id}", new { version = record!["version"]!.GetValue<long>(), values = new JsonObject { ["status"] = status } }, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(CancellationToken));
@@ -691,9 +697,7 @@ public class RoutingApiTests(BaseDataHostFixture fixture)
 
     private static async Task<Guid> MaterialAsync(HttpClient client, string code, string name, string type, Guid uom, string status = "active")
     {
-        using var response = await client.PostAsJsonAsync(Materials, new { values = new { code, name, materialType = type, uomId = uom, status } }, CancellationToken);
-        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
-        return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
+        return await MaterialTestData.CreateAsync(client, code, name, type, uom, CancellationToken, status);
     }
 
     private static async Task<Guid> ProcessAsync(HttpClient client, string code, string name, string processingType, string? status = null)

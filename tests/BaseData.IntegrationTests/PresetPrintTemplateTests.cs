@@ -33,9 +33,7 @@ public class PresetPrintTemplateTests(BaseDataHostFixture fixture)
         var ids = new List<Guid>();
         foreach (var code in new[] { "M-LABEL-1", "M-LABEL-2" })
         {
-            using var created = await client.PostAsJsonAsync("/api/basedata/materials", new { values = new { code, name = "电机安装支架", spec = "120×80×3", materialType = "self_made", uomId = uom, status = "active" } }, CancellationToken);
-            created.StatusCode.ShouldBe(HttpStatusCode.Created, await created.Content.ReadAsStringAsync(CancellationToken));
-            ids.Add((await created.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>());
+            ids.Add(await MaterialTestData.CreateAsync(client, code, "电机安装支架", "self_made", uom, CancellationToken, extra: new { spec = "120×80×3" }));
         }
 
         using var response = await client.PostAsJsonAsync(Render, new { objectCode = "basedata.material", ids }, CancellationToken);
@@ -49,8 +47,7 @@ public class PresetPrintTemplateTests(BaseDataHostFixture fixture)
         var tenantId = await ProvisionAsync();
         using var client = await AdminClientAsync(tenantId);
         var uom = await MaterialTestData.UnitAsync(client, CancellationToken);
-        using var material = await client.PostAsJsonAsync("/api/basedata/materials", new { values = new { code = "P-1", name = "成品", materialType = "self_made", uomId = uom, status = "active" } }, CancellationToken);
-        var materialId = (await material.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
+        var materialId = await MaterialTestData.CreateAsync(client, "P-1", "成品", "self_made", uom, CancellationToken);
         using var process = await client.PostAsJsonAsync("/api/basedata/processes", new { values = new { code = "OP-10", name = "车削", processingType = "self_made" } }, CancellationToken);
         var processId = (await process.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
 
