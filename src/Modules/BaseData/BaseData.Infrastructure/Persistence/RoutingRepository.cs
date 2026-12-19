@@ -57,6 +57,21 @@ internal sealed class RoutingRepository(BaseDataDbContext db) : IRoutingReposito
             .Select(row => (Guid?)row.RoutingId)
             .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
 
+    public async Task<(IReadOnlyList<Routing> Items, long Total)> LookupAsync(string? keyword, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var query = db.Routings.AsNoTracking().Where(routing => routing.Status == RoutingStatuses.Active);
+        if (LikePattern.For(keyword) is { } pattern)
+        {
+            query = query.Where(routing =>
+                EF.Functions.ILike(routing.Code, pattern, LikePattern.Escape)
+                || EF.Functions.ILike(routing.Name, pattern, LikePattern.Escape));
+        }
+
+        var total = await query.LongCountAsync(cancellationToken).ConfigureAwait(false);
+        var items = await query.OrderBy(routing => routing.Code).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return (items, total);
+    }
+
     public void Add(Routing routing) => db.Routings.Add(routing);
 
     public void DiscardPending() => db.ChangeTracker.Clear();

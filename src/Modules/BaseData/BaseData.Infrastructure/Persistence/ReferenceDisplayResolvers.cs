@@ -1,6 +1,7 @@
 using BaseData.Contracts.Departments;
 using BaseData.Contracts.MaterialCategories;
 using BaseData.Contracts.Materials;
+using BaseData.Contracts.Routings;
 using BaseData.Contracts.Units;
 using Microsoft.EntityFrameworkCore;
 using Platform.Kernel.Lists;
@@ -43,6 +44,19 @@ internal sealed class MaterialDisplayResolver(BaseDataDbContext db) : IReference
             async token => await db.Materials.AsNoTracking()
                 .Where(material => ids.Contains(material.Id))
                 .ToDictionaryAsync(material => material.Id, material => material.Code + " " + material.Name, token).ConfigureAwait(false),
+            cancellationToken);
+}
+
+/// <summary>工艺路线的显示名（引用字段的 <c>display</c>，如物料的默认工艺路线）：「编码 名称」，已失效的路线也照常返回。</summary>
+internal sealed class RoutingDisplayResolver(BaseDataDbContext db) : IReferenceDisplayResolver
+{
+    public string ObjectCode => RoutingObject.Code;
+
+    public Task<IReadOnlyDictionary<Guid, string>> GetDisplayAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        db.ExecuteInTransactionAsync<IReadOnlyDictionary<Guid, string>>(
+            async token => await db.Routings.AsNoTracking()
+                .Where(routing => ids.Contains(routing.Id))
+                .ToDictionaryAsync(routing => routing.Id, routing => routing.Code + " " + routing.Name, token).ConfigureAwait(false),
             cancellationToken);
 }
 

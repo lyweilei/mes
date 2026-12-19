@@ -9,7 +9,7 @@ namespace BaseData.Domain.Materials;
 
 /// <summary>
 /// 物料（PRD F-B03），表 <c>basedata.material</c>：编码、名称、规格型号、物料分类（引用 F-B02）、物料属性、
-/// 计量单位（引用 F-B01）、状态，另有自定义字段（<see cref="Ext"/>）。默认工艺路线（M2）与图片 / 图纸（附件，BE-109）待相应任务接入。
+/// 计量单位（引用 F-B01）、默认工艺路线（引用 F-B05，仅自制件）、状态（经状态机流转，ADR 0092），另有自定义字段（<see cref="Ext"/>）。
 /// </summary>
 [Audited("basedata.material", LabelProperty = "Code")]
 public sealed class Material : ITenantOwned, IExtensible, IVersioned
@@ -49,7 +49,10 @@ public sealed class Material : ITenantOwned, IExtensible, IVersioned
     /// <summary>计量单位（F-B01）。已被 BOM、工艺路线或业务单据引用后不可修改（由用例经 <c>IMaterialReferences</c> 判定）。</summary>
     public Guid UomId { get; private set; }
 
-    /// <summary>状态，见 <see cref="MaterialStatuses"/>；只有「启用」的物料可被 BOM、工艺路线及后续单据选用。</summary>
+    /// <summary>默认工艺路线（F-B05），仅自制件可设，可空；新选用时须为已生效的工艺路线，之后路线失效不影响已有引用。</summary>
+    public Guid? DefaultRoutingId { get; private set; }
+
+    /// <summary>状态，见 <see cref="MaterialStatuses"/>；只经状态机动作（启用 / 停用）变更；只有「启用」的物料可被 BOM、工艺路线及后续单据选用。</summary>
     public string Status { get; private set; } = MaterialStatuses.Draft;
 
     /// <summary>自定义字段值，只经由内核的 <c>ExtensionValues</c> 读写。</summary>
@@ -67,14 +70,14 @@ public sealed class Material : ITenantOwned, IExtensible, IVersioned
     public uint Version { get; private set; }
 
     public static Result<Material> Create(
-        string? code, string? name, string? spec, Guid? categoryId, string? materialType, Guid? uomId, string? status,
+        string? code, string? name, string? spec, Guid? categoryId, string? materialType, Guid? uomId, Guid? defaultRoutingId,
         JsonObject ext, DateTimeOffset now, Guid userId)
     {
         ArgumentNullException.ThrowIfNull(ext);
 
         var errors = new List<FieldError>();
         Check(errors, MaterialFields.Code, code, CodeMaxLength);
-        Validate(errors, name, spec, materialType, uomId, status);
+        Validate(errors, name, spec, materialType, uomId);
         if (errors.Count > 0)
         {
             return AppError.Validation(errors);
@@ -89,7 +92,8 @@ public sealed class Material : ITenantOwned, IExtensible, IVersioned
             CategoryId = categoryId,
             MaterialType = materialType!, // 同上
             UomId = uomId!.Value, // 同上
-            Status = string.IsNullOrWhiteSpace(status) ? MaterialStatuses.Draft : status,
+            DefaultRoutingId = defaultRoutingId,
+            Status = MaterialStatuses.Draft,
             Ext = ext,
             CreatedAt = now,
             CreatedBy = userId,
@@ -98,15 +102,15 @@ public sealed class Material : ITenantOwned, IExtensible, IVersioned
         };
     }
 
-    /// <summary>修改除编码外的全部字段。计量单位能否修改由调用方先行判定。</summary>
+    /// <summary>修改除编码、状态外的全部字段（状态只经 <see cref="SetStatus"/>）。计量单位能否修改、默认工艺路线是否可选由调用方先行判定。</summary>
     public Result Update(
-        string? name, string? spec, Guid? categoryId, string? materialType, Guid? uomId, string? status,
+        string? name, string? spec, Guid? categoryId, string? materialType, Guid? uomId, Guid? defaultRoutingId,
         JsonObject ext, DateTimeOffset now, Guid userId)
     {
         ArgumentNullException.ThrowIfNull(ext);
 
         var errors = new List<FieldError>();
-        Validate(errors, name, spec, materialType, uomId, status);
+        Validate(errors, name, spec, materialType, uomId);
         if (errors.Count > 0)
         {
             return AppError.Validation(errors);
@@ -117,14 +121,27 @@ public sealed class Material : ITenantOwned, IExtensible, IVersioned
         CategoryId = categoryId;
         MaterialType = materialType!; // 同上
         UomId = uomId!.Value;
-        Status = string.IsNullOrWhiteSpace(status) ? Status : status;
+        DefaultRoutingId = defaultRoutingId;
         Ext = ext;
         UpdatedAt = now;
         UpdatedBy = userId;
         return Result.Ok();
     }
 
-    private static void Validate(List<FieldError> errors, string? name, string? spec, string? materialType, Guid? uomId, string? status)
+    /// <summary>状态流转后写入新状态（流转是否合法由状态机判定，这里只校验取值）。</summary>
+    public void SetStatus(string status, DateTimeOffset now, Guid userId)
+    {
+        if (!MaterialStatuses.All.Contains(status))
+        {
+            throw new ArgumentException($"未知的物料状态：{status}", nameof(status));
+        }
+
+        Status = status;
+        UpdatedAt = now;
+        UpdatedBy = userId;
+    }
+
+    private static void Validate(List<FieldError> errors, string? name, string? spec, string? materialType, Guid? uomId)
     {
         Check(errors, MaterialFields.Name, name, NameMaxLength);
         if (!string.IsNullOrWhiteSpace(spec) && spec.EnumerateRunes().Count() > SpecMaxLength)
@@ -144,11 +161,6 @@ public sealed class Material : ITenantOwned, IExtensible, IVersioned
         if (uomId is null)
         {
             errors.Add(FieldError.Validation(MaterialFields.UomId, "validation.required"));
-        }
-
-        if (!string.IsNullOrWhiteSpace(status) && !MaterialStatuses.All.Contains(status))
-        {
-            errors.Add(FieldError.Validation(MaterialFields.Status, "validation.option_invalid"));
         }
     }
 
@@ -181,6 +193,8 @@ public static class MaterialFields
 
     public const string UomId = "uomId";
 
+    public const string DefaultRoutingId = "defaultRoutingId";
+
     public const string Status = "status";
 }
 
@@ -208,4 +222,14 @@ public static class MaterialStatuses
     public const string Disabled = "disabled";
 
     public static IReadOnlyList<string> All { get; } = [Draft, Active, Disabled];
+}
+
+/// <summary>物料状态机的动作（显示名资源键 <c>action.basedata.material.{值}</c>）。</summary>
+public static class MaterialActions
+{
+    /// <summary>启用：草稿 / 停用 → 启用。</summary>
+    public const string Enable = "enable";
+
+    /// <summary>停用：启用 → 停用。</summary>
+    public const string Disable = "disable";
 }

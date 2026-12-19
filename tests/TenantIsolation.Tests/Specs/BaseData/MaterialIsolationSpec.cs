@@ -14,6 +14,9 @@ public sealed class MaterialIsolationSpec : TenantIsolationSpec
     private const string Material = "/api/basedata/materials/{id:guid}";
     private const string Query = "/api/basedata/materials/query";
     private const string Export = "/api/basedata/materials/export";
+    private const string Actions = "/api/basedata/materials/{id:guid}/actions";
+    private const string Enable = "/api/basedata/materials/{id:guid}/enable";
+    private const string Disable = "/api/basedata/materials/{id:guid}/disable";
 
     public override IEnumerable<CrossTenantCase> Cases =>
     [
@@ -67,6 +70,26 @@ public sealed class MaterialIsolationSpec : TenantIsolationSpec
                 $"{Materials}/{created.Id}",
                 new { version = created.Version, values = new { name = "改名" } },
                 Marker: created.Code);
+        }),
+
+        CrossTenantCase.NotFound("GET", Actions, async (owner, cancellationToken) =>
+        {
+            var created = await CreateAsync(owner, UniqueCode(), cancellationToken);
+            return new CrossTenantRequest($"{Materials}/{created.Id}/actions", Marker: created.Code);
+        }),
+
+        CrossTenantCase.NotFound("POST", Enable, async (owner, cancellationToken) =>
+        {
+            var created = await CreateAsync(owner, UniqueCode(), cancellationToken);
+            return new CrossTenantRequest($"{Materials}/{created.Id}/enable", new { version = created.Version }, Marker: created.Code);
+        }),
+
+        CrossTenantCase.NotFound("POST", Disable, async (owner, cancellationToken) =>
+        {
+            // 先启用，使「停用」在状态上合法；其他租户仍应得到 404 而不是状态机错误
+            var created = await CreateAsync(owner, UniqueCode(), cancellationToken);
+            var enabled = await owner.PostAsync<JsonElement>($"{Materials}/{created.Id}/enable", new { version = created.Version }, cancellationToken);
+            return new CrossTenantRequest($"{Materials}/{created.Id}/disable", new { version = enabled.GetProperty("version").GetInt64() }, Marker: created.Code);
         }),
 
         CrossTenantCase.NotFound("DELETE", Material, async (owner, cancellationToken) =>

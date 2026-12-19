@@ -72,6 +72,7 @@ public sealed class ProbeModule : IAppModule
         services.AddScoped<IApprovalCallback, ProbeApprovalCallback>();
         services.AddTenantDbContext<ProbeDbContext>(ModuleCode);
         services.AddScoped<LeakyProbeReader>();
+        services.AddProbeEvents();
         services.AddJobHandler<ProbeEchoJob>();
         services.AddPrintDataSource<ProbePrintDataSource>();
         services.AddImportHandler<ProbeImportHandler>();

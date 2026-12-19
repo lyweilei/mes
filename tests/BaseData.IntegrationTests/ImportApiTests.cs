@@ -78,13 +78,21 @@ public class ImportApiTests(BaseDataHostFixture fixture)
         await RunAsync(
             client,
             "basedata.material",
-            Workbook(("物料", ["物料编码*", "物料名称*", "物料属性*", "计量单位*", "状态"], [
-                ["FG-1", "成品", "自制件", "个", "启用"],
-                ["RM-1", "原料一", "外购件", "个", "启用"],
-                ["RM-2", "原料二", "外购件", "个", "启用"],
+            Workbook(("物料", ["物料编码*", "物料名称*", "物料属性*", "计量单位*"], [
+                ["FG-1", "成品", "自制件", "个"],
+                ["RM-1", "原料一", "外购件", "个"],
+                ["RM-2", "原料二", "外购件", "个"],
             ])),
             "all",
             dryRun: false);
+
+        // 导入的物料为草稿（状态只经状态机流转），BOM 只能引用启用的物料：逐个启用
+        var imported = (await QueryAsync(client, Materials))["items"]!.AsArray();
+        foreach (var code in new[] { "FG-1", "RM-1", "RM-2" })
+        {
+            var found = imported.Single(item => item!["values"]!["code"]!.GetValue<string>() == code)!;
+            await MaterialTestData.FireAsync(client, found["id"]!.GetValue<Guid>(), "enable", CancellationToken);
+        }
 
         var file = Workbook(
             ("BOM", ["BOM 编码*", "父项物料*"], [["BOM-1", "FG-1"], ["BOM-2", "不存在的物料"]]),

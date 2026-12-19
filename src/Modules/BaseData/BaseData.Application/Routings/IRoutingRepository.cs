@@ -38,6 +38,9 @@ public interface IRoutingRepository : IRecordStore<Routing>
     /// <summary>某物料当前生效的路线 ID（没有则 <see langword="null"/>）。</summary>
     Task<Guid?> FindActiveIdByMaterialAsync(Guid materialId, CancellationToken cancellationToken);
 
+    /// <summary>候选项：只含已生效的工艺路线，<paramref name="keyword"/> 匹配编码或名称；按编码排序分页。</summary>
+    Task<(IReadOnlyList<Routing> Items, long Total)> LookupAsync(string? keyword, int page, int pageSize, CancellationToken cancellationToken);
+
     void AddMaterial(RoutingMaterial row);
 
     void RemoveMaterial(RoutingMaterial row);
