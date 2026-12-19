@@ -89,6 +89,16 @@ Windows 上没有 bash 时，可直接执行等价命令：`docker compose -f de
 
 仅用于本地开发：工具位于 `tools/`，不被宿主引用、不进入发布产物，环境固定为 `Development`。
 
+## 生产部署的连接数
+
+宿主有多个连接串（应用、平台、迁移等），Npgsql 每个连接串的连接池上限默认 100。PostgreSQL 默认 `max_connections=100`，请求排队时会出现 `53300 remaining connection slots are reserved`，接口直接返回 500（QA-403 在 300 人并发压测中复现，见 `docs/qa/QA-403-性能基线复测.md` 第 3 节）。生产部署时：
+
+- 数据库 `max_connections` 要大于所有宿主实例各连接池上限之和，并留出运维与迁移的余量；
+- 在连接串里显式设置 `Maximum Pool Size`，让多余的请求在池里排队而不是把数据库连接占满；
+- 数据库前放连接池（如 PgBouncer）前需单独评估：租户变量只在事务内设置（`set_config(..., true)`），事务级池化在原理上兼容，但预处理语句等行为要实测。
+
+压测用的 PostgreSQL 容器通过环境变量 `MES_PG_MAX_CONNECTIONS` 调大上限（只影响测试容器）。
+
 ## 网关与宿主
 
 网关 `http://localhost:5000` 把 `/api/**`、`/ops-api/**` 转发到宿主 `http://localhost:5100`（BE-005，决策见 `docs/adr/0017`）。前端开发服务器的 `/api` 代理指向网关。
