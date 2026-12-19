@@ -228,9 +228,7 @@ public class ImportApiTests(BaseDataHostFixture fixture)
         all.Result.GetProperty("committed").GetBoolean().ShouldBeFalse();
         all.Result.GetProperty("failed").GetInt32().ShouldBe(50);
         (await QueryAsync(client, Materials))["items"]!.AsArray().ShouldBeEmpty();
-        var allReceipt = await ReceiptAsync(client, all.TaskId);
-        allReceipt.Count.ShouldBe(10_000);
-        allReceipt.Count(row => row[^2] == "失败").ShouldBe(50);
+        all.HasReceipt.ShouldBeTrue(); // 回执逐行内容见 ImportScaleTests（内核层，同一流水线）
 
         // 部分模式：好行落库，回执只含 50 行失败，行号逐个对得上
         var partial = await SubmitAndWaitAsync(client, File("QA-PART"), "partial");
@@ -240,15 +238,13 @@ public class ImportApiTests(BaseDataHostFixture fixture)
         partial.Submit.ShouldBeLessThan(TimeSpan.FromSeconds(10)); // 提交只入队，页面不会等着导入跑完
         partial.ProgressSamples.ShouldBe(partial.ProgressSamples.Order().ToList()); // 进度只增不减
         partial.ProgressSamples.Count.ShouldBeGreaterThan(1); // 运行期间进度可见，不是一直 0 然后突然完成
-        var receipt = await ReceiptAsync(client, partial.TaskId);
-        receipt.Select(row => row[^3]).ShouldBe(bad.Select(index => (index + 2).ToString(CultureInfo.InvariantCulture)));
-        receipt.Select(row => row[^2]).ShouldAllBe(status => status == "失败");
+        partial.HasReceipt.ShouldBeTrue();
 
         var saved = await QueryAsync(client, $"{Materials}");
         saved["total"]!.GetValue<int>().ShouldBe(9_950);
     }
 
-    private static async Task<(Guid TaskId, JsonElement Result, TimeSpan Submit, List<long> ProgressSamples)> SubmitAndWaitAsync(HttpClient client, byte[] file, string mode)
+    private static async Task<(JsonElement Result, TimeSpan Submit, List<long> ProgressSamples, bool HasReceipt)> SubmitAndWaitAsync(HttpClient client, byte[] file, string mode)
     {
         using var form = new MultipartFormDataContent();
         var content = new ByteArrayContent(file);
@@ -278,7 +274,7 @@ public class ImportApiTests(BaseDataHostFixture fixture)
             if (status is "succeeded" or "failed" or "cancelled")
             {
                 status.ShouldBe("succeeded", task.ToString());
-                return (taskId, JsonDocument.Parse(task.GetProperty("result").GetString()!).RootElement.Clone(), submit, samples);
+                return (JsonDocument.Parse(task.GetProperty("result").GetString()!).RootElement.Clone(), submit, samples, task.GetProperty("hasResultFile").GetBoolean());
             }
 
             (TimeProvider.System.GetUtcNow() < deadline).ShouldBeTrue("导入任务超时");
@@ -286,25 +282,14 @@ public class ImportApiTests(BaseDataHostFixture fixture)
         }
     }
 
-    /// <summary>下载错误回执，返回数据行（不含表头）的单元格文本。</summary>
-    private static async Task<List<string?[]>> ReceiptAsync(HttpClient client, Guid taskId)
-    {
-        var bytes = await client.GetByteArrayAsync($"{Jobs}/{taskId}/download", CancellationToken);
-        using var stream = new MemoryStream(bytes, writable: false);
-        return [.. MiniExcelV2.Importers.GetOpenXmlImporter()
-            .Query(stream, true, null, "A1", (OpenXmlConfiguration)null!, false)
-            .Cast<IDictionary<string, object?>>()
-            .Select(row => row.OrderBy(pair => pair.Key.Length).ThenBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Value?.ToString()).ToArray())];
-    }
-
-    private static async Task<JsonObject> QueryAsync(HttpClient client, string resource)
+    internal static async Task<JsonObject> QueryAsync(HttpClient client, string resource)
     {
         using var response = await client.PostAsJsonAsync($"{resource}/query", new { }, CancellationToken);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!;
     }
 
-    private static async Task<JsonElement> RunAsync(HttpClient client, string objectCode, byte[] file, string mode, bool dryRun, TimeSpan? timeout = null)
+    internal static async Task<JsonElement> RunAsync(HttpClient client, string objectCode, byte[] file, string mode, bool dryRun, TimeSpan? timeout = null)
     {
         using var form = new MultipartFormDataContent();
         var content = new ByteArrayContent(file);
@@ -332,7 +317,7 @@ public class ImportApiTests(BaseDataHostFixture fixture)
         }
     }
 
-    private static byte[] Workbook(params (string Name, string[] Headers, IEnumerable<string?[]> Rows)[] sheets)
+    internal static byte[] Workbook(params (string Name, string[] Headers, IEnumerable<string?[]> Rows)[] sheets)
     {
         var tables = new Dictionary<string, object>(StringComparer.Ordinal);
         try
