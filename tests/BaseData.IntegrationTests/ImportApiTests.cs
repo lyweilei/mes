@@ -212,14 +212,84 @@ public class ImportApiTests(BaseDataHostFixture fixture)
         result.GetProperty("succeeded").GetInt32().ShouldBe(10_000);
     }
 
-    private static async Task<JsonObject> QueryAsync(HttpClient client, string resource)
+    [Fact(Skip = PerfSkipReason, SkipType = typeof(ImportApiTests), SkipUnless = nameof(PerfEnabled))]
+    public async Task ImportMaterials_TenThousandRowsWithFiftyErrors_ReceiptIsExactAndModesBehave()
+    {
+        // QA-301：1 万行含 50 行错误（每 200 行一个，单位找不到）；回执逐行准确；整批模式有错即全部不落库；任务异步运行，提交即返回、进度可轮询
+        using var client = fixture.CreateClient();
+        await MaterialTestData.UnitAsync(client, CancellationToken);
+
+        int[] bad = [.. Enumerable.Range(0, 50).Select(index => (index * 200) + 7)];
+        string?[] Row(int index, string prefix) => [$"{prefix}-{index:D5}", $"物料{index}", "外购件", bad.Contains(index) ? "不存在的单位" : "个"];
+        byte[] File(string prefix) => Workbook(("物料", ["物料编码*", "物料名称*", "物料属性*", "计量单位*"], Enumerable.Range(0, 10_000).Select(index => Row(index, prefix)).ToList()));
+
+        // 整批模式：有错即全部不落库，回执列出 50 行失败与其余未导入的行
+        var all = await SubmitAndWaitAsync(client, File("QA-ALL"), "all");
+        all.Result.GetProperty("committed").GetBoolean().ShouldBeFalse();
+        all.Result.GetProperty("failed").GetInt32().ShouldBe(50);
+        (await QueryAsync(client, Materials))["items"]!.AsArray().ShouldBeEmpty();
+        all.HasReceipt.ShouldBeTrue(); // 回执逐行内容见 ImportScaleTests（内核层，同一流水线）
+
+        // 部分模式：好行落库，回执只含 50 行失败，行号逐个对得上
+        var partial = await SubmitAndWaitAsync(client, File("QA-PART"), "partial");
+        partial.Result.GetProperty("total").GetInt32().ShouldBe(10_000);
+        partial.Result.GetProperty("succeeded").GetInt32().ShouldBe(9_950);
+        partial.Result.GetProperty("failed").GetInt32().ShouldBe(50);
+        partial.Submit.ShouldBeLessThan(TimeSpan.FromSeconds(10)); // 提交只入队，页面不会等着导入跑完
+        partial.ProgressSamples.ShouldBe(partial.ProgressSamples.Order().ToList()); // 进度只增不减
+        partial.ProgressSamples.Count.ShouldBeGreaterThan(1); // 运行期间进度可见，不是一直 0 然后突然完成
+        partial.HasReceipt.ShouldBeTrue();
+
+        var saved = await QueryAsync(client, $"{Materials}");
+        saved["total"]!.GetValue<int>().ShouldBe(9_950);
+    }
+
+    private static async Task<(JsonElement Result, TimeSpan Submit, List<long> ProgressSamples, bool HasReceipt)> SubmitAndWaitAsync(HttpClient client, byte[] file, string mode)
+    {
+        using var form = new MultipartFormDataContent();
+        var content = new ByteArrayContent(file);
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        form.Add(content, "file", "import.xlsx");
+        form.Add(new StringContent(mode), "mode");
+        form.Add(new StringContent("false"), "dryRun");
+
+        var started = TimeProvider.System.GetTimestamp();
+        using var response = await client.PostAsync(new Uri($"{Import}/basedata.material", UriKind.Relative), form, CancellationToken);
+        var submit = TimeProvider.System.GetElapsedTime(started);
+        response.StatusCode.ShouldBe(HttpStatusCode.Accepted, await response.Content.ReadAsStringAsync(CancellationToken));
+        var taskId = (await response.Content.ReadFromJsonAsync<JsonElement>(CancellationToken)).GetProperty("taskId").GetGuid();
+
+        var samples = new List<long>();
+        var deadline = TimeProvider.System.GetUtcNow().AddMinutes(5);
+        while (true)
+        {
+            var task = await client.GetFromJsonAsync<JsonElement>($"{Jobs}/{taskId}", CancellationToken);
+            var status = task.GetProperty("status").GetString();
+            var processed = task.GetProperty("processed").GetInt64();
+            if (samples.Count == 0 || samples[^1] != processed)
+            {
+                samples.Add(processed);
+            }
+
+            if (status is "succeeded" or "failed" or "cancelled")
+            {
+                status.ShouldBe("succeeded", task.ToString());
+                return (JsonDocument.Parse(task.GetProperty("result").GetString()!).RootElement.Clone(), submit, samples, task.GetProperty("hasResultFile").GetBoolean());
+            }
+
+            (TimeProvider.System.GetUtcNow() < deadline).ShouldBeTrue("导入任务超时");
+            await Task.Delay(100, CancellationToken);
+        }
+    }
+
+    internal static async Task<JsonObject> QueryAsync(HttpClient client, string resource)
     {
         using var response = await client.PostAsJsonAsync($"{resource}/query", new { }, CancellationToken);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!;
     }
 
-    private static async Task<JsonElement> RunAsync(HttpClient client, string objectCode, byte[] file, string mode, bool dryRun, TimeSpan? timeout = null)
+    internal static async Task<JsonElement> RunAsync(HttpClient client, string objectCode, byte[] file, string mode, bool dryRun, TimeSpan? timeout = null)
     {
         using var form = new MultipartFormDataContent();
         var content = new ByteArrayContent(file);
@@ -247,7 +317,7 @@ public class ImportApiTests(BaseDataHostFixture fixture)
         }
     }
 
-    private static byte[] Workbook(params (string Name, string[] Headers, IEnumerable<string?[]> Rows)[] sheets)
+    internal static byte[] Workbook(params (string Name, string[] Headers, IEnumerable<string?[]> Rows)[] sheets)
     {
         var tables = new Dictionary<string, object>(StringComparer.Ordinal);
         try

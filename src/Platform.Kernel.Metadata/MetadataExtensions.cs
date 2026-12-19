@@ -79,6 +79,7 @@ public static class MetadataExtensions
 
         group.MapGet("/business-objects", (IBusinessObjectRegistry registry) =>
                 Results.Ok(registry.All.Select(item => new BusinessObjectDto(item.Code)).ToList()))
+            .RequireAuthorization()
             .WithName("ListBusinessObjects")
             .WithSummary("业务对象清单")
             .Produces<List<BusinessObjectDto>>()
@@ -87,6 +88,7 @@ public static class MetadataExtensions
         group.MapGet("/reference-targets", (BusinessObjectRegistry registry) =>
                 Results.Ok(registry.ReferenceTargets.OrderBy(item => item.ObjectCode, StringComparer.Ordinal)
                     .Select(item => new ReferenceTargetDto(item.ObjectCode, item.LookupUrl)).ToList()))
+            .RequireAuthorization()
             .WithName("ListReferenceTargets")
             .WithSummary("自定义引用字段可指向的业务对象")
             .Produces<List<ReferenceTargetDto>>()

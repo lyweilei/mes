@@ -39,4 +39,22 @@ public static class PerfReport
 
         return builder.ToString();
     }
+
+    public static string RenderCapacity(IEnumerable<ScenarioResult> results, TimeSpan seedDuration)
+    {
+        var builder = new StringBuilder();
+        var culture = CultureInfo.InvariantCulture;
+        builder.AppendLine("# 容量与并发基线（QA-403）").AppendLine();
+        builder.AppendLine(culture, $"- 时间：{TimeProvider.System.GetUtcNow():yyyy-MM-dd HH:mm} UTC");
+        builder.AppendLine(culture, $"- 数据：物料 {PerfSettings.Rows:N0}；BOM {PerfSettings.BomHeaders:N0} 个 × {PerfSettings.LinesPerBom} 行 = {(long)PerfSettings.BomHeaders * PerfSettings.LinesPerBom:N0} 行明细；用户 {PerfSettings.Users:N0}；造数 {seedDuration.TotalSeconds:F1} 秒");
+        builder.AppendLine(culture, $"- 环境：{Environment.ProcessorCount} 核，{System.Runtime.InteropServices.RuntimeInformation.OSDescription}（压测程序与被测宿主、数据库在同一台机器上）").AppendLine();
+        builder.AppendLine("| 场景 | 说明 | 样本 / 命中 | P50 (ms) | P95 (ms) | 最大 (ms) | 结论 |");
+        builder.AppendLine("| --- | --- | ---: | ---: | ---: | ---: | --- |");
+        foreach (var result in results)
+        {
+            builder.AppendLine(culture, $"| `{result.Name}` | {result.Description} | {result.Total:N0} | {result.P50:F0} | {result.P95:F0} | {result.Max:F0} | {(result.Passed ? "通过" : "**超阈值**")} |");
+        }
+
+        return builder.ToString();
+    }
 }
