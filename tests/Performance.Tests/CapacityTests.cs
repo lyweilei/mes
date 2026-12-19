@@ -76,7 +76,7 @@ public class CapacityTests(PerfFixture fixture)
     }
 
     [Fact(Skip = SkipReason, SkipType = typeof(PerfSettings), SkipUnless = nameof(PerfSettings.CapacityEnabled))]
-    public async Task Nf10_ConcurrentOnlineUsers_ReadAndSave_AreUnderThreshold()
+    public async Task Nf10_MixedLoadOnlineUsers_ReadAndSave_AreUnderThreshold()
     {
         // 从低到高逐档加压，画出拐点；验收看最高一档（NF-10 的同时在线人数），其余档只记录
         var levels = PerfSettings.OnlineLevels;

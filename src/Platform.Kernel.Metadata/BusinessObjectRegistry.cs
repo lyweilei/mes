@@ -56,6 +56,7 @@ internal sealed class BusinessObjectRegistry : IBusinessObjectRegistry
         Quantity = field.Quantity,
         Rules = field.Rules,
         Required = field.Required,
+        NeverEmpty = field.NeverEmpty,
         SystemReadOnly = field.ReadOnly,
         DefaultValue = field.DefaultValue,
         Immutable = field.Immutable,

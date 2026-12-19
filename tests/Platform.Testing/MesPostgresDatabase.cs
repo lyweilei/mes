@@ -99,8 +99,9 @@ public sealed class MesPostgresDatabase : IAsyncDisposable
             .WithEnvironment("ERP_PLATFORM_PASSWORD", PlatformPassword)
             .WithEnvironment("ERP_READONLY_PASSWORD", ReadonlyPassword);
 
-        // 压测（QA-403）需要比 PostgreSQL 默认的 100 更多的连接：MES_PG_MAX_CONNECTIONS 调大服务端上限；常规测试不设
-        if (int.TryParse(Environment.GetEnvironmentVariable("MES_PG_MAX_CONNECTIONS"), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var maxConnections) && maxConnections > 0)
+        // 容量压测要开几百个并发连接：MES_PG_MAX_CONNECTIONS 抬高 max_connections（默认 100）
+        if (int.TryParse(Environment.GetEnvironmentVariable("MES_PG_MAX_CONNECTIONS"), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var maxConnections)
+            && maxConnections > 0)
         {
             builder = builder.WithCommand("-c", "max_connections=" + maxConnections.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
