@@ -54,6 +54,10 @@ public sealed record ObjectField
     /// <summary>必填。</summary>
     public bool Required { get; init; }
 
+    /// <summary>值必然非空但不标必填的预置字段（仅预置字段；见 <c>SystemFieldDefinition.NeverEmpty</c>）。运行时信息，不进入序列化与指纹。</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool NeverEmpty { get; init; }
+
     /// <summary>由系统维护的只读字段（仅预置字段）：任何模式下表单里都只读，值由服务端写入。</summary>
     public bool SystemReadOnly { get; init; }
 
