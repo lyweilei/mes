@@ -21,6 +21,18 @@ public class ListTotalCacheTests
             page,
             pageSize: 20);
 
+    private static ListQuerySql InFilter(params string[] values) =>
+        ListQuerySqlBuilder.Build(
+            ListTestFields.TableName,
+            _schema,
+            new ListQueryRequest
+            {
+                Filters = [new FilterCondition { Field = "ext.text", Operator = FilterOperator.In, Value = JsonSerializer.SerializeToElement(values) }],
+            },
+            [],
+            page: 1,
+            pageSize: 20);
+
     [Fact]
     public void KeyFor_DifferentTenants_DoNotShareKey()
     {
@@ -46,6 +58,15 @@ public class ListTotalCacheTests
 
         ListTotalCache.KeyFor(tenant, ListTestFields.TableName, Build("支架", page: 1))
             .ShouldBe(ListTotalCache.KeyFor(tenant, ListTestFields.TableName, Build("支架", page: 7)));
+    }
+
+    [Fact]
+    public void KeyFor_ArrayElementsWithCommas_DoNotCollideWithSeparateElements()
+    {
+        var tenant = Guid.CreateVersion7();
+
+        ListTotalCache.KeyFor(tenant, ListTestFields.TableName, InFilter("a,b"))
+            .ShouldNotBe(ListTotalCache.KeyFor(tenant, ListTestFields.TableName, InFilter("a", "b")));
     }
 
     [Fact]

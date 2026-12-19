@@ -89,12 +89,27 @@ internal sealed partial class ListTotalCache(TimeProvider timeProvider)
         _entries[key] = (total, timeProvider.GetUtcNow() + Ttl);
     }
 
+    /// <summary>
+    /// 参数值的无歧义序列化：数组每个元素带长度前缀（<c>["a,b"]</c> 与 <c>["a","b"]</c> 不同），时间用往返格式保留小数秒。
+    /// </summary>
     private static string Render(object value) => value switch
     {
+        string text => Prefixed(text),
+        Array array => "[" + string.Concat(array.Cast<object?>().Select(item => Prefixed(RenderScalar(item)))) + "]",
+        _ => Prefixed(RenderScalar(value)),
+    };
+
+    private static string RenderScalar(object? value) => value switch
+    {
+        null => string.Empty,
         string text => text,
-        Array array => string.Join(',', array.Cast<object?>().Select(item => Convert.ToString(item, CultureInfo.InvariantCulture))),
+        DateTimeOffset moment => moment.ToString("O", CultureInfo.InvariantCulture),
+        DateTime moment => moment.ToString("O", CultureInfo.InvariantCulture),
+        IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
         _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty,
     };
+
+    private static string Prefixed(string text) => text.Length.ToString(CultureInfo.InvariantCulture) + ":" + text;
 
     [GeneratedRegex(@"@(p[0-9]+)\b", RegexOptions.CultureInvariant)]
     private static partial Regex ParameterRegex();
