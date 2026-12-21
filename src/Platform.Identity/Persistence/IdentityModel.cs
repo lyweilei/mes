@@ -41,8 +41,9 @@ internal static class IdentityModel
             builder.Property(account => account.Status).IsRequired();
             builder.Ignore(account => account.IsActive);
 
-            // 全局唯一：一个手机号只属于一个租户（方案 §3.6、docs/standards/06 §6 的唯一例外）
-            builder.HasIndex(account => account.Phone).IsUnique().HasDatabaseName("ux_tenant_user_account_phone");
+            // 租户内唯一：同一手机号可以同时属于不同租户，登录时靠工厂代码区分（方案 §3.6 的唯一例外已放宽）
+            builder.HasIndex(account => new { account.TenantId, account.Phone }).IsUnique().HasDatabaseName("ux_tenant_user_account_tenant_id_phone");
+            builder.HasIndex(account => account.Phone).HasDatabaseName("ix_tenant_user_account_phone");
             builder.HasIndex(account => account.UserId).IsUnique().HasDatabaseName("ux_tenant_user_account_user_id");
             builder.HasIndex(account => account.TenantId).HasDatabaseName("ix_tenant_user_account_tenant_id");
         }

@@ -31,7 +31,8 @@ public sealed record RevokedSessions(int Count);
 
 /// <summary>获取验证码的请求体。</summary>
 /// <param name="Phone">11 位手机号。</param>
-public sealed record SendSmsCodeRequest(string? Phone);
+/// <param name="FactoryCode">工厂代码（可选）：手机号属于多个工厂时用来指定登录哪一个。</param>
+public sealed record SendSmsCodeRequest(string? Phone, string? FactoryCode = null);
 
 /// <summary>
 /// 登录接口（PRD F-A01、F-A05）：
@@ -60,6 +61,7 @@ public static class IdentityEndpoints
 
     private const string PhoneParameter = "phone";
     private const string CodeParameter = "code";
+    private const string FactoryCodeParameter = "factory_code";
     private const int MaxDeviceIdLength = 64;
 
     /// <summary>映射登录接口。登录接口运行在租户上下文建立之前，不访问租户数据。</summary>
@@ -190,7 +192,7 @@ public static class IdentityEndpoints
                 .ToHttpResult();
         }
 
-        var source = new SmsCodeRequest(phone, httpContext.Connection.RemoteIpAddress?.ToString(), ReadDeviceId(httpContext));
+        var source = new SmsCodeRequest(phone, httpContext.Connection.RemoteIpAddress?.ToString(), ReadDeviceId(httpContext), request?.FactoryCode?.Trim());
         var result = await verifications.SendAsync(source, cancellationToken).ConfigureAwait(false);
         return result.ToHttpResult();
     }
@@ -227,7 +229,7 @@ public static class IdentityEndpoints
                 return AppError.Validation(errors).ToHttpResult();
             }
 
-            var verified = await verifications.VerifyAsync(phone, code.Trim(), cancellationToken).ConfigureAwait(false);
+            var verified = await verifications.VerifyAsync(phone, code.Trim(), ((string?)request[FactoryCodeParameter])?.Trim(), cancellationToken).ConfigureAwait(false);
             if (verified.IsSuccess && httpContext.RequestServices.GetService<IAuditLog>() is { } audit)
             {
                 // 登录记入操作日志（F-K10）；登录时租户上下文尚未建立，按账号所属租户写入

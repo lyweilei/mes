@@ -76,7 +76,8 @@ export interface AuthSession {
   /** 本地有会话（刷新令牌）；会话是否仍有效以服务端为准，失效时触发 `onExpired` */
   isAuthenticated(): boolean
   /** 手机号 + 验证码登录；失败时抛出 ProblemDetails 或 `TokenRequestError` */
-  signIn(phone: string, code: string): Promise<void>
+  /** `factoryCode` 仅在手机号属于多个工厂时需要（服务端返回 `auth.login.factory_required`）。 */
+  signIn(phone: string, code: string, factoryCode?: string): Promise<void>
   /** 退出登录：先清本地，再尽力吊销刷新令牌 */
   signOut(): Promise<void>
   /** 当前可用的访问令牌（必要时先续期）；没有会话时为 null。给无法走 `http` 的长连接（SignalR）取令牌用 */
@@ -269,8 +270,12 @@ export function createAuthSession(options: AuthSessionOptions = {}): AuthSession
       }
       return token
     },
-    async signIn(phone, code) {
-      const tokens = await requestToken({ grant_type: endpoints.smsCodeGrantType, phone, code })
+    async signIn(phone, code, factoryCode) {
+      const params: Record<string, string> = { grant_type: endpoints.smsCodeGrantType, phone, code }
+      if (factoryCode) {
+        params.factory_code = factoryCode
+      }
+      const tokens = await requestToken(params)
       store.write(tokens)
     },
     async signOut() {

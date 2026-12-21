@@ -48,6 +48,18 @@ internal sealed class Tenant
 
     public string Name { get; set; } = string.Empty;
 
+    /// <summary>工厂代码（开通时手工填写，全平台唯一，大写）：同一手机号属于多个租户时，登录靠它区分。</summary>
+    public string FactoryCode { get; set; } = string.Empty;
+
+    /// <summary>工厂名称（开通时手工填写）。</summary>
+    public string FactoryName { get; set; } = string.Empty;
+
+    /// <summary>营业执照文件的对象存储键（可选）；文件经运营后台上传，只存键与原始文件名。</summary>
+    public string? BusinessLicenseKey { get; set; }
+
+    /// <summary>营业执照的原始文件名。</summary>
+    public string? BusinessLicenseName { get; set; }
+
     /// <summary>统一社会信用代码（可选，填写时全平台唯一）。</summary>
     public string? CreditCode { get; set; }
 

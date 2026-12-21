@@ -8,7 +8,7 @@ namespace Platform.Kernel.Accounts;
 /// </summary>
 public interface ITenantUserAccountRegistry
 {
-    /// <summary>登记账号。手机号已被任何账号（含已停用的）占用时返回 <c>auth.phone.occupied</c>，不显示占用方（PRD F-A06）。</summary>
+    /// <summary>登记账号。手机号已被<b>本租户</b>的任何账号（含已停用的）占用时返回 <c>auth.phone.occupied</c>，不显示占用方（PRD F-A06）；其他租户用同一手机号不受影响。</summary>
     Task<Result> RegisterAsync(Guid tenantId, Guid userId, string phone, CancellationToken cancellationToken);
 
     /// <summary>启用或停用账号。停用后不能登录、不能刷新令牌（PRD F-A05）。账号不存在返回 404。</summary>
@@ -17,6 +17,6 @@ public interface ITenantUserAccountRegistry
     /// <summary>撤销刚登记的账号（释放手机号）。只用于用户保存失败后的补偿；账号不存在视为成功。</summary>
     Task<Result> UnregisterAsync(Guid userId, CancellationToken cancellationToken);
 
-    /// <summary>手机号是否已被任何账号（含已停用的）占用。租户开通在建租户记录之前用它预检管理员手机号；默认视为未占用，登录实现覆盖。</summary>
-    Task<bool> IsPhoneOccupiedAsync(string phone, CancellationToken cancellationToken) => Task.FromResult(false);
+    /// <summary>手机号是否已被该租户的任何账号（含已停用的）占用；默认视为未占用，登录实现覆盖。</summary>
+    Task<bool> IsPhoneOccupiedAsync(Guid tenantId, string phone, CancellationToken cancellationToken) => Task.FromResult(false);
 }

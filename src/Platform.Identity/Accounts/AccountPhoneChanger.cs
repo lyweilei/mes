@@ -43,7 +43,7 @@ internal sealed class AccountPhoneChanger(
             return AppError.NotFound();
         }
 
-        if (await accounts.PhoneExistsAsync(phone, cancellationToken).ConfigureAwait(false))
+        if (await accounts.PhoneExistsAsync(tenantId, phone, cancellationToken).ConfigureAwait(false))
         {
             return AuthErrors.PhoneOccupied;
         }

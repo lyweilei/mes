@@ -28,7 +28,7 @@ const countdown = useCountdown()
 
 const formRef = ref<FormInstance>()
 const codeInputRef = ref<InputInstance>()
-const form = reactive({ phone: '', code: '' })
+const form = reactive({ phone: '', code: '', factoryCode: '' })
 const fieldErrors = reactive<Partial<Record<Field, string>>>({})
 const notice = ref<{ type: 'success' | 'error'; text: string } | null>(null)
 const sending = ref(false)
@@ -99,7 +99,11 @@ async function sendCode(): Promise<void> {
   sending.value = true
   notice.value = null
   try {
-    const sent = await api.auth.sendSmsCode({ phone: form.phone.trim() })
+    const factoryCode = form.factoryCode.trim()
+    const sent = await api.auth.sendSmsCode({
+      phone: form.phone.trim(),
+      ...(factoryCode ? { factoryCode } : {}),
+    })
     countdown.start(sent.resendAfterSeconds)
     notice.value = {
       type: 'success',
@@ -122,7 +126,12 @@ async function submit(): Promise<void> {
   submitting.value = true
   notice.value = null
   try {
-    await session.signIn(form.phone.trim(), form.code.trim())
+    const factoryCode = form.factoryCode.trim()
+    if (factoryCode) {
+      await session.signIn(form.phone.trim(), form.code.trim(), factoryCode)
+    } else {
+      await session.signIn(form.phone.trim(), form.code.trim())
+    }
     await router.replace(safeRedirect(route.query.redirect))
   } catch (error) {
     showError(error)
@@ -161,6 +170,14 @@ async function submit(): Promise<void> {
             inputmode="numeric"
             autocomplete="tel"
             :placeholder="t('ui.auth.login.phone_placeholder')"
+          />
+        </el-form-item>
+        <el-form-item :label="t('ui.auth.login.factory_code')">
+          <el-input
+            v-model="form.factoryCode"
+            class="login-page__factory-code"
+            maxlength="32"
+            :placeholder="t('ui.auth.login.factory_code_placeholder')"
           />
         </el-form-item>
         <el-form-item prop="code" :label="t('ui.auth.login.code')" :error="fieldErrors.code">

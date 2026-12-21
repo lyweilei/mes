@@ -28,11 +28,13 @@ public sealed class UserIsolationSpec : TenantIsolationSpec
             var sameAccount = await CreateAsync(other, account, UniquePhone(), cancellationToken);
             sameAccount.Id.ShouldNotBe(created.Id);
 
-            // 手机号全平台唯一：其他租户不能再用，且提示不显示占用方
-            using var samePhone = await other.SendAsync(
+            // 手机号在租户内唯一：同一租户不能重复，且提示不显示占用方；其他租户可以使用同一手机号（登录靠工厂代码区分）
+            using var samePhoneInOwnTenant = await owner.SendAsync(
                 HttpMethod.Post, Users, new { values = new { account = UniqueAccount(), name = "重号", phone = created.Phone } }, cancellationToken);
-            samePhone.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
-            (await samePhone.Content.ReadAsStringAsync(cancellationToken)).ShouldNotContain(created.Account);
+            samePhoneInOwnTenant.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+            (await samePhoneInOwnTenant.Content.ReadAsStringAsync(cancellationToken)).ShouldNotContain(created.Account);
+            var samePhoneInOtherTenant = await CreateAsync(other, UniqueAccount(), created.Phone, cancellationToken);
+            samePhoneInOtherTenant.Id.ShouldNotBe(created.Id);
 
             // 其他租户不能把本租户的部门当作所属部门（按「不存在」处理）
             var department = await owner.PostAsync<JsonElement>(Departments, new { values = new { code = UniqueAccount(), name = "部门" } }, cancellationToken);

@@ -12,7 +12,7 @@ using Platform.Kernel.Messaging;
 namespace Platform.Identity.Sms;
 
 /// <summary>获取验证码的请求来源。<paramref name="ClientIp"/> / <paramref name="DeviceId"/> 只用于限流，可为空。</summary>
-internal sealed record SmsCodeRequest(string Phone, string? ClientIp, string? DeviceId);
+internal sealed record SmsCodeRequest(string Phone, string? ClientIp, string? DeviceId, string? FactoryCode = null);
 
 /// <summary>验证码已发出：前端据此倒计时。</summary>
 /// <param name="ResendAfterSeconds">多少秒后可重新获取。</param>
@@ -93,7 +93,7 @@ internal sealed partial class SmsVerificationService(
         else if (changeForTenant is { } changing)
         {
             tenantId = changing;
-            if (await accounts.PhoneExistsAsync(request.Phone, cancellationToken).ConfigureAwait(false))
+            if (await accounts.PhoneExistsAsync(changing, request.Phone, cancellationToken).ConfigureAwait(false))
             {
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -102,15 +102,16 @@ internal sealed partial class SmsVerificationService(
         }
         else
         {
-            var account = await accounts.FindActiveByPhoneAsync(request.Phone, cancellationToken).ConfigureAwait(false);
-            if (account is null)
+            // 同一手机号属于多个租户时验证码记在第一个租户名下（短信用量统计）；登录归属由校验时的工厂代码决定
+            var usable = await accounts.FindUsableByPhoneAsync(request.Phone, request.FactoryCode, cancellationToken).ConfigureAwait(false);
+            if (usable.Count == 0)
             {
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                 return AuthErrors.LoginUnavailable;
             }
 
-            tenantId = account.TenantId;
+            tenantId = usable[0].TenantId;
         }
 
         var code = SmsCodeHasher.Generate();
@@ -137,7 +138,7 @@ internal sealed partial class SmsVerificationService(
     /// <summary>
     /// 校验验证码并消费它，成功时返回账号身份。只有同一手机号最近一次发出的验证码有效；校验通过后再次确认账号仍处于启用状态。
     /// </summary>
-    public async Task<Result<TenantUserIdentity>> VerifyAsync(string phone, string code, CancellationToken cancellationToken)
+    public async Task<Result<TenantUserIdentity>> VerifyAsync(string phone, string code, string? factoryCode, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(phone);
         ArgumentNullException.ThrowIfNull(code);
@@ -153,9 +154,15 @@ internal sealed partial class SmsVerificationService(
         }
 
         // 发码之后账号可能被停用；验证码照样消费掉，但不放行
-        var account = await accounts.FindActiveByPhoneAsync(phone, cancellationToken).ConfigureAwait(false);
+        var usable = await accounts.FindUsableByPhoneAsync(phone, factoryCode, cancellationToken).ConfigureAwait(false);
+        if (usable.Count > 1)
+        {
+            // 手机号属于多个租户而没给（或没选定）工厂代码：不提交，验证码不消费，补上工厂代码后可继续用同一个验证码
+            return AuthErrors.LoginFactoryRequired;
+        }
+
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return account is null ? AuthErrors.LoginUnavailable : new TenantUserIdentity(account.TenantId, account.UserId);
+        return usable.Count == 0 ? AuthErrors.LoginUnavailable : new TenantUserIdentity(usable[0].TenantId, usable[0].UserId);
     }
 
     /// <summary>只校验并消费验证码，不看账号（换绑的新号码还没有账号，BE-103）。</summary>

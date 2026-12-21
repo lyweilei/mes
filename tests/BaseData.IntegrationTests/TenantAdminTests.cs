@@ -43,16 +43,19 @@ public class TenantAdminTests(BaseDataHostFixture fixture)
     }
 
     [Fact]
-    public async Task Provisioning_PhoneOccupied_FailsAndLeavesNoAdmin()
+    public async Task Provisioning_SamePhoneInAnotherTenant_CreatesAdminInBoth()
     {
         var phone = UniquePhone();
-        await fixture.ProvisionTenantAsync(Guid.CreateVersion7(), phone, CancellationToken);
-        var other = Guid.CreateVersion7();
+        var first = Guid.CreateVersion7();
+        var second = Guid.CreateVersion7();
+        await fixture.ProvisionTenantAsync(first, phone, CancellationToken);
+        await fixture.ProvisionTenantAsync(second, phone, CancellationToken);
 
-        await Should.ThrowAsync<InvalidOperationException>(() => fixture.ProvisionTenantAsync(other, phone, CancellationToken));
-
-        using var client = fixture.CreateClient(other);
-        (await ListAsync(client)).ShouldBeEmpty();
+        foreach (var tenantId in new[] { first, second })
+        {
+            using var client = fixture.CreateClient(tenantId);
+            (await ListAsync(client)).ShouldHaveSingleItem();
+        }
     }
 
     [Fact]

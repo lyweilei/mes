@@ -1,16 +1,22 @@
 <script setup lang="ts">
 import { isProblemDetails, type AvailableModuleDto } from '@mes/api-client'
-import type { FormInstance, FormRules } from 'element-plus'
+import type { FormInstance } from 'element-plus'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useApi } from '@/platform/context'
 import { errorText } from '@/platform/errors'
 
-import { CREDIT_CODE_PATTERN, moduleLabel, PHONE_PATTERN, TENANT_KINDS } from './tenant-display'
+import TenantFactoryFields from './TenantFactoryFields.vue'
+import type { UploadedLicense } from './TenantLicenseUpload.vue'
+import { createRules } from './tenant-create-rules'
+import { moduleLabel, TENANT_KINDS } from './tenant-display'
 
 type Field =
   | 'name'
+  | 'factoryCode'
+  | 'factoryName'
+  | 'businessLicenseKey'
   | 'creditCode'
   | 'contactName'
   | 'contactPhone'
@@ -23,6 +29,9 @@ type Field =
 
 const FIELDS: Field[] = [
   'name',
+  'factoryCode',
+  'factoryName',
+  'businessLicenseKey',
   'creditCode',
   'contactName',
   'contactPhone',
@@ -46,8 +55,13 @@ const modulesFailed = ref(false)
 const submitting = ref(false)
 const notice = ref<string | null>(null)
 
+const license = ref<UploadedLicense | null>(null)
+const licenseUploading = ref(false)
+
 const blank = () => ({
   name: '',
+  factoryCode: '',
+  factoryName: '',
   creditCode: '',
   contactName: '',
   contactPhone: '',
@@ -63,39 +77,7 @@ const fieldErrors = reactive<Partial<Record<Field, string>>>({})
 
 const requiredModules = computed(() => modules.value.filter((m) => m.required).map((m) => m.code))
 
-const rules: FormRules = {
-  name: [{ required: true, trigger: 'blur', message: t('ui.ops.tenant.create.name_required') }],
-  creditCode: [
-    {
-      trigger: 'blur',
-      validator: (_rule, value: string, callback) =>
-        !value.trim() || CREDIT_CODE_PATTERN.test(value.trim())
-          ? callback()
-          : callback(new Error(t('ui.ops.tenant.create.credit_code_invalid'))),
-    },
-  ],
-  adminPhone: [
-    {
-      trigger: 'blur',
-      validator: (_rule, value: string, callback) =>
-        PHONE_PATTERN.test(value.trim())
-          ? callback()
-          : callback(new Error(t('ui.auth.login.phone_invalid'))),
-    },
-  ],
-  userLimit: [
-    {
-      trigger: 'change',
-      validator: (_rule, value: number | null, callback) =>
-        Number.isInteger(value) && (value ?? 0) >= 1
-          ? callback()
-          : callback(new Error(t('ui.ops.tenant.create.user_limit_invalid'))),
-    },
-  ],
-  validUntil: [
-    { required: true, trigger: 'change', message: t('ui.ops.tenant.create.valid_until_required') },
-  ],
-}
+const rules = createRules(t)
 
 async function loadModules(): Promise<void> {
   modulesFailed.value = false
@@ -117,6 +99,7 @@ watch(visible, (open) => {
     fieldErrors[f] = undefined
   }
   notice.value = null
+  license.value = null
   formRef.value?.clearValidate()
   void loadModules()
 })
@@ -132,7 +115,7 @@ function onModulesChange(value: unknown): void {
 
 async function submit(): Promise<void> {
   const valid = await formRef.value?.validate().catch(() => false)
-  if (valid === false || submitting.value || form.validUntil === null) {
+  if (valid === false || submitting.value || licenseUploading.value || form.validUntil === null) {
     return
   }
   submitting.value = true
@@ -144,6 +127,10 @@ async function submit(): Promise<void> {
   try {
     await api.tenants.createTenant({
       name: form.name.trim(),
+      factoryCode: form.factoryCode.trim().toUpperCase(),
+      factoryName: form.factoryName.trim(),
+      businessLicenseKey: license.value?.key ?? null,
+      businessLicenseName: license.value?.fileName ?? null,
       creditCode: optional(form.creditCode),
       contactName: optional(form.contactName),
       contactPhone: optional(form.contactPhone),
@@ -187,6 +174,13 @@ async function submit(): Promise<void> {
       <el-form-item prop="name" :label="t('ui.ops.tenant.column.name')" :error="fieldErrors.name">
         <el-input v-model="form.name" class="tenant-create__name" maxlength="100" />
       </el-form-item>
+      <tenant-factory-fields
+        v-model:code="form.factoryCode"
+        v-model:name="form.factoryName"
+        v-model:license="license"
+        v-model:uploading="licenseUploading"
+        :errors="fieldErrors"
+      />
       <el-form-item
         prop="creditCode"
         :label="t('ui.ops.tenant.field.credit_code')"

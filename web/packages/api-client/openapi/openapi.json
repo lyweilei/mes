@@ -1596,6 +1596,214 @@
         }
       }
     },
+    "/ops-api/tenants/business-license": {
+      "post": {
+        "tags": [
+          "ops-tenants"
+        ],
+        "summary": "上传营业执照（可选，jpg / png / pdf，10MB 内）：返回文件键，随新建租户请求提交",
+        "operationId": "UploadTenantBusinessLicense",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "$ref": "#/components/schemas/IFormFile"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessLicenseUploaded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数有误或校验失败（common.request.invalid / common.validation.failed）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或令牌失效（auth.session.expired）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "没有权限（perm.function.denied 等）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在，含属于其他租户的资源（common.resource.not_found）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "并发冲突或重复提交（common.concurrency.conflict / common.request.duplicated）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "未预期错误（common.server.error）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ops-api/tenants/{id}/business-license": {
+      "get": {
+        "tags": [
+          "ops-tenants"
+        ],
+        "summary": "营业执照下载地址（短时有效的预签名地址）",
+        "operationId": "GetTenantBusinessLicense",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessLicenseLink"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数有误或校验失败（common.request.invalid / common.validation.failed）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或令牌失效（auth.session.expired）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "没有权限（perm.function.denied 等）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "并发冲突或重复提交（common.concurrency.conflict / common.request.duplicated）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "业务规则不允许（见错误码表）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "未预期错误（common.server.error）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ops-api/tenants/{id}": {
       "get": {
         "tags": [
@@ -24380,6 +24588,38 @@
         },
         "additionalProperties": false
       },
+      "BusinessLicenseLink": {
+        "required": [
+          "url",
+          "fileName"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BusinessLicenseUploaded": {
+        "required": [
+          "key",
+          "fileName"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "BusinessObjectDto": {
         "required": [
           "code"
@@ -24941,6 +25181,10 @@
       "CreateTenantRequest": {
         "required": [
           "name",
+          "factoryCode",
+          "factoryName",
+          "businessLicenseKey",
+          "businessLicenseName",
           "creditCode",
           "contactName",
           "contactPhone",
@@ -24955,6 +25199,22 @@
         "type": "object",
         "properties": {
           "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "factoryCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "factoryName": {
+            "type": "string",
+            "nullable": true
+          },
+          "businessLicenseKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "businessLicenseName": {
             "type": "string",
             "nullable": true
           },
@@ -28296,6 +28556,10 @@
           "phone": {
             "type": "string",
             "nullable": true
+          },
+          "factoryCode": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -28519,6 +28783,9 @@
         "required": [
           "id",
           "name",
+          "factoryCode",
+          "factoryName",
+          "businessLicenseName",
           "creditCode",
           "contactName",
           "contactPhone",
@@ -28548,6 +28815,16 @@
           },
           "name": {
             "type": "string"
+          },
+          "factoryCode": {
+            "type": "string"
+          },
+          "factoryName": {
+            "type": "string"
+          },
+          "businessLicenseName": {
+            "type": "string",
+            "nullable": true
           },
           "creditCode": {
             "type": "string",
@@ -28681,6 +28958,8 @@
         "required": [
           "id",
           "name",
+          "factoryCode",
+          "factoryName",
           "adminPhone",
           "kind",
           "userLimit",
@@ -28699,6 +28978,12 @@
             "format": "uuid"
           },
           "name": {
+            "type": "string"
+          },
+          "factoryCode": {
+            "type": "string"
+          },
+          "factoryName": {
             "type": "string"
           },
           "adminPhone": {

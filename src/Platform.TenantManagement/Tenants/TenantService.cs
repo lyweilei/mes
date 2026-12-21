@@ -31,7 +31,6 @@ internal sealed partial class TenantService(
     SystemDbContext db,
     AppModuleCatalog catalog,
     IServiceScopeFactory scopeFactory,
-    ITenantUserAccountRegistry accounts,
     IOperatorAuditLog audit,
     IOptions<TenantManagementOptions> options,
     TimeProvider timeProvider,
@@ -62,10 +61,10 @@ internal sealed partial class TenantService(
         }
 
         var tenant = validated.Value;
-        // 只看登录账号表：管理员换绑手机号后旧号码即释放，租户记录里的开通手机号只是历史，不占号
-        if (await accounts.IsPhoneOccupiedAsync(tenant.AdminPhone, cancellationToken).ConfigureAwait(false))
+        // 手机号不再全平台唯一：同一手机号可以是不同租户的管理员，所以这里不检查手机号占用（新租户下尚无任何账号）
+        if (await db.Set<Tenant>().AnyAsync(item => item.FactoryCode == tenant.FactoryCode, cancellationToken).ConfigureAwait(false))
         {
-            return AuthErrors.PhoneOccupied;
+            return TenantErrors.FactoryCodeDuplicated;
         }
 
         if (tenant.CreditCode is { } creditCode
@@ -105,12 +104,12 @@ internal sealed partial class TenantService(
         {
             // 并发创建同一信用代码：唯一索引兜底
             db.ChangeTracker.Clear();
-            return postgres.ConstraintName == "ux_tenant_credit_code" ? TenantErrors.CreditCodeDuplicated : AuthErrors.PhoneOccupied;
+            return postgres.ConstraintName == "ux_tenant_factory_code" ? TenantErrors.FactoryCodeDuplicated : TenantErrors.CreditCodeDuplicated;
         }
 
         await audit.WriteAsync(
             actorId,
-            new OperatorAuditEntry(OperatorAuditActions.TenantCreate, TargetType, tenant.Id.ToString(), $"name={tenant.Name}; kind={tenant.Kind}; users={tenant.UserLimit}; modules={string.Join(',', tenant.Modules)}"),
+            new OperatorAuditEntry(OperatorAuditActions.TenantCreate, TargetType, tenant.Id.ToString(), $"name={tenant.Name}; factory={tenant.FactoryCode}; kind={tenant.Kind}; users={tenant.UserLimit}; modules={string.Join(',', tenant.Modules)}"),
             cancellationToken).ConfigureAwait(false);
 
         return await RunProvisioningAsync(tenant.Id, cancellationToken).ConfigureAwait(false);
@@ -155,7 +154,7 @@ internal sealed partial class TenantService(
         if (!string.IsNullOrWhiteSpace(keyword))
         {
             var pattern = $"%{EscapeLike(keyword.Trim())}%";
-            query = query.Where(tenant => EF.Functions.ILike(tenant.Name, pattern, "\\") || EF.Functions.ILike(tenant.AdminPhone, pattern, "\\"));
+            query = query.Where(tenant => EF.Functions.ILike(tenant.Name, pattern, "\\") || EF.Functions.ILike(tenant.FactoryName, pattern, "\\") || EF.Functions.ILike(tenant.FactoryCode, pattern, "\\") || EF.Functions.ILike(tenant.AdminPhone, pattern, "\\"));
         }
 
         if (!string.IsNullOrWhiteSpace(status))
@@ -172,7 +171,7 @@ internal sealed partial class TenantService(
 
         return new TenantPage<TenantListItemDto>(
             [.. rows.Select(tenant => new TenantListItemDto(
-                tenant.Id, tenant.Name, tenant.AdminPhone, tenant.Kind, tenant.UserLimit, tenant.Modules, tenant.ValidUntil, tenant.Status, tenant.ProvisionStatus, tenant.CreatedAt,
+                tenant.Id, tenant.Name, tenant.FactoryCode, tenant.FactoryName, tenant.AdminPhone, tenant.Kind, tenant.UserLimit, tenant.Modules, tenant.ValidUntil, tenant.Status, tenant.ProvisionStatus, tenant.CreatedAt,
                 tenant.ValidUntil.AddDays(options.Value.GraceDays), tenant.DisabledReason))],
             total,
             current,
@@ -320,6 +319,33 @@ internal sealed partial class TenantService(
             errors.Add(MaxLength("name", TenantManagementModel.MaxNameLength));
         }
 
+        var factoryCode = request.FactoryCode?.Trim().ToUpperInvariant();
+        if (string.IsNullOrEmpty(factoryCode))
+        {
+            errors.Add(FieldError.Validation("factoryCode", "validation.required"));
+        }
+        else if (!FactoryCodePattern().IsMatch(factoryCode))
+        {
+            errors.Add(FieldError.Validation("factoryCode", "validation.pattern"));
+        }
+
+        var factoryName = request.FactoryName?.Trim();
+        if (string.IsNullOrEmpty(factoryName))
+        {
+            errors.Add(FieldError.Validation("factoryName", "validation.required"));
+        }
+        else if (factoryName.Length > TenantManagementModel.MaxNameLength)
+        {
+            errors.Add(MaxLength("factoryName", TenantManagementModel.MaxNameLength));
+        }
+
+        var licenseKey = NullIfBlank(request.BusinessLicenseKey);
+        var licenseName = NullIfBlank(request.BusinessLicenseName);
+        if (licenseKey is not null && (!BusinessLicenseStore.IsLicenseKey(licenseKey) || licenseName is null || licenseName.Length > 200))
+        {
+            errors.Add(FieldError.Validation("businessLicenseKey", "validation.option_invalid"));
+        }
+
         var creditCode = NullIfBlank(request.CreditCode)?.ToUpperInvariant();
         if (creditCode is not null && !CreditCodePattern().IsMatch(creditCode))
         {
@@ -394,6 +420,10 @@ internal sealed partial class TenantService(
         return new Tenant
         {
             Name = name!,
+            FactoryCode = factoryCode!,
+            FactoryName = factoryName!,
+            BusinessLicenseKey = licenseKey,
+            BusinessLicenseName = licenseKey is null ? null : licenseName,
             CreditCode = creditCode,
             ContactName = contactName,
             ContactPhone = contactPhone,
@@ -436,6 +466,9 @@ internal sealed partial class TenantService(
         new(
             tenant.Id,
             tenant.Name,
+            tenant.FactoryCode,
+            tenant.FactoryName,
+            tenant.BusinessLicenseName,
             tenant.CreditCode,
             tenant.ContactName,
             tenant.ContactPhone,
@@ -468,6 +501,9 @@ internal sealed partial class TenantService(
 
     [GeneratedRegex("^1[0-9]{10}$", RegexOptions.CultureInvariant)]
     private static partial Regex MobilePattern();
+
+    [GeneratedRegex("^[0-9A-Z_-]{2,32}$", RegexOptions.CultureInvariant)]
+    private static partial Regex FactoryCodePattern();
 
     [GeneratedRegex("^[0-9A-Z]{18}$", RegexOptions.CultureInvariant)]
     private static partial Regex CreditCodePattern();

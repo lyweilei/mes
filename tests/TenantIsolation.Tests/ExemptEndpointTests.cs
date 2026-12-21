@@ -44,6 +44,7 @@ public class ExemptEndpointTests(IsolationHostFixture fixture)
         "GET /ops-api/modules",
         "GET /ops-api/tenants",
         "GET /ops-api/tenants/{id:guid}",
+        "GET /ops-api/tenants/{id:guid}/business-license",
         "GET /ops-api/tenants/{id:guid}/usage",
         "GET /ops-api/usage",
         "POST /api/auth/sms-codes",
@@ -62,6 +63,7 @@ public class ExemptEndpointTests(IsolationHostFixture fixture)
         "POST /ops-api/config-packages/{id:guid}/versions/{version:int}/apply",
         "POST /ops-api/config-packages/{id:guid}/versions/{version:int}/diff",
         "POST /ops-api/tenants",
+        "POST /ops-api/tenants/business-license",
         "POST /ops-api/tenants/sync-init-data",
         "POST /ops-api/tenants/{id:guid}/disable",
         "POST /ops-api/tenants/{id:guid}/enable",
@@ -151,7 +153,10 @@ public class ExemptEndpointTests(IsolationHostFixture fixture)
         using var request = new HttpRequestMessage(new HttpMethod(key.Method == "*" ? "GET" : key.Method), new Uri(path, UriKind.Relative));
         if (request.Method != HttpMethod.Get && request.Method != HttpMethod.Delete)
         {
-            request.Content = JsonContent.Create(new { });
+            // 表单上传接口按内容类型路由：不带 multipart 会在认证之前就被 415 挡掉，测不到 401 / 403
+            request.Content = key.RoutePattern.EndsWith("/business-license", StringComparison.Ordinal)
+                ? new MultipartFormDataContent()
+                : JsonContent.Create(new { });
         }
 
         return await http.SendAsync(request, CancellationToken);

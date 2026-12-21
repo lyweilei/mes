@@ -14,6 +14,8 @@ const t = i18n.global.t
 const tenant = (id: string, over: Partial<TenantListItemDto> = {}): TenantListItemDto => ({
   id,
   name: `企业${id}`,
+  factoryCode: `F${id}`,
+  factoryName: `工厂${id}`,
   adminPhone: '13800138000',
   kind: 'formal',
   userLimit: 10,

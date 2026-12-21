@@ -15,6 +15,9 @@ const t = i18n.global.t
 const dto = (id: string, over: Partial<TenantDto> = {}): TenantDto => ({
   id,
   name: `企业${id}`,
+  factoryCode: `F${id}`,
+  factoryName: `工厂${id}`,
+  businessLicenseName: null,
   creditCode: null,
   contactName: null,
   contactPhone: null,

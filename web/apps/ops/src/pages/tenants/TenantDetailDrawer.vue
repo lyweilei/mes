@@ -97,6 +97,23 @@ function onSaved(result: TenantDto): void {
   emit('changed')
 }
 
+const licenseOpening = ref(false)
+
+async function openLicense(): Promise<void> {
+  if (!props.tenantId || licenseOpening.value) {
+    return
+  }
+  licenseOpening.value = true
+  try {
+    const link = await api.tenants.getTenantBusinessLicense(props.tenantId)
+    window.open(link.url, '_blank', 'noopener')
+  } catch (error) {
+    failed.value = errorText(error, t)
+  } finally {
+    licenseOpening.value = false
+  }
+}
+
 function stepLabel(key: string): string {
   const code = stepModuleCode(key)
   return code
@@ -126,6 +143,26 @@ function stepType(status: string): 'success' | 'danger' | 'primary' | 'info' {
         <el-descriptions :column="1" border>
           <el-descriptions-item :label="t('ui.ops.tenant.column.name')">
             {{ tenant.name }}
+          </el-descriptions-item>
+          <el-descriptions-item :label="t('ui.ops.tenant.column.factory_code')">
+            {{ tenant.factoryCode }}
+          </el-descriptions-item>
+          <el-descriptions-item :label="t('ui.ops.tenant.column.factory_name')">
+            {{ tenant.factoryName }}
+          </el-descriptions-item>
+          <el-descriptions-item :label="t('ui.ops.tenant.field.business_license')">
+            <template v-if="tenant.businessLicenseName">
+              <el-button
+                class="tenant-detail__license"
+                link
+                type="primary"
+                :loading="licenseOpening"
+                @click="openLicense"
+              >
+                {{ tenant.businessLicenseName }}
+              </el-button>
+            </template>
+            <template v-else>-</template>
           </el-descriptions-item>
           <el-descriptions-item :label="t('ui.ops.tenant.field.credit_code')">
             {{ tenant.creditCode ?? '-' }}

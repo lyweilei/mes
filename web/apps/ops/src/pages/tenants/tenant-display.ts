@@ -8,6 +8,13 @@ export const TENANT_KINDS = ['formal', 'trial'] as const
 /** 统一社会信用代码（18 位，与后端校验一致） */
 export const CREDIT_CODE_PATTERN = /^[0-9A-Z]{18}$/
 
+/** 工厂代码（大写字母、数字、下划线、连字符，2~32 位，与后端校验一致；输入先转大写再校验） */
+export const FACTORY_CODE_PATTERN = /^[0-9A-Z_-]{2,32}$/
+
+/** 营业执照：允许的扩展名与大小上限（与后端一致，最终以接口校验为准） */
+export const LICENSE_ACCEPT = /\.(jpe?g|png|pdf)$/i
+export const LICENSE_MAX_BYTES = 10 * 1024 * 1024
+
 /** 购买用户数上限（与后端 MaxUserLimit 对应的界面提示值，最终以接口校验为准） */
 export const USER_LIMIT_MIN = 1
 

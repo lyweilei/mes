@@ -22,4 +22,14 @@ internal sealed class TenantAccessPolicy(SystemDbContext db) : ITenantAccessPoli
 
         return state is null || (state.Status == Tenant.ActiveStatus && state.ProvisionStatus == ProvisionStatuses.Succeeded);
     }
+
+    public async Task<Guid?> FindByFactoryCodeAsync(string factoryCode, CancellationToken cancellationToken)
+    {
+        var code = factoryCode.Trim().ToUpperInvariant();
+        return await db.Set<Tenant>().AsNoTracking()
+            .Where(tenant => tenant.FactoryCode == code)
+            .Select(tenant => (Guid?)tenant.Id)
+            .SingleOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
 }

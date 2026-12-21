@@ -53,7 +53,7 @@ public class UserApiTests(BaseDataHostFixture fixture)
     }
 
     [Fact]
-    public async Task Create_PhoneUsedByAnotherTenant_ReturnsOccupied_AndLeavesNoUser()
+    public async Task Create_PhoneUsedByAnotherTenant_Succeeds()
     {
         var phone = UniquePhone();
         using var first = fixture.CreateClient();
@@ -62,8 +62,20 @@ public class UserApiTests(BaseDataHostFixture fixture)
         using var second = fixture.CreateClient();
         using var response = await second.PostAsJsonAsync(Users, new { values = new { account = "u-2", name = "B", phone } }, CancellationToken);
 
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
+    }
+
+    [Fact]
+    public async Task Create_PhoneUsedInSameTenant_ReturnsOccupied_AndLeavesNoUser()
+    {
+        var phone = UniquePhone();
+        using var client = fixture.CreateClient();
+        await CreateAsync(client, "u-1", "A", phone);
+
+        using var response = await client.PostAsJsonAsync(Users, new { values = new { account = "u-2", name = "B", phone } }, CancellationToken);
+
         await ReadProblemAsync(response, HttpStatusCode.UnprocessableEntity, "auth.phone.occupied");
-        (await UserTestApi.QueryAsync(second, CancellationToken)).ShouldBeEmpty("账号登记失败时用户事务应回滚");
+        (await UserTestApi.QueryAsync(client, CancellationToken)).Count.ShouldBe(1, "账号登记失败时用户事务应回滚");
     }
 
     [Fact]
