@@ -49,6 +49,8 @@ public sealed class IdentityHostFixture : IAsyncLifetime
 
     public CapturingSmsSender Sms { get; } = new();
 
+    internal FakeWechatClient Wechat { get; } = new();
+
     public IServiceProvider Services => Factory.Services;
 
     private IdentityWebApplicationFactory Factory => _factory ?? throw new InvalidOperationException("夹具尚未初始化。");
@@ -140,8 +142,15 @@ public sealed class IdentityHostFixture : IAsyncLifetime
             builder.UseSetting("Tenancy:LifecycleSweepInterval", "00:00:00");
             builder.UseSetting("Identity:Sms:DeviceDailyLimit", DeviceDailyLimit.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
+            builder.UseSetting("Identity:WeChat:AppId", "wx-test-app");
+            builder.UseSetting("Identity:WeChat:AppSecret", "test-secret");
+            builder.UseSetting("Identity:WeChat:RedirectUri", "https://example.test/login/wechat");
+            builder.UseSetting("Identity:WeChat:OperatorRedirectUri", "https://example.test/ops/login/wechat");
+
             builder.ConfigureTestServices(services =>
             {
+                services.RemoveAll<Platform.Identity.Wechat.IWechatOAuthClient>();
+                services.AddSingleton<Platform.Identity.Wechat.IWechatOAuthClient>(fixture.Wechat);
                 services.RemoveAll<TimeProvider>();
                 services.AddSingleton<TimeProvider>(fixture.Time);
                 services.RemoveAll<ISmsSender>();
@@ -185,6 +194,17 @@ public sealed record AuthExpiry(bool Succeeded, DateTimeOffset? ExpiresUtc);
 
 /// <summary>租户上下文回显。</summary>
 public sealed record WhoAmI(Guid? TenantId, Guid? UserId);
+
+/// <summary>假的微信开放平台：按授权码返回预置的 openid，未预置的授权码视为被微信拒绝。</summary>
+internal sealed class FakeWechatClient : Platform.Identity.Wechat.IWechatOAuthClient
+{
+    private readonly ConcurrentDictionary<string, string> _openIds = new(StringComparer.Ordinal);
+
+    public void Map(string code, string openId) => _openIds[code] = openId;
+
+    public Task<Platform.Identity.Wechat.WechatIdentity?> ExchangeCodeAsync(string code, CancellationToken cancellationToken) =>
+        Task.FromResult(_openIds.TryGetValue(code, out var openId) ? new Platform.Identity.Wechat.WechatIdentity(openId, null) : null);
+}
 
 /// <summary>记录发出的验证码；可切换为发送失败。</summary>
 public sealed class CapturingSmsSender : ISmsSender

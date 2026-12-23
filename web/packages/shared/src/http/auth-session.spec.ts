@@ -40,7 +40,11 @@ const problem = (status: number, code: string): ProblemDetails => ({
   traceId: 't',
 })
 
-function setup(initial: Record<string, Responder>, start = 1_000_000) {
+function setup(
+  initial: Record<string, Responder>,
+  start = 1_000_000,
+  endpoints?: typeof OPS_AUTH_ENDPOINTS,
+) {
   const responders = { ...initial }
   let clock = start
   const calls: Call[] = []
@@ -59,7 +63,7 @@ function setup(initial: Record<string, Responder>, start = 1_000_000) {
     }
     return responder(call)
   })
-  const session = createAuthSession({ fetch, storage, locks: null, now: () => clock })
+  const session = createAuthSession({ fetch, storage, locks: null, now: () => clock, endpoints })
   const store = createStorageTokenStore(storage)
   return {
     session,
@@ -73,6 +77,80 @@ function setup(initial: Record<string, Responder>, start = 1_000_000) {
     form: (call: Call | undefined) => Object.fromEntries(new URLSearchParams(call?.body ?? '')),
   }
 }
+
+describe('密码与微信登录', () => {
+  it('密码登录用 phone_password，带工厂代码时附加 factory_code', async () => {
+    const { session, calls, form } = setup({
+      [TOKEN_ROUTE]: () => json(200, tokenBody('a1', 'r1')),
+    })
+
+    await session.signInWithPassword('13800138000', 'Passw0rd-1', 'F01')
+
+    expect(form(calls[0])).toEqual({
+      grant_type: 'phone_password',
+      phone: '13800138000',
+      password: 'Passw0rd-1',
+      factory_code: 'F01',
+    })
+  })
+
+  it('运营入口密码登录用 ops_phone_password', async () => {
+    const { session, calls, form } = setup(
+      { [OPS_AUTH_ENDPOINTS.tokenRoute]: () => json(200, tokenBody('a1', 'r1')) },
+      1_000_000,
+      OPS_AUTH_ENDPOINTS,
+    )
+
+    await session.signInWithPassword('13800138000', 'Passw0rd-1')
+
+    expect(form(calls[0])).toMatchObject({ grant_type: 'ops_phone_password' })
+  })
+
+  it('运营入口微信扫码使用 ops_wechat_code / ops_wechat_bind', async () => {
+    const { session, calls, form } = setup(
+      { [OPS_AUTH_ENDPOINTS.tokenRoute]: () => json(200, tokenBody('a1', 'r1')) },
+      1_000_000,
+      OPS_AUTH_ENDPOINTS,
+    )
+
+    await session.signInWithWechat('c', 's')
+    await session.bindWechat('ticket', '13800138000', '123456')
+
+    expect(form(calls[0])).toMatchObject({ grant_type: 'ops_wechat_code' })
+    expect(form(calls[1])).toMatchObject({ grant_type: 'ops_wechat_bind' })
+  })
+
+  it('扫码命中多个工厂时用凭据 + 工厂代码继续，不带 code / state', async () => {
+    const { session, calls, form } = setup({
+      [TOKEN_ROUTE]: () => json(200, tokenBody('a1', 'r1')),
+    })
+
+    await session.continueWechat('ticket', 'F02')
+
+    expect(form(calls[0])).toEqual({
+      grant_type: 'wechat_code',
+      bind_ticket: 'ticket',
+      factory_code: 'F02',
+    })
+  })
+
+  it('微信扫码与绑定使用 wechat_code / wechat_bind', async () => {
+    const { session, calls, form } = setup({
+      [TOKEN_ROUTE]: () => json(200, tokenBody('a1', 'r1')),
+    })
+
+    await session.signInWithWechat('c', 's')
+    await session.bindWechat('ticket', '13800138000', '123456')
+
+    expect(form(calls[0])).toEqual({ grant_type: 'wechat_code', code: 'c', state: 's' })
+    expect(form(calls[1])).toEqual({
+      grant_type: 'wechat_bind',
+      bind_ticket: 'ticket',
+      phone: '13800138000',
+      code: '123456',
+    })
+  })
+})
 
 describe('signIn', () => {
   it('以 sms_code 授权类型提交表单并保存令牌', async () => {

@@ -10,6 +10,9 @@ import { useApi } from '@/platform/api/api-clients'
 import { safeRedirect } from '@/router/auth-guard'
 
 import { useAuthSession } from './auth-context'
+import PasswordLoginForm from './PasswordLoginForm.vue'
+import ResetPasswordDialog from './ResetPasswordDialog.vue'
+import WechatLoginPanel from './WechatLoginPanel.vue'
 
 /** 中国大陆手机号（与后端 PhoneNumber 一致）与 6 位数字验证码（PRD F-A01） */
 const PHONE_PATTERN = /^1\d{10}$/
@@ -28,9 +31,11 @@ const countdown = useCountdown()
 
 const formRef = ref<FormInstance>()
 const codeInputRef = ref<InputInstance>()
-const form = reactive({ phone: '', code: '' })
+const form = reactive({ phone: '', code: '', factoryCode: '' })
 const fieldErrors = reactive<Partial<Record<Field, string>>>({})
 const notice = ref<{ type: 'success' | 'error'; text: string } | null>(null)
+const tab = ref<'sms' | 'password' | 'wechat'>('sms')
+const resetOpen = ref(false)
 const sending = ref(false)
 const submitting = ref(false)
 
@@ -99,7 +104,11 @@ async function sendCode(): Promise<void> {
   sending.value = true
   notice.value = null
   try {
-    const sent = await api.auth.sendSmsCode({ phone: form.phone.trim() })
+    const factoryCode = form.factoryCode.trim()
+    const sent = await api.auth.sendSmsCode({
+      phone: form.phone.trim(),
+      ...(factoryCode ? { factoryCode } : {}),
+    })
     countdown.start(sent.resendAfterSeconds)
     notice.value = {
       type: 'success',
@@ -114,6 +123,10 @@ async function sendCode(): Promise<void> {
   }
 }
 
+async function enter(): Promise<void> {
+  await router.replace(safeRedirect(route.query.redirect))
+}
+
 async function submit(): Promise<void> {
   const valid = await formRef.value?.validate().catch(() => false)
   if (valid === false || submitting.value) {
@@ -122,8 +135,13 @@ async function submit(): Promise<void> {
   submitting.value = true
   notice.value = null
   try {
-    await session.signIn(form.phone.trim(), form.code.trim())
-    await router.replace(safeRedirect(route.query.redirect))
+    const factoryCode = form.factoryCode.trim()
+    if (factoryCode) {
+      await session.signIn(form.phone.trim(), form.code.trim(), factoryCode)
+    } else {
+      await session.signIn(form.phone.trim(), form.code.trim())
+    }
+    await enter()
   } catch (error) {
     showError(error)
   } finally {
@@ -145,56 +163,75 @@ async function submit(): Promise<void> {
         :closable="false"
         show-icon
       />
-      <el-form
-        ref="formRef"
-        :model="form"
-        :rules="rules"
-        label-position="top"
-        size="large"
-        @submit.prevent="submit"
-      >
-        <el-form-item prop="phone" :label="t('ui.auth.login.phone')" :error="fieldErrors.phone">
-          <el-input
-            v-model="form.phone"
-            class="login-page__phone"
-            maxlength="11"
-            inputmode="numeric"
-            autocomplete="tel"
-            :placeholder="t('ui.auth.login.phone_placeholder')"
-          />
-        </el-form-item>
-        <el-form-item prop="code" :label="t('ui.auth.login.code')" :error="fieldErrors.code">
-          <div class="login-page__code">
-            <el-input
-              ref="codeInputRef"
-              v-model="form.code"
-              class="login-page__code-input"
-              maxlength="6"
-              inputmode="numeric"
-              autocomplete="one-time-code"
-              :placeholder="t('ui.auth.login.code_placeholder')"
-            />
+      <el-tabs v-model="tab" class="login-page__tabs" stretch>
+        <el-tab-pane name="sms" :label="t('ui.auth.login.tab.sms')">
+          <el-form
+            ref="formRef"
+            :model="form"
+            :rules="rules"
+            label-position="top"
+            size="large"
+            @submit.prevent="submit"
+          >
+            <el-form-item prop="phone" :label="t('ui.auth.login.phone')" :error="fieldErrors.phone">
+              <el-input
+                v-model="form.phone"
+                class="login-page__phone"
+                maxlength="11"
+                inputmode="numeric"
+                autocomplete="tel"
+                :placeholder="t('ui.auth.login.phone_placeholder')"
+              />
+            </el-form-item>
+            <el-form-item :label="t('ui.auth.login.factory_code')">
+              <el-input
+                v-model="form.factoryCode"
+                class="login-page__factory-code"
+                maxlength="32"
+                :placeholder="t('ui.auth.login.factory_code_placeholder')"
+              />
+            </el-form-item>
+            <el-form-item prop="code" :label="t('ui.auth.login.code')" :error="fieldErrors.code">
+              <div class="login-page__code">
+                <el-input
+                  ref="codeInputRef"
+                  v-model="form.code"
+                  class="login-page__code-input"
+                  maxlength="6"
+                  inputmode="numeric"
+                  autocomplete="one-time-code"
+                  :placeholder="t('ui.auth.login.code_placeholder')"
+                />
+                <el-button
+                  class="login-page__send"
+                  :disabled="countdown.remaining.value > 0"
+                  :loading="sending"
+                  @click="sendCode"
+                >
+                  {{ sendLabel }}
+                </el-button>
+              </div>
+            </el-form-item>
             <el-button
-              class="login-page__send"
-              :disabled="countdown.remaining.value > 0"
-              :loading="sending"
-              @click="sendCode"
+              class="login-page__submit"
+              type="primary"
+              size="large"
+              native-type="submit"
+              :loading="submitting"
             >
-              {{ sendLabel }}
+              {{ t('ui.auth.login.submit') }}
             </el-button>
-          </div>
-        </el-form-item>
-        <el-button
-          class="login-page__submit"
-          type="primary"
-          size="large"
-          native-type="submit"
-          :loading="submitting"
-        >
-          {{ t('ui.auth.login.submit') }}
-        </el-button>
-      </el-form>
+          </el-form>
+        </el-tab-pane>
+        <el-tab-pane name="password" :label="t('ui.auth.login.tab.password')">
+          <password-login-form @success="enter" @forgot="resetOpen = true" />
+        </el-tab-pane>
+        <el-tab-pane name="wechat" :label="t('ui.auth.login.tab.wechat')" lazy>
+          <wechat-login-panel />
+        </el-tab-pane>
+      </el-tabs>
     </el-card>
+    <reset-password-dialog v-model="resetOpen" />
   </div>
 </template>
 

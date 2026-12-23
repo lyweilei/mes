@@ -2,6 +2,10 @@ namespace Platform.TenantManagement.Tenants;
 
 /// <summary>新建租户（开通）请求（PRD F-O01）。</summary>
 /// <param name="Name">企业名称。</param>
+/// <param name="FactoryCode">工厂代码（必填，手工维护，全平台唯一；字母、数字、下划线、连字符，2 ~ 32 位，保存为大写）。</param>
+/// <param name="FactoryName">工厂名称（必填，手工维护）。</param>
+/// <param name="BusinessLicenseKey">营业执照文件键（可选，由营业执照上传接口返回）。</param>
+/// <param name="BusinessLicenseName">营业执照原始文件名（随文件键一起提交）。</param>
 /// <param name="CreditCode">统一社会信用代码（18 位，可选）。</param>
 /// <param name="ContactName">联系人（可选）。</param>
 /// <param name="ContactPhone">联系电话（可选）。</param>
@@ -14,6 +18,10 @@ namespace Platform.TenantManagement.Tenants;
 /// <param name="ValidUntil">有效期结束。</param>
 public sealed record CreateTenantRequest(
     string? Name,
+    string? FactoryCode,
+    string? FactoryName,
+    string? BusinessLicenseKey,
+    string? BusinessLicenseName,
     string? CreditCode,
     string? ContactName,
     string? ContactPhone,
@@ -35,6 +43,9 @@ public sealed record TenantProvisionStepDto(string Key, string Status, string? E
 /// <summary>租户。</summary>
 /// <param name="Id">租户 ID。</param>
 /// <param name="Name">企业名称。</param>
+/// <param name="FactoryCode">工厂代码。</param>
+/// <param name="FactoryName">工厂名称。</param>
+/// <param name="BusinessLicenseName">营业执照文件名；没有上传为空。</param>
 /// <param name="CreditCode">统一社会信用代码。</param>
 /// <param name="ContactName">联系人。</param>
 /// <param name="ContactPhone">联系电话。</param>
@@ -58,6 +69,9 @@ public sealed record TenantProvisionStepDto(string Key, string Status, string? E
 public sealed record TenantDto(
     Guid Id,
     string Name,
+    string FactoryCode,
+    string FactoryName,
+    string? BusinessLicenseName,
     string? CreditCode,
     string? ContactName,
     string? ContactPhone,
@@ -82,6 +96,8 @@ public sealed record TenantDto(
 /// <summary>租户列表项（不含步骤）。</summary>
 /// <param name="Id">租户 ID。</param>
 /// <param name="Name">企业名称。</param>
+/// <param name="FactoryCode">工厂代码。</param>
+/// <param name="FactoryName">工厂名称。</param>
 /// <param name="AdminPhone">管理员手机号。</param>
 /// <param name="Kind">试用 / 正式。</param>
 /// <param name="UserLimit">购买用户数。</param>
@@ -95,6 +111,8 @@ public sealed record TenantDto(
 public sealed record TenantListItemDto(
     Guid Id,
     string Name,
+    string FactoryCode,
+    string FactoryName,
     string AdminPhone,
     string Kind,
     int UserLimit,
@@ -105,6 +123,16 @@ public sealed record TenantListItemDto(
     DateTimeOffset CreatedAt,
     DateTimeOffset GraceEndsAt,
     string? DisabledReason);
+
+/// <summary>营业执照上传结果：把 <see cref="Key"/> 与 <see cref="FileName"/> 放进新建租户请求。</summary>
+/// <param name="Key">对象存储键。</param>
+/// <param name="FileName">原始文件名。</param>
+public sealed record BusinessLicenseUploaded(string Key, string FileName);
+
+/// <summary>营业执照下载地址（预签名，短时有效）。</summary>
+/// <param name="Url">下载地址。</param>
+/// <param name="FileName">原始文件名。</param>
+public sealed record BusinessLicenseLink(string Url, string FileName);
 
 /// <summary>延期请求（PRD F-O04：运营可手工延期）。</summary>
 /// <param name="ValidUntil">新的有效期结束时间，必须晚于当前有效期。</param>

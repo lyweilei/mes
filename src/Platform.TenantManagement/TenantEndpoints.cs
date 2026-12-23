@@ -41,6 +41,20 @@ public static class TenantEndpoints
             .WithSummary("租户列表")
             .Produces<TenantPage<TenantListItemDto>>();
 
+        group.MapPost("/tenants/business-license", UploadLicenseAsync)
+            .WithName("UploadTenantBusinessLicense")
+            .WithSummary("上传营业执照（可选，jpg / png / pdf，10MB 内）：返回文件键，随新建租户请求提交")
+            .DisableAntiforgery()
+            .Accepts<IFormFile>("multipart/form-data")
+            .Produces<BusinessLicenseUploaded>()
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        group.MapGet("/tenants/{id:guid}/business-license", GetLicenseAsync)
+            .WithName("GetTenantBusinessLicense")
+            .WithSummary("营业执照下载地址（短时有效的预签名地址）")
+            .Produces<BusinessLicenseLink>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         group.MapPost("/tenants", CreateAsync)
             .WithName("CreateTenant")
             .WithSummary("新建租户并开通：建租户、创建管理员、导入配置包、初始化各模块预置数据；失败可经重试接口继续")
@@ -198,6 +212,20 @@ public static class TenantEndpoints
 
         return (await lifecycle.EnableAsync(actorId, id, cancellationToken).ConfigureAwait(false)).ToHttpResult();
     }
+
+    private static async Task<IResult> UploadLicenseAsync(IFormFile? file, BusinessLicenseStore licenses, CancellationToken cancellationToken)
+    {
+        if (file is null)
+        {
+            return new AppError(TenantErrors.LicenseFileInvalid).ToHttpResult();
+        }
+
+        await using var stream = file.OpenReadStream();
+        return (await licenses.UploadAsync(file.FileName, file.Length, stream, cancellationToken).ConfigureAwait(false)).ToHttpResult();
+    }
+
+    private static async Task<IResult> GetLicenseAsync(Guid id, BusinessLicenseStore licenses, CancellationToken cancellationToken) =>
+        (await licenses.GetLinkAsync(id, cancellationToken).ConfigureAwait(false)).ToHttpResult();
 
     private static async Task<IResult> ListAsync(string? keyword, string? status, int? page, int? pageSize, TenantService tenants, CancellationToken cancellationToken) =>
         Results.Ok(await tenants.ListAsync(keyword, status, page, pageSize, cancellationToken).ConfigureAwait(false));

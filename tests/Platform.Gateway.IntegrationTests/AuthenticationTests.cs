@@ -85,6 +85,23 @@ public sealed class AuthenticationTests(DownstreamStub downstream) : IDisposable
         downstream.Requests.Count(request => request.Path == path).ShouldBe(before + 1);
     }
 
+    [Theory]
+    [InlineData("POST", "/api/auth/password/reset")]
+    [InlineData("GET", "/api/auth/wechat/authorize")]
+    [InlineData("POST", "/ops-api/auth/password/reset")]
+    [InlineData("GET", "/ops-api/auth/wechat/authorize")]
+    public async Task PasswordResetAndWechatAuthorize_AreAnonymous(string method, string path)
+    {
+        using var client = _gateway.CreateClient(accessToken: null);
+        var before = downstream.Requests.Count(request => request.Path == path);
+        using var request = new HttpRequestMessage(new HttpMethod(method), path) { Content = method == "POST" ? new StringContent("{}") : null };
+
+        using var response = await client.SendAsync(request, Token);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        downstream.Requests.Count(request => request.Path == path).ShouldBe(before + 1);
+    }
+
     [Fact]
     public async Task TokenRequest_FormBody_IsForwardedIntact()
     {

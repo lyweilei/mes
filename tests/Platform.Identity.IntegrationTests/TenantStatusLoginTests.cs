@@ -13,6 +13,8 @@ public class TenantStatusLoginTests(IdentityHostFixture fixture)
 {
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
+    private static string FactoryCodeOf(Guid tenantId) => ("F" + tenantId.ToString("N")[..12]).ToUpperInvariant();
+
     /// <summary>在平台层写入一条已开通的租户记录，并为其登记两个用户账号。</summary>
     private async Task<(Guid TenantId, string PhoneA, string PhoneB)> CreateTenantWithUsersAsync()
     {
@@ -26,8 +28,8 @@ public class TenantStatusLoginTests(IdentityHostFixture fixture)
             string[] modules = ["basedata"];
             await db.Database.ExecuteSqlAsync(
                 $"""
-                INSERT INTO platform.tenant (id, name, admin_phone, kind, user_limit, modules, valid_from, valid_until, status, provision_status, created_at, updated_at)
-                VALUES ({tenantId}, {"停用测试工厂"}, {phoneA}, {"formal"}, {10}, {modules}, {now}, {now.AddYears(1)}, {"active"}, {"succeeded"}, {now}, {now})
+                INSERT INTO platform.tenant (id, name, factory_code, factory_name, admin_phone, kind, user_limit, modules, valid_from, valid_until, status, provision_status, created_at, updated_at)
+                VALUES ({tenantId}, {"停用测试工厂"}, {FactoryCodeOf(tenantId)}, {"停用测试工厂"}, {phoneA}, {"formal"}, {10}, {modules}, {now}, {now.AddYears(1)}, {"active"}, {"succeeded"}, {now}, {now})
                 """,
                 CancellationToken);
 
@@ -103,6 +105,99 @@ public class TenantStatusLoginTests(IdentityHostFixture fixture)
         var again = await AuthApi.SignInAsync(fixture, anonymous, phoneA);
         using var client = fixture.CreateClient(again.AccessToken);
         (await client.GetAsync(new Uri(IdentityEndpoints.CurrentUserRoute, UriKind.Relative), CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task SamePhoneInTwoTenants_RequiresFactoryCode_AndCodeIsNotConsumedByTheFirstAttempt()
+    {
+        var (tenantA, phone, _) = await CreateTenantWithUsersAsync();
+        var (tenantB, _, _) = await CreateTenantWithUsersAsync();
+        var userInB = Guid.CreateVersion7();
+        await using (var scope = fixture.Services.CreateAsyncScope())
+        {
+            var registry = scope.ServiceProvider.GetRequiredService<Platform.Kernel.Accounts.ITenantUserAccountRegistry>();
+            (await registry.RegisterAsync(tenantB, userInB, phone, CancellationToken)).IsSuccess.ShouldBeTrue();
+        }
+
+        using var anonymous = fixture.CreateClient();
+        using (var send = await AuthApi.SendCodeAsync(anonymous, phone))
+        {
+            send.StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        var code = fixture.Sms.LastCodeSentTo(phone);
+        using (var ambiguous = await AuthApi.LoginAsync(anonymous, phone, code))
+        {
+            ambiguous.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+            (await AuthApi.ReadProblemAsync(ambiguous)).Code.ShouldBe("auth.login.factory_required");
+        }
+
+        using var content = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = IdentityEndpoints.SmsCodeGrantType,
+            ["phone"] = phone,
+            ["code"] = code,
+            ["factory_code"] = FactoryCodeOf(tenantB).ToLowerInvariant(),
+        });
+        using var login = await anonymous.PostAsync(new Uri(IdentityEndpoints.TokenRoute, UriKind.Relative), content, CancellationToken);
+        login.StatusCode.ShouldBe(HttpStatusCode.OK, await login.Content.ReadAsStringAsync(CancellationToken));
+        var token = await AuthApi.ReadTokenAsync(login);
+        using var client = fixture.CreateClient(token.AccessToken);
+        var me = await client.GetFromJsonAsync<CurrentUser>(new Uri(IdentityEndpoints.CurrentUserRoute, UriKind.Relative), CancellationToken);
+        me!.TenantId.ShouldBe(tenantB);
+        me.UserId.ShouldBe(userInB);
+        tenantA.ShouldNotBe(tenantB);
+    }
+
+    [Fact]
+    public async Task WechatScan_OpenIdInTwoTenants_ReturnsTicket_ThenFactoryCodeContinuesWithoutRescan()
+    {
+        var (tenantA, phone, _) = await CreateTenantWithUsersAsync();
+        var (tenantB, _, _) = await CreateTenantWithUsersAsync();
+        var userInB = Guid.CreateVersion7();
+        var openId = "o-multi-" + Guid.CreateVersion7().ToString("N");
+        await using (var scope = fixture.Services.CreateAsyncScope())
+        {
+            var registry = scope.ServiceProvider.GetRequiredService<Platform.Kernel.Accounts.ITenantUserAccountRegistry>();
+            (await registry.RegisterAsync(tenantB, userInB, phone, CancellationToken)).IsSuccess.ShouldBeTrue();
+            var db = scope.ServiceProvider.GetRequiredService<Platform.Kernel.Data.SystemDbContext>();
+            foreach (var account in db.Set<TenantUserAccount>().Where(item => item.Phone == phone))
+            {
+                account.WechatOpenId = openId;
+            }
+
+            await db.SaveChangesAsync(CancellationToken);
+        }
+
+        fixture.Wechat.Map("scan-multi", openId);
+        using var anonymous = fixture.CreateClient();
+        var info = await anonymous.GetFromJsonAsync<System.Text.Json.JsonElement>(new Uri(IdentityEndpoints.WechatAuthorizeRoute, UriKind.Relative), CancellationToken);
+        using var scan = await anonymous.PostAsync(
+            new Uri(IdentityEndpoints.TokenRoute, UriKind.Relative),
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["grant_type"] = IdentityEndpoints.WechatCodeGrantType,
+                ["code"] = "scan-multi",
+                ["state"] = info.GetProperty("state").GetString()!,
+            }),
+            CancellationToken);
+        var problem = await AuthApi.ReadProblemAsync(scan);
+        problem.Code.ShouldBe("auth.login.factory_required");
+        var ticket = problem.Args!.Value.GetProperty("bindTicket").GetString()!;
+
+        // 不重新扫码（微信 code 已用掉），凭据 + 工厂代码即可登录
+        using var proceed = await anonymous.PostAsync(
+            new Uri(IdentityEndpoints.TokenRoute, UriKind.Relative),
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["grant_type"] = IdentityEndpoints.WechatCodeGrantType,
+                ["bind_ticket"] = ticket,
+                ["factory_code"] = FactoryCodeOf(tenantB),
+            }),
+            CancellationToken);
+        proceed.StatusCode.ShouldBe(HttpStatusCode.OK, await proceed.Content.ReadAsStringAsync(CancellationToken));
+        AuthApi.DecodePayload((await AuthApi.ReadTokenAsync(proceed)).AccessToken).GetProperty("tenant_id").GetString().ShouldBe(tenantB.ToString());
+        tenantA.ShouldNotBe(tenantB);
     }
 
     [Fact]

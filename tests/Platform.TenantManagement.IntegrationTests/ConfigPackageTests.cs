@@ -29,7 +29,7 @@ public sealed class ConfigPackageTests(TenantHostFixture fixture)
     private async Task<TenantDto> NewTenantAsync(string? package = null)
     {
         using var client = fixture.CreateOperatorClient();
-        var request = new CreateTenantRequest("配置包测试工厂", null, null, null, NextPhone(), [], 20, package, "formal", null, TimeProvider.System.GetUtcNow().AddYears(1));
+        var request = new CreateTenantRequest("配置包测试工厂", "F" + Guid.CreateVersion7().ToString("N")[^12..], "配置包测试工厂", null, null, null, null, null, NextPhone(), [], 20, package, "formal", null, TimeProvider.System.GetUtcNow().AddYears(1));
         var response = await client.PostAsJsonAsync("/ops-api/tenants", request, _json, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
         return (await response.Content.ReadFromJsonAsync<TenantDto>(_json, CancellationToken))!;
@@ -270,7 +270,7 @@ public sealed class ConfigPackageTests(TenantHostFixture fixture)
         using var ops = fixture.CreateOperatorClient();
 
         // 未发布的包不能在开通时选用
-        var unpublished = new CreateTenantRequest("未发布", null, null, null, NextPhone(), [], 5, code, "formal", null, TimeProvider.System.GetUtcNow().AddYears(1));
+        var unpublished = new CreateTenantRequest("未发布", "F" + Guid.CreateVersion7().ToString("N")[^12..], "未发布", null, null, null, null, null, NextPhone(), [], 5, code, "formal", null, TimeProvider.System.GetUtcNow().AddYears(1));
         var rejected = await ops.PostAsJsonAsync("/ops-api/tenants", unpublished, _json, CancellationToken);
         rejected.StatusCode.ShouldBe((HttpStatusCode)422);
         (await rejected.Content.ReadAsStringAsync(CancellationToken)).ShouldContain("ops.tenant.config_package_unavailable");

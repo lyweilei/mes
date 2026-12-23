@@ -18,7 +18,7 @@ public sealed class TenantProvisioningTests(TenantHostFixture fixture)
     private static string NextPhone() => $"1{Interlocked.Increment(ref _phoneSeed):D10}";
 
     private static CreateTenantRequest NewRequest(string? phone = null, string[]? modules = null, string? package = null) =>
-        new("测试工厂", null, "张三", "021-12345678", phone ?? NextPhone(), modules ?? [], 20, package, "formal", null, TimeProvider.System.GetUtcNow().AddYears(1));
+        new("测试工厂", "F" + Guid.CreateVersion7().ToString("N")[^12..], "测试工厂", null, null, null, "张三", "021-12345678", phone ?? NextPhone(), modules ?? [], 20, package, "formal", null, TimeProvider.System.GetUtcNow().AddYears(1));
 
     private async Task<(HttpResponseMessage Response, TenantDto? Tenant)> CreateAsync(CreateTenantRequest request)
     {
@@ -83,30 +83,42 @@ public sealed class TenantProvisioningTests(TenantHostFixture fixture)
     [Fact]
     public async Task Create_WithInvalidInput_Returns400AndCreatesNothing()
     {
-        var invalid = new CreateTenantRequest(" ", "bad", null, null, "123", ["no_such_module"], 0, null, "weird", null, TimeProvider.System.GetUtcNow().AddDays(-1));
+        var invalid = new CreateTenantRequest(" ", " ", " ", "no-such-key", null, "bad", null, null, "123", ["no_such_module"], 0, null, "weird", null, TimeProvider.System.GetUtcNow().AddDays(-1));
 
         var (response, _) = await CreateAsync(invalid);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        foreach (var field in new[] { "name", "creditCode", "adminPhone", "modules", "userLimit", "kind", "validUntil" })
+        foreach (var field in new[] { "name", "factoryCode", "factoryName", "businessLicenseKey", "creditCode", "adminPhone", "modules", "userLimit", "kind", "validUntil" })
         {
             body.ShouldContain(field);
         }
     }
 
     [Fact]
-    public async Task Create_WithOccupiedAdminPhone_Returns422AndDoesNotCreateSecondTenant()
+    public async Task Create_WithSameAdminPhoneInAnotherTenant_Succeeds()
     {
         var phone = NextPhone();
         (await CreateAsync(NewRequest(phone))).Response.StatusCode.ShouldBe(HttpStatusCode.Created);
 
-        var (response, _) = await CreateAsync(NewRequest(phone));
+        var (response, tenant) = await CreateAsync(NewRequest(phone));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        tenant.ShouldNotBeNull().ProvisionStatus.ShouldBe("succeeded");
+        var count = await fixture.WithSystemAsync(db => db.Set<Tenant>().CountAsync(item => item.AdminPhone == phone, TestContext.Current.CancellationToken));
+        count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Create_WithDuplicatedFactoryCode_Returns422_CaseInsensitive()
+    {
+        var request = NewRequest();
+        (await CreateAsync(request)).Response.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var (response, _) = await CreateAsync(NewRequest() with { FactoryCode = request.FactoryCode!.ToLowerInvariant() });
 
         response.StatusCode.ShouldBe((HttpStatusCode)422);
-        (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).ShouldContain("auth.phone.occupied");
-        var count = await fixture.WithSystemAsync(db => db.Set<Tenant>().CountAsync(tenant => tenant.AdminPhone == phone, TestContext.Current.CancellationToken));
-        count.ShouldBe(1);
+        (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).ShouldContain("ops.tenant.factory_code_duplicated");
     }
 
     [Fact]

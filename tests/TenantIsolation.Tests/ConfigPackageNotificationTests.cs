@@ -66,7 +66,7 @@ public class ConfigPackageNotificationTests(IsolationHostFixture fixture)
     {
         using var ops = CreateOperatorClient();
         var phone = $"1{Interlocked.Increment(ref _phoneSeed):D10}";
-        var request = new CreateTenantRequest("通知规则验收工厂", null, null, null, phone, [], 20, null, "formal", null, TimeProvider.System.GetUtcNow().AddYears(1));
+        var request = new CreateTenantRequest("通知规则验收工厂", "F" + Guid.CreateVersion7().ToString("N")[^12..], "通知规则验收工厂", null, null, null, null, null, phone, [], 20, null, "formal", null, TimeProvider.System.GetUtcNow().AddYears(1));
         var response = await ops.PostAsJsonAsync("/ops-api/tenants", request, _json, cancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(cancellationToken));
         return (await response.Content.ReadFromJsonAsync<TenantDto>(_json, cancellationToken))!.Id;

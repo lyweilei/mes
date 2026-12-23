@@ -4,6 +4,7 @@ using BaseData.Contracts.Users;
 using BaseData.Domain.Users;
 using BuildingBlocks.Errors;
 using Platform.Kernel.Accounts;
+using Platform.Kernel.MultiTenancy;
 using Platform.Kernel.Errors;
 using Platform.Kernel.Importing;
 using Platform.Kernel.Metadata;
@@ -22,6 +23,7 @@ public sealed class UserImportHandler(
     UserService users,
     IUserRepository repository,
     ITenantUserAccountRegistry accounts,
+    ITenantContext tenantContext,
     IImportLookup lookup,
     INumberingService numbering,
     IObjectFieldProvider fieldProvider) : IImportHandler
@@ -48,7 +50,7 @@ public sealed class UserImportHandler(
             return new AppError(CommonErrors.CodeDuplicated, new Dictionary<string, object?>(StringComparer.Ordinal) { ["code"] = account });
         }
 
-        if (Text(request.Value, UserFields.Phone) is { Length: > 0 } phone && await accounts.IsPhoneOccupiedAsync(phone, cancellationToken).ConfigureAwait(false))
+        if (Text(request.Value, UserFields.Phone) is { Length: > 0 } phone && await accounts.IsPhoneOccupiedAsync(tenantContext.TenantId!.Value, phone, cancellationToken).ConfigureAwait(false))
         {
             return AppError.Validation(FieldError.FromCode(UserFields.Phone, AuthErrors.PhoneOccupied));
         }
