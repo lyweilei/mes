@@ -23,6 +23,8 @@ const countdown = useCountdown()
 const processing = ref(true)
 const notice = ref<string | null>(null)
 const bindTicket = ref<string | null>(null)
+/** 扫码命中多个工厂时为 true：只需补充工厂代码即可继续 */
+const needFactory = ref(false)
 const form = reactive({ phone: '', code: '', factoryCode: '' })
 const sending = ref(false)
 const submitting = ref(false)
@@ -46,11 +48,27 @@ async function login(): Promise<void> {
   } catch (error) {
     if (isProblemDetails(error) && error.code === 'auth.wechat.not_bound') {
       bindTicket.value = String(error.args?.bindTicket ?? '')
+    } else if (isProblemDetails(error) && error.code === 'auth.login.factory_required') {
+      bindTicket.value = String(error.args?.bindTicket ?? '')
+      needFactory.value = true
     } else {
       notice.value = loginErrorText(error, t)
     }
   } finally {
     processing.value = false
+  }
+}
+
+async function continueWithFactory(): Promise<void> {
+  submitting.value = true
+  notice.value = null
+  try {
+    await session.continueWechat(bindTicket.value ?? '', form.factoryCode.trim())
+    await enter()
+  } catch (error) {
+    notice.value = loginErrorText(error, t)
+  } finally {
+    submitting.value = false
   }
 }
 
@@ -99,6 +117,31 @@ onMounted(login)
         show-icon
       />
       <p v-if="processing" class="wechat-callback__hint">{{ t('ui.auth.wechat.processing') }}</p>
+      <el-form
+        v-else-if="needFactory"
+        label-position="top"
+        size="large"
+        @submit.prevent="continueWithFactory"
+      >
+        <p class="wechat-callback__hint">{{ t('ui.auth.wechat.factory_hint') }}</p>
+        <el-form-item :label="t('ui.auth.login.factory_code')">
+          <el-input
+            v-model="form.factoryCode"
+            class="wechat-callback__factory"
+            maxlength="32"
+            :placeholder="t('ui.auth.login.factory_code_placeholder')"
+          />
+        </el-form-item>
+        <el-button
+          class="wechat-callback__continue"
+          type="primary"
+          size="large"
+          native-type="submit"
+          :loading="submitting"
+        >
+          {{ t('ui.auth.login.submit') }}
+        </el-button>
+      </el-form>
       <el-form v-else-if="bindTicket" label-position="top" size="large" @submit.prevent="bind">
         <p class="wechat-callback__hint">{{ t('ui.auth.wechat.bind_hint') }}</p>
         <el-form-item :label="t('ui.auth.login.phone')">

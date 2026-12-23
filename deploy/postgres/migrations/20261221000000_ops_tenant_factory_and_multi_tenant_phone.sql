@@ -4,8 +4,8 @@ ALTER TABLE platform.tenant ADD COLUMN IF NOT EXISTS factory_name varchar(100);
 ALTER TABLE platform.tenant ADD COLUMN IF NOT EXISTS business_license_key varchar(300);
 ALTER TABLE platform.tenant ADD COLUMN IF NOT EXISTS business_license_name varchar(200);
 
--- 已有租户补一个确定的工厂代码（T + 租户 ID 前 12 位十六进制）与工厂名称（沿用企业名称），运营可日后再改
-UPDATE platform.tenant SET factory_code = 'T' || upper(substr(replace(id::text, '-', ''), 1, 12)) WHERE factory_code IS NULL;
+-- 已有租户补一个确定的工厂代码（T + 租户 ID 后 12 位十六进制；UUID v7 的前 12 位只是毫秒时间戳，同毫秒创建会撞，后段是随机位）与工厂名称（沿用企业名称），运营可日后再改
+UPDATE platform.tenant SET factory_code = 'T' || upper(substr(replace(id::text, '-', ''), 21, 12)) WHERE factory_code IS NULL;
 UPDATE platform.tenant SET factory_name = name WHERE factory_name IS NULL;
 ALTER TABLE platform.tenant ALTER COLUMN factory_code SET NOT NULL;
 ALTER TABLE platform.tenant ALTER COLUMN factory_name SET NOT NULL;

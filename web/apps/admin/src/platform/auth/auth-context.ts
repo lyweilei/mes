@@ -9,6 +9,7 @@ export type AuthSessionApi = Pick<
   | 'signInWithPassword'
   | 'signInWithWechat'
   | 'bindWechat'
+  | 'continueWechat'
   | 'signOut'
 > &
   Partial<Pick<AuthSession, 'getAccessToken'>>

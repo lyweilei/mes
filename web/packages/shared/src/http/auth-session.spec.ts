@@ -120,6 +120,20 @@ describe('密码与微信登录', () => {
     expect(form(calls[1])).toMatchObject({ grant_type: 'ops_wechat_bind' })
   })
 
+  it('扫码命中多个工厂时用凭据 + 工厂代码继续，不带 code / state', async () => {
+    const { session, calls, form } = setup({
+      [TOKEN_ROUTE]: () => json(200, tokenBody('a1', 'r1')),
+    })
+
+    await session.continueWechat('ticket', 'F02')
+
+    expect(form(calls[0])).toEqual({
+      grant_type: 'wechat_code',
+      bind_ticket: 'ticket',
+      factory_code: 'F02',
+    })
+  })
+
   it('微信扫码与绑定使用 wechat_code / wechat_bind', async () => {
     const { session, calls, form } = setup({
       [TOKEN_ROUTE]: () => json(200, tokenBody('a1', 'r1')),

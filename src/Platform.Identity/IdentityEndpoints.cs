@@ -406,6 +406,12 @@ public static class IdentityEndpoints
 
             case WechatCodeGrantType:
                 {
+                    if (!string.IsNullOrWhiteSpace((string?)request[BindTicketParameter]) && !string.IsNullOrWhiteSpace(factoryCode))
+                    {
+                        // 上一次扫码命中多个工厂：带着凭据与工厂代码继续
+                        return await wechat.LoginWithTicketAsync(((string?)request[BindTicketParameter])!.Trim(), factoryCode, cancellationToken).ConfigureAwait(false);
+                    }
+
                     var code = Required(CodeParameter);
                     var state = Required(StateParameter);
                     return errors.Count > 0 ? AppError.Validation(errors) : await wechat.LoginAsync(code!, state!, factoryCode, cancellationToken).ConfigureAwait(false);

@@ -99,6 +99,8 @@ export interface AuthSession {
   signInWithWechat(code: string, state: string, factoryCode?: string): Promise<void>
   /** 微信扫码后未绑定：用绑定凭据 + 手机号 + 验证码绑定并登录。 */
   bindWechat(bindTicket: string, phone: string, code: string, factoryCode?: string): Promise<void>
+  /** 扫码命中多个工厂（`auth.login.factory_required` 带 `args.bindTicket`）：补上工厂代码继续登录，不必重新扫码。 */
+  continueWechat(bindTicket: string, factoryCode: string): Promise<void>
   /** 退出登录：先清本地，再尽力吊销刷新令牌 */
   signOut(): Promise<void>
   /** 当前可用的访问令牌（必要时先续期）；没有会话时为 null。给无法走 `http` 的长连接（SignalR）取令牌用 */
@@ -320,6 +322,15 @@ export function createAuthSession(options: AuthSessionOptions = {}): AuthSession
         params.factory_code = factoryCode
       }
       store.write(await requestToken(params))
+    },
+    async continueWechat(bindTicket, factoryCode) {
+      store.write(
+        await requestToken({
+          grant_type: endpoints.wechatCodeGrantType,
+          bind_ticket: bindTicket,
+          factory_code: factoryCode,
+        }),
+      )
     },
     async bindWechat(bindTicket, phone, code, factoryCode) {
       const params: Record<string, string> = {

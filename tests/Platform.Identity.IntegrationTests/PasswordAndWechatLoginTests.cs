@@ -59,6 +59,23 @@ public class PasswordAndWechatLoginTests(IdentityHostFixture fixture)
     }
 
     [Fact]
+    public async Task PasswordLogin_ConcurrentFailures_StillTripTheLockout()
+    {
+        var phone = AuthApi.NewPhone();
+        using var anonymous = await UserWithPasswordAsync(phone);
+
+        // 5 个并发的错误请求：计数必须原子累加，不能因读到同一个旧值而丢失
+        var responses = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => PasswordLoginAsync(anonymous, phone, "Wrong-pass-9")));
+        foreach (var response in responses)
+        {
+            response.Dispose();
+        }
+
+        using var locked = await PasswordLoginAsync(anonymous, phone, Password);
+        (await AuthApi.ReadProblemAsync(locked)).Code.ShouldBe("auth.password.locked");
+    }
+
+    [Fact]
     public async Task PasswordLogin_WithoutPasswordSet_IsRejected()
     {
         var phone = AuthApi.NewPhone();

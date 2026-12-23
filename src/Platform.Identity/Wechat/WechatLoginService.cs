@@ -131,9 +131,31 @@ internal sealed class WechatLoginService(
             return new AppError(AuthErrors.WechatNotBound, new Dictionary<string, object?>(StringComparer.Ordinal) { ["bindTicket"] = ticket });
         }
 
-        return usable.Count > 1
-            ? AuthErrors.LoginFactoryRequired
-            : new TenantUserIdentity(usable[0].TenantId, usable[0].UserId);
+        if (usable.Count > 1)
+        {
+            // 微信的 code 只能换一次 openid：把已确认的 openid 封进凭据交给前端，补上工厂代码后凭它继续，不必重新扫码
+            var ticket = Protector("bind").Protect(identity.OpenId, options.CurrentValue.WeChat.TicketLifetime);
+            return new AppError(AuthErrors.LoginFactoryRequired, new Dictionary<string, object?>(StringComparer.Ordinal) { ["bindTicket"] = ticket });
+        }
+
+        return new TenantUserIdentity(usable[0].TenantId, usable[0].UserId);
+    }
+
+    /// <summary>扫码时手机号 / openid 命中多个工厂：用上次返回的凭据 + 工厂代码继续登录（凭据只证明扫码拿到的 openid，未绑定的 openid 登不进任何账号）。</summary>
+    public async Task<Result<TenantUserIdentity>> LoginWithTicketAsync(string ticket, string factoryCode, CancellationToken cancellationToken)
+    {
+        if (Unprotect("bind", ticket) is not { } openId)
+        {
+            return AuthErrors.WechatAuthorizeFailed;
+        }
+
+        var usable = await accounts.FindUsableByOpenIdAsync(openId, factoryCode, cancellationToken).ConfigureAwait(false);
+        return usable.Count switch
+        {
+            0 => AuthErrors.WechatAuthorizeFailed,
+            1 => new TenantUserIdentity(usable[0].TenantId, usable[0].UserId),
+            _ => AuthErrors.LoginFactoryRequired,
+        };
     }
 
     /// <summary>用手机号 + 验证码确认身份，把扫码得到的 openid 绑定到该账号并登录。同租户里原先绑着这个 openid 的其他账号被解绑。</summary>

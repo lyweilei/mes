@@ -46,17 +46,7 @@ internal sealed class PasswordService(
         var matched = open.Where(account => PasswordHasher.Verify(password, account.PasswordHash)).ToList();
         if (matched.Count == 0)
         {
-            foreach (var account in open)
-            {
-                account.PasswordFailedAttempts++;
-                if (account.PasswordFailedAttempts >= settings.MaxFailedAttempts)
-                {
-                    account.PasswordLockedUntil = now + settings.LockDuration;
-                    account.PasswordFailedAttempts = 0;
-                }
-            }
-
-            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await RecordFailureAsync(db.Set<TenantUserAccount>().Where(account => open.Select(item => item.Id).Contains(account.Id)), cancellationToken).ConfigureAwait(false);
             return AuthErrors.PasswordInvalid;
         }
 
@@ -96,14 +86,7 @@ internal sealed class PasswordService(
 
         if (!PasswordHasher.Verify(password, account.PasswordHash))
         {
-            account.PasswordFailedAttempts++;
-            if (account.PasswordFailedAttempts >= settings.MaxFailedAttempts)
-            {
-                account.PasswordLockedUntil = now + settings.LockDuration;
-                account.PasswordFailedAttempts = 0;
-            }
-
-            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await RecordFailureAsync(db.Set<OperatorAccount>().Where(item => item.Id == account.Id), cancellationToken).ConfigureAwait(false);
             return AuthErrors.PasswordInvalid;
         }
 
@@ -193,14 +176,7 @@ internal sealed class PasswordService(
 
             if (currentPassword is null || !PasswordHasher.Verify(currentPassword, account.PasswordHash))
             {
-                account.PasswordFailedAttempts++;
-                if (account.PasswordFailedAttempts >= options.CurrentValue.Password.MaxFailedAttempts)
-                {
-                    account.PasswordLockedUntil = now + options.CurrentValue.Password.LockDuration;
-                    account.PasswordFailedAttempts = 0;
-                }
-
-                await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                await RecordFailureAsync(db.Set<OperatorAccount>().Where(item => item.Id == account.Id), cancellationToken).ConfigureAwait(false);
                 return AuthErrors.PasswordInvalid;
             }
         }
@@ -255,15 +231,35 @@ internal sealed class PasswordService(
             return null;
         }
 
-        var settings = options.CurrentValue.Password;
-        account.PasswordFailedAttempts++;
-        if (account.PasswordFailedAttempts >= settings.MaxFailedAttempts)
-        {
-            account.PasswordLockedUntil = now + settings.LockDuration;
-            account.PasswordFailedAttempts = 0;
-        }
-
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await RecordFailureAsync(db.Set<TenantUserAccount>().Where(item => item.Id == account.Id), cancellationToken).ConfigureAwait(false);
         return new AppError(AuthErrors.PasswordInvalid);
+    }
+
+    /// <summary>
+    /// 失败计数 +1，达到上限则锁定并清零。用单条 UPDATE 在数据库里原子完成：并发的错误请求不会因读到同一个旧值而丢计数，
+    /// 也就不能靠并发绕过锁定。
+    /// </summary>
+    private async Task RecordFailureAsync(IQueryable<TenantUserAccount> target, CancellationToken cancellationToken)
+    {
+        var settings = options.CurrentValue.Password;
+        var max = settings.MaxFailedAttempts;
+        var lockedUntil = timeProvider.GetUtcNow() + settings.LockDuration;
+        await target.ExecuteUpdateAsync(
+            set => set
+                .SetProperty(item => item.PasswordLockedUntil, item => item.PasswordFailedAttempts + 1 >= max ? lockedUntil : item.PasswordLockedUntil)
+                .SetProperty(item => item.PasswordFailedAttempts, item => item.PasswordFailedAttempts + 1 >= max ? 0 : item.PasswordFailedAttempts + 1),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task RecordFailureAsync(IQueryable<OperatorAccount> target, CancellationToken cancellationToken)
+    {
+        var settings = options.CurrentValue.Password;
+        var max = settings.MaxFailedAttempts;
+        var lockedUntil = timeProvider.GetUtcNow() + settings.LockDuration;
+        await target.ExecuteUpdateAsync(
+            set => set
+                .SetProperty(item => item.PasswordLockedUntil, item => item.PasswordFailedAttempts + 1 >= max ? lockedUntil : item.PasswordLockedUntil)
+                .SetProperty(item => item.PasswordFailedAttempts, item => item.PasswordFailedAttempts + 1 >= max ? 0 : item.PasswordFailedAttempts + 1),
+            cancellationToken).ConfigureAwait(false);
     }
 }

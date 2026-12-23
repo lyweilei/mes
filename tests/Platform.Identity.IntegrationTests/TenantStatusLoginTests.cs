@@ -150,6 +150,57 @@ public class TenantStatusLoginTests(IdentityHostFixture fixture)
     }
 
     [Fact]
+    public async Task WechatScan_OpenIdInTwoTenants_ReturnsTicket_ThenFactoryCodeContinuesWithoutRescan()
+    {
+        var (tenantA, phone, _) = await CreateTenantWithUsersAsync();
+        var (tenantB, _, _) = await CreateTenantWithUsersAsync();
+        var userInB = Guid.CreateVersion7();
+        var openId = "o-multi-" + Guid.CreateVersion7().ToString("N");
+        await using (var scope = fixture.Services.CreateAsyncScope())
+        {
+            var registry = scope.ServiceProvider.GetRequiredService<Platform.Kernel.Accounts.ITenantUserAccountRegistry>();
+            (await registry.RegisterAsync(tenantB, userInB, phone, CancellationToken)).IsSuccess.ShouldBeTrue();
+            var db = scope.ServiceProvider.GetRequiredService<Platform.Kernel.Data.SystemDbContext>();
+            foreach (var account in db.Set<TenantUserAccount>().Where(item => item.Phone == phone))
+            {
+                account.WechatOpenId = openId;
+            }
+
+            await db.SaveChangesAsync(CancellationToken);
+        }
+
+        fixture.Wechat.Map("scan-multi", openId);
+        using var anonymous = fixture.CreateClient();
+        var info = await anonymous.GetFromJsonAsync<System.Text.Json.JsonElement>(new Uri(IdentityEndpoints.WechatAuthorizeRoute, UriKind.Relative), CancellationToken);
+        using var scan = await anonymous.PostAsync(
+            new Uri(IdentityEndpoints.TokenRoute, UriKind.Relative),
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["grant_type"] = IdentityEndpoints.WechatCodeGrantType,
+                ["code"] = "scan-multi",
+                ["state"] = info.GetProperty("state").GetString()!,
+            }),
+            CancellationToken);
+        var problem = await AuthApi.ReadProblemAsync(scan);
+        problem.Code.ShouldBe("auth.login.factory_required");
+        var ticket = problem.Args!.Value.GetProperty("bindTicket").GetString()!;
+
+        // 不重新扫码（微信 code 已用掉），凭据 + 工厂代码即可登录
+        using var proceed = await anonymous.PostAsync(
+            new Uri(IdentityEndpoints.TokenRoute, UriKind.Relative),
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["grant_type"] = IdentityEndpoints.WechatCodeGrantType,
+                ["bind_ticket"] = ticket,
+                ["factory_code"] = FactoryCodeOf(tenantB),
+            }),
+            CancellationToken);
+        proceed.StatusCode.ShouldBe(HttpStatusCode.OK, await proceed.Content.ReadAsStringAsync(CancellationToken));
+        AuthApi.DecodePayload((await AuthApi.ReadTokenAsync(proceed)).AccessToken).GetProperty("tenant_id").GetString().ShouldBe(tenantB.ToString());
+        tenantA.ShouldNotBe(tenantB);
+    }
+
+    [Fact]
     public async Task CodeIssuedBeforeDisable_CannotLogIn_AfterTenantDisabled()
     {
         var (tenantId, phoneA, _) = await CreateTenantWithUsersAsync();
