@@ -58,6 +58,9 @@ internal sealed class OperatorAccount
 
     public DateTimeOffset? PasswordLockedUntil { get; set; }
 
+    /// <summary>绑定的微信开放平台 openid（扫码登录）；未绑定为空，全平台唯一。</summary>
+    public string? WechatOpenId { get; set; }
+
     /// <summary>创建人；部署时初始化的首个超级管理员为空。</summary>
     public Guid? CreatedBy { get; set; }
 

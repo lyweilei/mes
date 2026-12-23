@@ -67,6 +67,8 @@ public static class IdentityServiceCollectionExtensions
                     .AllowCustomFlow(IdentityEndpoints.WechatBindGrantType)
                     .AllowCustomFlow(OperatorEndpoints.SmsCodeGrantType)
                     .AllowCustomFlow(OperatorEndpoints.PasswordGrantType)
+                    .AllowCustomFlow(OperatorEndpoints.WechatCodeGrantType)
+                    .AllowCustomFlow(OperatorEndpoints.WechatBindGrantType)
                     .AllowRefreshTokenFlow();
 
                 // 后台端与微信端都是公开客户端（浏览器 / 公众号网页），没有可保密的客户端密钥

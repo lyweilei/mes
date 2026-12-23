@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Platform.Identity.Accounts;
+using Platform.Identity.Operators;
 using Platform.Identity.Sms;
 using Platform.Kernel;
 using Platform.Kernel.Data;
@@ -24,6 +25,7 @@ public sealed record WechatAuthorizeInfo(string AppId, string RedirectUri, strin
 internal sealed class WechatLoginService(
     SystemDbContext db,
     TenantUserAccountStore accounts,
+    OperatorAccountStore operators,
     SmsVerificationService verifications,
     IWechatOAuthClient client,
     IDataProtectionProvider protection,
@@ -31,6 +33,8 @@ internal sealed class WechatLoginService(
     TimeProvider timeProvider)
 {
     private const string Scope = "snsapi_login";
+    private const string OperatorStatePurpose = "ops.state";
+    private const string OperatorBindPurpose = "ops.bind";
 
     public Result<WechatAuthorizeInfo> Authorize()
     {
@@ -42,6 +46,70 @@ internal sealed class WechatLoginService(
 
         var state = Protector("state").Protect(Convert.ToHexString(RandomNumberGenerator.GetBytes(16)), settings.TicketLifetime);
         return new WechatAuthorizeInfo(settings.AppId!, settings.RedirectUri!, Scope, state);
+    }
+
+    /// <summary>运营后台的二维码参数：回调地址用 <c>OperatorRedirectUri</c>，state 与租户的互不通用。</summary>
+    public Result<WechatAuthorizeInfo> AuthorizeOperator()
+    {
+        var settings = options.CurrentValue.WeChat;
+        if (!settings.IsOperatorConfigured)
+        {
+            return AuthErrors.WechatNotConfigured;
+        }
+
+        var state = Protector(OperatorStatePurpose).Protect(Convert.ToHexString(RandomNumberGenerator.GetBytes(16)), settings.TicketLifetime);
+        return new WechatAuthorizeInfo(settings.AppId!, settings.OperatorRedirectUri!, Scope, state);
+    }
+
+    /// <summary>运营后台扫码登录：openid 已绑定启用的运营账号则返回它，否则 <c>auth.wechat.not_bound</c> 与绑定凭据。</summary>
+    public async Task<Result<OperatorAccount>> LoginOperatorAsync(string code, string state, CancellationToken cancellationToken)
+    {
+        if (!options.CurrentValue.WeChat.IsOperatorConfigured)
+        {
+            return AuthErrors.WechatNotConfigured;
+        }
+
+        if (Unprotect(OperatorStatePurpose, state) is null || await client.ExchangeCodeAsync(code, cancellationToken).ConfigureAwait(false) is not { } identity)
+        {
+            return AuthErrors.WechatAuthorizeFailed;
+        }
+
+        if (await operators.FindActiveByOpenIdAsync(identity.OpenId, cancellationToken).ConfigureAwait(false) is { } account)
+        {
+            return account;
+        }
+
+        var ticket = Protector(OperatorBindPurpose).Protect(identity.OpenId, options.CurrentValue.WeChat.TicketLifetime);
+        return new AppError(AuthErrors.WechatNotBound, new Dictionary<string, object?>(StringComparer.Ordinal) { ["bindTicket"] = ticket });
+    }
+
+    /// <summary>运营账号用手机号 + 运营验证码确认身份后绑定 openid（原先绑着这个 openid 的其他运营账号被解绑）并登录。</summary>
+    public async Task<Result<OperatorAccount>> BindOperatorAsync(string bindTicket, string phone, string code, CancellationToken cancellationToken)
+    {
+        if (Unprotect(OperatorBindPurpose, bindTicket) is not { } openId)
+        {
+            return AuthErrors.WechatAuthorizeFailed;
+        }
+
+        var verified = await verifications.VerifyOperatorAsync(phone, code, cancellationToken).ConfigureAwait(false);
+        if (verified.IsFailure)
+        {
+            return verified.Error;
+        }
+
+        var others = await db.Set<OperatorAccount>()
+            .Where(item => item.WechatOpenId == openId && item.Id != verified.Value.Id)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var other in others)
+        {
+            other.WechatOpenId = null;
+        }
+
+        var account = await db.Set<OperatorAccount>().SingleAsync(item => item.Id == verified.Value.Id, cancellationToken).ConfigureAwait(false);
+        account.WechatOpenId = openId;
+        account.UpdatedAt = timeProvider.GetUtcNow();
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return account;
     }
 
     public async Task<Result<TenantUserIdentity>> LoginAsync(string code, string state, string? factoryCode, CancellationToken cancellationToken)

@@ -41,6 +41,9 @@ export interface AuthEndpoints {
   smsCodeGrantType: string
   /** 手机号 + 密码登录的授权类型 */
   passwordGrantType: string
+  /** 微信扫码回调登录、扫码后绑定账号的授权类型 */
+  wechatCodeGrantType: string
+  wechatBindGrantType: string
 }
 
 /** 微信扫码相关的授权类型（只有租户入口支持） */
@@ -52,6 +55,8 @@ export const TENANT_AUTH_ENDPOINTS: AuthEndpoints = {
   revocationRoute: REVOCATION_ROUTE,
   smsCodeGrantType: SMS_CODE_GRANT_TYPE,
   passwordGrantType: 'phone_password',
+  wechatCodeGrantType: WECHAT_CODE_GRANT_TYPE,
+  wechatBindGrantType: WECHAT_BIND_GRANT_TYPE,
 }
 
 /** 运营后台入口：与租户入口各自只处理自己的授权类型，串用返回 400 */
@@ -60,6 +65,8 @@ export const OPS_AUTH_ENDPOINTS: AuthEndpoints = {
   revocationRoute: '/ops-api/auth/revoke',
   smsCodeGrantType: 'ops_sms_code',
   passwordGrantType: 'ops_phone_password',
+  wechatCodeGrantType: 'ops_wechat_code',
+  wechatBindGrantType: 'ops_wechat_bind',
 }
 
 export interface AuthSessionOptions {
@@ -304,7 +311,11 @@ export function createAuthSession(options: AuthSessionOptions = {}): AuthSession
       store.write(await requestToken(params))
     },
     async signInWithWechat(code, state, factoryCode) {
-      const params: Record<string, string> = { grant_type: WECHAT_CODE_GRANT_TYPE, code, state }
+      const params: Record<string, string> = {
+        grant_type: endpoints.wechatCodeGrantType,
+        code,
+        state,
+      }
       if (factoryCode) {
         params.factory_code = factoryCode
       }
@@ -312,7 +323,7 @@ export function createAuthSession(options: AuthSessionOptions = {}): AuthSession
     },
     async bindWechat(bindTicket, phone, code, factoryCode) {
       const params: Record<string, string> = {
-        grant_type: WECHAT_BIND_GRANT_TYPE,
+        grant_type: endpoints.wechatBindGrantType,
         bind_ticket: bindTicket,
         phone,
         code,

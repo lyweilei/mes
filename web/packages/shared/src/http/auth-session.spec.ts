@@ -106,6 +106,20 @@ describe('密码与微信登录', () => {
     expect(form(calls[0])).toMatchObject({ grant_type: 'ops_phone_password' })
   })
 
+  it('运营入口微信扫码使用 ops_wechat_code / ops_wechat_bind', async () => {
+    const { session, calls, form } = setup(
+      { [OPS_AUTH_ENDPOINTS.tokenRoute]: () => json(200, tokenBody('a1', 'r1')) },
+      1_000_000,
+      OPS_AUTH_ENDPOINTS,
+    )
+
+    await session.signInWithWechat('c', 's')
+    await session.bindWechat('ticket', '13800138000', '123456')
+
+    expect(form(calls[0])).toMatchObject({ grant_type: 'ops_wechat_code' })
+    expect(form(calls[1])).toMatchObject({ grant_type: 'ops_wechat_bind' })
+  })
+
   it('微信扫码与绑定使用 wechat_code / wechat_bind', async () => {
     const { session, calls, form } = setup({
       [TOKEN_ROUTE]: () => json(200, tokenBody('a1', 'r1')),

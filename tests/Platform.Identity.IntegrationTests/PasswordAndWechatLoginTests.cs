@@ -230,4 +230,49 @@ public class PasswordAndWechatLoginTests(IdentityHostFixture fixture)
         });
         (await AuthApi.ReadProblemAsync(wrong)).Code.ShouldBe("auth.password.invalid");
     }
+
+    [Fact]
+    public async Task OperatorWechat_BindWithSmsCode_ThenScanLogsIn_AndTenantStateIsRejected()
+    {
+        var phone = AuthApi.NewPhone();
+        await fixture.RegisterOperatorAsync(phone);
+        using var anonymous = fixture.CreateClient();
+        var openId = "o-ops-" + Guid.CreateVersion7().ToString("N");
+        fixture.Wechat.Map("ops-scan-1", openId);
+        fixture.Wechat.Map("ops-scan-2", openId);
+        var ops = Platform.Identity.Operators.OperatorEndpoints.TokenRoute;
+        const string codeGrant = Platform.Identity.Operators.OperatorEndpoints.WechatCodeGrantType;
+
+        var info = await anonymous.GetFromJsonAsync<JsonElement>(new Uri(Platform.Identity.Operators.OperatorEndpoints.WechatAuthorizeRoute, UriKind.Relative), CancellationToken);
+        info.GetProperty("redirectUri").GetString().ShouldBe("https://example.test/ops/login/wechat");
+        var state = info.GetProperty("state").GetString()!;
+
+        // 租户入口的 state 不能用在运营入口
+        var tenantInfo = await anonymous.GetFromJsonAsync<JsonElement>(new Uri(IdentityEndpoints.WechatAuthorizeRoute, UriKind.Relative), CancellationToken);
+        using var crossed = await PostFormAsync(anonymous, ops, new() { ["grant_type"] = codeGrant, ["code"] = "ops-scan-1", ["state"] = tenantInfo.GetProperty("state").GetString()! });
+        (await AuthApi.ReadProblemAsync(crossed)).Code.ShouldBe("auth.wechat.authorize_failed");
+
+        using var first = await PostFormAsync(anonymous, ops, new() { ["grant_type"] = codeGrant, ["code"] = "ops-scan-1", ["state"] = state });
+        var problem = await AuthApi.ReadProblemAsync(first);
+        problem.Code.ShouldBe("auth.wechat.not_bound");
+        var ticket = problem.Args!.Value.GetProperty("bindTicket").GetString()!;
+
+        using (var sent = await anonymous.PostAsJsonAsync(new Uri(Platform.Identity.Operators.OperatorEndpoints.SmsCodesRoute, UriKind.Relative), new { phone }, CancellationToken))
+        {
+            sent.StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        using var bind = await PostFormAsync(anonymous, ops, new()
+        {
+            ["grant_type"] = Platform.Identity.Operators.OperatorEndpoints.WechatBindGrantType,
+            ["bind_ticket"] = ticket,
+            ["phone"] = phone,
+            ["code"] = fixture.Sms.LastCodeSentTo(phone),
+        });
+        bind.StatusCode.ShouldBe(HttpStatusCode.OK, await bind.Content.ReadAsStringAsync(CancellationToken));
+
+        using var again = await PostFormAsync(anonymous, ops, new() { ["grant_type"] = codeGrant, ["code"] = "ops-scan-2", ["state"] = state });
+        again.StatusCode.ShouldBe(HttpStatusCode.OK, await again.Content.ReadAsStringAsync(CancellationToken));
+        AuthApi.DecodePayload((await AuthApi.ReadTokenAsync(again)).AccessToken).TryGetProperty("tenant_id", out _).ShouldBeFalse();
+    }
 }

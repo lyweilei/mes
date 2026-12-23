@@ -4,7 +4,12 @@ import { inject, type InjectionKey } from 'vue'
 /** 页面用到的会话能力（登录、退出） */
 export type AuthSessionApi = Pick<
   AuthSession,
-  'isAuthenticated' | 'signIn' | 'signInWithPassword' | 'signOut'
+  | 'isAuthenticated'
+  | 'signIn'
+  | 'signInWithPassword'
+  | 'signInWithWechat'
+  | 'bindWechat'
+  | 'signOut'
 >
 
 export const API_CLIENTS: InjectionKey<OpsApiClients> = Symbol('ops-api-clients')

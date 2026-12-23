@@ -77,6 +77,8 @@ internal static class IdentityModel
 
             // 只在运营账号内唯一：同一手机号可以同时是租户用户（platform.tenant_user_account）
             builder.HasIndex(account => account.Phone).IsUnique().HasDatabaseName("ux_ops_account_phone");
+            builder.Property(account => account.WechatOpenId).HasMaxLength(64);
+            builder.HasIndex(account => account.WechatOpenId).IsUnique().HasFilter("wechat_open_id IS NOT NULL").HasDatabaseName("ux_ops_account_wechat_open_id");
         }
     }
 

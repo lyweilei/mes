@@ -11,6 +11,7 @@ import { errorText } from '@/platform/errors'
 import { safeRedirect } from '@/router'
 
 import OpsPasswordLogin from './OpsPasswordLogin.vue'
+import OpsWechatPanel from './OpsWechatPanel.vue'
 import OpsResetPasswordDialog from './OpsResetPasswordDialog.vue'
 
 /** 中国大陆手机号（与后端 PhoneNumber 一致）与 6 位数字验证码（PRD F-A01、F-A08） */
@@ -33,7 +34,7 @@ const codeInputRef = ref<InputInstance>()
 const form = reactive({ phone: '', code: '' })
 const fieldErrors = reactive<Partial<Record<Field, string>>>({})
 const notice = ref<{ type: 'success' | 'error'; text: string } | null>(null)
-const tab = ref<'sms' | 'password'>('sms')
+const tab = ref<'sms' | 'password' | 'wechat'>('sms')
 const resetOpen = ref(false)
 const sending = ref(false)
 const submitting = ref(false)
@@ -200,6 +201,9 @@ async function submit(): Promise<void> {
         </el-tab-pane>
         <el-tab-pane name="password" :label="t('ui.auth.login.tab.password')">
           <ops-password-login @success="enter" @forgot="resetOpen = true" />
+        </el-tab-pane>
+        <el-tab-pane name="wechat" :label="t('ui.auth.login.tab.wechat')" lazy>
+          <ops-wechat-panel />
         </el-tab-pane>
       </el-tabs>
     </el-card>

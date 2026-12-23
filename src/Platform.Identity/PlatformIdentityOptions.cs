@@ -113,6 +113,11 @@ public sealed class WeChatOptions
     /// <summary>微信回调地址（前端扫码回调页的完整地址，须与开放平台登记的授权回调域一致）。</summary>
     public string? RedirectUri { get; set; }
 
+    /// <summary>运营后台扫码回调页的完整地址（须在同一开放平台应用的授权回调域内）；为空则运营后台不开放微信扫码。</summary>
+    public string? OperatorRedirectUri { get; set; }
+
+    public bool IsOperatorConfigured => IsConfigured && !string.IsNullOrWhiteSpace(OperatorRedirectUri);
+
     /// <summary>state 与绑定凭据的有效期，默认 10 分钟。</summary>
     public TimeSpan TicketLifetime { get; set; } = TimeSpan.FromMinutes(10);
 

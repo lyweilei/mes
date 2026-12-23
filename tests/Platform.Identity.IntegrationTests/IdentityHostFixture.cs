@@ -145,6 +145,7 @@ public sealed class IdentityHostFixture : IAsyncLifetime
             builder.UseSetting("Identity:WeChat:AppId", "wx-test-app");
             builder.UseSetting("Identity:WeChat:AppSecret", "test-secret");
             builder.UseSetting("Identity:WeChat:RedirectUri", "https://example.test/login/wechat");
+            builder.UseSetting("Identity:WeChat:OperatorRedirectUri", "https://example.test/ops/login/wechat");
 
             builder.ConfigureTestServices(services =>
             {
