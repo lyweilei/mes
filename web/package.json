@@ -35,5 +35,10 @@
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.75.0",
     "vue-eslint-parser": "^10.5.1"
+  },
+  "pnpm": {
+    "overrides": {
+      "@intlify/eslint-plugin-vue-i18n>parse5": "8.1.1"
+    }
   }
 }
