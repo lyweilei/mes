@@ -80,7 +80,8 @@ public static class OperatorEndpoints
             .WithSummary("运营后台：验证码登录或刷新令牌（OAuth 2.0 令牌端点，application/x-www-form-urlencoded）")
             .ExcludeFromDescription();
 
-        auth.MapGet("/wechat/authorize", (WechatLoginService wechat) => wechat.AuthorizeOperator().ToHttpResult())
+        auth.MapGet("/wechat/authorize", (HttpContext httpContext, WechatLoginService wechat) =>
+                IdentityEndpoints.AuthorizeWithNonce(httpContext, WechatLoginService.OperatorNonceCookie, RoutePrefix + "/auth", wechat.AuthorizeOperator))
             .WithName("GetOperatorWechatAuthorize")
             .WithSummary("运营后台：微信扫码登录的二维码参数；未配置时返回 auth.wechat.not_configured")
             .Produces<WechatAuthorizeInfo>()
@@ -230,7 +231,7 @@ public static class OperatorEndpoints
             var verified = request.GrantType switch
             {
                 PasswordGrantType => await passwords.LoginOperatorAsync(phone, code, cancellationToken).ConfigureAwait(false),
-                WechatCodeGrantType => await wechat.LoginOperatorAsync(code.Trim(), (string?)request["state"] ?? string.Empty, cancellationToken).ConfigureAwait(false),
+                WechatCodeGrantType => await wechat.LoginOperatorAsync(code.Trim(), (string?)request["state"] ?? string.Empty, httpContext.Request.Cookies[WechatLoginService.OperatorNonceCookie], cancellationToken).ConfigureAwait(false),
                 WechatBindGrantType => await wechat.BindOperatorAsync((string?)request["bind_ticket"] ?? string.Empty, phone, code.Trim(), cancellationToken).ConfigureAwait(false),
                 _ => await verifications.VerifyOperatorAsync(phone, code.Trim(), cancellationToken).ConfigureAwait(false),
             };

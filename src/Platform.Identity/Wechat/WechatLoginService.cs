@@ -36,7 +36,14 @@ internal sealed class WechatLoginService(
     private const string OperatorStatePurpose = "ops.state";
     private const string OperatorBindPurpose = "ops.bind";
 
-    public Result<WechatAuthorizeInfo> Authorize()
+    /// <summary>Cookie 里放浏览器随机数的名字：state 绑定发起扫码的浏览器，防止登录 CSRF（把别人的 code + state 塞给受害者的浏览器）。</summary>
+    public const string NonceCookie = "mes_wx_nonce";
+
+    public const string OperatorNonceCookie = "mes_ops_wx_nonce";
+
+    public static string NewNonce() => Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+
+    public Result<WechatAuthorizeInfo> Authorize(string nonce)
     {
         var settings = options.CurrentValue.WeChat;
         if (!settings.IsConfigured)
@@ -44,12 +51,12 @@ internal sealed class WechatLoginService(
             return AuthErrors.WechatNotConfigured;
         }
 
-        var state = Protector("state").Protect(Convert.ToHexString(RandomNumberGenerator.GetBytes(16)), settings.TicketLifetime);
+        var state = Protector("state").Protect(nonce, settings.TicketLifetime);
         return new WechatAuthorizeInfo(settings.AppId!, settings.RedirectUri!, Scope, state);
     }
 
     /// <summary>运营后台的二维码参数：回调地址用 <c>OperatorRedirectUri</c>，state 与租户的互不通用。</summary>
-    public Result<WechatAuthorizeInfo> AuthorizeOperator()
+    public Result<WechatAuthorizeInfo> AuthorizeOperator(string nonce)
     {
         var settings = options.CurrentValue.WeChat;
         if (!settings.IsOperatorConfigured)
@@ -57,19 +64,19 @@ internal sealed class WechatLoginService(
             return AuthErrors.WechatNotConfigured;
         }
 
-        var state = Protector(OperatorStatePurpose).Protect(Convert.ToHexString(RandomNumberGenerator.GetBytes(16)), settings.TicketLifetime);
+        var state = Protector(OperatorStatePurpose).Protect(nonce, settings.TicketLifetime);
         return new WechatAuthorizeInfo(settings.AppId!, settings.OperatorRedirectUri!, Scope, state);
     }
 
     /// <summary>运营后台扫码登录：openid 已绑定启用的运营账号则返回它，否则 <c>auth.wechat.not_bound</c> 与绑定凭据。</summary>
-    public async Task<Result<OperatorAccount>> LoginOperatorAsync(string code, string state, CancellationToken cancellationToken)
+    public async Task<Result<OperatorAccount>> LoginOperatorAsync(string code, string state, string? nonce, CancellationToken cancellationToken)
     {
         if (!options.CurrentValue.WeChat.IsOperatorConfigured)
         {
             return AuthErrors.WechatNotConfigured;
         }
 
-        if (Unprotect(OperatorStatePurpose, state) is null || await client.ExchangeCodeAsync(code, cancellationToken).ConfigureAwait(false) is not { } identity)
+        if (!StateMatches(OperatorStatePurpose, state, nonce) || await client.ExchangeCodeAsync(code, cancellationToken).ConfigureAwait(false) is not { } identity)
         {
             return AuthErrors.WechatAuthorizeFailed;
         }
@@ -112,14 +119,14 @@ internal sealed class WechatLoginService(
         return account;
     }
 
-    public async Task<Result<TenantUserIdentity>> LoginAsync(string code, string state, string? factoryCode, CancellationToken cancellationToken)
+    public async Task<Result<TenantUserIdentity>> LoginAsync(string code, string state, string? nonce, string? factoryCode, CancellationToken cancellationToken)
     {
         if (!options.CurrentValue.WeChat.IsConfigured)
         {
             return AuthErrors.WechatNotConfigured;
         }
 
-        if (Unprotect("state", state) is null || await client.ExchangeCodeAsync(code, cancellationToken).ConfigureAwait(false) is not { } identity)
+        if (!StateMatches("state", state, nonce) || await client.ExchangeCodeAsync(code, cancellationToken).ConfigureAwait(false) is not { } identity)
         {
             return AuthErrors.WechatAuthorizeFailed;
         }
@@ -187,6 +194,12 @@ internal sealed class WechatLoginService(
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return identity;
     }
+
+    /// <summary>state 有效、未过期，且其中的随机数与本浏览器 Cookie 里的一致（定长比较）。</summary>
+    private bool StateMatches(string purpose, string state, string? nonce) =>
+        !string.IsNullOrEmpty(nonce)
+        && Unprotect(purpose, state) is { } inState
+        && CryptographicOperations.FixedTimeEquals(System.Text.Encoding.UTF8.GetBytes(inState), System.Text.Encoding.UTF8.GetBytes(nonce));
 
     private ITimeLimitedDataProtector Protector(string purpose) =>
         protection.CreateProtector("Platform.Identity.Wechat." + purpose).ToTimeLimitedDataProtector();

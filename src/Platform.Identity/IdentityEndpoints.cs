@@ -169,7 +169,28 @@ public static class IdentityEndpoints
         return group;
     }
 
-    private static IResult AuthorizeWechat(WechatLoginService wechat) => wechat.Authorize().ToHttpResult();
+    private static IResult AuthorizeWechat(HttpContext httpContext, WechatLoginService wechat) =>
+        AuthorizeWithNonce(httpContext, WechatLoginService.NonceCookie, RoutePrefix, wechat.Authorize);
+
+    /// <summary>发 state 的同时把其中的随机数写进仅限本站的 HttpOnly Cookie，令牌端点要求二者一致（微信登录 CSRF 防护）。</summary>
+    internal static IResult AuthorizeWithNonce(HttpContext httpContext, string cookieName, string path, Func<string, Result<WechatAuthorizeInfo>> authorize)
+    {
+        var nonce = WechatLoginService.NewNonce();
+        var result = authorize(nonce);
+        if (result.IsSuccess)
+        {
+            httpContext.Response.Cookies.Append(cookieName, nonce, new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = httpContext.Request.IsHttps,
+                SameSite = SameSiteMode.Lax,
+                Path = path,
+                MaxAge = TimeSpan.FromMinutes(15),
+            });
+        }
+
+        return result.ToHttpResult();
+    }
 
     private static async Task<IResult> ResetPasswordAsync(ResetPasswordRequest? request, PasswordService passwords, CancellationToken cancellationToken)
     {
@@ -287,7 +308,7 @@ public static class IdentityEndpoints
 
         if (request.GrantType is SmsCodeGrantType or PasswordGrantType or WechatCodeGrantType or WechatBindGrantType)
         {
-            var verified = await AuthenticateAsync(request, verifications, passwords, wechat, cancellationToken).ConfigureAwait(false);
+            var verified = await AuthenticateAsync(request, httpContext.Request.Cookies[WechatLoginService.NonceCookie], verifications, passwords, wechat, cancellationToken).ConfigureAwait(false);
             if (verified.IsSuccess && httpContext.RequestServices.GetService<IAuditLog>() is { } audit)
             {
                 // 登录记入操作日志（F-K10）；登录时租户上下文尚未建立，按账号所属租户写入
@@ -365,6 +386,7 @@ public static class IdentityEndpoints
     /// <summary>按授权类型校验凭据，返回账号身份：验证码、密码、微信扫码、微信绑定（扫码后未绑定账号）四种登录方式共用后面的会话与令牌签发。</summary>
     private static async Task<Result<TenantUserIdentity>> AuthenticateAsync(
         OpenIddictRequest request,
+        string? wechatNonce,
         SmsVerificationService verifications,
         PasswordService passwords,
         WechatLoginService wechat,
@@ -414,7 +436,7 @@ public static class IdentityEndpoints
 
                     var code = Required(CodeParameter);
                     var state = Required(StateParameter);
-                    return errors.Count > 0 ? AppError.Validation(errors) : await wechat.LoginAsync(code!, state!, factoryCode, cancellationToken).ConfigureAwait(false);
+                    return errors.Count > 0 ? AppError.Validation(errors) : await wechat.LoginAsync(code!, state!, wechatNonce, factoryCode, cancellationToken).ConfigureAwait(false);
                 }
 
             case WechatBindGrantType:

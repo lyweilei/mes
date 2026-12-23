@@ -292,4 +292,24 @@ public class PasswordAndWechatLoginTests(IdentityHostFixture fixture)
         again.StatusCode.ShouldBe(HttpStatusCode.OK, await again.Content.ReadAsStringAsync(CancellationToken));
         AuthApi.DecodePayload((await AuthApi.ReadTokenAsync(again)).AccessToken).TryGetProperty("tenant_id", out _).ShouldBeFalse();
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WechatLogin_StateFromAnotherBrowser_IsRejected(bool forOperator)
+    {
+        // 登录 CSRF：攻击者在自己的浏览器取 state、扫码得到 code，再把 code + state 塞给受害者的浏览器。
+        // state 绑定发起浏览器的 Cookie，受害者的浏览器没有它，必须被拒绝，且不能换取任何令牌
+        var attacker = fixture.CreateClient();
+        var victim = fixture.CreateClient();
+        fixture.Wechat.Map("csrf-scan", "o-csrf-" + Guid.CreateVersion7().ToString("N"));
+        var authorize = forOperator ? Platform.Identity.Operators.OperatorEndpoints.WechatAuthorizeRoute : IdentityEndpoints.WechatAuthorizeRoute;
+        var token = forOperator ? Platform.Identity.Operators.OperatorEndpoints.TokenRoute : IdentityEndpoints.TokenRoute;
+        var grant = forOperator ? Platform.Identity.Operators.OperatorEndpoints.WechatCodeGrantType : IdentityEndpoints.WechatCodeGrantType;
+        var info = await attacker.GetFromJsonAsync<JsonElement>(new Uri(authorize, UriKind.Relative), CancellationToken);
+
+        using var response = await PostFormAsync(victim, token, new() { ["grant_type"] = grant, ["code"] = "csrf-scan", ["state"] = info.GetProperty("state").GetString()! });
+
+        (await AuthApi.ReadProblemAsync(response)).Code.ShouldBe("auth.wechat.authorize_failed");
+    }
 }
