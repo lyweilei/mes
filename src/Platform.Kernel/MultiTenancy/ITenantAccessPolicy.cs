@@ -8,6 +8,9 @@ public interface ITenantAccessPolicy
 {
     /// <summary>租户是否可以登录并使用：已开启且开通完成，或没有租户记录。</summary>
     Task<bool> IsUsableAsync(Guid tenantId, CancellationToken cancellationToken);
+
+    /// <summary>按工厂代码（大小写不敏感）找租户；没有这个工厂代码返回空。同一手机号属于多个租户时，登录靠它区分。默认没有工厂代码。</summary>
+    Task<Guid?> FindByFactoryCodeAsync(string factoryCode, CancellationToken cancellationToken) => Task.FromResult<Guid?>(null);
 }
 
 /// <summary>默认实现：全部可用。装配了租户管理（<c>AddTenantManagement</c>）后被租户记录驱动的实现替换。</summary>

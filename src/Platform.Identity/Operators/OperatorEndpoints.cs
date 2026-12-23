@@ -7,8 +7,10 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using OpenIddict.Abstractions;
 using OpenIddict.Server.AspNetCore;
+using Platform.Identity.Accounts;
 using Platform.Identity.Sessions;
 using Platform.Identity.Sms;
+using Platform.Identity.Wechat;
 using Platform.Kernel.Accounts;
 using Platform.Kernel.Errors;
 using Platform.Kernel.MultiTenancy;
@@ -42,6 +44,17 @@ public static class OperatorEndpoints
     /// <summary>运营账号短信验证码登录的授权类型（OAuth 2.0 扩展授权）。</summary>
     public const string SmsCodeGrantType = "ops_sms_code";
 
+    /// <summary>运营后台手机号 + 密码登录的授权类型。</summary>
+    public const string PasswordGrantType = "ops_phone_password";
+
+    public const string PasswordRoute = RoutePrefix + "/auth/password";
+    public const string WechatAuthorizeRoute = RoutePrefix + "/auth/wechat/authorize";
+
+    /// <summary>运营后台微信扫码登录 / 扫码后绑定运营账号的授权类型。</summary>
+    public const string WechatCodeGrantType = "ops_wechat_code";
+
+    public const string WechatBindGrantType = "ops_wechat_bind";
+
     private const string PhoneParameter = "phone";
     private const string CodeParameter = "code";
 
@@ -66,6 +79,28 @@ public static class OperatorEndpoints
             .WithName("IssueOperatorToken")
             .WithSummary("运营后台：验证码登录或刷新令牌（OAuth 2.0 令牌端点，application/x-www-form-urlencoded）")
             .ExcludeFromDescription();
+
+        auth.MapGet("/wechat/authorize", (HttpContext httpContext, WechatLoginService wechat) =>
+                IdentityEndpoints.AuthorizeWithNonce(httpContext, WechatLoginService.OperatorNonceCookie, RoutePrefix + "/auth", wechat.AuthorizeOperator))
+            .WithName("GetOperatorWechatAuthorize")
+            .WithSummary("运营后台：微信扫码登录的二维码参数；未配置时返回 auth.wechat.not_configured")
+            .Produces<WechatAuthorizeInfo>()
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        auth.MapPost("/password/reset", ResetPasswordAsync)
+            .WithName("ResetOperatorPassword")
+            .WithSummary("运营后台：忘记密码，手机号 + 运营验证码重置密码，成功后全部会话下线")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        endpoints.MapPut(PasswordRoute, SetPasswordAsync)
+            .RequireAuthorization(OperatorPolicies.Operator)
+            .WithTags("ops-auth")
+            .WithName("SetOperatorPassword")
+            .WithSummary("运营后台：设置或修改本人密码，已有密码时须提供当前密码")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ExemptFromTenantIsolation("只按令牌中的运营账号修改其本人的平台层账号密码，不接受任何资源标识，不访问租户数据");
 
         // 需要令牌，不能放进上面的匿名路由组（AllowAnonymous 会覆盖 RequireAuthorization）
         endpoints.MapGet(CurrentOperatorRoute, GetCurrentOperatorAsync)
@@ -117,6 +152,28 @@ public static class OperatorEndpoints
         return auth;
     }
 
+    private static async Task<IResult> ResetPasswordAsync(ResetPasswordRequest? request, PasswordService passwords, CancellationToken cancellationToken)
+    {
+        if (PhoneNumber.Normalize(request?.Phone) is not { } phone || string.IsNullOrWhiteSpace(request?.Code))
+        {
+            return AppError.Validation(FieldError.Validation(PhoneParameter, "validation.required")).ToHttpResult();
+        }
+
+        var result = await passwords.ResetOperatorAsync(phone, request.Code.Trim(), request.NewPassword, cancellationToken).ConfigureAwait(false);
+        return result.IsFailure ? result.Error.ToHttpResult() : Results.NoContent();
+    }
+
+    private static async Task<IResult> SetPasswordAsync(SetPasswordRequest? request, HttpContext httpContext, PasswordService passwords, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(httpContext.User.FindFirstValue("sub"), out var operatorId))
+        {
+            return new AppError(AuthErrors.SessionExpired).ToHttpResult();
+        }
+
+        var result = await passwords.SetOperatorAsync(operatorId, request?.CurrentPassword, request?.NewPassword, cancellationToken).ConfigureAwait(false);
+        return result.IsFailure ? result.Error.ToHttpResult() : Results.NoContent();
+    }
+
     private static async Task<IResult> SendSmsCodeAsync(
         SendSmsCodeRequest? request, HttpContext httpContext, SmsVerificationService verifications, CancellationToken cancellationToken)
     {
@@ -136,15 +193,25 @@ public static class OperatorEndpoints
         OperatorAccountStore accounts,
         OperatorAuditLogger audit,
         SessionService sessions,
+        PasswordService passwords,
+        WechatLoginService wechat,
         CancellationToken cancellationToken)
     {
         var request = httpContext.GetOpenIddictServerRequest()
             ?? throw new InvalidOperationException("令牌端点必须经由 OpenIddict 处理。");
 
-        if (request.GrantType == SmsCodeGrantType)
+        if (request.GrantType is SmsCodeGrantType or PasswordGrantType or WechatCodeGrantType or WechatBindGrantType)
         {
             var phone = PhoneNumber.Normalize((string?)request[PhoneParameter]);
-            var code = (string?)request[CodeParameter];
+            var isPassword = request.GrantType == PasswordGrantType;
+            var secretName = isPassword ? "password" : CodeParameter;
+            var code = (string?)request[secretName];
+            if (request.GrantType == WechatCodeGrantType)
+            {
+                // 扫码回调：只有 code + state，没有手机号
+                phone = "wechat";
+            }
+
             if (phone is null || string.IsNullOrWhiteSpace(code))
             {
                 var errors = new List<FieldError>();
@@ -155,13 +222,19 @@ public static class OperatorEndpoints
 
                 if (string.IsNullOrWhiteSpace(code))
                 {
-                    errors.Add(FieldError.Validation(CodeParameter, "validation.required"));
+                    errors.Add(FieldError.Validation(secretName, "validation.required"));
                 }
 
                 return AppError.Validation(errors).ToHttpResult();
             }
 
-            var verified = await verifications.VerifyOperatorAsync(phone, code.Trim(), cancellationToken).ConfigureAwait(false);
+            var verified = request.GrantType switch
+            {
+                PasswordGrantType => await passwords.LoginOperatorAsync(phone, code, cancellationToken).ConfigureAwait(false),
+                WechatCodeGrantType => await wechat.LoginOperatorAsync(code.Trim(), (string?)request["state"] ?? string.Empty, httpContext.Request.Cookies[WechatLoginService.OperatorNonceCookie], cancellationToken).ConfigureAwait(false),
+                WechatBindGrantType => await wechat.BindOperatorAsync((string?)request["bind_ticket"] ?? string.Empty, phone, code.Trim(), cancellationToken).ConfigureAwait(false),
+                _ => await verifications.VerifyOperatorAsync(phone, code.Trim(), cancellationToken).ConfigureAwait(false),
+            };
             if (verified.IsFailure)
             {
                 return verified.Error.ToHttpResult();

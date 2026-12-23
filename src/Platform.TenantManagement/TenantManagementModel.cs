@@ -13,6 +13,9 @@ internal static class TenantManagementModel
     public const int MaxContactNameLength = 50;
     public const int MaxContactPhoneLength = 20;
     public const int CreditCodeLength = 18;
+
+    /// <summary>工厂代码最大长度。</summary>
+    public const int MaxFactoryCodeLength = 32;
     public const int MaxPackageCodeLength = 64;
     public const int MaxDescriptionLength = 500;
     public const int MaxNoteLength = 200;
@@ -49,6 +52,10 @@ internal static class TenantManagementModel
             builder.HasKey(tenant => tenant.Id).HasName("pk_tenant");
             builder.Property(tenant => tenant.Id).ValueGeneratedNever();
             builder.Property(tenant => tenant.Name).IsRequired().HasMaxLength(MaxNameLength);
+            builder.Property(tenant => tenant.FactoryCode).IsRequired().HasMaxLength(MaxFactoryCodeLength);
+            builder.Property(tenant => tenant.FactoryName).IsRequired().HasMaxLength(MaxNameLength);
+            builder.Property(tenant => tenant.BusinessLicenseKey).HasMaxLength(300);
+            builder.Property(tenant => tenant.BusinessLicenseName).HasMaxLength(200);
             builder.Property(tenant => tenant.CreditCode).HasMaxLength(CreditCodeLength);
             builder.Property(tenant => tenant.ContactName).HasMaxLength(MaxContactNameLength);
             builder.Property(tenant => tenant.ContactPhone).HasMaxLength(MaxContactPhoneLength);
@@ -63,6 +70,7 @@ internal static class TenantManagementModel
             builder.Property(tenant => tenant.Features).IsRequired().HasDefaultValueSql("'{}'");
 
             builder.HasIndex(tenant => tenant.AdminPhone).HasDatabaseName("ix_tenant_admin_phone");
+            builder.HasIndex(tenant => tenant.FactoryCode).IsUnique().HasDatabaseName("ux_tenant_factory_code");
             builder.HasIndex(tenant => tenant.CreditCode).IsUnique().HasFilter("credit_code IS NOT NULL").HasDatabaseName("ux_tenant_credit_code");
             // 到期扫描：只看开启的租户，按有效期定位
             builder.HasIndex(tenant => tenant.ValidUntil).HasFilter($"status = '{Tenant.ActiveStatus}'").HasDatabaseName("ix_tenant_valid_until_active");

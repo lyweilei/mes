@@ -21,6 +21,7 @@ public static class TenantManagementServiceCollectionExtensions
         services.Configure<TenantManagementOptions>(configuration.GetSection(TenantManagementOptions.SectionName));
         services.AddSingleton(new SystemModelConfiguration(TenantManagementModel.Configure));
         services.TryAddScoped<TenantService>();
+        services.TryAddScoped<BusinessLicenseStore>();
         services.TryAddScoped<TenantLifecycleService>();
         services.TryAddScoped<TenantSubscriptionService>();
         services.TryAddScoped<ConfigPackageService>();

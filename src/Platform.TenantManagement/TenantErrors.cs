@@ -8,6 +8,12 @@ public static class TenantErrors
     /// <summary>统一社会信用代码已有租户使用。</summary>
     public static readonly ErrorCode CreditCodeDuplicated = new("ops.tenant.credit_code_duplicated", ErrorKind.BusinessRule);
 
+    /// <summary>工厂代码已有租户使用。</summary>
+    public static readonly ErrorCode FactoryCodeDuplicated = new("ops.tenant.factory_code_duplicated", ErrorKind.BusinessRule);
+
+    /// <summary>营业执照文件缺失、类型不支持或超过大小上限。</summary>
+    public static readonly ErrorCode LicenseFileInvalid = new("ops.tenant.license_file_invalid", ErrorKind.BusinessRule);
+
     /// <summary>指定了配置包，但配置包能力尚未就绪或配置包不存在。</summary>
     public static readonly ErrorCode ConfigPackageUnavailable = new("ops.tenant.config_package_unavailable", ErrorKind.BusinessRule);
 

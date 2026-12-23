@@ -27,6 +27,12 @@ public sealed class PlatformIdentityOptions
     /// <summary>短信验证码与发送限流。</summary>
     public SmsCodeOptions Sms { get; set; } = new();
 
+    /// <summary>密码登录。</summary>
+    public PasswordOptions Password { get; set; } = new();
+
+    /// <summary>微信扫码登录（开放平台网站应用）。</summary>
+    public WeChatOptions WeChat { get; set; } = new();
+
     /// <summary>运营后台账号（BE-401）。</summary>
     public OperatorOptions Operators { get; set; } = new();
 }
@@ -82,4 +88,38 @@ public sealed class SmsCodeOptions
 
     /// <summary>「每日」按此时区的自然日计算。</summary>
     public string TimeZone { get; set; } = "Asia/Shanghai";
+}
+
+/// <summary>密码登录的防暴力破解（配置节 <c>Identity:Password</c>）。</summary>
+public sealed class PasswordOptions
+{
+    /// <summary>连续输错多少次锁定，默认 5。</summary>
+    public int MaxFailedAttempts { get; set; } = 5;
+
+    /// <summary>锁定时长，默认 15 分钟。</summary>
+    public TimeSpan LockDuration { get; set; } = TimeSpan.FromMinutes(15);
+}
+
+/// <summary>
+/// 微信开放平台「网站应用」扫码登录（配置节 <c>Identity:WeChat</c>）。AppId / AppSecret 未配置时扫码登录不可用（接口返回 <c>auth.wechat.not_configured</c>）。
+/// AppSecret 只能放配置 / 密钥库，不得提交到仓库。
+/// </summary>
+public sealed class WeChatOptions
+{
+    public string? AppId { get; set; }
+
+    public string? AppSecret { get; set; }
+
+    /// <summary>微信回调地址（前端扫码回调页的完整地址，须与开放平台登记的授权回调域一致）。</summary>
+    public string? RedirectUri { get; set; }
+
+    /// <summary>运营后台扫码回调页的完整地址（须在同一开放平台应用的授权回调域内）；为空则运营后台不开放微信扫码。</summary>
+    public string? OperatorRedirectUri { get; set; }
+
+    public bool IsOperatorConfigured => IsConfigured && !string.IsNullOrWhiteSpace(OperatorRedirectUri);
+
+    /// <summary>state 与绑定凭据的有效期，默认 10 分钟。</summary>
+    public TimeSpan TicketLifetime { get; set; } = TimeSpan.FromMinutes(10);
+
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(AppId) && !string.IsNullOrWhiteSpace(AppSecret) && !string.IsNullOrWhiteSpace(RedirectUri);
 }

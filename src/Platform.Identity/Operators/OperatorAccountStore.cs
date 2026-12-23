@@ -43,6 +43,11 @@ internal sealed class OperatorAccountStore(SystemDbContext db, SessionService se
             .SingleOrDefaultAsync(account => account.Phone == phone && account.Status == OperatorAccount.ActiveStatus, cancellationToken)
             .ConfigureAwait(false);
 
+    public async Task<OperatorAccount?> FindActiveByOpenIdAsync(string openId, CancellationToken cancellationToken) =>
+        await db.Set<OperatorAccount>().AsNoTracking()
+            .SingleOrDefaultAsync(account => account.WechatOpenId == openId && account.Status == OperatorAccount.ActiveStatus, cancellationToken)
+            .ConfigureAwait(false);
+
     public async Task<OperatorAccount?> FindActiveByIdAsync(Guid id, CancellationToken cancellationToken) =>
         await db.Set<OperatorAccount>().AsNoTracking()
             .SingleOrDefaultAsync(account => account.Id == id && account.Status == OperatorAccount.ActiveStatus, cancellationToken)

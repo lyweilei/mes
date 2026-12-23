@@ -22,18 +22,44 @@ internal sealed class TenantUserAccountStore(SystemDbContext db, SessionService 
     private const string UniqueViolation = "23505";
 
     /// <summary>
-    /// 按手机号找可登录的账号：账号启用，且所属租户可用（未停用、开通完成，PRD F-O07）。租户停用与账号停用同样返回空，
+    /// 按手机号找可登录的账号（同一手机号可属于多个租户，给了工厂代码则只看该工厂）：账号启用，且所属租户可用（未停用、开通完成，PRD F-O07）。租户停用与账号停用同样不返回，
     /// 调用方一律按「账号不可用」处理，不暴露差异（PRD F-A01 规则 1）。
     /// </summary>
-    public async Task<TenantUserAccount?> FindActiveByPhoneAsync(string phone, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<TenantUserAccount>> FindUsableByPhoneAsync(string phone, string? factoryCode, CancellationToken cancellationToken) =>
+        FindUsableAsync(account => account.Phone == phone, factoryCode, cancellationToken);
+
+    /// <summary>按微信 openid 找可登录的账号（绑定了该 openid 的启用账号）；规则同 <see cref="FindUsableByPhoneAsync"/>。</summary>
+    public Task<IReadOnlyList<TenantUserAccount>> FindUsableByOpenIdAsync(string openId, string? factoryCode, CancellationToken cancellationToken) =>
+        FindUsableAsync(account => account.WechatOpenId == openId, factoryCode, cancellationToken);
+
+    private async Task<IReadOnlyList<TenantUserAccount>> FindUsableAsync(
+        System.Linq.Expressions.Expression<Func<TenantUserAccount, bool>> predicate, string? factoryCode, CancellationToken cancellationToken)
     {
-        var account = await db.Set<TenantUserAccount>().AsNoTracking()
-            .SingleOrDefaultAsync(account => account.Phone == phone && account.Status == TenantUserAccount.ActiveStatus, cancellationToken)
-            .ConfigureAwait(false);
-        return await UsableAsync(account, cancellationToken).ConfigureAwait(false);
+        var query = db.Set<TenantUserAccount>().AsNoTracking().Where(predicate).Where(account => account.Status == TenantUserAccount.ActiveStatus);
+        if (!string.IsNullOrWhiteSpace(factoryCode))
+        {
+            if (await tenantAccess.FindByFactoryCodeAsync(factoryCode, cancellationToken).ConfigureAwait(false) is not { } factoryTenantId)
+            {
+                return [];
+            }
+
+            query = query.Where(account => account.TenantId == factoryTenantId);
+        }
+
+        var candidates = await query.OrderBy(account => account.CreatedAt).ThenBy(account => account.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var usable = new List<TenantUserAccount>(candidates.Count);
+        foreach (var account in candidates)
+        {
+            if (await UsableAsync(account, cancellationToken).ConfigureAwait(false) is { } found)
+            {
+                usable.Add(found);
+            }
+        }
+
+        return usable;
     }
 
-    /// <summary>按用户找可登录的账号（续期、当前用户）；规则同 <see cref="FindActiveByPhoneAsync"/>。</summary>
+    /// <summary>按用户找可登录的账号（续期、当前用户）；规则同 <see cref="FindUsableByPhoneAsync"/>。</summary>
     public async Task<TenantUserAccount?> FindActiveByUserIdAsync(Guid userId, CancellationToken cancellationToken)
     {
         var account = await db.Set<TenantUserAccount>().AsNoTracking()
@@ -62,12 +88,12 @@ internal sealed class TenantUserAccountStore(SystemDbContext db, SessionService 
     private async Task<TenantUserAccount?> UsableAsync(TenantUserAccount? account, CancellationToken cancellationToken) =>
         account is not null && await tenantAccess.IsUsableAsync(account.TenantId, cancellationToken).ConfigureAwait(false) ? account : null;
 
-    /// <summary>手机号是否已被任何账号（含已停用的）占用。</summary>
-    public async Task<bool> PhoneExistsAsync(string phone, CancellationToken cancellationToken) =>
-        await db.Set<TenantUserAccount>().AnyAsync(account => account.Phone == phone, cancellationToken).ConfigureAwait(false);
+    /// <summary>手机号是否已被该租户的任何账号（含已停用的）占用。</summary>
+    public async Task<bool> PhoneExistsAsync(Guid tenantId, string phone, CancellationToken cancellationToken) =>
+        await db.Set<TenantUserAccount>().AnyAsync(account => account.TenantId == tenantId && account.Phone == phone, cancellationToken).ConfigureAwait(false);
 
-    async Task<bool> ITenantUserAccountRegistry.IsPhoneOccupiedAsync(string phone, CancellationToken cancellationToken) =>
-        await PhoneExistsAsync(phone, cancellationToken).ConfigureAwait(false);
+    async Task<bool> ITenantUserAccountRegistry.IsPhoneOccupiedAsync(Guid tenantId, string phone, CancellationToken cancellationToken) =>
+        await PhoneExistsAsync(tenantId, phone, cancellationToken).ConfigureAwait(false);
 
     public async Task<Result> RegisterAsync(Guid tenantId, Guid userId, string phone, CancellationToken cancellationToken)
     {
@@ -76,7 +102,7 @@ internal sealed class TenantUserAccountStore(SystemDbContext db, SessionService 
             return AppError.Validation(FieldError.Validation("phone", "validation.pattern"));
         }
 
-        if (await db.Set<TenantUserAccount>().AnyAsync(account => account.Phone == normalized, cancellationToken).ConfigureAwait(false))
+        if (await db.Set<TenantUserAccount>().AnyAsync(account => account.TenantId == tenantId && account.Phone == normalized, cancellationToken).ConfigureAwait(false))
         {
             return AuthErrors.PhoneOccupied;
         }
@@ -99,7 +125,7 @@ internal sealed class TenantUserAccountStore(SystemDbContext db, SessionService 
         }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: UniqueViolation })
         {
-            // 并发登记同一手机号：唯一索引兜底
+            // 并发在同一租户登记同一手机号：唯一索引兜底
             db.ChangeTracker.Clear();
             return AuthErrors.PhoneOccupied;
         }

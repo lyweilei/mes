@@ -23,7 +23,7 @@ public sealed class TenantLifecycleTests(TenantHostFixture fixture)
     private async Task<TenantDto> CreateTenantAsync(DateTimeOffset? validUntil = null)
     {
         using var client = fixture.CreateOperatorClient();
-        var request = new CreateTenantRequest("到期测试工厂", null, null, null, NextPhone(), [], 10, null, "formal", null, validUntil ?? Now.AddYears(1));
+        var request = new CreateTenantRequest("到期测试工厂", "F" + Guid.CreateVersion7().ToString("N")[^12..], "到期测试工厂", null, null, null, null, null, NextPhone(), [], 10, null, "formal", null, validUntil ?? Now.AddYears(1));
         var response = await client.PostAsJsonAsync("/ops-api/tenants", request, _json, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         return (await response.Content.ReadFromJsonAsync<TenantDto>(_json, CancellationToken))!;
@@ -289,7 +289,7 @@ public sealed class TenantLifecycleTests(TenantHostFixture fixture)
     {
         using var client = fixture.CreateOperatorClient();
         var far = new DateTimeOffset(9999, 12, 31, 0, 0, 0, TimeSpan.Zero);
-        var create = new CreateTenantRequest("超长有效期", null, null, null, NextPhone(), [], 10, null, "formal", null, far);
+        var create = new CreateTenantRequest("超长有效期", "F" + Guid.CreateVersion7().ToString("N")[^12..], "超长有效期", null, null, null, null, null, NextPhone(), [], 10, null, "formal", null, far);
 
         var created = await client.PostAsJsonAsync("/ops-api/tenants", create, _json, CancellationToken);
         created.StatusCode.ShouldBe(HttpStatusCode.BadRequest);

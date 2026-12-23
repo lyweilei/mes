@@ -9,6 +9,7 @@ using Platform.Identity.Operators;
 using Platform.Identity.Persistence;
 using Platform.Identity.Sessions;
 using Platform.Identity.Sms;
+using Platform.Identity.Wechat;
 using Platform.Kernel.Accounts;
 using Platform.Kernel.Data;
 using Platform.Kernel.Messaging;
@@ -45,6 +46,9 @@ public static class IdentityServiceCollectionExtensions
         services.TryAddScoped<OperatorAccountStore>();
         services.AddHostedService<OperatorSeedService>();
         services.TryAddScoped<SmsVerificationService>();
+        services.TryAddScoped<PasswordService>();
+        services.TryAddScoped<WechatLoginService>();
+        services.AddHttpClient<IWechatOAuthClient, WechatOAuthClient>(client => client.Timeout = TimeSpan.FromSeconds(10));
         services.TryAddScoped<IAccountPhoneChanger, AccountPhoneChanger>();
         services.TryAddScoped<IAccountReverifier, AccountReverifier>();
         AddSmsSender(services, settings.Sms, environment);
@@ -58,7 +62,13 @@ public static class IdentityServiceCollectionExtensions
                     .SetRevocationEndpointUris(IdentityEndpoints.RevocationRoute.TrimStart('/'), OperatorEndpoints.RevocationRoute.TrimStart('/'));
 
                 server.AllowCustomFlow(IdentityEndpoints.SmsCodeGrantType)
+                    .AllowCustomFlow(IdentityEndpoints.PasswordGrantType)
+                    .AllowCustomFlow(IdentityEndpoints.WechatCodeGrantType)
+                    .AllowCustomFlow(IdentityEndpoints.WechatBindGrantType)
                     .AllowCustomFlow(OperatorEndpoints.SmsCodeGrantType)
+                    .AllowCustomFlow(OperatorEndpoints.PasswordGrantType)
+                    .AllowCustomFlow(OperatorEndpoints.WechatCodeGrantType)
+                    .AllowCustomFlow(OperatorEndpoints.WechatBindGrantType)
                     .AllowRefreshTokenFlow();
 
                 // 后台端与微信端都是公开客户端（浏览器 / 公众号网页），没有可保密的客户端密钥

@@ -192,6 +192,16 @@ onMounted(load)
     </el-form>
 
     <el-table v-loading="loading" :data="items" :empty-text="t('common.state.empty')">
+      <el-table-column
+        :label="t('ui.ops.tenant.column.factory_code')"
+        min-width="120"
+        prop="factoryCode"
+      />
+      <el-table-column
+        :label="t('ui.ops.tenant.column.factory_name')"
+        min-width="160"
+        prop="factoryName"
+      />
       <el-table-column :label="t('ui.ops.tenant.column.name')" min-width="180" prop="name" />
       <el-table-column
         :label="t('ui.ops.tenant.column.admin_phone')"

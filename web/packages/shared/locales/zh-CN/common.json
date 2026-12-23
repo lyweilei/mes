@@ -58,6 +58,7 @@
   "validation.min_length": "不能少于 {min} 个字",
   "validation.min_rows": "至少 {min} 行",
   "validation.option_invalid": "选项无效",
+  "validation.password_weak": "密码需 8~64 位，且同时包含字母和数字",
   "validation.pattern": "格式不正确",
   "validation.reference_invalid": "引用的数据不存在",
   "validation.required": "必填",

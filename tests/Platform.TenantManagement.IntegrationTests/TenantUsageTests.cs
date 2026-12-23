@@ -25,7 +25,7 @@ public sealed class TenantUsageTests(TenantHostFixture fixture)
     private async Task<TenantDto> CreateTenantAsync()
     {
         using var client = fixture.CreateOperatorClient();
-        var request = new CreateTenantRequest("用量测试工厂", null, null, null, NextPhone(), [], 10, null, "formal", null, TimeProvider.System.GetUtcNow().AddYears(1));
+        var request = new CreateTenantRequest("用量测试工厂", "F" + Guid.CreateVersion7().ToString("N")[^12..], "用量测试工厂", null, null, null, null, null, NextPhone(), [], 10, null, "formal", null, TimeProvider.System.GetUtcNow().AddYears(1));
         var response = await client.PostAsJsonAsync("/ops-api/tenants", request, _json, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         return (await response.Content.ReadFromJsonAsync<TenantDto>(_json, CancellationToken))!;
