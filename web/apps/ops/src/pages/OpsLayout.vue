@@ -10,6 +10,7 @@ import {
   ACCOUNTS_ROUTE_NAME,
   CONFIG_PACKAGES_ROUTE_NAME,
   HOME_ROUTE_NAME,
+  PASSWORD_ROUTE_NAME,
   LOGIN_ROUTE_NAME,
   TENANTS_ROUTE_NAME,
   USAGE_ROUTE_NAME,
@@ -31,6 +32,14 @@ const displayName = computed(() => {
 })
 
 const activeMenu = computed(() => String(route.name ?? HOME_ROUTE_NAME))
+
+function onCommand(command: string): void {
+  if (command === 'password') {
+    void router.push({ name: PASSWORD_ROUTE_NAME })
+  } else {
+    void logout()
+  }
+}
 
 async function logout(): Promise<void> {
   await session.signOut()
@@ -83,7 +92,7 @@ onMounted(() => {
     </el-aside>
     <el-container>
       <el-header class="ops-layout__header">
-        <el-dropdown trigger="click" @command="logout">
+        <el-dropdown trigger="click" @command="onCommand">
           <span class="ops-layout__user">
             <el-avatar :size="28" :icon="User" />
             <span>{{ displayName }}</span>
@@ -91,6 +100,9 @@ onMounted(() => {
           </span>
           <template #dropdown>
             <el-dropdown-menu>
+              <el-dropdown-item class="ops-layout__password" command="password">
+                {{ t('ui.auth.password.change') }}
+              </el-dropdown-item>
               <el-dropdown-item class="ops-layout__logout" command="logout">
                 {{ t('common.action.logout') }}
               </el-dropdown-item>
