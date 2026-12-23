@@ -58,6 +58,12 @@ export function createAppRouter(
       meta: { public: true },
     },
     {
+      path: '/login/wechat',
+      name: 'login-wechat',
+      component: () => import('@/platform/auth/WechatCallbackPage.vue'),
+      meta: { public: true },
+    },
+    {
       path: '/',
       name: LAYOUT_ROUTE_NAME,
       component: () => import('@/platform/layout/AdminLayout.vue'),

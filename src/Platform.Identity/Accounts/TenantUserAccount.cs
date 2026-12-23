@@ -27,6 +27,18 @@ internal sealed class TenantUserAccount
     /// <summary><see cref="ActiveStatus"/> / <see cref="DisabledStatus"/>。</summary>
     public string Status { get; set; } = ActiveStatus;
 
+    /// <summary>密码哈希（PBKDF2）；未设置密码为空。</summary>
+    public string? PasswordHash { get; set; }
+
+    /// <summary>连续输错密码次数，成功登录或锁定时清零。</summary>
+    public int PasswordFailedAttempts { get; set; }
+
+    /// <summary>密码登录被锁定到何时；未锁定为空。</summary>
+    public DateTimeOffset? PasswordLockedUntil { get; set; }
+
+    /// <summary>绑定的微信 openid（开放平台网站应用），租户内唯一；未绑定为空。</summary>
+    public string? WechatOpenId { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }

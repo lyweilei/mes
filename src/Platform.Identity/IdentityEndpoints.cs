@@ -11,6 +11,7 @@ using OpenIddict.Server.AspNetCore;
 using Platform.Identity.Accounts;
 using Platform.Identity.Sessions;
 using Platform.Identity.Sms;
+using Platform.Identity.Wechat;
 using Platform.Kernel.Auditing;
 using Platform.Kernel.Errors;
 using Platform.Kernel.MultiTenancy;
@@ -24,6 +25,18 @@ namespace Platform.Identity;
 /// <param name="TenantId">所属租户。</param>
 /// <param name="Phone">登录手机号。</param>
 public sealed record CurrentUser(Guid UserId, Guid TenantId, string Phone);
+
+/// <summary>设置 / 修改密码。</summary>
+/// <param name="CurrentPassword">当前密码；尚未设置过密码时不需要。</param>
+/// <param name="NewPassword">新密码：8~64 位，同时含字母与数字。</param>
+public sealed record SetPasswordRequest(string? CurrentPassword, string? NewPassword);
+
+/// <summary>忘记密码重置。</summary>
+/// <param name="Phone">11 位手机号。</param>
+/// <param name="Code">短信验证码（先经获取验证码接口发送）。</param>
+/// <param name="NewPassword">新密码：8~64 位，同时含字母与数字。</param>
+/// <param name="FactoryCode">工厂代码：手机号属于多个工厂时填写。</param>
+public sealed record ResetPasswordRequest(string? Phone, string? Code, string? NewPassword, string? FactoryCode = null);
 
 /// <summary>「下线其他会话」的结果。</summary>
 /// <param name="Count">下线的会话个数。</param>
@@ -56,12 +69,28 @@ public static class IdentityEndpoints
     /// <summary>短信验证码登录的授权类型（OAuth 2.0 扩展授权，RFC 6749 §4.5）。</summary>
     public const string SmsCodeGrantType = "sms_code";
 
+    /// <summary>手机号 + 密码登录的授权类型。</summary>
+    public const string PasswordGrantType = "phone_password";
+
+    /// <summary>微信扫码回调（code + state）登录的授权类型。</summary>
+    public const string WechatCodeGrantType = "wechat_code";
+
+    /// <summary>微信扫码后未绑定账号：用绑定凭据 + 手机号 + 验证码绑定并登录的授权类型。</summary>
+    public const string WechatBindGrantType = "wechat_bind";
+
+    public const string PasswordRoute = RoutePrefix + "/password";
+    public const string PasswordResetRoute = RoutePrefix + "/password/reset";
+    public const string WechatAuthorizeRoute = RoutePrefix + "/wechat/authorize";
+
     /// <summary>设备标识请求头，只用于设备维度的发送限流。</summary>
     public const string DeviceIdHeader = "X-Device-Id";
 
     private const string PhoneParameter = "phone";
     private const string CodeParameter = "code";
     private const string FactoryCodeParameter = "factory_code";
+    private const string PasswordParameter = "password";
+    private const string StateParameter = "state";
+    private const string BindTicketParameter = "bind_ticket";
     private const int MaxDeviceIdLength = 64;
 
     /// <summary>映射登录接口。登录接口运行在租户上下文建立之前，不访问租户数据。</summary>
@@ -85,6 +114,27 @@ public static class IdentityEndpoints
             .WithName("IssueToken")
             .WithSummary("验证码登录或刷新令牌（OAuth 2.0 令牌端点，application/x-www-form-urlencoded）")
             .ExcludeFromDescription();
+
+        group.MapPost("/password/reset", ResetPasswordAsync)
+            .WithName("ResetPassword")
+            .WithSummary("忘记密码：手机号 + 短信验证码重置密码，成功后该账号的全部会话下线")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        group.MapGet("/wechat/authorize", AuthorizeWechat)
+            .WithName("GetWechatAuthorize")
+            .WithSummary("微信扫码登录：二维码参数（appid / scope / redirect_uri / state）；未配置开放平台应用时返回 auth.wechat.not_configured")
+            .Produces<WechatAuthorizeInfo>()
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        endpoints.MapPut(PasswordRoute, SetPasswordAsync)
+            .RequireAuthorization()
+            .WithTags("auth")
+            .WithName("SetPassword")
+            .WithSummary("设置或修改本人密码：已有密码时须提供当前密码")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ExemptFromTenantIsolation("只按令牌中的用户修改其本人的平台层账号密码，不接受任何资源标识，不访问租户数据");
 
         // 需要令牌，不能放进上面的匿名路由组（AllowAnonymous 会覆盖 RequireAuthorization）
         endpoints.MapGet(CurrentUserRoute, GetCurrentUserAsync)
@@ -117,6 +167,30 @@ public static class IdentityEndpoints
             .Produces<RevokedSessions>();
 
         return group;
+    }
+
+    private static IResult AuthorizeWechat(WechatLoginService wechat) => wechat.Authorize().ToHttpResult();
+
+    private static async Task<IResult> ResetPasswordAsync(ResetPasswordRequest? request, PasswordService passwords, CancellationToken cancellationToken)
+    {
+        if (PhoneNumber.Normalize(request?.Phone) is not { } phone || string.IsNullOrWhiteSpace(request?.Code))
+        {
+            return AppError.Validation(FieldError.Validation(PhoneParameter, "validation.required")).ToHttpResult();
+        }
+
+        var result = await passwords.ResetAsync(phone, request.Code.Trim(), request.FactoryCode?.Trim(), request.NewPassword, cancellationToken).ConfigureAwait(false);
+        return result.IsFailure ? result.Error.ToHttpResult() : Results.NoContent();
+    }
+
+    private static async Task<IResult> SetPasswordAsync(SetPasswordRequest? request, ITenantContext tenant, PasswordService passwords, CancellationToken cancellationToken)
+    {
+        if (tenant.UserId is not { } userId)
+        {
+            return new AppError(AuthErrors.SessionExpired).ToHttpResult();
+        }
+
+        var result = await passwords.SetAsync(userId, request?.CurrentPassword, request?.NewPassword, cancellationToken).ConfigureAwait(false);
+        return result.IsFailure ? result.Error.ToHttpResult() : Results.NoContent();
     }
 
     private static async Task<IResult> ListSessionsAsync(
@@ -203,33 +277,17 @@ public static class IdentityEndpoints
         TenantUserAccountStore accounts,
         SessionService sessions,
         ITenantAccessPolicy tenantAccess,
+        PasswordService passwords,
+        WechatLoginService wechat,
         CancellationToken cancellationToken)
     {
         // OpenIddict 已校验协议层面（授权类型、刷新令牌的签名 / 有效期 / 吊销）；这里只做业务校验与签发
         var request = httpContext.GetOpenIddictServerRequest()
             ?? throw new InvalidOperationException("令牌端点必须经由 OpenIddict 处理。");
 
-        if (request.GrantType == SmsCodeGrantType)
+        if (request.GrantType is SmsCodeGrantType or PasswordGrantType or WechatCodeGrantType or WechatBindGrantType)
         {
-            var phone = PhoneNumber.Normalize((string?)request[PhoneParameter]);
-            var code = (string?)request[CodeParameter];
-            if (phone is null || string.IsNullOrWhiteSpace(code))
-            {
-                var errors = new List<FieldError>();
-                if (phone is null)
-                {
-                    errors.Add(FieldError.Validation(PhoneParameter, "validation.required"));
-                }
-
-                if (string.IsNullOrWhiteSpace(code))
-                {
-                    errors.Add(FieldError.Validation(CodeParameter, "validation.required"));
-                }
-
-                return AppError.Validation(errors).ToHttpResult();
-            }
-
-            var verified = await verifications.VerifyAsync(phone, code.Trim(), ((string?)request[FactoryCodeParameter])?.Trim(), cancellationToken).ConfigureAwait(false);
+            var verified = await AuthenticateAsync(request, verifications, passwords, wechat, cancellationToken).ConfigureAwait(false);
             if (verified.IsSuccess && httpContext.RequestServices.GetService<IAuditLog>() is { } audit)
             {
                 // 登录记入操作日志（F-K10）；登录时租户上下文尚未建立，按账号所属租户写入
@@ -302,6 +360,72 @@ public static class IdentityEndpoints
 
         // 运营后台的授权类型（ops_sms_code）只能走运营入口（/ops-api/auth/token）
         return new AppError(CommonErrors.RequestInvalid, detail: $"不支持的授权类型 {request.GrantType}").ToHttpResult();
+    }
+
+    /// <summary>按授权类型校验凭据，返回账号身份：验证码、密码、微信扫码、微信绑定（扫码后未绑定账号）四种登录方式共用后面的会话与令牌签发。</summary>
+    private static async Task<Result<TenantUserIdentity>> AuthenticateAsync(
+        OpenIddictRequest request,
+        SmsVerificationService verifications,
+        PasswordService passwords,
+        WechatLoginService wechat,
+        CancellationToken cancellationToken)
+    {
+        var factoryCode = ((string?)request[FactoryCodeParameter])?.Trim();
+        var errors = new List<FieldError>();
+        string? Required(string name, bool trim = true)
+        {
+            var value = (string?)request[name];
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                errors.Add(FieldError.Validation(name, "validation.required"));
+                return null;
+            }
+
+            return trim ? value.Trim() : value;
+        }
+
+        string? PhoneOf()
+        {
+            var phone = PhoneNumber.Normalize((string?)request[PhoneParameter]);
+            if (phone is null)
+            {
+                errors.Add(FieldError.Validation(PhoneParameter, "validation.required"));
+            }
+
+            return phone;
+        }
+
+        switch (request.GrantType)
+        {
+            case PasswordGrantType:
+                {
+                    var phone = PhoneOf();
+                    var password = Required(PasswordParameter, trim: false);
+                    return errors.Count > 0 ? AppError.Validation(errors) : await passwords.LoginAsync(phone!, password!, factoryCode, cancellationToken).ConfigureAwait(false);
+                }
+
+            case WechatCodeGrantType:
+                {
+                    var code = Required(CodeParameter);
+                    var state = Required(StateParameter);
+                    return errors.Count > 0 ? AppError.Validation(errors) : await wechat.LoginAsync(code!, state!, factoryCode, cancellationToken).ConfigureAwait(false);
+                }
+
+            case WechatBindGrantType:
+                {
+                    var ticket = Required(BindTicketParameter);
+                    var phone = PhoneOf();
+                    var code = Required(CodeParameter);
+                    return errors.Count > 0 ? AppError.Validation(errors) : await wechat.BindAccountAsync(ticket!, phone!, code!, factoryCode, cancellationToken).ConfigureAwait(false);
+                }
+
+            default:
+                {
+                    var phone = PhoneOf();
+                    var code = Required(CodeParameter);
+                    return errors.Count > 0 ? AppError.Validation(errors) : await verifications.VerifyAsync(phone!, code!, factoryCode, cancellationToken).ConfigureAwait(false);
+                }
+        }
     }
 
     /// <summary>签发访问令牌（15 分钟）与刷新令牌（会话，固定 7 天、续期不延长）。</summary>

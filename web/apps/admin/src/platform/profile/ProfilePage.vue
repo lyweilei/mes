@@ -11,6 +11,7 @@ import { notifyError } from '@/platform/api/errors'
 import { useShellStore } from '@/platform/layout/shell.store'
 import { maskPhone } from '@/platform/layout/user-display'
 
+import SetPasswordCard from './SetPasswordCard.vue'
 import { describeUserAgent } from './session-display'
 
 const { t, locale } = useI18n()
@@ -97,6 +98,7 @@ void load()
         <el-descriptions-item :label="t('ui.auth.profile.phone')">{{ phone }}</el-descriptions-item>
       </el-descriptions>
     </el-card>
+    <set-password-card />
     <el-card :header="t('ui.auth.profile.session.title')">
       <div class="profile__toolbar">
         <span class="profile__hint">{{ t('ui.auth.profile.session.hint') }}</span>

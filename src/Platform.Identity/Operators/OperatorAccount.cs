@@ -51,6 +51,13 @@ internal sealed class OperatorAccount
     /// <summary><see cref="ActiveStatus"/> / <see cref="DisabledStatus"/>。</summary>
     public string Status { get; set; } = ActiveStatus;
 
+    /// <summary>密码哈希（PBKDF2）；未设置密码为空。</summary>
+    public string? PasswordHash { get; set; }
+
+    public int PasswordFailedAttempts { get; set; }
+
+    public DateTimeOffset? PasswordLockedUntil { get; set; }
+
     /// <summary>创建人；部署时初始化的首个超级管理员为空。</summary>
     public Guid? CreatedBy { get; set; }
 

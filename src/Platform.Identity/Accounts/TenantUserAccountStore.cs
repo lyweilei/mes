@@ -25,9 +25,17 @@ internal sealed class TenantUserAccountStore(SystemDbContext db, SessionService 
     /// 按手机号找可登录的账号（同一手机号可属于多个租户，给了工厂代码则只看该工厂）：账号启用，且所属租户可用（未停用、开通完成，PRD F-O07）。租户停用与账号停用同样不返回，
     /// 调用方一律按「账号不可用」处理，不暴露差异（PRD F-A01 规则 1）。
     /// </summary>
-    public async Task<IReadOnlyList<TenantUserAccount>> FindUsableByPhoneAsync(string phone, string? factoryCode, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<TenantUserAccount>> FindUsableByPhoneAsync(string phone, string? factoryCode, CancellationToken cancellationToken) =>
+        FindUsableAsync(account => account.Phone == phone, factoryCode, cancellationToken);
+
+    /// <summary>按微信 openid 找可登录的账号（绑定了该 openid 的启用账号）；规则同 <see cref="FindUsableByPhoneAsync"/>。</summary>
+    public Task<IReadOnlyList<TenantUserAccount>> FindUsableByOpenIdAsync(string openId, string? factoryCode, CancellationToken cancellationToken) =>
+        FindUsableAsync(account => account.WechatOpenId == openId, factoryCode, cancellationToken);
+
+    private async Task<IReadOnlyList<TenantUserAccount>> FindUsableAsync(
+        System.Linq.Expressions.Expression<Func<TenantUserAccount, bool>> predicate, string? factoryCode, CancellationToken cancellationToken)
     {
-        var query = db.Set<TenantUserAccount>().AsNoTracking().Where(account => account.Phone == phone && account.Status == TenantUserAccount.ActiveStatus);
+        var query = db.Set<TenantUserAccount>().AsNoTracking().Where(predicate).Where(account => account.Status == TenantUserAccount.ActiveStatus);
         if (!string.IsNullOrWhiteSpace(factoryCode))
         {
             if (await tenantAccess.FindByFactoryCodeAsync(factoryCode, cancellationToken).ConfigureAwait(false) is not { } factoryTenantId)

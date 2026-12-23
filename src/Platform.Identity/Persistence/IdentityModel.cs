@@ -39,7 +39,14 @@ internal static class IdentityModel
             builder.Property(account => account.Id).ValueGeneratedNever();
             builder.Property(account => account.Phone).IsRequired();
             builder.Property(account => account.Status).IsRequired();
+            builder.Property(account => account.PasswordHash).HasMaxLength(200);
+            builder.Property(account => account.PasswordFailedAttempts).HasDefaultValue(0);
+            builder.Property(account => account.WechatOpenId).HasMaxLength(64);
             builder.Ignore(account => account.IsActive);
+
+            builder.HasIndex(account => new { account.TenantId, account.WechatOpenId }).IsUnique().HasFilter("wechat_open_id IS NOT NULL")
+                .HasDatabaseName("ux_tenant_user_account_tenant_id_wechat_open_id");
+            builder.HasIndex(account => account.WechatOpenId).HasFilter("wechat_open_id IS NOT NULL").HasDatabaseName("ix_tenant_user_account_wechat_open_id");
 
             // 租户内唯一：同一手机号可以同时属于不同租户，登录时靠工厂代码区分（方案 §3.6 的唯一例外已放宽）
             builder.HasIndex(account => new { account.TenantId, account.Phone }).IsUnique().HasDatabaseName("ux_tenant_user_account_tenant_id_phone");
@@ -63,6 +70,8 @@ internal static class IdentityModel
             builder.Property(account => account.Phone).IsRequired();
             builder.Property(account => account.Name).IsRequired().HasMaxLength(OperatorAccountStore.MaxNameLength);
             builder.Property(account => account.Role).IsRequired();
+            builder.Property(account => account.PasswordHash).HasMaxLength(200);
+            builder.Property(account => account.PasswordFailedAttempts).HasDefaultValue(0);
             builder.Property(account => account.Status).IsRequired();
             builder.Ignore(account => account.IsActive);
 

@@ -39,12 +39,19 @@ export interface AuthEndpoints {
   revocationRoute: string
   /** 验证码登录的授权类型 */
   smsCodeGrantType: string
+  /** 手机号 + 密码登录的授权类型 */
+  passwordGrantType: string
 }
+
+/** 微信扫码相关的授权类型（只有租户入口支持） */
+export const WECHAT_CODE_GRANT_TYPE = 'wechat_code'
+export const WECHAT_BIND_GRANT_TYPE = 'wechat_bind'
 
 export const TENANT_AUTH_ENDPOINTS: AuthEndpoints = {
   tokenRoute: TOKEN_ROUTE,
   revocationRoute: REVOCATION_ROUTE,
   smsCodeGrantType: SMS_CODE_GRANT_TYPE,
+  passwordGrantType: 'phone_password',
 }
 
 /** 运营后台入口：与租户入口各自只处理自己的授权类型，串用返回 400 */
@@ -52,6 +59,7 @@ export const OPS_AUTH_ENDPOINTS: AuthEndpoints = {
   tokenRoute: '/ops-api/auth/token',
   revocationRoute: '/ops-api/auth/revoke',
   smsCodeGrantType: 'ops_sms_code',
+  passwordGrantType: 'ops_phone_password',
 }
 
 export interface AuthSessionOptions {
@@ -78,6 +86,12 @@ export interface AuthSession {
   /** 手机号 + 验证码登录；失败时抛出 ProblemDetails 或 `TokenRequestError` */
   /** `factoryCode` 仅在手机号属于多个工厂时需要（服务端返回 `auth.login.factory_required`）。 */
   signIn(phone: string, code: string, factoryCode?: string): Promise<void>
+  /** 手机号 + 密码登录；`factoryCode` 同上。 */
+  signInWithPassword(phone: string, password: string, factoryCode?: string): Promise<void>
+  /** 微信扫码回调（code + state）登录；未绑定账号时抛 `auth.wechat.not_bound`，其 `args.bindTicket` 用于 `bindWechat`。 */
+  signInWithWechat(code: string, state: string, factoryCode?: string): Promise<void>
+  /** 微信扫码后未绑定：用绑定凭据 + 手机号 + 验证码绑定并登录。 */
+  bindWechat(bindTicket: string, phone: string, code: string, factoryCode?: string): Promise<void>
   /** 退出登录：先清本地，再尽力吊销刷新令牌 */
   signOut(): Promise<void>
   /** 当前可用的访问令牌（必要时先续期）；没有会话时为 null。给无法走 `http` 的长连接（SignalR）取令牌用 */
@@ -277,6 +291,36 @@ export function createAuthSession(options: AuthSessionOptions = {}): AuthSession
       }
       const tokens = await requestToken(params)
       store.write(tokens)
+    },
+    async signInWithPassword(phone, password, factoryCode) {
+      const params: Record<string, string> = {
+        grant_type: endpoints.passwordGrantType,
+        phone,
+        password,
+      }
+      if (factoryCode) {
+        params.factory_code = factoryCode
+      }
+      store.write(await requestToken(params))
+    },
+    async signInWithWechat(code, state, factoryCode) {
+      const params: Record<string, string> = { grant_type: WECHAT_CODE_GRANT_TYPE, code, state }
+      if (factoryCode) {
+        params.factory_code = factoryCode
+      }
+      store.write(await requestToken(params))
+    },
+    async bindWechat(bindTicket, phone, code, factoryCode) {
+      const params: Record<string, string> = {
+        grant_type: WECHAT_BIND_GRANT_TYPE,
+        bind_ticket: bindTicket,
+        phone,
+        code,
+      }
+      if (factoryCode) {
+        params.factory_code = factoryCode
+      }
+      store.write(await requestToken(params))
     },
     async signOut() {
       const tokens = store.read()
