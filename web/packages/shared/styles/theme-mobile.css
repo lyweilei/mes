@@ -61,7 +61,15 @@
   --van-popup-round-radius: var(--mes-m-radius-sheet);
   --van-overlay-background: rgb(0 0 0 / 45%);
 
+  /* 动作面板 */
+  --van-action-sheet-item-height: 60px;
+  --van-action-sheet-item-font-size: 17px;
+  --van-action-sheet-cancel-padding-top: 8px;
+  --van-action-sheet-cancel-padding-color: #f5f6f8;
+
   /* 车间端自定义块 */
+  --mes-m-upload-size: 76px;
+  --mes-m-search-height: 48px;
   --mes-m-inner-bg: #f7f8fa;
   --mes-m-info-bg: #f4f8fd;
   --mes-m-detail-header-bg: #e7f6ef;
