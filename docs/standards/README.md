@@ -11,6 +11,7 @@
 | [05-多语言资源键规范](05-多语言资源键规范.md) | 资源键命名、文件组织、占位符、自定义字段文案 | PRE-12 |
 | [06-数据库命名与设计规范](06-数据库命名与设计规范.md) | schema 划分、表 / 列 / 索引 / 约束命名、通用列、数据类型、RLS、迁移 | PRE-12 |
 | [07-前端编码规范](07-前端编码规范.md) | 前端工程结构、目录与命名、组件规范、API 与错误处理、多语言、样式 | PRE-13 |
+| [08-设计规范](08-设计规范.md) | 品牌色与 token、字体、间距、圆角、阴影、基础组件、列表页 / 弹窗 / 登录页范式 | — |
 
 ## 配套文件
 
@@ -33,6 +34,7 @@
 | `SystemDbContext` 只能在标注 `[PlatformOperation]` 的类中使用 | `tests/Architecture.Tests` |
 | 每个接口都有跨租户测试 | QA-001 测试基类 + CI 检查 |
 | 前端模块之间不互相引用 | ESLint `import-x/no-restricted-paths` |
+| 颜色、字号等视觉 token 只定义在 `web/packages/shared/styles/theme.css` | 评审；07 §8 |
 | 前端禁止硬编码中文 | ESLint `@intlify/vue-i18n/no-raw-text` |
 | 提交信息格式 | commitlint（CI 检查 PR 标题，见 02） |
 | 依赖漏洞 | `dotnet list package --vulnerable`、`pnpm audit` |

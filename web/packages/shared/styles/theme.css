@@ -1,0 +1,117 @@
+/*
+ * MES 设计 token：覆盖 Element Plus 主题变量，并补充 --mes-* 自定义变量。
+ * 规范见 docs/standards/08-设计规范.md，决策见 docs/adr/0096。
+ * 引入顺序：element-plus/dist/index.css 之后、应用自己的 styles/index.css 之前。
+ * 业务代码一律使用变量，禁止写死色值（07 规范 §8）。
+ */
+:root {
+  /* 品牌色：primary-500 为品牌主色 rgb(2, 185, 128) */
+  --mes-primary-50: #e6f8f2;
+  --mes-primary-100: #ccf1e6;
+  --mes-primary-300: #4ecea6;
+  --mes-primary-500: #02b980;
+  --mes-primary-600: #02a673;
+  --mes-primary-700: #01825a; /* 白底文字/链接绿，对比度 4.8:1 */
+
+  --el-color-primary: var(--mes-primary-500);
+  --el-color-primary-light-3: #4ecea6;
+  --el-color-primary-light-5: #80dcc0;
+  --el-color-primary-light-7: #b3ead9;
+  --el-color-primary-light-8: #ccf1e6;
+  --el-color-primary-light-9: #e6f8f2;
+  --el-color-primary-dark-2: #029466;
+  --el-color-success: var(--mes-primary-500);
+
+  /* 语义色 */
+  --el-color-warning: #ff8a00;
+  --el-color-danger: #f53f3f;
+  --mes-link-color: #1668dc;
+  --mes-urgent-color: #ff6a2b;
+  --mes-danger-text: #cb2634;
+
+  /* 文字 */
+  --el-text-color-primary: #1f2329;
+  --el-text-color-regular: #4e5969;
+  --el-text-color-secondary: #6b7785;
+  --el-text-color-placeholder: #86909c;
+  --el-text-color-disabled: #c9cdd4;
+
+  /* 边框 / 填充 / 背景 */
+  --el-border-color: #d0d5db;
+  --el-border-color-light: #e5e6eb;
+  --el-border-color-lighter: #f0f1f3;
+  --el-border-color-extra-light: #f2f3f5;
+  --el-fill-color: #f2f3f5;
+  --el-fill-color-light: #f7f8fa;
+  --el-fill-color-lighter: #fafbfc;
+  --el-bg-color-page: #f5f7fa;
+
+  /* 状态标签：浅底 + 深字 */
+  --mes-tag-success-bg: #e6f8f2;
+  --mes-tag-success-text: var(--mes-primary-700);
+  --mes-tag-info-bg: #e8f1ff;
+  --mes-tag-info-text: var(--mes-link-color);
+  --mes-tag-default-bg: #f2f3f5;
+  --mes-tag-default-text: #4e5969;
+  --mes-tag-danger-bg: #ffece8;
+  --mes-tag-danger-text: var(--mes-danger-text);
+
+  /* 侧栏（唯一的深色区域） */
+  --mes-side-bg: #141414;
+  --mes-side-bg-hover: #1f1f1f;
+  --mes-side-bg-active: #000;
+  --mes-side-text: #e5e6eb;
+  --mes-side-text-active: #2fd39a;
+  --mes-side-width: 196px;
+  --mes-header-height: 48px;
+
+  /* 字体与字号 */
+  --el-font-family:
+    'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Helvetica Neue', Arial, sans-serif;
+  --el-font-size-extra-large: 20px;
+  --el-font-size-large: 18px;
+  --el-font-size-medium: 16px;
+  --el-font-size-base: 14px;
+  --el-font-size-small: 13px;
+  --el-font-size-extra-small: 12px;
+
+  /* 圆角：4 / 8 / 12 / pill */
+  --el-border-radius-small: 2px;
+  --el-border-radius-base: 4px;
+  --el-border-radius-round: 20px;
+  --mes-radius-md: 8px;
+  --mes-radius-lg: 12px;
+
+  /* 阴影：只有浮层才有 */
+  --el-box-shadow: 0 12px 40px rgb(0 0 0 / 16%);
+  --el-box-shadow-light: 0 6px 20px rgb(0 0 0 / 10%);
+  --el-box-shadow-lighter: 0 8px 32px rgb(20 40 60 / 6%);
+
+  /* 控件高度：默认 36，小 28，大 44 */
+  --el-component-size: 36px;
+  --el-component-size-small: 28px;
+  --el-component-size-large: 44px;
+
+  /* 间距（4px 基数） */
+  --mes-space-1: 4px;
+  --mes-space-2: 8px;
+  --mes-space-3: 12px;
+  --mes-space-4: 16px;
+  --mes-space-5: 20px;
+  --mes-space-6: 24px;
+  --mes-space-8: 32px;
+  --mes-space-10: 40px;
+}
+
+/* 主按钮：悬停加深、按下更深（Element Plus 默认悬停变浅） */
+.el-button--primary {
+  --el-button-hover-bg-color: var(--mes-primary-600);
+  --el-button-hover-border-color: var(--mes-primary-600);
+  --el-button-active-bg-color: var(--mes-primary-700);
+  --el-button-active-border-color: var(--mes-primary-700);
+}
+
+/* 数字列等宽对齐 */
+.mes-tabular {
+  font-variant-numeric: tabular-nums;
+}

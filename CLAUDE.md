@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 开发前必读
 
-**开始任何开发前，先阅读 `docs/standards/README.md`**，并按其中索引读取与本次改动相关的规范（01 后端、02 分支提交、03 评审清单、04 错误码、05 资源键、06 数据库、07 前端）。规范与方案文档冲突时以 `docs/standards/` 为准；对方案的偏离记录在 `docs/adr/`。
+**开始任何开发前，先阅读 `docs/standards/README.md`**，并按其中索引读取与本次改动相关的规范（01 后端、02 分支提交、03 评审清单、04 错误码、05 资源键、06 数据库、07 前端、08 设计规范）。规范与方案文档冲突时以 `docs/standards/` 为准；对方案的偏离记录在 `docs/adr/`。
 
 ## 开发命令与约定
 

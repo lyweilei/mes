@@ -1,4 +1,5 @@
 import 'element-plus/dist/index.css'
+import '@mes/shared/styles/theme.css'
 import 'vxe-pc-ui/es/vxe-loading/style.css'
 import 'vxe-pc-ui/es/vxe-tooltip/style.css'
 import 'vxe-table/lib/style.css'

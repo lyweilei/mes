@@ -1,4 +1,5 @@
 import 'element-plus/dist/index.css'
+import '@mes/shared/styles/theme.css'
 import './styles/index.css'
 
 import {
