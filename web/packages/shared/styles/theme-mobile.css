@@ -1,0 +1,69 @@
+/*
+ * 车间端（apps/wechat，vant 4）主题变量。规范见 docs/standards/08-设计规范.md §7，决策见 docs/adr/0096。
+ * 引入顺序：vant/lib/index.css 之后；色彩 token 与后台共用，需先引入 theme.css。
+ */
+:root {
+  /* 品牌与语义色（与后台一致） */
+  --van-primary-color: var(--mes-primary-500);
+  --van-success-color: var(--mes-primary-500);
+  --van-warning-color: #ff8a00;
+  --van-danger-color: #f53f3f;
+  --van-blue: #1668dc;
+
+  /* 文字、边框、背景 */
+  --van-text-color: #1f2329;
+  --van-text-color-2: #4e5969;
+  --van-text-color-3: #6b7785;
+  --van-border-color: #e5e6eb;
+  --van-background: #f5f6f8;
+  --van-background-2: #fff;
+
+  /* 字号：手机端整体大一号，正文 15px，最小 12px */
+  --van-font-size-xs: 12px;
+  --van-font-size-sm: 13px;
+  --van-font-size-md: 15px;
+  --van-font-size-lg: 18px;
+  --van-font-bold: 600;
+
+  /* 圆角：卡片 12，灰块 8，小标签 4 */
+  --van-radius-sm: 4px;
+  --van-radius-md: 8px;
+  --van-radius-lg: 12px;
+  --mes-m-radius-sheet: 16px;
+
+  /* 间距：页面边距 12，卡片内边距 16 */
+  --van-padding-xs: 8px;
+  --van-padding-sm: 12px;
+  --van-padding-md: 16px;
+  --mes-m-page-gutter: 12px;
+  --mes-m-card-gap: 12px;
+
+  /* 触控：最小 44，主操作 48 */
+  --van-button-default-height: 44px;
+  --van-button-large-height: 48px;
+  --van-button-default-font-size: 15px;
+  --van-button-large-font-size: 17px;
+  --van-button-round-radius: 999px;
+  --van-cell-vertical-padding: 14px;
+
+  /* Tab 栏（底部）与页签（顶部） */
+  --van-tabbar-height: 68px;
+  --van-tabbar-item-font-size: 12px;
+  --van-tabbar-item-active-color: var(--mes-primary-500);
+  --van-tabbar-item-text-color: #9aa1ab;
+  --van-tabs-bottom-bar-color: var(--mes-primary-500);
+  --van-tabs-bottom-bar-width: 24px;
+  --van-tabs-bottom-bar-height: 4px;
+  --van-tab-active-text-color: var(--mes-primary-700);
+  --van-tab-font-size: 16px;
+
+  /* 弹层与悬浮件 */
+  --van-popup-round-radius: var(--mes-m-radius-sheet);
+  --van-overlay-background: rgb(0 0 0 / 45%);
+
+  /* 车间端自定义块 */
+  --mes-m-inner-bg: #f7f8fa;
+  --mes-m-info-bg: #f4f8fd;
+  --mes-m-detail-header-bg: #e7f6ef;
+  --mes-m-fab-size: 56px;
+}
