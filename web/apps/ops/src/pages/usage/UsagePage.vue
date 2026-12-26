@@ -67,7 +67,9 @@ onMounted(load)
 <template>
   <el-card shadow="never">
     <template #header>
-      <span class="usage-page__title">{{ t('ui.ops.usage.title') }}</span>
+      <span class="usage-page__title tw:text-ui-lg tw:font-semibold">{{
+        t('ui.ops.usage.title')
+      }}</span>
     </template>
 
     <el-date-picker
@@ -77,7 +79,9 @@ onMounted(load)
       :clearable="false"
       @update:model-value="onMonthChange"
     />
-    <p class="usage-page__hint">{{ t('ui.ops.usage.hint') }}</p>
+    <p class="usage-page__hint tw:m-[0_0_12px] tw:text-ui-sm tw:text-muted">
+      {{ t('ui.ops.usage.hint') }}
+    </p>
 
     <el-table v-loading="loading" :data="items" :empty-text="t('common.state.empty')">
       <el-table-column :label="t('ui.ops.usage.column.tenant')" prop="tenantName" min-width="180" />
@@ -104,7 +108,7 @@ onMounted(load)
       </el-table-column>
     </el-table>
 
-    <div v-if="loadFailed" class="usage-page__retry">
+    <div v-if="loadFailed" class="usage-page__retry tw:mt-[12px] tw:text-center">
       <el-button link type="primary" @click="load">{{ t('common.action.retry') }}</el-button>
     </div>
 
@@ -117,23 +121,9 @@ onMounted(load)
 </template>
 
 <style scoped>
-.usage-page__title {
-  font-size: var(--el-font-size-large);
-  font-weight: 600;
-}
+@reference '../../app/styles/index.css';
 
 .usage-page__month {
-  margin-bottom: 8px;
-}
-
-.usage-page__hint {
-  margin: 0 0 12px;
-  font-size: var(--el-font-size-small);
-  color: var(--el-text-color-secondary);
-}
-
-.usage-page__retry {
-  margin-top: 12px;
-  text-align: center;
+  @apply tw:mb-[8px];
 }
 </style>

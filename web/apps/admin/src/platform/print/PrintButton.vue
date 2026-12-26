@@ -15,7 +15,7 @@ const open = ref(false)
 
 <template>
   <!-- 单根节点：调用方的 v-permission 指令才能挂到组件上 -->
-  <span class="print-button">
+  <span class="print-button tw:inline-flex tw:ml-[12px]">
     <el-button :disabled="ids.length === 0" @click="open = true">
       {{
         ids.length > 0
@@ -32,10 +32,3 @@ const open = ref(false)
     />
   </span>
 </template>
-
-<style scoped>
-.print-button {
-  display: inline-flex;
-  margin-left: 12px;
-}
-</style>

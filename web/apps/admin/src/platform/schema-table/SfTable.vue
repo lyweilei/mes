@@ -248,7 +248,7 @@ watch(
     />
     <div class="sf-table__toolbar">
       <SfViewBar v-if="views" :views="views" :snapshot="snapshot" @apply="applyView" />
-      <div class="sf-table__toolbar-start"><slot name="toolbar" /></div>
+      <div class="sf-table__toolbar-start tw:flex-1"><slot name="toolbar" /></div>
       <el-button v-if="canExport" :loading="exporting" class="sf-table__export" @click="exportRows">
         {{ t('common.action.export') }}
       </el-button>
@@ -313,18 +313,13 @@ watch(
 </template>
 
 <style scoped>
-.sf-table__toolbar {
-  display: flex;
-  align-items: center;
-  margin: var(--el-component-size-small) 0;
-}
+@reference '../../app/styles/index.css';
 
-.sf-table__toolbar-start {
-  flex: 1;
+.sf-table__toolbar {
+  @apply tw:flex tw:items-center tw:m-[var(--el-component-size-small)_0];
 }
 
 .sf-table__pagination {
-  justify-content: flex-end;
-  margin-top: var(--el-component-size-small);
+  @apply tw:justify-end tw:mt-[var(--el-component-size-small)];
 }
 </style>

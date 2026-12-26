@@ -65,7 +65,9 @@ async function save(): Promise<void> {
           maxlength="64"
           autocomplete="new-password"
         />
-        <div class="password-page__hint">{{ t('ui.auth.reset.new_password_hint') }}</div>
+        <div class="password-page__hint tw:text-ui-sm tw:text-muted">
+          {{ t('ui.auth.reset.new_password_hint') }}
+        </div>
       </el-form-item>
       <el-form-item :label="t('ui.auth.password.confirm')">
         <el-input
@@ -90,16 +92,13 @@ async function save(): Promise<void> {
 </template>
 
 <style scoped>
+@reference '../app/styles/index.css';
+
 .password-page {
-  max-width: 480px;
+  @apply tw:max-w-[480px];
 }
 
 .password-page__notice {
-  margin-bottom: 16px;
-}
-
-.password-page__hint {
-  font-size: var(--el-font-size-small);
-  color: var(--el-text-color-secondary);
+  @apply tw:mb-[16px];
 }
 </style>

@@ -16,10 +16,11 @@ declare global {
   }
 }
 
+const emit = defineEmits<{ error: [message: string] }>()
 const { t } = useI18n()
 const api = useApi()
 const loading = ref(true)
-const failed = ref<string | null>(null)
+const failed = ref(false)
 
 function loadScript(): Promise<void> {
   if (window.WxLogin) {
@@ -36,7 +37,7 @@ function loadScript(): Promise<void> {
 
 async function render(): Promise<void> {
   loading.value = true
-  failed.value = null
+  failed.value = false
   try {
     const [info] = await Promise.all([api.auth.getWechatAuthorize(), loadScript()])
     new window.WxLogin!({
@@ -48,7 +49,8 @@ async function render(): Promise<void> {
       state: info.state,
     })
   } catch (error) {
-    failed.value = loginErrorText(error, t)
+    failed.value = true
+    emit('error', loginErrorText(error, t))
   } finally {
     loading.value = false
   }
@@ -59,23 +61,21 @@ onMounted(render)
 
 <template>
   <div class="wechat-panel">
-    <el-alert v-if="failed" type="error" :title="failed" :closable="false" show-icon />
     <el-button v-if="failed" class="wechat-panel__retry" link type="primary" @click="render">
       {{ t('ui.auth.wechat.retry') }}
     </el-button>
-    <p v-else-if="loading" class="wechat-panel__hint">{{ t('ui.auth.wechat.loading') }}</p>
-    <p v-else class="wechat-panel__hint">{{ t('ui.auth.wechat.hint') }}</p>
+    <p v-else-if="loading" class="wechat-panel__hint tw:text-muted">
+      {{ t('ui.auth.wechat.loading') }}
+    </p>
+    <p v-else class="wechat-panel__hint tw:text-muted">{{ t('ui.auth.wechat.hint') }}</p>
     <div id="wechat-login-container" class="wechat-panel__qr" />
   </div>
 </template>
 
 <style scoped>
-.wechat-panel {
-  min-height: 320px;
-  text-align: center;
-}
+@reference '../../app/styles/index.css';
 
-.wechat-panel__hint {
-  color: var(--el-text-color-secondary);
+.wechat-panel {
+  @apply tw:min-h-[320px] tw:text-center;
 }
 </style>

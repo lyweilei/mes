@@ -248,7 +248,12 @@ watch(
       <div v-for="error in formErrors" :key="error.key">{{ error.text }}</div>
     </el-alert>
     <section v-for="group in groups" :key="group.code" class="sf-form__group">
-      <h3 v-if="group.title" class="sf-form__group-title">{{ group.title }}</h3>
+      <h3
+        v-if="group.title"
+        class="sf-form__group-title tw:m-[0_0_var(--el-component-size-small)] tw:pl-[var(--el-border-width,_1px)] tw:text-ui-md tw:font-semibold tw:text-heading"
+      >
+        {{ group.title }}
+      </h3>
       <el-row :gutter="24">
         <el-col v-for="item in group.fields" :key="item.field.key" :span="item.span">
           <SfField
@@ -297,19 +302,13 @@ watch(
 </template>
 
 <style scoped>
+@reference '../../app/styles/index.css';
+
 .sf-form__alert {
-  margin-bottom: var(--el-component-size);
+  @apply tw:mb-[var(--el-component-size)];
 }
 
 .sf-form__group + .sf-form__group {
-  margin-top: var(--el-component-size);
-}
-
-.sf-form__group-title {
-  margin: 0 0 var(--el-component-size-small);
-  padding-left: var(--el-border-width, 1px);
-  font-size: var(--el-font-size-medium);
-  font-weight: 600;
-  color: var(--el-text-color-primary);
+  @apply tw:mt-[var(--el-component-size)];
 }
 </style>

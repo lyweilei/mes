@@ -91,7 +91,9 @@ async function submit(): Promise<void> {
       :closable="false"
       show-icon
     />
-    <p class="tenant-modules__hint">{{ t('ui.ops.tenant.modules.hint') }}</p>
+    <p class="tenant-modules__hint tw:m-[0_0_12px] tw:text-muted">
+      {{ t('ui.ops.tenant.modules.hint') }}
+    </p>
     <el-form label-position="top" @submit.prevent>
       <el-form-item :label="t('ui.ops.tenant.column.modules')" :error="fieldError ?? ''">
         <el-alert
@@ -131,12 +133,9 @@ async function submit(): Promise<void> {
 </template>
 
 <style scoped>
-.tenant-modules__notice {
-  margin-bottom: 16px;
-}
+@reference '../../app/styles/index.css';
 
-.tenant-modules__hint {
-  margin: 0 0 12px;
-  color: var(--el-text-color-secondary);
+.tenant-modules__notice {
+  @apply tw:mb-[16px];
 }
 </style>

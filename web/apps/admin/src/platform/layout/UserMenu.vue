@@ -25,9 +25,11 @@ function onCommand(command: string): void {
 
 <template>
   <el-dropdown trigger="click" @command="onCommand">
-    <span class="user-menu__trigger">
+    <span
+      class="user-menu__trigger tw:inline-flex tw:items-center tw:gap-[8px] tw:cursor-pointer tw:text-body"
+    >
       <el-avatar :size="28" :icon="User" />
-      <span class="user-menu__name">{{ displayName }}</span>
+      <span class="user-menu__name tw:text-ui-base">{{ displayName }}</span>
       <el-icon><ArrowDown /></el-icon>
     </span>
     <template #dropdown>
@@ -42,17 +44,3 @@ function onCommand(command: string): void {
     </template>
   </el-dropdown>
 </template>
-
-<style scoped>
-.user-menu__trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  color: var(--el-text-color-regular);
-}
-
-.user-menu__name {
-  font-size: var(--el-font-size-base);
-}
-</style>

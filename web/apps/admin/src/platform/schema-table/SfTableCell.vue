@@ -29,7 +29,9 @@ const shown = computed(() =>
 </template>
 
 <style scoped>
+@reference '../../app/styles/index.css';
+
 .sf-table-cell__tag + .sf-table-cell__tag {
-  margin-left: var(--el-margin-xs, 4px);
+  @apply tw:ml-[var(--el-margin-xs,_4px)];
 }
 </style>

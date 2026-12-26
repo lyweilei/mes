@@ -37,15 +37,9 @@ onMounted(() => {
   <van-cell-group inset>
     <van-cell :title="t('ui.wechat.mine.phone')" :value="phone" />
   </van-cell-group>
-  <div class="mine__logout">
+  <div class="mine__logout tw:m-[var(--van-padding-lg)]">
     <van-button block round type="danger" plain @click="logout">
       {{ t('common.action.logout') }}
     </van-button>
   </div>
 </template>
-
-<style scoped>
-.mine__logout {
-  margin: var(--van-padding-lg);
-}
-</style>

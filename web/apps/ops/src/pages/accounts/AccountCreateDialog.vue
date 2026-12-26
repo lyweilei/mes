@@ -128,7 +128,9 @@ async function submit(): Promise<void> {
 </template>
 
 <style scoped>
+@reference '../../app/styles/index.css';
+
 .account-create__notice {
-  margin-bottom: 16px;
+  @apply tw:mb-[16px];
 }
 </style>

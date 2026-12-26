@@ -55,7 +55,9 @@ async function checker(text: string): Promise<void> {
 </template>
 
 <style scoped>
+@reference '../../../app/styles/index.css';
+
 .formula-demo__validate {
-  margin-top: var(--el-spacing-md, 12px);
+  @apply tw:mt-ui-md;
 }
 </style>

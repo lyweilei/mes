@@ -209,11 +209,13 @@ watch(
 </template>
 
 <style scoped>
+@reference '../../../app/styles/index.css';
+
 .bom-form {
-  min-height: 160px;
+  @apply tw:min-h-[160px];
 }
 
 .bom-form__circular {
-  margin-bottom: var(--el-component-size-small, 12px);
+  @apply tw:mb-[var(--el-component-size-small,_12px)];
 }
 </style>

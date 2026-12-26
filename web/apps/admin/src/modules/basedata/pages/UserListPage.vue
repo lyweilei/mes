@@ -112,11 +112,13 @@ void loadQuota()
 </template>
 
 <style scoped>
+@reference '../../../app/styles/index.css';
+
 .user-list__quota {
-  margin-right: var(--el-spacing-sm, 8px);
+  @apply tw:mr-ui-sm;
 }
 
 .user-list__quota-full {
-  margin-right: var(--el-spacing-sm, 8px);
+  @apply tw:mr-ui-sm;
 }
 </style>

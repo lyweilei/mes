@@ -63,11 +63,11 @@ function restore() {
         {{ t('ui.kernel.schema_table.action.columns') }}
       </el-button>
     </template>
-    <div class="sf-column-picker__list">
+    <div class="sf-column-picker__list tw:max-h-[360px] tw:overflow-y-auto">
       <div
         v-for="(column, index) in columns"
         :key="column.key"
-        class="sf-column-picker__row"
+        class="sf-column-picker__row tw:flex tw:gap-ui-xs tw:items-center"
         :data-column="column.key"
       >
         <el-checkbox
@@ -101,7 +101,7 @@ function restore() {
       <div
         v-for="field in hidden"
         :key="field.key"
-        class="sf-column-picker__row"
+        class="sf-column-picker__row tw:flex tw:gap-ui-xs tw:items-center"
         :data-column="field.key"
       >
         <el-checkbox
@@ -118,22 +118,13 @@ function restore() {
 </template>
 
 <style scoped>
-.sf-column-picker__list {
-  max-height: 360px;
-  overflow-y: auto;
-}
-
-.sf-column-picker__row {
-  display: flex;
-  gap: var(--el-spacing-xs, 4px);
-  align-items: center;
-}
+@reference '../../app/styles/index.css';
 
 .sf-column-picker__row :deep(.el-checkbox) {
-  flex: 1;
+  @apply tw:flex-1;
 }
 
 .sf-column-picker__fixed {
-  width: 80px;
+  @apply tw:w-[80px];
 }
 </style>

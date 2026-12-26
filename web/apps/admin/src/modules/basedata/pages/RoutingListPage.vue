@@ -250,7 +250,7 @@ void loadSchema()
         </el-button>
       </template>
     </SfTable>
-    <div v-else v-loading="true" class="routing-list-loading" />
+    <div v-else v-loading="true" class="routing-list-loading tw:min-h-[200px]" />
     <RoutingFormDialog
       v-model:open="formOpen"
       :record-id="editingId"
@@ -276,9 +276,3 @@ void loadSchema()
     />
   </el-card>
 </template>
-
-<style scoped>
-.routing-list-loading {
-  min-height: 200px;
-}
-</style>

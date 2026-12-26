@@ -169,20 +169,36 @@ defineExpose({ validate, insert })
 
 <template>
   <div class="formula-editor">
-    <div ref="host" class="formula-editor__input" :class="{ 'is-readonly': readonly }" />
-    <div class="formula-editor__status" :class="`is-${status}`" role="status">
+    <div
+      ref="host"
+      class="formula-editor__input tw:min-h-[80px] tw:[border:1px_solid_var(--el-border-color)] tw:rounded-[var(--el-border-radius-base)] tw:[background:var(--el-fill-color-blank)] tw:[font-family:var(--el-font-family-mono,_monospace)]"
+      :class="{ 'is-readonly': readonly }"
+    />
+    <div
+      class="formula-editor__status tw:min-h-[20px] tw:text-ui-sm"
+      :class="`is-${status}`"
+      role="status"
+    >
       <template v-if="status === 'checking'">{{ t('ui.kernel.formula.checking') }}</template>
       <template v-else-if="status === 'ok'">{{ t('ui.kernel.formula.check_ok') }}</template>
       <template v-else-if="status === 'failed'">{{ message }}</template>
     </div>
     <el-collapse v-if="!readonly" class="formula-editor__help">
       <el-collapse-item :title="t('ui.kernel.formula.functions')" name="functions">
-        <ul class="formula-editor__list">
-          <li v-for="fn in FORMULA_FUNCTIONS" :key="fn.name" class="formula-editor__item">
+        <ul
+          class="formula-editor__list tw:max-h-[240px] tw:m-0 tw:p-0 tw:overflow-auto tw:[list-style:none]"
+        >
+          <li
+            v-for="fn in FORMULA_FUNCTIONS"
+            :key="fn.name"
+            class="formula-editor__item tw:flex tw:gap-ui-sm tw:items-baseline"
+          >
             <el-button link type="primary" @click="insert(`${fn.name}()`, 1)">
               {{ fn.signature }}
             </el-button>
-            <span class="formula-editor__desc">{{ t(functionDescriptionKey(fn.name)) }}</span>
+            <span class="formula-editor__desc tw:text-muted tw:text-ui-sm">{{
+              t(functionDescriptionKey(fn.name))
+            }}</span>
           </li>
         </ul>
       </el-collapse-item>
@@ -206,68 +222,37 @@ defineExpose({ validate, insert })
 </template>
 
 <style scoped>
-.formula-editor {
-  width: 100%;
-}
+@reference '../../app/styles/index.css';
 
-.formula-editor__input {
-  min-height: 80px;
-  border: 1px solid var(--el-border-color);
-  border-radius: var(--el-border-radius-base);
-  background: var(--el-fill-color-blank);
-  font-family: var(--el-font-family-mono, monospace);
+.formula-editor {
+  @apply tw:w-full;
 }
 
 .formula-editor__input:focus-within {
-  border-color: var(--el-color-primary);
+  @apply tw:[border-color:var(--el-color-primary)];
 }
 
 .formula-editor__input.is-readonly {
-  background: var(--el-fill-color-light);
+  @apply tw:[background:var(--el-fill-color-light)];
 }
 
 .formula-editor__input :deep(.cm-editor) {
-  min-height: 80px;
-  outline: none;
-}
-
-.formula-editor__status {
-  min-height: 20px;
-  font-size: var(--el-font-size-small);
+  @apply tw:min-h-[80px] tw:[outline:none];
 }
 
 .formula-editor__status.is-ok {
-  color: var(--el-color-success);
+  @apply tw:text-success;
 }
 
 .formula-editor__status.is-failed {
-  color: var(--el-color-danger);
+  @apply tw:text-danger;
 }
 
 .formula-editor__status.is-checking {
-  color: var(--el-text-color-secondary);
-}
-
-.formula-editor__list {
-  max-height: 240px;
-  margin: 0;
-  padding: 0;
-  overflow: auto;
-  list-style: none;
-}
-
-.formula-editor__item {
-  display: flex;
-  gap: var(--el-spacing-sm, 8px);
-  align-items: baseline;
-}
-
-.formula-editor__desc {
-  color: var(--el-text-color-secondary);
-  font-size: var(--el-font-size-small);
+  @apply tw:text-muted;
 }
 
 .formula-editor__field {
-  margin: 0 var(--el-spacing-sm, 8px) var(--el-spacing-sm, 8px) 0;
+  @apply tw:m-[0_var(--el-spacing-sm,_8px)_var(--el-spacing-sm,_8px)_0];
 }
 </style>

@@ -29,8 +29,16 @@ const someChecked = (o: PermissionObject): boolean =>
 <template>
   <div class="role-perms">
     <section v-for="group in groups" :key="group.module" class="role-perms__module">
-      <h4 class="role-perms__module-title">{{ moduleName(group.module) }}</h4>
-      <div v-for="object in group.objects" :key="object.key" class="role-perms__row">
+      <h4
+        class="role-perms__module-title tw:m-[var(--el-spacing-md,_12px)_0_var(--el-spacing-sm,_8px)]"
+      >
+        {{ moduleName(group.module) }}
+      </h4>
+      <div
+        v-for="object in group.objects"
+        :key="object.key"
+        class="role-perms__row tw:flex tw:flex-wrap tw:items-center tw:p-[4px_0] tw:[border-bottom:1px_solid_var(--el-border-color-lighter)]"
+      >
         <el-checkbox
           class="role-perms__object"
           :model-value="allChecked(object)"
@@ -55,20 +63,9 @@ const someChecked = (o: PermissionObject): boolean =>
 </template>
 
 <style scoped>
-.role-perms__module-title {
-  margin: var(--el-spacing-md, 12px) 0 var(--el-spacing-sm, 8px);
-}
-
-.role-perms__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  padding: 4px 0;
-  border-bottom: 1px solid var(--el-border-color-lighter);
-}
+@reference '../../../app/styles/index.css';
 
 .role-perms__object {
-  width: 180px;
-  font-weight: 600;
+  @apply tw:w-[180px] tw:font-semibold;
 }
 </style>

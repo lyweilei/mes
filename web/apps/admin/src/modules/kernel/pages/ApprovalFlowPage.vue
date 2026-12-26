@@ -173,7 +173,9 @@ void load()
       <el-form v-if="selected" class="approval-page__editor" label-position="top" @submit.prevent>
         <el-form-item :label="t('ui.kernel.approval.enabled')">
           <el-switch v-model="isEnabled" />
-          <span class="approval-page__hint">{{ t('ui.kernel.approval.enabled_hint') }}</span>
+          <span class="approval-page__hint tw:ml-ui-md tw:text-ui-sm tw:text-muted">{{
+            t('ui.kernel.approval.enabled_hint')
+          }}</span>
         </el-form-item>
         <el-form-item :label="t('ui.kernel.approval.nodes')" :error="errors.get('nodes')">
           <ApprovalNodesEditor
@@ -183,7 +185,9 @@ void load()
             :departments="departments"
             :errors="errors"
           />
-          <div class="approval-page__hint">{{ t('ui.kernel.approval.nodes_hint') }}</div>
+          <div class="approval-page__hint tw:ml-ui-md tw:text-ui-sm tw:text-muted">
+            {{ t('ui.kernel.approval.nodes_hint') }}
+          </div>
         </el-form-item>
         <el-form-item>
           <el-button
@@ -201,29 +205,21 @@ void load()
 </template>
 
 <style scoped>
+@reference '../../../app/styles/index.css';
+
 .approval-page {
-  display: flex;
-  gap: var(--el-spacing-lg, 24px);
-  min-height: 240px;
+  @apply tw:flex tw:gap-ui-lg tw:min-h-[240px];
 }
 
 .approval-page__objects {
-  flex: none;
-  width: 220px;
+  @apply tw:flex-none tw:w-[220px];
 }
 
 .approval-page__editor {
-  flex: 1;
-  min-width: 0;
+  @apply tw:flex-1 tw:min-w-0;
 }
 
 .approval-page__tag {
-  margin-left: var(--el-spacing-sm, 8px);
-}
-
-.approval-page__hint {
-  margin-left: var(--el-spacing-md, 12px);
-  font-size: var(--el-font-size-small);
-  color: var(--el-text-color-secondary);
+  @apply tw:ml-ui-sm;
 }
 </style>

@@ -68,7 +68,7 @@ async function submit(): Promise<void> {
       :closable="false"
       show-icon
     />
-    <p v-if="tenant" class="tenant-extend__current">
+    <p v-if="tenant" class="tenant-extend__current tw:m-[0_0_12px] tw:text-muted">
       {{
         t('ui.ops.tenant.extend.current', {
           name: tenant.name,
@@ -91,12 +91,9 @@ async function submit(): Promise<void> {
 </template>
 
 <style scoped>
-.tenant-extend__notice {
-  margin-bottom: 16px;
-}
+@reference '../../app/styles/index.css';
 
-.tenant-extend__current {
-  margin: 0 0 12px;
-  color: var(--el-text-color-secondary);
+.tenant-extend__notice {
+  @apply tw:mb-[16px];
 }
 </style>

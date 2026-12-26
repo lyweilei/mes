@@ -234,8 +234,15 @@ const tableErrors = computed(() => {
 
 <template>
   <section class="sf-detail" :data-detail="detail.key">
-    <header class="sf-detail__head">
-      <h3 v-if="title" class="sf-detail__title">{{ title }}</h3>
+    <header
+      class="sf-detail__head tw:flex tw:items-center tw:justify-between tw:mb-[var(--el-component-size-small)]"
+    >
+      <h3
+        v-if="title"
+        class="sf-detail__title tw:m-0 tw:text-ui-md tw:font-semibold tw:text-heading"
+      >
+        {{ title }}
+      </h3>
       <el-button
         v-if="!locked"
         size="small"
@@ -280,8 +287,11 @@ const tableErrors = computed(() => {
               @update:model-value="(value) => updateCell(index, column, value)"
               @change="changeCell(index, column)"
             />
-            <span v-else class="sf-detail__text">{{ shownText(column, index) }}</span>
-            <div v-if="cellError(index, column)" class="sf-detail__error">
+            <span v-else class="sf-detail__text tw:break-all">{{ shownText(column, index) }}</span>
+            <div
+              v-if="cellError(index, column)"
+              class="sf-detail__error tw:text-ui-xs tw:leading-[1.5] tw:text-danger"
+            >
               {{ cellError(index, column) }}
             </div>
           </div>
@@ -312,40 +322,21 @@ const tableErrors = computed(() => {
         </template>
       </el-table-column>
     </el-table>
-    <div v-for="text in tableErrors" :key="text" class="sf-detail__error" data-table-error>
+    <div
+      v-for="text in tableErrors"
+      :key="text"
+      class="sf-detail__error tw:text-ui-xs tw:leading-[1.5] tw:text-danger"
+      data-table-error
+    >
       {{ text }}
     </div>
   </section>
 </template>
 
 <style scoped>
-.sf-detail__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: var(--el-component-size-small);
-}
-
-.sf-detail__title {
-  margin: 0;
-  font-size: var(--el-font-size-medium);
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-}
+@reference '../../app/styles/index.css';
 
 .sf-detail__required::before {
-  margin-right: 4px;
-  color: var(--el-color-danger);
-  content: '*';
-}
-
-.sf-detail__error {
-  font-size: var(--el-font-size-extra-small);
-  line-height: 1.5;
-  color: var(--el-color-danger);
-}
-
-.sf-detail__text {
-  word-break: break-all;
+  @apply tw:mr-[4px] tw:text-danger tw:[content:'*'];
 }
 </style>

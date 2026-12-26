@@ -42,7 +42,7 @@ void load()
 
 <template>
   <el-card :header="t('ui.kernel.form_design.title')">
-    <div class="form-design__toolbar">
+    <div class="form-design__toolbar tw:flex tw:gap-ui-sm tw:items-center tw:mb-ui-md">
       <span>{{ t('ui.kernel.field_manage.object') }}</span>
       <el-select v-model="objectCode" class="form-design__object" @change="loadObject()">
         <el-option
@@ -59,7 +59,7 @@ void load()
       </template>
     </el-result>
     <div v-else v-loading="loading" class="form-design">
-      <div class="form-design__side">
+      <div class="form-design__side tw:flex-none tw:w-[220px]">
         <el-button v-permission="'kernel.form.manage'" type="primary" @click="startCreate">
           {{ t('ui.kernel.form_design.create') }}
         </el-button>
@@ -76,12 +76,15 @@ void load()
             </el-tag>
           </el-menu-item>
         </el-menu>
-        <div v-if="forms.length === 0" class="form-design__hint">
+        <div
+          v-if="forms.length === 0"
+          class="form-design__hint tw:w-full tw:text-ui-xs tw:leading-[1.5] tw:text-muted"
+        >
           {{ t('ui.kernel.form_design.builtin_hint') }}
         </div>
       </div>
-      <div class="form-design__main">
-        <div class="form-design__actions">
+      <div class="form-design__main tw:flex-1 tw:min-w-0">
+        <div class="form-design__actions tw:flex tw:gap-ui-sm tw:justify-end tw:mb-ui-sm">
           <el-button
             v-if="selectedId"
             v-permission="'kernel.form.manage'"
@@ -120,7 +123,9 @@ void load()
           </el-form-item>
           <el-form-item :label="t('ui.kernel.form_design.is_default')">
             <el-switch v-model="draft.isDefault" />
-            <div class="form-design__hint">{{ t('ui.kernel.form_design.is_default_hint') }}</div>
+            <div class="form-design__hint tw:w-full tw:text-ui-xs tw:leading-[1.5] tw:text-muted">
+              {{ t('ui.kernel.form_design.is_default_hint') }}
+            </div>
           </el-form-item>
           <el-form-item :label="t('ui.kernel.form_design.roles')" :error="errors.get('roleIds')">
             <el-select v-model="draft.roleIds" multiple clearable>
@@ -131,7 +136,9 @@ void load()
                 :label="roleName(role)"
               />
             </el-select>
-            <div class="form-design__hint">{{ t('ui.kernel.form_design.roles_hint') }}</div>
+            <div class="form-design__hint tw:w-full tw:text-ui-xs tw:leading-[1.5] tw:text-muted">
+              {{ t('ui.kernel.form_design.roles_hint') }}
+            </div>
           </el-form-item>
           <FormLayoutEditor v-model="draft" :fields="fields" :errors="errors" />
           <FormDetailEditor
@@ -147,52 +154,21 @@ void load()
 </template>
 
 <style scoped>
-.form-design__toolbar {
-  display: flex;
-  gap: var(--el-spacing-sm, 8px);
-  align-items: center;
-  margin-bottom: var(--el-spacing-md, 12px);
-}
+@reference '../../../app/styles/index.css';
 
 .form-design__object {
-  width: 240px;
+  @apply tw:w-[240px];
 }
 
 .form-design {
-  display: flex;
-  gap: var(--el-spacing-lg, 24px);
-  min-height: 320px;
-}
-
-.form-design__side {
-  flex: none;
-  width: 220px;
+  @apply tw:flex tw:gap-ui-lg tw:min-h-[320px];
 }
 
 .form-design__list {
-  margin-top: var(--el-spacing-sm, 8px);
-}
-
-.form-design__main {
-  flex: 1;
-  min-width: 0;
+  @apply tw:mt-ui-sm;
 }
 
 .form-design__tag {
-  margin-left: var(--el-spacing-sm, 8px);
-}
-
-.form-design__actions {
-  display: flex;
-  gap: var(--el-spacing-sm, 8px);
-  justify-content: flex-end;
-  margin-bottom: var(--el-spacing-sm, 8px);
-}
-
-.form-design__hint {
-  width: 100%;
-  font-size: var(--el-font-size-extra-small);
-  line-height: 1.5;
-  color: var(--el-text-color-secondary);
+  @apply tw:ml-ui-sm;
 }
 </style>

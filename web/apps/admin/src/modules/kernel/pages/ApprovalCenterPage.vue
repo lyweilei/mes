@@ -286,7 +286,10 @@ onMounted(() => void load('todo'))
           </template>
         </el-table-column>
       </el-table>
-      <div v-if="current.hasMore.value" class="approval-center__more">
+      <div
+        v-if="current.hasMore.value"
+        class="approval-center__more tw:flex tw:justify-center tw:mt-ui-md"
+      >
         <el-button :loading="current.loading.value" data-action="more" @click="load(tab, true)">
           {{ t('ui.kernel.approval.center.load_more') }}
         </el-button>
@@ -305,11 +308,3 @@ onMounted(() => void load('todo'))
     <ApprovalProgressDrawer :instance-id="progressId" @close="progressId = null" />
   </el-card>
 </template>
-
-<style scoped>
-.approval-center__more {
-  display: flex;
-  justify-content: center;
-  margin-top: var(--el-spacing-md, 12px);
-}
-</style>

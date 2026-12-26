@@ -172,8 +172,10 @@ function onVisible(visible: boolean) {
 </template>
 
 <style scoped>
+@reference '../../app/styles/index.css';
+
 .sf-filter-input,
 .sf-filter-input:deep(.el-date-editor) {
-  width: 100%;
+  @apply tw:w-full;
 }
 </style>

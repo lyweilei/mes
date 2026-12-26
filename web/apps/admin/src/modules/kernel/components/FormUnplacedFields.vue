@@ -15,8 +15,14 @@ const { t } = useI18n()
 
 <template>
   <div class="form-unplaced">
-    <div class="form-unplaced__hint">{{ t('ui.kernel.form_design.unplaced_hint') }}</div>
-    <div v-for="key in keys" :key="key" class="form-unplaced__row">
+    <div class="form-unplaced__hint tw:mb-ui-xs tw:text-ui-xs tw:text-muted">
+      {{ t('ui.kernel.form_design.unplaced_hint') }}
+    </div>
+    <div
+      v-for="key in keys"
+      :key="key"
+      class="form-unplaced__row tw:flex tw:gap-ui-sm tw:items-center"
+    >
       <span>{{ labelOf(key) }}</span>
       <el-dropdown
         v-if="!disabled && groups.length > 0"
@@ -35,17 +41,3 @@ const { t } = useI18n()
     </div>
   </div>
 </template>
-
-<style scoped>
-.form-unplaced__hint {
-  margin-bottom: var(--el-spacing-xs, 4px);
-  font-size: var(--el-font-size-extra-small);
-  color: var(--el-text-color-secondary);
-}
-
-.form-unplaced__row {
-  display: flex;
-  gap: var(--el-spacing-sm, 8px);
-  align-items: center;
-}
-</style>

@@ -225,7 +225,7 @@ onBeforeUnmount(() => {
       <el-step :title="t('ui.kernel.import.wizard.step.result')" />
     </el-steps>
 
-    <div v-if="!job" class="import-wizard__body">
+    <div v-if="!job" class="import-wizard__body tw:flex tw:flex-col tw:gap-[12px] tw:min-h-[220px]">
       <p class="import-wizard__hint">{{ t('ui.kernel.import.wizard.template_hint') }}</p>
       <el-button class="import-wizard__template" @click="downloadTemplate">
         {{ t('ui.kernel.import.wizard.download_template') }}
@@ -258,7 +258,7 @@ onBeforeUnmount(() => {
       </el-form>
     </div>
 
-    <div v-else class="import-wizard__body">
+    <div v-else class="import-wizard__body tw:flex tw:flex-col tw:gap-[12px] tw:min-h-[220px]">
       <template v-if="running">
         <p class="import-wizard__hint">
           {{ t('ui.kernel.import.wizard.running') }}
@@ -305,29 +305,22 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.import-wizard__steps {
-  margin-bottom: 24px;
-}
+@reference '../../app/styles/index.css';
 
-.import-wizard__body {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-height: 220px;
+.import-wizard__steps {
+  @apply tw:mb-[24px];
 }
 
 .import-wizard__hint,
 .import-wizard__mode-hint {
-  margin: 0;
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
+  @apply tw:m-0 tw:text-muted tw:text-[length:13px];
 }
 
 .import-wizard__template {
-  align-self: flex-start;
+  @apply tw:self-start;
 }
 
 .import-wizard__summary {
-  margin-top: 4px;
+  @apply tw:mt-[4px];
 }
 </style>

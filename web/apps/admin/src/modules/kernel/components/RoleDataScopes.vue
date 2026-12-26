@@ -39,13 +39,8 @@ const label = (code: string): string => (te(`object.${code}`) ? t(`object.${code
         />
       </el-select>
     </el-form-item>
-    <div class="role-scopes__hint">{{ t('ui.kernel.role.scope_hint') }}</div>
+    <div class="role-scopes__hint tw:text-ui-sm tw:text-muted">
+      {{ t('ui.kernel.role.scope_hint') }}
+    </div>
   </el-form>
 </template>
-
-<style scoped>
-.role-scopes__hint {
-  font-size: var(--el-font-size-small);
-  color: var(--el-text-color-secondary);
-}
-</style>

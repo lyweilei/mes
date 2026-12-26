@@ -22,7 +22,7 @@ const set = (patch: Partial<PrintElement>): void => emit('update', { ...props.el
 
 <template>
   <div>
-    <div class="pd-style__grid">
+    <div class="pd-style__grid tw:grid tw:grid-cols-[1fr_1fr] tw:gap-x-ui-sm">
       <el-form-item :label="t('ui.kernel.print_design.prop.font_size')" :error="err('fontSize')">
         <el-input-number
           :model-value="element.fontSize ?? 10"
@@ -59,11 +59,3 @@ const set = (patch: Partial<PrintElement>): void => emit('update', { ...props.el
     </el-form-item>
   </div>
 </template>
-
-<style scoped>
-.pd-style__grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  column-gap: var(--el-spacing-sm, 8px);
-}
-</style>

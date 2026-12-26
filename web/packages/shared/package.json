@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./locales/*": "./locales/*",
+    "./login/*": "./login/*",
     "./styles/*": "./styles/*"
   },
   "scripts": {
@@ -18,10 +19,12 @@
     "vue-i18n": "^11.4.27"
   },
   "devDependencies": {
+    "@element-plus/icons-vue": "^2.3.2",
     "@intlify/message-compiler": "^11.4.27",
     "@types/node": "^22.20.7",
     "@vitest/coverage-v8": "^5.1.2",
     "@vue/tsconfig": "^0.9.1",
+    "tailwindcss": "^4.3.5",
     "typescript": "~5.9.3",
     "vite": "^8.4.2",
     "vitest": "^5.1.2",

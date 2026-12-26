@@ -108,7 +108,10 @@ watch(
       </el-form-item>
     </el-form>
 
-    <p v-if="result" class="bom-expand__root">
+    <p
+      v-if="result"
+      class="bom-expand__root tw:m-[0_0_var(--el-component-size-small,_8px)] tw:[font-weight:var(--el-font-weight-primary,_500)]"
+    >
       {{ result.parentMaterialCode }} {{ result.parentMaterialName }}
     </p>
     <el-alert
@@ -223,21 +226,17 @@ watch(
 </template>
 
 <style scoped>
+@reference '../../../app/styles/index.css';
+
 .bom-expand__quantity {
-  width: 140px;
+  @apply tw:w-[140px];
 }
 
 .bom-expand__view {
-  margin-left: auto;
-  margin-right: 0;
-}
-
-.bom-expand__root {
-  margin: 0 0 var(--el-component-size-small, 8px);
-  font-weight: var(--el-font-weight-primary, 500);
+  @apply tw:ml-auto tw:mr-0;
 }
 
 .bom-expand__truncated {
-  margin-bottom: var(--el-component-size-small, 8px);
+  @apply tw:mb-[var(--el-component-size-small,_8px)];
 }
 </style>

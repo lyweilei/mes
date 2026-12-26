@@ -247,7 +247,7 @@ void loadSchema()
         </el-button>
       </template>
     </SfTable>
-    <div v-else v-loading="true" class="bom-list-loading" />
+    <div v-else v-loading="true" class="bom-list-loading tw:min-h-[200px]" />
     <BomFormDialog
       v-model:open="formOpen"
       :record-id="editingId"
@@ -273,9 +273,3 @@ void loadSchema()
     />
   </el-card>
 </template>
-
-<style scoped>
-.bom-list-loading {
-  min-height: 200px;
-}
-</style>

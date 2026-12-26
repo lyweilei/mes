@@ -6,7 +6,9 @@ const { t } = useI18n()
 
 <template>
   <div class="tab-layout">
-    <main class="tab-layout__main"><router-view /></main>
+    <main class="tab-layout__main tw:min-h-screen tw:bg-[color:var(--van-background)]">
+      <router-view />
+    </main>
     <van-tabbar route fixed placeholder safe-area-inset-bottom>
       <van-tabbar-item replace to="/" icon="home-o">{{ t('common.nav.home') }}</van-tabbar-item>
       <van-tabbar-item replace to="/mine" icon="user-o">
@@ -15,10 +17,3 @@ const { t } = useI18n()
     </van-tabbar>
   </div>
 </template>
-
-<style scoped>
-.tab-layout__main {
-  min-height: 100vh;
-  background-color: var(--van-background);
-}
-</style>

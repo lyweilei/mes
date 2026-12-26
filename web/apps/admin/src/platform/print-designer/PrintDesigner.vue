@@ -117,7 +117,9 @@ const disabledType = (type: ElementType): boolean =>
 <template>
   <div class="pd">
     <div class="pd__palette">
-      <div class="pd__title">{{ t('ui.kernel.print_design.palette') }}</div>
+      <div class="pd__title tw:m-[var(--el-spacing-sm,_8px)_0] tw:font-bold">
+        {{ t('ui.kernel.print_design.palette') }}
+      </div>
       <el-button
         v-for="type in ELEMENT_TYPES"
         :key="type"
@@ -130,11 +132,19 @@ const disabledType = (type: ElementType): boolean =>
       >
         {{ t(`ui.kernel.print_design.type.${type}`) }}
       </el-button>
-      <div class="pd__hint">{{ t('ui.kernel.print_design.palette_hint') }}</div>
+      <div class="pd__hint tw:text-ui-xs tw:leading-[1.5] tw:text-muted">
+        {{ t('ui.kernel.print_design.palette_hint') }}
+      </div>
 
-      <div class="pd__title">{{ t('ui.kernel.print_design.paper') }}</div>
+      <div class="pd__title tw:m-[var(--el-spacing-sm,_8px)_0] tw:font-bold">
+        {{ t('ui.kernel.print_design.paper') }}
+      </div>
       <PrintPaperForm v-model="model" v-model:scale="scale" :errors="errorMap" />
-      <div v-for="[path, message] in layoutErrors" :key="path" class="pd__error">
+      <div
+        v-for="[path, message] in layoutErrors"
+        :key="path"
+        class="pd__error tw:text-ui-xs tw:text-danger"
+      >
         {{ message }}
       </div>
     </div>
@@ -152,7 +162,9 @@ const disabledType = (type: ElementType): boolean =>
     />
 
     <div class="pd__props">
-      <div class="pd__title">{{ t('ui.kernel.print_design.properties') }}</div>
+      <div class="pd__title tw:m-[var(--el-spacing-sm,_8px)_0] tw:font-bold">
+        {{ t('ui.kernel.print_design.properties') }}
+      </div>
       <PrintElementProps
         v-if="selected"
         :element="selected"
@@ -163,46 +175,30 @@ const disabledType = (type: ElementType): boolean =>
         @update="onChange"
         @remove="remove(selected.id)"
       />
-      <div v-else class="pd__hint">{{ t('ui.kernel.print_design.select_hint') }}</div>
+      <div v-else class="pd__hint tw:text-ui-xs tw:leading-[1.5] tw:text-muted">
+        {{ t('ui.kernel.print_design.select_hint') }}
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
+@reference '../../app/styles/index.css';
+
 .pd {
-  display: grid;
-  grid-template-columns: 240px minmax(0, 1fr) 340px;
-  gap: var(--el-spacing-md, 12px);
-  min-height: 480px;
+  @apply tw:grid tw:grid-cols-[240px_minmax(0,_1fr)_340px] tw:gap-ui-md tw:min-h-[480px];
 }
 
 .pd__palette,
 .pd__props {
-  min-width: 0;
+  @apply tw:min-w-0;
 }
 
 .pd__canvas {
-  max-height: 720px;
-}
-
-.pd__title {
-  margin: var(--el-spacing-sm, 8px) 0;
-  font-weight: bold;
+  @apply tw:max-h-[720px];
 }
 
 .pd__tool {
-  width: calc(50% - 6px);
-  margin: 0 4px 4px 0;
-}
-
-.pd__hint {
-  font-size: var(--el-font-size-extra-small);
-  line-height: 1.5;
-  color: var(--el-text-color-secondary);
-}
-
-.pd__error {
-  font-size: var(--el-font-size-extra-small);
-  color: var(--el-color-danger);
+  @apply tw:w-[calc(50%_-_6px)] tw:m-[0_4px_4px_0];
 }
 </style>

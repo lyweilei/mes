@@ -27,6 +27,12 @@ async function mountPage(path = '/login') {
     signOut: vi.fn(() => Promise.resolve()),
   }
   const auth = {
+    getOperatorWechatAuthorize: vi.fn().mockResolvedValue({
+      appId: 'ops',
+      scope: 'snsapi_login',
+      redirectUri: 'https://example.test/login/wechat',
+      state: 'ops-state',
+    }),
     sendOperatorSmsCode: vi.fn((): Promise<SmsCodeSent> =>
       Promise.resolve({ resendAfterSeconds: 60, expiresInSeconds: 300 }),
     ),
@@ -54,7 +60,10 @@ async function mountPage(path = '/login') {
     phone: wrapper.find('.login-page__phone input'),
     code: wrapper.find('.login-page__code-input input'),
     send: wrapper.find('.login-page__send'),
-    submit: () => wrapper.find('form').trigger('submit'),
+    submit: async () => {
+      await wrapper.get('#login-agree').setValue(true)
+      await wrapper.find('form').trigger('submit')
+    },
   }
 }
 
@@ -69,13 +78,82 @@ describe('运营后台 LoginPage', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
   })
   afterEach(() => {
+    vi.unstubAllGlobals()
     vi.useRealTimers()
     document.body.innerHTML = ''
+  })
+
+  it('切换到扫码登录才加载运营微信二维码，无需勾选协议', async () => {
+    const wxLogin = vi.fn()
+    vi.stubGlobal('WxLogin', wxLogin)
+    const { wrapper, auth } = await mountPage()
+    expect(auth.getOperatorWechatAuthorize).not.toHaveBeenCalled()
+    await wrapper.get('#tab-wechat').trigger('click')
+    await settle()
+    expect(wxLogin).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'ops-wechat-login-container', appid: 'ops', state: 'ops-state' }),
+    )
+    expect(wrapper.find('#pane-wechat input[type="checkbox"]').exists()).toBe(false)
+    await wrapper.get('#tab-sms').trigger('click')
+    expect(wrapper.find('.ops-wechat-panel').exists()).toBe(false)
+    expect(wrapper.get<HTMLInputElement>('#login-agree').element.checked).toBe(false)
+    wrapper.unmount()
   })
 
   it('标题是运营后台', async () => {
     const { wrapper } = await mountPage()
     expect(wrapper.find('.login-page__title').text()).toBe(t('common.app.ops_title'))
+  })
+
+  it('手机号、验证码或密码未通过校验时不弹协议框', async () => {
+    const { wrapper, phone, code } = await mountPage()
+    const submitInvalid = async () => {
+      await wrapper.get('form').trigger('submit')
+      await settle()
+      expect(document.querySelector('.consent-dialog')).toBeNull()
+    }
+    await submitInvalid()
+    await phone.setValue('13800138000')
+    await code.setValue('123')
+    await submitInvalid()
+    await phone.setValue('')
+    await wrapper.get('.switch').trigger('click')
+    await submitInvalid()
+    expect(wrapper.findAll('form .el-form-item__error').map((item) => item.text())).toEqual([
+      t('ui.auth.login.phone_invalid'),
+      t('ui.auth.login.password_invalid'),
+    ])
+    await wrapper.get('form input').setValue('13800138000')
+    await settle()
+    expect(wrapper.findAll('form .el-form-item__error').map((item) => item.text())).toEqual([
+      t('ui.auth.login.password_invalid'),
+    ])
+    wrapper.unmount()
+  })
+
+  it('未勾选时阻止登录，拒绝后可重新确认并且只提交一次', async () => {
+    const { wrapper, phone, code, session } = await mountPage()
+    await phone.setValue('13800138000')
+    await code.setValue('123456')
+    const clickAction = async (index: number) => {
+      const actions = document.querySelectorAll<HTMLButtonElement>(
+        '.consent-dialog .el-dialog__footer button',
+      )
+      actions[index]!.click()
+      await settle()
+    }
+    await wrapper.get('form').trigger('submit')
+    await settle()
+    expect(session.signIn).not.toHaveBeenCalled()
+    await clickAction(0)
+    expect(session.signIn).not.toHaveBeenCalled()
+    expect((wrapper.get('#login-agree').element as HTMLInputElement).checked).toBe(false)
+    await wrapper.get('form').trigger('submit')
+    await settle()
+    await clickAction(1)
+    expect((wrapper.get('#login-agree').element as HTMLInputElement).checked).toBe(true)
+    expect(session.signIn).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
   })
 
   it('手机号格式不对时不发验证码', async () => {

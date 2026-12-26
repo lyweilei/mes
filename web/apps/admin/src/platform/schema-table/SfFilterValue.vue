@@ -42,7 +42,7 @@ function updateEnd(index: 0 | 1, value: JsonValue) {
       :placeholder="t('ui.kernel.schema_table.filter.range_from')"
       @update:model-value="(value) => updateEnd(0, value)"
     />
-    <span class="sf-filter-value__separator">-</span>
+    <span class="sf-filter-value__separator tw:text-muted">-</span>
     <SfFilterInput
       :field="field"
       :model-value="range[1]"
@@ -61,13 +61,9 @@ function updateEnd(index: 0 | 1, value: JsonValue) {
 </template>
 
 <style scoped>
-.sf-filter-value--range {
-  display: flex;
-  gap: var(--el-component-size-small);
-  align-items: center;
-}
+@reference '../../app/styles/index.css';
 
-.sf-filter-value__separator {
-  color: var(--el-text-color-secondary);
+.sf-filter-value--range {
+  @apply tw:flex tw:gap-[var(--el-component-size-small)] tw:items-center;
 }
 </style>

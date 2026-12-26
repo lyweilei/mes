@@ -55,7 +55,9 @@ function labelOf(detailKey: string, key: string): string {
 
 <template>
   <div v-if="details.some((detail) => !detail.undeclared)" class="form-detail">
-    <div class="form-detail__heading">{{ t('ui.kernel.form_design.details') }}</div>
+    <div class="form-detail__heading tw:font-semibold">
+      {{ t('ui.kernel.form_design.details') }}
+    </div>
     <el-alert
       v-if="errors.get('details')"
       type="error"
@@ -166,26 +168,21 @@ function labelOf(detailKey: string, key: string): string {
 </template>
 
 <style scoped>
-.form-detail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--el-spacing-md, 12px);
-  margin-top: var(--el-spacing-md, 12px);
-}
+@reference '../../../app/styles/index.css';
 
-.form-detail__heading {
-  font-weight: 600;
+.form-detail {
+  @apply tw:flex tw:flex-col tw:gap-ui-md tw:mt-ui-md;
 }
 
 .form-detail__cell {
-  margin-bottom: 0;
+  @apply tw:mb-0;
 }
 
 .form-detail__tag {
-  margin-left: var(--el-spacing-xs, 4px);
+  @apply tw:ml-ui-xs;
 }
 
 .form-detail__alert {
-  margin-bottom: var(--el-spacing-sm, 8px);
+  @apply tw:mb-ui-sm;
 }
 </style>

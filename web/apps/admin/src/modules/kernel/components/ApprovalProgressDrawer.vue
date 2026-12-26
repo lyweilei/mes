@@ -121,13 +121,19 @@ watch(
             "
           >
             <template #description>
-              <div v-for="task in node.tasks" :key="task.id" class="approval-progress__task">
+              <div
+                v-for="task in node.tasks"
+                :key="task.id"
+                class="approval-progress__task tw:flex tw:flex-wrap tw:gap-ui-sm tw:items-center tw:mb-ui-sm"
+              >
                 <span>{{ userName(task.assigneeId) }}</span>
                 <el-tag :type="taskTagType(task.status)" size="small">
                   {{ t(taskStatusKey(task.status)) }}
                 </el-tag>
                 <span class="approval-progress__time">{{ formatTime(task.actedAt) }}</span>
-                <div v-if="task.comment" class="approval-progress__comment">{{ task.comment }}</div>
+                <div v-if="task.comment" class="approval-progress__comment tw:w-full">
+                  {{ task.comment }}
+                </div>
               </div>
             </template>
           </el-step>
@@ -138,33 +144,22 @@ watch(
 </template>
 
 <style scoped>
+@reference '../../../app/styles/index.css';
+
 .approval-progress {
-  min-height: 160px;
+  @apply tw:min-h-[160px];
 }
 
 .approval-progress__reason {
-  margin-top: var(--el-spacing-md, 12px);
+  @apply tw:mt-ui-md;
 }
 
 .approval-progress__steps {
-  margin-top: var(--el-spacing-lg, 24px);
-}
-
-.approval-progress__task {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--el-spacing-sm, 8px);
-  align-items: center;
-  margin-bottom: var(--el-spacing-sm, 8px);
+  @apply tw:mt-ui-lg;
 }
 
 .approval-progress__time,
 .approval-progress__comment {
-  font-size: var(--el-font-size-small);
-  color: var(--el-text-color-secondary);
-}
-
-.approval-progress__comment {
-  width: 100%;
+  @apply tw:text-ui-sm tw:text-muted;
 }
 </style>

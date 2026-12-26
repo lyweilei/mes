@@ -58,7 +58,11 @@ const err = (index: number, key: string): string | undefined =>
 
 <template>
   <div class="numbering-segments">
-    <div v-for="(segment, index) in segments" :key="index" class="numbering-segments__row">
+    <div
+      v-for="(segment, index) in segments"
+      :key="index"
+      class="numbering-segments__row tw:flex tw:flex-wrap tw:gap-ui-sm tw:items-start tw:p-[var(--el-spacing-sm,_8px)_0] tw:[border-bottom:1px_solid_var(--el-border-color-lighter)]"
+    >
       <el-tag class="numbering-segments__kind" size="small">
         {{ t(`enum.kernel.numbering_segment.${segment.kind}`) }}
       </el-tag>
@@ -161,7 +165,7 @@ const err = (index: number, key: string): string | undefined =>
           </el-select>
         </el-form-item>
       </template>
-      <div v-if="!disabled" class="numbering-segments__actions">
+      <div v-if="!disabled" class="numbering-segments__actions tw:ml-auto">
         <el-button link :disabled="index === 0" @click="move(index, -1)">
           {{ t('ui.kernel.numbering.move_up') }}
         </el-button>
@@ -193,24 +197,13 @@ const err = (index: number, key: string): string | undefined =>
 </template>
 
 <style scoped>
-.numbering-segments__row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--el-spacing-sm, 8px);
-  align-items: flex-start;
-  padding: var(--el-spacing-sm, 8px) 0;
-  border-bottom: 1px solid var(--el-border-color-lighter);
-}
+@reference '../../../app/styles/index.css';
 
 .numbering-segments__kind {
-  margin-top: 6px;
+  @apply tw:mt-[6px];
 }
 
 .numbering-segments__field {
-  margin-bottom: 0;
-}
-
-.numbering-segments__actions {
-  margin-left: auto;
+  @apply tw:mb-0;
 }
 </style>

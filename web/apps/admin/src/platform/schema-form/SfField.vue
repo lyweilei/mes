@@ -136,7 +136,10 @@ const shown = computed(() =>
       @update:model-value="(value) => emit('update:modelValue', value)"
       @change="emit('change')"
     />
-    <div v-else class="sf-field__text">
+    <div
+      v-else
+      class="sf-field__text tw:min-h-[32px] tw:leading-[32px] tw:text-body tw:break-all tw:whitespace-pre-wrap"
+    >
       <template v-if="Array.isArray(shown)">
         <el-tag v-for="item in shown" :key="item" type="info" class="sf-field__tag">
           {{ item }}
@@ -144,31 +147,20 @@ const shown = computed(() =>
       </template>
       <template v-else>{{ shown }}</template>
     </div>
-    <div v-if="help" class="sf-field__help">{{ help }}</div>
+    <div v-if="help" class="sf-field__help tw:text-ui-xs tw:leading-[1.5] tw:text-muted">
+      {{ help }}
+    </div>
   </el-form-item>
 </template>
 
 <style scoped>
-.sf-field :deep(.el-form-item__content) {
-  flex-direction: column;
-  align-items: stretch;
-}
+@reference '../../app/styles/index.css';
 
-.sf-field__text {
-  min-height: 32px;
-  line-height: 32px;
-  color: var(--el-text-color-regular);
-  word-break: break-all;
-  white-space: pre-wrap;
+.sf-field :deep(.el-form-item__content) {
+  @apply tw:flex-col tw:items-stretch;
 }
 
 .sf-field__tag + .sf-field__tag {
-  margin-left: var(--el-margin-xs, 4px);
-}
-
-.sf-field__help {
-  font-size: var(--el-font-size-extra-small);
-  line-height: 1.5;
-  color: var(--el-text-color-secondary);
+  @apply tw:ml-[var(--el-margin-xs,_4px)];
 }
 </style>

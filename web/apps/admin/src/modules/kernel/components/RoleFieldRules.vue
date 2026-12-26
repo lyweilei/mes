@@ -110,8 +110,9 @@ const canHide = (field: FieldDefinitionDto): boolean =>
 </template>
 
 <style scoped>
+@reference '../../../app/styles/index.css';
+
 .role-fields__object {
-  width: 260px;
-  margin-bottom: var(--el-spacing-md, 12px);
+  @apply tw:w-[260px] tw:mb-ui-md;
 }
 </style>

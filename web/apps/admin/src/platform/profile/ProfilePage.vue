@@ -100,8 +100,12 @@ void load()
     </el-card>
     <set-password-card />
     <el-card :header="t('ui.auth.profile.session.title')">
-      <div class="profile__toolbar">
-        <span class="profile__hint">{{ t('ui.auth.profile.session.hint') }}</span>
+      <div
+        class="profile__toolbar tw:flex tw:gap-ui-sm tw:items-center tw:justify-between tw:mb-ui-md"
+      >
+        <span class="profile__hint tw:text-ui-sm tw:text-muted">{{
+          t('ui.auth.profile.session.hint')
+        }}</span>
         <el-button type="danger" plain :disabled="!hasOthers" @click="revokeOthers">
           {{ t('ui.auth.profile.session.revoke_others') }}
         </el-button>
@@ -153,26 +157,13 @@ void load()
 </template>
 
 <style scoped>
+@reference '../../app/styles/index.css';
+
 .profile {
-  display: flex;
-  flex-direction: column;
-  gap: var(--el-spacing-md, 12px);
-}
-
-.profile__toolbar {
-  display: flex;
-  gap: var(--el-spacing-sm, 8px);
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: var(--el-spacing-md, 12px);
-}
-
-.profile__hint {
-  font-size: var(--el-font-size-small);
-  color: var(--el-text-color-secondary);
+  @apply tw:flex tw:flex-col tw:gap-ui-md;
 }
 
 .profile__tag {
-  margin-left: var(--el-spacing-xs, 4px);
+  @apply tw:ml-ui-xs;
 }
 </style>

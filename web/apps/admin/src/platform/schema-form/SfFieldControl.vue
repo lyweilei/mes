@@ -110,8 +110,10 @@ const options = computed(() =>
 </template>
 
 <style scoped>
+@reference '../../app/styles/index.css';
+
 /* 日期选择器默认定宽，与其他控件一样占满栅格 */
 .sf-control :deep(.el-date-editor) {
-  width: 100%;
+  @apply tw:w-full;
 }
 </style>

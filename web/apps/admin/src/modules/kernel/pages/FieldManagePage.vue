@@ -119,7 +119,7 @@ void load()
 
 <template>
   <el-card :header="t('ui.kernel.field_manage.title')">
-    <div class="field-manage__toolbar">
+    <div class="field-manage__toolbar tw:flex tw:gap-ui-sm tw:items-center tw:mb-ui-md">
       <span>{{ t('ui.kernel.field_manage.object') }}</span>
       <el-select v-model="objectCode" class="field-manage__object" @change="loadFields">
         <el-option
@@ -189,14 +189,9 @@ void load()
 </template>
 
 <style scoped>
-.field-manage__toolbar {
-  display: flex;
-  gap: var(--el-spacing-sm, 8px);
-  align-items: center;
-  margin-bottom: var(--el-spacing-md, 12px);
-}
+@reference '../../../app/styles/index.css';
 
 .field-manage__object {
-  width: 240px;
+  @apply tw:w-[240px];
 }
 </style>

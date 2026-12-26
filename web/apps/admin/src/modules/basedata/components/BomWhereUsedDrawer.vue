@@ -234,16 +234,17 @@ watch(
 </template>
 
 <style scoped>
+@reference '../../../app/styles/index.css';
+
 .where-used__material {
-  width: 260px;
+  @apply tw:w-[260px];
 }
 
 .where-used__status {
-  width: 120px;
+  @apply tw:w-[120px];
 }
 
 .where-used__pager {
-  margin-top: var(--el-component-size-small, 12px);
-  justify-content: flex-end;
+  @apply tw:mt-[var(--el-component-size-small,_12px)] tw:justify-end;
 }
 </style>

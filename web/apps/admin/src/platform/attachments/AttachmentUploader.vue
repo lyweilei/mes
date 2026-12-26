@@ -150,12 +150,19 @@ watch(
     >
       <el-button :disabled="full">{{ t('ui.kernel.attachment.upload') }}</el-button>
     </el-upload>
-    <div v-if="rows.length === 0 && uploading.length === 0 && readonly" class="attachment__empty">
+    <div
+      v-if="rows.length === 0 && uploading.length === 0 && readonly"
+      class="attachment__empty tw:text-placeholder"
+    >
       {{ t('common.state.empty') }}
     </div>
-    <ul class="attachment__list">
-      <li v-for="row in rows" :key="row.id" class="attachment__row">
-        <span class="attachment__name">{{ row.name }}</span>
+    <ul class="attachment__list tw:m-0 tw:p-0 tw:[list-style:none]">
+      <li
+        v-for="row in rows"
+        :key="row.id"
+        class="attachment__row tw:flex tw:gap-ui-sm tw:items-center tw:min-h-[32px]"
+      >
+        <span class="attachment__name tw:flex-1 tw:min-w-0 tw:break-all">{{ row.name }}</span>
         <el-button v-if="isImageName(row.name)" link type="primary" @click="preview(row.id)">
           {{ t('ui.kernel.attachment.preview') }}
         </el-button>
@@ -166,8 +173,12 @@ watch(
           {{ t('ui.kernel.attachment.remove') }}
         </el-button>
       </li>
-      <li v-for="item in uploading" :key="item.key" class="attachment__row">
-        <span class="attachment__name">{{ item.name }}</span>
+      <li
+        v-for="item in uploading"
+        :key="item.key"
+        class="attachment__row tw:flex tw:gap-ui-sm tw:items-center tw:min-h-[32px]"
+      >
+        <span class="attachment__name tw:flex-1 tw:min-w-0 tw:break-all">{{ item.name }}</span>
         <el-progress class="attachment__progress" :percentage="item.percent" />
       </li>
     </ul>
@@ -177,7 +188,10 @@ watch(
       teleported
       @close="previewing = null"
     />
-    <div v-if="!readonly && (maxCount != null || maxSizeMb != null)" class="attachment__hint">
+    <div
+      v-if="!readonly && (maxCount != null || maxSizeMb != null)"
+      class="attachment__hint tw:text-ui-xs tw:leading-[1.5] tw:text-muted"
+    >
       {{
         t('ui.kernel.attachment.hint', {
           count: maxCount ?? '-',
@@ -189,36 +203,9 @@ watch(
 </template>
 
 <style scoped>
-.attachment__list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.attachment__row {
-  display: flex;
-  gap: var(--el-spacing-sm, 8px);
-  align-items: center;
-  min-height: 32px;
-}
-
-.attachment__name {
-  flex: 1;
-  min-width: 0;
-  word-break: break-all;
-}
+@reference '../../app/styles/index.css';
 
 .attachment__progress {
-  flex: 1;
-}
-
-.attachment__empty {
-  color: var(--el-text-color-placeholder);
-}
-
-.attachment__hint {
-  font-size: var(--el-font-size-extra-small);
-  line-height: 1.5;
-  color: var(--el-text-color-secondary);
+  @apply tw:flex-1;
 }
 </style>

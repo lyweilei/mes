@@ -11,8 +11,13 @@ import { errorText } from '@/platform/errors'
 import { safeRedirect } from '@/router'
 
 import OpsPasswordLogin from './OpsPasswordLogin.vue'
-import OpsWechatPanel from './OpsWechatPanel.vue'
+import loginFeatures from '@mes/shared/login/login-features.png'
+import brandLogo from '@mes/shared/login/login-logo.png'
+import LoginAgreement from '@mes/shared/login/LoginAgreement.vue'
+import LoginPhoneInput from '@mes/shared/login/LoginPhoneInput.vue'
+import LoginToast from '@mes/shared/login/LoginToast.vue'
 import OpsResetPasswordDialog from './OpsResetPasswordDialog.vue'
+import OpsWechatPanel from './OpsWechatPanel.vue'
 
 /** 中国大陆手机号（与后端 PhoneNumber 一致）与 6 位数字验证码（PRD F-A01、F-A08） */
 const PHONE_PATTERN = /^1\d{10}$/
@@ -34,10 +39,19 @@ const codeInputRef = ref<InputInstance>()
 const form = reactive({ phone: '', code: '' })
 const fieldErrors = reactive<Partial<Record<Field, string>>>({})
 const notice = ref<{ type: 'success' | 'error'; text: string } | null>(null)
-const tab = ref<'sms' | 'password' | 'wechat'>('sms')
+const tab = ref<'sms' | 'wechat'>('sms')
+const passwordMode = ref(false)
+const agreement = ref<InstanceType<typeof LoginAgreement>>()
+const agreed = ref(false)
 const resetOpen = ref(false)
 const sending = ref(false)
 const submitting = ref(false)
+
+function showNotice(text: string, type: 'success' | 'error' = 'error'): void {
+  notice.value = { text, type }
+}
+
+watch([tab, passwordMode], () => (notice.value = null))
 
 function patternRule(pattern: RegExp, messageKey: string): FormItemRule {
   return {
@@ -55,7 +69,7 @@ const rules: FormRules = {
 const sendLabel = computed(() =>
   countdown.remaining.value > 0
     ? t('ui.auth.login.resend_after', { seconds: countdown.remaining.value })
-    : t('ui.auth.login.send_code'),
+    : t('ui.auth.login.send_sms'),
 )
 
 // 改了输入就撤掉服务端返回的字段错误
@@ -70,7 +84,7 @@ watch(
 
 function showError(error: unknown): void {
   if (!isProblemDetails(error)) {
-    notice.value = { type: 'error', text: errorText(error, t) }
+    showNotice(errorText(error, t))
     return
   }
   const problem: ProblemDetails = error
@@ -86,7 +100,7 @@ function showError(error: unknown): void {
   for (const e of fieldLevel) {
     fieldErrors[e.field] = t(e.messageKey, e.args ?? {})
   }
-  notice.value = fieldLevel.length > 0 ? null : { type: 'error', text: errorText(problem, t) }
+  if (!fieldLevel.length) showNotice(errorText(problem, t))
 }
 
 async function sendCode(): Promise<void> {
@@ -99,10 +113,10 @@ async function sendCode(): Promise<void> {
   try {
     const sent = await api.auth.sendOperatorSmsCode({ phone: form.phone.trim() })
     countdown.start(sent.resendAfterSeconds)
-    notice.value = {
-      type: 'success',
-      text: t('ui.auth.login.code_sent', { minutes: Math.ceil(sent.expiresInSeconds / 60) }),
-    }
+    showNotice(
+      t('ui.auth.login.code_sent', { minutes: Math.ceil(sent.expiresInSeconds / 60) }),
+      'success',
+    )
     await nextTick()
     codeInputRef.value?.focus()
   } catch (error) {
@@ -121,6 +135,7 @@ async function submit(): Promise<void> {
   if (valid === false || submitting.value) {
     return
   }
+  if (!agreement.value?.ensureAgreed()) return
   submitting.value = true
   notice.value = null
   try {
@@ -135,40 +150,34 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <div class="login-page">
-    <el-card class="login-page__card" shadow="never">
-      <h1 class="login-page__title">{{ t('common.app.ops_title') }}</h1>
-      <p class="login-page__subtitle">{{ t('ui.auth.login.title') }}</p>
-      <el-alert
-        v-if="notice"
-        class="login-page__notice"
-        :type="notice.type"
-        :title="notice.text"
-        :closable="false"
-        show-icon
-      />
-      <el-tabs v-model="tab" stretch>
-        <el-tab-pane name="sms" :label="t('ui.auth.login.tab.sms')">
-          <el-form
-            ref="formRef"
-            :model="form"
-            :rules="rules"
-            label-position="top"
-            size="large"
-            @submit.prevent="submit"
-          >
-            <el-form-item prop="phone" :label="t('ui.auth.login.phone')" :error="fieldErrors.phone">
-              <el-input
-                v-model="form.phone"
-                class="login-page__phone"
-                maxlength="11"
-                inputmode="numeric"
-                autocomplete="tel"
-                :placeholder="t('ui.auth.login.phone_placeholder')"
-              />
-            </el-form-item>
-            <el-form-item prop="code" :label="t('ui.auth.login.code')" :error="fieldErrors.code">
-              <div class="login-page__code">
+  <main class="login-page">
+    <login-toast v-model="notice" />
+    <img class="brand" :src="brandLogo" :alt="t('ui.auth.login.brand')" />
+    <div class="layout">
+      <img class="features" :src="loginFeatures" :alt="t('ui.auth.login.features')" />
+      <section class="card">
+        <h1 class="login-page__title tw:flex tw:items-center tw:gap-[12px]">
+          <img
+            class="tw:hidden tw:[@media(max-height:540px)]:block tw:w-[min(140px,32vw)]"
+            :src="brandLogo"
+            :alt="t('ui.auth.login.brand')"
+          />{{ t('common.app.ops_title') }}
+        </h1>
+        <el-tabs v-model="tab">
+          <el-tab-pane name="sms" :label="t('ui.auth.login.mobile')">
+            <ops-password-login
+              v-if="passwordMode"
+              v-model:phone="form.phone"
+              v-model:agreed="agreed"
+              @success="enter"
+              @error="showNotice"
+              @forgot="resetOpen = true"
+            />
+            <el-form v-else ref="formRef" :model="form" :rules="rules" @submit.prevent="submit">
+              <el-form-item prop="phone" :error="fieldErrors.phone">
+                <login-phone-input v-model="form.phone" class="login-page__phone" />
+              </el-form-item>
+              <el-form-item prop="code" :error="fieldErrors.code">
                 <el-input
                   ref="codeInputRef"
                   v-model="form.code"
@@ -176,89 +185,44 @@ async function submit(): Promise<void> {
                   maxlength="6"
                   inputmode="numeric"
                   autocomplete="one-time-code"
-                  :placeholder="t('ui.auth.login.code_placeholder')"
-                />
-                <el-button
-                  class="login-page__send"
-                  :disabled="countdown.remaining.value > 0"
-                  :loading="sending"
-                  @click="sendCode"
+                  :aria-label="t('ui.auth.login.code')"
+                  :placeholder="t('ui.auth.login.sms_placeholder')"
                 >
-                  {{ sendLabel }}
-                </el-button>
-              </div>
-            </el-form-item>
-            <el-button
-              class="login-page__submit"
-              type="primary"
-              size="large"
-              native-type="submit"
-              :loading="submitting"
-            >
-              {{ t('ui.auth.login.submit') }}
-            </el-button>
-          </el-form>
-        </el-tab-pane>
-        <el-tab-pane name="password" :label="t('ui.auth.login.tab.password')">
-          <ops-password-login @success="enter" @forgot="resetOpen = true" />
-        </el-tab-pane>
-        <el-tab-pane name="wechat" :label="t('ui.auth.login.tab.wechat')" lazy>
-          <ops-wechat-panel />
-        </el-tab-pane>
-      </el-tabs>
-    </el-card>
+                  <template #prefix><span aria-hidden="true" class="digits">123</span></template>
+                  <template #suffix>
+                    <el-button
+                      class="login-page__send"
+                      type="primary"
+                      link
+                      :disabled="countdown.remaining.value > 0"
+                      :loading="sending"
+                      @click="sendCode"
+                      >{{ sendLabel }}</el-button
+                    >
+                  </template>
+                </el-input>
+              </el-form-item>
+              <login-agreement ref="agreement" v-model="agreed" @confirm="submit" />
+              <el-button
+                class="login-page__submit"
+                type="primary"
+                native-type="submit"
+                :loading="submitting"
+                >{{ t('ui.auth.login.submit') }}</el-button
+              >
+            </el-form>
+            <button class="switch" type="button" @click="passwordMode = !passwordMode">
+              {{ t(passwordMode ? 'ui.auth.login.use_sms' : 'ui.auth.login.use_password') }}
+            </button>
+          </el-tab-pane>
+          <el-tab-pane name="wechat" :label="t('ui.auth.login.scan')" lazy>
+            <ops-wechat-panel v-if="tab === 'wechat'" @error="tab === 'wechat' && showNotice($event)" />
+          </el-tab-pane>
+        </el-tabs>
+      </section>
+    </div>
     <ops-reset-password-dialog v-model="resetOpen" />
-  </div>
+  </main>
 </template>
 
-<style scoped>
-.login-page {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 100vh;
-  background-color: var(--el-bg-color-page);
-}
-
-.login-page__card {
-  width: 400px;
-}
-
-.login-page__title {
-  margin: 0;
-  font-size: var(--el-font-size-extra-large);
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-  text-align: center;
-}
-
-.login-page__subtitle {
-  margin: 8px 0 24px;
-  font-size: var(--el-font-size-base);
-  color: var(--el-text-color-secondary);
-  text-align: center;
-}
-
-.login-page__notice {
-  margin-bottom: 16px;
-}
-
-.login-page__code {
-  display: flex;
-  gap: 12px;
-  width: 100%;
-}
-
-.login-page__code-input {
-  flex: 1;
-}
-
-.login-page__send {
-  min-width: 132px;
-}
-
-.login-page__submit {
-  width: 100%;
-  margin-top: 8px;
-}
-</style>
+<style scoped src="@mes/shared/login/login-page.css"></style>

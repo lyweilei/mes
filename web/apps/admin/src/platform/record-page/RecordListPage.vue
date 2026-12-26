@@ -204,7 +204,7 @@ void loadSchema()
         </el-button>
       </template>
     </SfTable>
-    <div v-else v-loading="true" class="record-list-loading" />
+    <div v-else v-loading="true" class="record-list-loading tw:min-h-[200px]" />
     <RecordChangeDrawer
       v-model:open="historyOpen"
       :object-code="config.objectCode"
@@ -220,9 +220,3 @@ void loadSchema()
     />
   </el-card>
 </template>
-
-<style scoped>
-.record-list-loading {
-  min-height: 200px;
-}
-</style>

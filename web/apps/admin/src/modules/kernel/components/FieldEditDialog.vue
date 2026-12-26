@@ -171,7 +171,9 @@ watch(
         required
       >
         <el-input v-model="draft.code" :disabled="!creating" maxlength="40" />
-        <div class="field-edit__hint">{{ t('ui.kernel.field_manage.form.code_hint') }}</div>
+        <div class="field-edit__hint tw:w-full tw:text-ui-xs tw:leading-[1.5] tw:text-muted">
+          {{ t('ui.kernel.field_manage.form.code_hint') }}
+        </div>
       </el-form-item>
       <el-form-item
         :label="t('ui.kernel.field_manage.form.type')"
@@ -186,7 +188,9 @@ watch(
             :label="item.label"
           />
         </el-select>
-        <div class="field-edit__hint">{{ t('ui.kernel.field_manage.form.type_hint') }}</div>
+        <div class="field-edit__hint tw:w-full tw:text-ui-xs tw:leading-[1.5] tw:text-muted">
+          {{ t('ui.kernel.field_manage.form.type_hint') }}
+        </div>
       </el-form-item>
       <el-form-item
         :label="t('ui.kernel.field_manage.form.name')"
@@ -211,7 +215,9 @@ watch(
         <el-checkbox v-model="draft.exportable">
           {{ t('ui.kernel.field_manage.form.exportable') }}
         </el-checkbox>
-        <div class="field-edit__hint">{{ t('ui.kernel.field_manage.form.filterable_hint') }}</div>
+        <div class="field-edit__hint tw:w-full tw:text-ui-xs tw:leading-[1.5] tw:text-muted">
+          {{ t('ui.kernel.field_manage.form.filterable_hint') }}
+        </div>
       </el-form-item>
       <el-form-item
         v-if="showReference"
@@ -227,7 +233,7 @@ watch(
             :label="targetLabel(item.objectCode)"
           />
         </el-select>
-        <div class="field-edit__hint">
+        <div class="field-edit__hint tw:w-full tw:text-ui-xs tw:leading-[1.5] tw:text-muted">
           {{ t('ui.kernel.field_manage.form.reference_object_hint') }}
         </div>
       </el-form-item>
@@ -310,12 +316,3 @@ watch(
     </template>
   </el-dialog>
 </template>
-
-<style scoped>
-.field-edit__hint {
-  width: 100%;
-  font-size: var(--el-font-size-extra-small);
-  line-height: 1.5;
-  color: var(--el-text-color-secondary);
-}
-</style>

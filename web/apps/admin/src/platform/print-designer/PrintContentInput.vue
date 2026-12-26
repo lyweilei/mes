@@ -31,7 +31,7 @@ const options = computed(() =>
 </script>
 
 <template>
-  <div class="pd-content">
+  <div class="pd-content tw:flex tw:flex-col tw:gap-ui-xs tw:w-full">
     <el-input v-model="model" type="textarea" :rows="rows" :maxlength="MAX_TEXT_LENGTH" />
     <el-select
       :model-value="undefined"
@@ -43,12 +43,3 @@ const options = computed(() =>
     </el-select>
   </div>
 </template>
-
-<style scoped>
-.pd-content {
-  display: flex;
-  flex-direction: column;
-  gap: var(--el-spacing-xs, 4px);
-  width: 100%;
-}
-</style>

@@ -166,7 +166,11 @@ function onDragOver(event: DragEvent): void {
     :class="{ 'pd-canvas--dragging': dragging }"
     @mousedown="emit('select', null)"
   >
-    <div class="pd-page" :style="pageStyle" data-test="page">
+    <div
+      class="pd-page tw:box-content tw:m-[0_auto] tw:[background:var(--el-bg-color)] tw:[box-shadow:var(--el-box-shadow-light)]"
+      :style="pageStyle"
+      data-test="page"
+    >
       <div
         v-for="band in bands"
         :key="band"
@@ -177,7 +181,10 @@ function onDragOver(event: DragEvent): void {
         @dragover="onDragOver"
         @drop="onDrop($event, band)"
       >
-        <span class="pd-band__name">{{ t(`ui.kernel.print_design.band.${band}`) }}</span>
+        <span
+          class="pd-band__name tw:absolute tw:right-[2px] tw:bottom-[2px] tw:text-ui-xs tw:text-placeholder tw:pointer-events-none"
+          >{{ t(`ui.kernel.print_design.band.${band}`) }}</span
+        >
         <div
           v-for="element in elementsOf(band)"
           :key="element.id"
@@ -207,83 +214,52 @@ function onDragOver(event: DragEvent): void {
 </template>
 
 <style scoped>
+@reference '../../app/styles/index.css';
+
 .pd-canvas {
-  overflow: auto;
-  padding: var(--el-spacing-md, 12px);
-  background: var(--el-fill-color);
+  @apply tw:overflow-auto tw:p-ui-md tw:[background:var(--el-fill-color)];
 }
 
 .pd-canvas--dragging {
-  user-select: none;
-}
-
-.pd-page {
-  box-sizing: content-box;
-  margin: 0 auto;
-  background: var(--el-bg-color);
-  box-shadow: var(--el-box-shadow-light);
+  @apply tw:select-none;
 }
 
 .pd-band {
-  position: relative;
-  box-sizing: border-box;
-  outline: 1px dashed var(--el-border-color);
-}
-
-.pd-band__name {
-  position: absolute;
-  right: 2px;
-  bottom: 2px;
-  font-size: var(--el-font-size-extra-small);
-  color: var(--el-text-color-placeholder);
-  pointer-events: none;
+  @apply tw:relative tw:box-border tw:[outline:1px_dashed_var(--el-border-color)];
 }
 
 .pd-el {
-  position: absolute;
-  box-sizing: border-box;
-  overflow: hidden;
-  line-height: 1.2;
-  cursor: move;
-  outline: 1px solid var(--el-border-color-lighter);
+  @apply tw:absolute tw:box-border tw:overflow-hidden tw:leading-[1.2] tw:cursor-move tw:[outline:1px_solid_var(--el-border-color-lighter)];
 }
 
 .pd-el--selected {
-  overflow: visible;
-  outline: 2px solid var(--el-color-primary);
+  @apply tw:overflow-visible tw:[outline:2px_solid_var(--el-color-primary)];
 }
 
 .pd-el--text,
 .pd-el--field {
   /* 与 PDF 一致：保留换行，超出元素宽度时折行 */
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
+  @apply tw:[overflow-wrap:anywhere] tw:whitespace-pre-wrap;
 }
 
 .pd-el--line {
-  outline: none;
+  @apply tw:[outline:none];
 }
 
 /* 与后端 DrawLine 一致：横线是元素底边的细线，竖线是左边的细线，矩形是边框 */
 .pd-el--line-horizontal {
-  border-bottom: 1px solid var(--el-text-color-primary);
+  @apply tw:[border-bottom:1px_solid_var(--el-text-color-primary)];
 }
 
 .pd-el--line-vertical {
-  border-left: 1px solid var(--el-text-color-primary);
+  @apply tw:[border-left:1px_solid_var(--el-text-color-primary)];
 }
 
 .pd-el--line-rect {
-  border: 1px solid var(--el-text-color-primary);
+  @apply tw:[border:1px_solid_var(--el-text-color-primary)];
 }
 
 .pd-el__handle {
-  position: absolute;
-  right: -4px;
-  bottom: -4px;
-  width: 8px;
-  height: 8px;
-  cursor: nwse-resize;
-  background: var(--el-color-primary);
+  @apply tw:absolute tw:right-[-4px] tw:bottom-[-4px] tw:w-[8px] tw:h-[8px] tw:cursor-nwse-resize tw:[background:var(--el-color-primary)];
 }
 </style>

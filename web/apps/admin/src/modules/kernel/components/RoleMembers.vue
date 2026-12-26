@@ -63,13 +63,13 @@ void load()
 </template>
 
 <style scoped>
+@reference '../../../app/styles/index.css';
+
 .role-members {
-  display: flex;
-  gap: var(--el-spacing-sm, 8px);
-  align-items: flex-start;
+  @apply tw:flex tw:gap-ui-sm tw:items-start;
 }
 
 .role-members__select {
-  flex: 1;
+  @apply tw:flex-1;
 }
 </style>

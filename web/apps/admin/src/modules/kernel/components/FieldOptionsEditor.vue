@@ -26,7 +26,11 @@ function remove(index: number): void {
 
 <template>
   <div class="field-options">
-    <div v-for="(option, index) in options" :key="index" class="field-options__row">
+    <div
+      v-for="(option, index) in options"
+      :key="index"
+      class="field-options__row tw:flex tw:gap-ui-sm tw:items-start tw:mb-ui-sm"
+    >
       <el-form-item class="field-options__value" :error="errors.get(`options[${index}].value`)">
         <el-input
           v-model="option.value"
@@ -54,29 +58,22 @@ function remove(index: number): void {
 </template>
 
 <style scoped>
-.field-options {
-  width: 100%;
-}
+@reference '../../../app/styles/index.css';
 
-.field-options__row {
-  display: flex;
-  gap: var(--el-spacing-sm, 8px);
-  align-items: flex-start;
-  margin-bottom: var(--el-spacing-sm, 8px);
+.field-options {
+  @apply tw:w-full;
 }
 
 .field-options__row :deep(.el-checkbox),
 .field-options__row :deep(.el-button) {
-  height: var(--el-component-size, 32px);
+  @apply tw:h-[var(--el-component-size,_32px)];
 }
 
 .field-options__value {
-  flex: 2;
-  margin-bottom: 0;
+  @apply tw:flex-2 tw:mb-0;
 }
 
 .field-options__label {
-  flex: 3;
-  margin-bottom: 0;
+  @apply tw:flex-3 tw:mb-0;
 }
 </style>

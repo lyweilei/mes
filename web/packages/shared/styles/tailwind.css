@@ -1,0 +1,23 @@
+@theme inline {
+  --color-primary: var(--el-color-primary);
+  --color-danger: var(--el-color-danger);
+  --color-success: var(--el-color-success);
+  --color-warning: var(--el-color-warning);
+  --color-heading: var(--el-text-color-primary);
+  --color-body: var(--el-text-color-regular);
+  --color-muted: var(--el-text-color-secondary);
+  --color-placeholder: var(--el-text-color-placeholder);
+  --color-surface: var(--el-bg-color);
+  --color-page: var(--el-bg-color-page);
+  --color-fill-light: var(--el-fill-color-light);
+  --text-ui-xs: var(--el-font-size-extra-small);
+  --text-ui-sm: var(--el-font-size-small);
+  --text-ui-base: var(--el-font-size-base);
+  --text-ui-md: var(--el-font-size-medium);
+  --text-ui-lg: var(--el-font-size-large);
+  --text-ui-xl: var(--el-font-size-extra-large);
+  --spacing-ui-xs: var(--el-spacing-xs, 4px);
+  --spacing-ui-sm: var(--el-spacing-sm, 8px);
+  --spacing-ui-md: var(--el-spacing-md, 12px);
+  --spacing-ui-lg: var(--el-spacing-lg, 24px);
+}

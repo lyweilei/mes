@@ -85,14 +85,20 @@ const storageBars = computed(() => barPercents(days.value.map((d) => d.storageBy
     />
 
     <div v-loading="loading">
-      <p class="usage-trend__total">
+      <p class="usage-trend__total tw:m-[0_0_8px] tw:text-body">
         {{ t('ui.ops.usage.sms_total', { count: usage?.smsTotal ?? 0 }) }}
       </p>
 
       <el-empty v-if="!loading && days.length === 0" :description="t('common.state.empty')" />
       <template v-else>
-        <h4 class="usage-trend__heading">{{ t('ui.ops.usage.chart.sms') }}</h4>
-        <div class="usage-trend__chart" role="img" :aria-label="t('ui.ops.usage.chart.sms')">
+        <h4 class="usage-trend__heading tw:m-[12px_0_6px] tw:text-ui-base tw:text-heading">
+          {{ t('ui.ops.usage.chart.sms') }}
+        </h4>
+        <div
+          class="usage-trend__chart tw:flex tw:items-end tw:gap-[2px] tw:h-[90px] tw:p-[4px] tw:[border-bottom:1px_solid_var(--el-border-color-light)]"
+          role="img"
+          :aria-label="t('ui.ops.usage.chart.sms')"
+        >
           <div
             v-for="(day, i) in days"
             :key="day.date"
@@ -101,8 +107,14 @@ const storageBars = computed(() => barPercents(days.value.map((d) => d.storageBy
             :style="{ height: `${smsBars[i]}%` }"
           />
         </div>
-        <h4 class="usage-trend__heading">{{ t('ui.ops.usage.chart.storage') }}</h4>
-        <div class="usage-trend__chart" role="img" :aria-label="t('ui.ops.usage.chart.storage')">
+        <h4 class="usage-trend__heading tw:m-[12px_0_6px] tw:text-ui-base tw:text-heading">
+          {{ t('ui.ops.usage.chart.storage') }}
+        </h4>
+        <div
+          class="usage-trend__chart tw:flex tw:items-end tw:gap-[2px] tw:h-[90px] tw:p-[4px] tw:[border-bottom:1px_solid_var(--el-border-color-light)]"
+          role="img"
+          :aria-label="t('ui.ops.usage.chart.storage')"
+        >
           <div
             v-for="(day, i) in days"
             :key="day.date"
@@ -126,7 +138,7 @@ const storageBars = computed(() => barPercents(days.value.map((d) => d.storageBy
         </el-table>
       </template>
 
-      <div v-if="loadFailed" class="usage-trend__retry">
+      <div v-if="loadFailed" class="usage-trend__retry tw:mt-[12px] tw:text-center">
         <el-button link type="primary" @click="load">{{ t('common.action.retry') }}</el-button>
       </div>
     </div>
@@ -134,50 +146,25 @@ const storageBars = computed(() => barPercents(days.value.map((d) => d.storageBy
 </template>
 
 <style scoped>
+@reference '../../app/styles/index.css';
+
 .usage-trend__range {
-  margin-bottom: 12px;
-}
-
-.usage-trend__total {
-  margin: 0 0 8px;
-  color: var(--el-text-color-regular);
-}
-
-.usage-trend__heading {
-  margin: 12px 0 6px;
-  font-size: var(--el-font-size-base);
-  color: var(--el-text-color-primary);
-}
-
-.usage-trend__chart {
-  display: flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 90px;
-  padding: 4px;
-  border-bottom: 1px solid var(--el-border-color-light);
+  @apply tw:mb-[12px];
 }
 
 .usage-trend__bar {
-  flex: 1;
-  min-height: 1px;
-  border-radius: 2px 2px 0 0;
+  @apply tw:flex-1 tw:min-h-[1px] tw:rounded-[2px_2px_0_0];
 }
 
 .usage-trend__bar--sms {
-  background-color: var(--el-color-primary);
+  @apply tw:bg-primary;
 }
 
 .usage-trend__bar--storage {
-  background-color: var(--el-color-success);
+  @apply tw:bg-success;
 }
 
 .usage-trend__table {
-  margin-top: 16px;
-}
-
-.usage-trend__retry {
-  margin-top: 12px;
-  text-align: center;
+  @apply tw:mt-[16px];
 }
 </style>

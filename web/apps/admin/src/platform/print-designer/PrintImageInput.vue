@@ -41,16 +41,8 @@ function onImageSelected(event: Event): void {
       data-test="image-input"
       @change="onImageSelected"
     />
-    <div class="pd-image__hint">
+    <div class="pd-image__hint tw:text-ui-xs tw:leading-[1.5] tw:text-muted">
       {{ t('ui.kernel.print_design.image_hint', { max: MAX_IMAGE_BYTES / 1024 }) }}
     </div>
   </div>
 </template>
-
-<style scoped>
-.pd-image__hint {
-  font-size: var(--el-font-size-extra-small);
-  line-height: 1.5;
-  color: var(--el-text-color-secondary);
-}
-</style>

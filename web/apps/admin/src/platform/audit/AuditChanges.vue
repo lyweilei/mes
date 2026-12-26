@@ -13,39 +13,29 @@ const ARROW = '→'
 
 <template>
   <ul class="audit-changes">
-    <li v-for="change in changes" :key="change.field" class="audit-changes__item">
-      <span class="audit-changes__field">{{ label(change.field) }}</span>
-      <span class="audit-changes__old">{{ formatChangeValue(t, change.old) }}</span>
+    <li
+      v-for="change in changes"
+      :key="change.field"
+      class="audit-changes__item tw:flex tw:gap-ui-sm tw:p-[2px_0]"
+    >
+      <span class="audit-changes__field tw:min-w-[120px] tw:text-muted">{{
+        label(change.field)
+      }}</span>
+      <span class="audit-changes__old tw:text-placeholder tw:[text-decoration:line-through]">{{
+        formatChangeValue(t, change.old)
+      }}</span>
       <span class="audit-changes__arrow">{{ ARROW }}</span>
-      <span class="audit-changes__new">{{ formatChangeValue(t, change.new) }}</span>
+      <span class="audit-changes__new tw:font-semibold">{{
+        formatChangeValue(t, change.new)
+      }}</span>
     </li>
   </ul>
 </template>
 
 <style scoped>
+@reference '../../app/styles/index.css';
+
 .audit-changes {
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
-.audit-changes__item {
-  display: flex;
-  gap: var(--el-spacing-sm, 8px);
-  padding: 2px 0;
-}
-
-.audit-changes__field {
-  min-width: 120px;
-  color: var(--el-text-color-secondary);
-}
-
-.audit-changes__old {
-  color: var(--el-text-color-placeholder);
-  text-decoration: line-through;
-}
-
-.audit-changes__new {
-  font-weight: 600;
+  @apply tw:p-0 tw:m-0 tw:[list-style:none];
 }
 </style>

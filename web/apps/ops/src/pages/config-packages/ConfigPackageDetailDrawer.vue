@@ -280,7 +280,9 @@ async function onApplied(): Promise<void> {
 </template>
 
 <style scoped>
+@reference '../../app/styles/index.css';
+
 .config-detail__warning {
-  color: var(--el-color-warning);
+  @apply tw:text-warning;
 }
 </style>

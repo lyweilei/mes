@@ -198,7 +198,7 @@ void load()
       >
         <el-form-item :label="t('ui.kernel.notification_rule.enabled')">
           <el-switch v-model="draft.isEnabled" data-field="enabled" />
-          <span class="notification-page__hint">{{
+          <span class="notification-page__hint tw:ml-ui-md tw:text-ui-sm tw:text-muted">{{
             t('ui.kernel.notification_rule.enabled_hint')
           }}</span>
         </el-form-item>
@@ -271,38 +271,29 @@ void load()
 </template>
 
 <style scoped>
+@reference '../../../app/styles/index.css';
+
 .notification-page {
-  display: flex;
-  gap: var(--el-spacing-lg, 24px);
-  min-height: 240px;
+  @apply tw:flex tw:gap-ui-lg tw:min-h-[240px];
 }
 
 .notification-page__events {
-  flex: none;
-  width: 260px;
+  @apply tw:flex-none tw:w-[260px];
 }
 
 .notification-page__editor {
-  flex: 1;
-  min-width: 0;
+  @apply tw:flex-1 tw:min-w-0;
 }
 
 .notification-page__select {
-  width: 100%;
-  max-width: 560px;
+  @apply tw:w-full tw:max-w-[560px];
 }
 
 .notification-page__tag {
-  margin-left: var(--el-spacing-sm, 8px);
+  @apply tw:ml-ui-sm;
 }
 
 .notification-page__alert {
-  margin-bottom: var(--el-spacing-md, 12px);
-}
-
-.notification-page__hint {
-  margin-left: var(--el-spacing-md, 12px);
-  font-size: var(--el-font-size-small);
-  color: var(--el-text-color-secondary);
+  @apply tw:mb-ui-md;
 }
 </style>

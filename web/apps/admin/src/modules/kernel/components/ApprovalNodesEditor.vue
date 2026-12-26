@@ -61,7 +61,7 @@ function patch(index: number, change: Partial<ApprovalNodeDto>): void {
       shadow="never"
     >
       <template #header>
-        <div class="approval-nodes__header">
+        <div class="approval-nodes__header tw:flex tw:items-center tw:justify-between">
           <span>{{ t('ui.kernel.approval.node_title', { index: index + 1 }) }}</span>
           <span>
             <el-button
@@ -157,7 +157,9 @@ function patch(index: number, change: Partial<ApprovalNodeDto>): void {
             step-strictly
             @update:model-value="(v: number | undefined) => patch(index, { level: v ?? null })"
           />
-          <div class="approval-nodes__hint">{{ t('ui.kernel.approval.node.level_hint') }}</div>
+          <div class="approval-nodes__hint tw:ml-ui-md tw:text-ui-sm tw:text-muted">
+            {{ t('ui.kernel.approval.node.level_hint') }}
+          </div>
         </el-form-item>
         <el-form-item v-else :label="t('ui.kernel.approval.node.department')">
           <el-select
@@ -178,7 +180,9 @@ function patch(index: number, change: Partial<ApprovalNodeDto>): void {
               :disabled="!d.isEnabled && node.departmentId !== d.id"
             />
           </el-select>
-          <div class="approval-nodes__hint">{{ t('ui.kernel.approval.node.department_hint') }}</div>
+          <div class="approval-nodes__hint tw:ml-ui-md tw:text-ui-sm tw:text-muted">
+            {{ t('ui.kernel.approval.node.department_hint') }}
+          </div>
         </el-form-item>
         <el-form-item v-if="hasSignMode(node.kind)" :label="t('ui.kernel.approval.node.sign_mode')">
           <el-radio-group
@@ -201,31 +205,17 @@ function patch(index: number, change: Partial<ApprovalNodeDto>): void {
 </template>
 
 <style scoped>
+@reference '../../../app/styles/index.css';
+
 .approval-nodes {
-  display: flex;
-  flex-direction: column;
-  gap: var(--el-spacing-md, 12px);
-  align-items: flex-start;
-  width: 100%;
+  @apply tw:flex tw:flex-col tw:gap-ui-md tw:items-start tw:w-full;
 }
 
 .approval-nodes__node {
-  width: 100%;
-}
-
-.approval-nodes__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  @apply tw:w-full;
 }
 
 .approval-nodes__field {
-  width: 360px;
-}
-
-.approval-nodes__hint {
-  margin-left: var(--el-spacing-md, 12px);
-  font-size: var(--el-font-size-small);
-  color: var(--el-text-color-secondary);
+  @apply tw:w-[360px];
 }
 </style>

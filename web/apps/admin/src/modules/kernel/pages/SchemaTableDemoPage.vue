@@ -42,9 +42,9 @@ async function exportData(request: ExportRequest): Promise<ExportResult> {
 </template>
 
 <style scoped>
+@reference '../../../app/styles/index.css';
+
 .demo-payload {
-  margin: 0;
-  font-size: var(--el-font-size-extra-small);
-  color: var(--el-text-color-regular);
+  @apply tw:m-0 tw:text-ui-xs tw:text-body;
 }
 </style>

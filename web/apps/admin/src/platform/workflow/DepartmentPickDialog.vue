@@ -55,7 +55,9 @@ function confirm(): void {
 </template>
 
 <style scoped>
+@reference '../../app/styles/index.css';
+
 .department-pick__select {
-  width: 100%;
+  @apply tw:w-full;
 }
 </style>

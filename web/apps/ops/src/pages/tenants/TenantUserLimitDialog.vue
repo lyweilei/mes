@@ -68,7 +68,9 @@ async function submit(): Promise<void> {
       :closable="false"
       show-icon
     />
-    <p class="tenant-user-limit__hint">{{ t('ui.ops.tenant.user_limit.hint') }}</p>
+    <p class="tenant-user-limit__hint tw:m-[0_0_12px] tw:text-muted">
+      {{ t('ui.ops.tenant.user_limit.hint') }}
+    </p>
     <el-form label-position="top" @submit.prevent>
       <el-form-item :label="t('ui.ops.tenant.column.user_limit')" :error="fieldError ?? ''">
         <el-input-number v-model="userLimit" :min="1" :step="1" />
@@ -89,12 +91,9 @@ async function submit(): Promise<void> {
 </template>
 
 <style scoped>
-.tenant-user-limit__notice {
-  margin-bottom: 16px;
-}
+@reference '../../app/styles/index.css';
 
-.tenant-user-limit__hint {
-  margin: 0 0 12px;
-  color: var(--el-text-color-secondary);
+.tenant-user-limit__notice {
+  @apply tw:mb-[16px];
 }
 </style>

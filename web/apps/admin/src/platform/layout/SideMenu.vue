@@ -33,7 +33,9 @@ const active = computed(() => route.path)
 </template>
 
 <style scoped>
+@reference '../../app/styles/index.css';
+
 .side-menu {
-  border-right: none;
+  @apply tw:[border-right:none];
 }
 </style>

@@ -100,7 +100,9 @@ function confirm(): void {
 </template>
 
 <style scoped>
+@reference '../../../app/styles/index.css';
+
 .approval-action__select {
-  width: 100%;
+  @apply tw:w-full;
 }
 </style>

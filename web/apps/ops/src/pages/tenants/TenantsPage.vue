@@ -155,8 +155,10 @@ onMounted(load)
 <template>
   <el-card shadow="never">
     <template #header>
-      <div class="tenants-page__header">
-        <span class="tenants-page__title">{{ t('ui.ops.tenant.title') }}</span>
+      <div class="tenants-page__header tw:flex tw:items-center tw:justify-between">
+        <span class="tenants-page__title tw:text-ui-lg tw:font-semibold">{{
+          t('ui.ops.tenant.title')
+        }}</span>
         <el-button class="tenants-page__create" type="primary" @click="createVisible = true">
           {{ t('ui.ops.tenant.action.provision') }}
         </el-button>
@@ -276,7 +278,7 @@ onMounted(load)
       </el-table-column>
     </el-table>
 
-    <div v-if="loadFailed" class="tenants-page__retry">
+    <div v-if="loadFailed" class="tenants-page__retry tw:mt-[12px] tw:text-center">
       <el-button link type="primary" @click="load">{{ t('common.action.retry') }}</el-button>
     </div>
     <el-pagination
@@ -297,36 +299,21 @@ onMounted(load)
 </template>
 
 <style scoped>
-.tenants-page__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.tenants-page__title {
-  font-size: var(--el-font-size-large);
-  font-weight: 600;
-}
+@reference '../../app/styles/index.css';
 
 .tenants-page__keyword {
-  width: 240px;
+  @apply tw:w-[240px];
 }
 
 .tenants-page__status {
-  width: 140px;
+  @apply tw:w-[140px];
 }
 
 .tenants-page__provision {
-  margin-left: 4px;
-}
-
-.tenants-page__retry {
-  margin-top: 12px;
-  text-align: center;
+  @apply tw:ml-[4px];
 }
 
 .tenants-page__pager {
-  justify-content: flex-end;
-  margin-top: 16px;
+  @apply tw:justify-end tw:mt-[16px];
 }
 </style>

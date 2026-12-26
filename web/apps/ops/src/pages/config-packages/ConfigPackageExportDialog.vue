@@ -227,12 +227,14 @@ async function submit(): Promise<void> {
 </template>
 
 <style scoped>
+@reference '../../app/styles/index.css';
+
 .config-export__notice,
 .config-export__mode {
-  margin-bottom: 16px;
+  @apply tw:mb-[16px];
 }
 
 .config-export__tenant {
-  width: 100%;
+  @apply tw:w-full;
 }
 </style>

@@ -85,7 +85,7 @@ function onDetailChange(key: string): void {
       </el-select>
     </el-form-item>
 
-    <div class="pd-props__grid">
+    <div class="pd-props__grid tw:grid tw:grid-cols-[1fr_1fr] tw:gap-x-ui-sm">
       <el-form-item :label="t('ui.kernel.print_design.prop.x')" :error="err('x')">
         <el-input-number
           :model-value="element.x"
@@ -188,7 +188,10 @@ function onDetailChange(key: string): void {
           :fields="headerFields"
           @update:model-value="(value) => set({ text: value })"
         />
-        <div v-if="element.barcodeFormat === 'code128'" class="pd-props__hint">
+        <div
+          v-if="element.barcodeFormat === 'code128'"
+          class="pd-props__hint tw:w-full tw:text-ui-xs tw:leading-[1.5] tw:text-muted"
+        >
           {{ t('ui.kernel.print_design.code128_hint') }}
         </div>
       </el-form-item>
@@ -273,20 +276,9 @@ function onDetailChange(key: string): void {
 </template>
 
 <style scoped>
+@reference '../../app/styles/index.css';
+
 .pd-props__remove {
-  margin-left: auto;
-}
-
-.pd-props__grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  column-gap: var(--el-spacing-sm, 8px);
-}
-
-.pd-props__hint {
-  width: 100%;
-  font-size: var(--el-font-size-extra-small);
-  line-height: 1.5;
-  color: var(--el-text-color-secondary);
+  @apply tw:ml-auto;
 }
 </style>

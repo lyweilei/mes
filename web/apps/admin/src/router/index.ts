@@ -52,6 +52,11 @@ export function createAppRouter(
 ): Router {
   const routes: RouteRecordRaw[] = [
     {
+      path: '/privacy/:document(service|personal)',
+      component: () => import('@mes/shared/login/LegalPage.vue'),
+      meta: { public: true },
+    },
+    {
       path: '/login',
       name: LOGIN_ROUTE_NAME,
       component: () => import('@/platform/auth/LoginPage.vue'),

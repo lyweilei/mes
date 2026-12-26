@@ -66,8 +66,10 @@ onMounted(load)
 <template>
   <el-card shadow="never">
     <template #header>
-      <div class="config-page__header">
-        <span class="config-page__title">{{ t('ui.ops.config_package.title') }}</span>
+      <div class="config-page__header tw:flex tw:items-center tw:justify-between">
+        <span class="config-page__title tw:text-ui-lg tw:font-semibold">{{
+          t('ui.ops.config_package.title')
+        }}</span>
         <el-button class="config-page__export" type="primary" @click="exportVisible = true">
           {{ t('ui.ops.config_package.action.export') }}
         </el-button>
@@ -105,7 +107,7 @@ onMounted(load)
       </el-table-column>
     </el-table>
 
-    <div v-if="loadFailed" class="config-page__retry">
+    <div v-if="loadFailed" class="config-page__retry tw:mt-[12px] tw:text-center">
       <el-button link type="primary" @click="load">{{ t('common.action.retry') }}</el-button>
     </div>
 
@@ -115,23 +117,9 @@ onMounted(load)
 </template>
 
 <style scoped>
-.config-page__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.config-page__title {
-  font-size: var(--el-font-size-large);
-  font-weight: 600;
-}
+@reference '../../app/styles/index.css';
 
 .config-page__templates {
-  margin-bottom: 12px;
-}
-
-.config-page__retry {
-  margin-top: 12px;
-  text-align: center;
+  @apply tw:mb-[12px];
 }
 </style>

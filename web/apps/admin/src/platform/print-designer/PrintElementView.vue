@@ -33,20 +33,32 @@ function lineText(): string {
   <div class="pd-view" :class="`pd-view--${element.type}`">
     <span v-if="element.type === 'text' || element.type === 'field'">{{ lineText() }}</span>
     <template v-else-if="element.type === 'barcode'">
-      <span class="pd-view__hint">
+      <span class="pd-view__hint tw:text-ui-xs tw:text-muted">
         {{ t(`ui.kernel.print_design.barcode.${element.barcodeFormat ?? 'qrcode'}`) }}
       </span>
       <span>{{ showText(element.text) }}</span>
     </template>
     <template v-else-if="element.type === 'image'">
       <img v-if="element.imageData" class="pd-view__image" :src="element.imageData" alt="" />
-      <span v-else class="pd-view__hint">{{ t('ui.kernel.print_design.type.image') }}</span>
+      <span v-else class="pd-view__hint tw:text-ui-xs tw:text-muted">{{
+        t('ui.kernel.print_design.type.image')
+      }}</span>
     </template>
-    <div v-else-if="element.type === 'table'" class="pd-view__row">
-      <span v-for="(column, index) in element.columns ?? []" :key="index" class="pd-view__cell">
+    <div
+      v-else-if="element.type === 'table'"
+      class="pd-view__row tw:flex tw:[background:var(--el-fill-color-light)]"
+    >
+      <span
+        v-for="(column, index) in element.columns ?? []"
+        :key="index"
+        class="pd-view__cell tw:flex-1 tw:min-w-0 tw:p-[0_2px] tw:overflow-hidden tw:text-ellipsis tw:whitespace-nowrap tw:[border-right:1px_solid_var(--el-border-color)]"
+      >
         {{ column.title }}
       </span>
-      <span v-if="(element.columns ?? []).length === 0" class="pd-view__hint">
+      <span
+        v-if="(element.columns ?? []).length === 0"
+        class="pd-view__hint tw:text-ui-xs tw:text-muted"
+      >
         {{ t('ui.kernel.print_design.table_no_columns') }}
       </span>
     </div>
@@ -54,48 +66,17 @@ function lineText(): string {
 </template>
 
 <style scoped>
+@reference '../../app/styles/index.css';
+
 .pd-view {
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  pointer-events: none;
+  @apply tw:w-full tw:h-full tw:overflow-hidden tw:pointer-events-none;
 }
 
 .pd-view--barcode {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  background: repeating-linear-gradient(
-    90deg,
-    var(--el-fill-color-darker) 0 2px,
-    var(--el-fill-color-light) 2px 4px
-  );
-}
-
-.pd-view__hint {
-  font-size: var(--el-font-size-extra-small);
-  color: var(--el-text-color-secondary);
+  @apply tw:flex tw:flex-col tw:items-center tw:justify-center tw:[background:repeating-linear-gradient(_90deg,_var(--el-fill-color-darker)_0_2px,_var(--el-fill-color-light)_2px_4px_)];
 }
 
 .pd-view__image {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
-.pd-view__row {
-  display: flex;
-  background: var(--el-fill-color-light);
-}
-
-.pd-view__cell {
-  flex: 1;
-  min-width: 0;
-  padding: 0 2px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  border-right: 1px solid var(--el-border-color);
+  @apply tw:w-full tw:h-full tw:object-contain;
 }
 </style>

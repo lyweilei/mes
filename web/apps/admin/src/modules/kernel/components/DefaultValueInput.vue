@@ -75,13 +75,7 @@ const single = computed({
     <el-option value="yes" :label="t('common.value.yes')" />
     <el-option value="no" :label="t('common.value.no')" />
   </el-select>
-  <span v-else class="default-value__none">{{
+  <span v-else class="default-value__none tw:text-placeholder">{{
     t('ui.kernel.form_design.default_unsupported')
   }}</span>
 </template>
-
-<style scoped>
-.default-value__none {
-  color: var(--el-text-color-placeholder);
-}
-</style>

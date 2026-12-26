@@ -113,5 +113,5 @@
 
 /* 数字列等宽对齐 */
 .mes-tabular {
-  font-variant-numeric: tabular-nums;
+  @apply [font-variant-numeric:tabular-nums];
 }

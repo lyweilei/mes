@@ -188,13 +188,13 @@ void load()
 </template>
 
 <style scoped>
+@reference '../../app/styles/index.css';
+
 .sf-view-bar {
-  display: flex;
-  gap: var(--el-spacing-sm, 8px);
-  align-items: center;
+  @apply tw:flex tw:gap-ui-sm tw:items-center;
 }
 
 .sf-view-bar__select {
-  width: 200px;
+  @apply tw:w-[200px];
 }
 </style>

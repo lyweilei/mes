@@ -74,19 +74,17 @@ const alertTitle = computed(() => {
 </template>
 
 <style scoped>
+@reference '../../app/styles/index.css';
+
 .import-result {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  @apply tw:flex tw:flex-col tw:gap-[12px];
 }
 
 .import-result__hint {
-  margin: 0;
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
+  @apply tw:m-0 tw:text-muted tw:text-[length:13px];
 }
 
 .import-result__receipt {
-  align-self: flex-start;
+  @apply tw:self-start;
 }
 </style>

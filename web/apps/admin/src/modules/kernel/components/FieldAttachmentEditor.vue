@@ -63,15 +63,8 @@ const hint = computed(() =>
     :error="acceptErrorOf(errors)"
   >
     <el-input v-model="draft.attachmentAccept" placeholder=".pdf, .png, .jpg" />
-    <div class="field-attachment__hint">{{ hint }}</div>
+    <div class="field-attachment__hint tw:w-full tw:text-ui-xs tw:leading-[1.5] tw:text-muted">
+      {{ hint }}
+    </div>
   </el-form-item>
 </template>
-
-<style scoped>
-.field-attachment__hint {
-  width: 100%;
-  font-size: var(--el-font-size-extra-small);
-  line-height: 1.5;
-  color: var(--el-text-color-secondary);
-}
-</style>

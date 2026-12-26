@@ -15,7 +15,7 @@ const open = ref(false)
 
 <template>
   <!-- 单根节点：调用方的 v-permission 指令才能挂到组件上 -->
-  <span class="import-button">
+  <span class="import-button tw:inline-flex tw:ml-[12px]">
     <el-button @click="open = true">{{ t('ui.kernel.import.wizard.entry') }}</el-button>
     <ImportWizard
       v-model:open="open"
@@ -24,10 +24,3 @@ const open = ref(false)
     />
   </span>
 </template>
-
-<style scoped>
-.import-button {
-  display: inline-flex;
-  margin-left: 12px;
-}
-</style>

@@ -66,11 +66,18 @@ onMounted(() => {
 <template>
   <el-container class="admin-layout">
     <el-aside class="admin-layout__aside" width="220px">
-      <div class="admin-layout__brand">
-        <span class="admin-layout__title">{{ t('common.app.admin_title') }}</span>
+      <div
+        class="admin-layout__brand tw:flex tw:items-center tw:h-[var(--el-header-height,_60px)] tw:p-[0_20px] tw:[border-bottom:1px_solid_var(--el-border-color-light)]"
+      >
+        <span class="admin-layout__title tw:text-ui-lg tw:font-semibold tw:text-heading">{{
+          t('common.app.admin_title')
+        }}</span>
       </div>
       <SideMenu :menus="shell.menus" :dev-links="devLinks" />
-      <div v-if="shell.status === 'error'" class="admin-layout__menu-error">
+      <div
+        v-if="shell.status === 'error'"
+        class="admin-layout__menu-error tw:flex tw:items-center tw:gap-[8px] tw:p-[12px_20px] tw:text-ui-sm tw:text-muted"
+      >
         <span>{{ t('common.nav.menu_load_failed') }}</span>
         <el-button link type="primary" @click="retry">{{ t('common.action.retry') }}</el-button>
       </div>
@@ -89,43 +96,17 @@ onMounted(() => {
 </template>
 
 <style scoped>
+@reference '../../app/styles/index.css';
+
 .admin-layout {
-  min-height: 100vh;
+  @apply tw:min-h-screen;
 }
 
 .admin-layout__aside {
-  border-right: 1px solid var(--el-border-color-light);
-  background-color: var(--el-bg-color);
-}
-
-.admin-layout__brand {
-  display: flex;
-  align-items: center;
-  height: var(--el-header-height, 60px);
-  padding: 0 20px;
-  border-bottom: 1px solid var(--el-border-color-light);
-}
-
-.admin-layout__title {
-  font-size: var(--el-font-size-large);
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-}
-
-.admin-layout__menu-error {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 20px;
-  font-size: var(--el-font-size-small);
-  color: var(--el-text-color-secondary);
+  @apply tw:[border-right:1px_solid_var(--el-border-color-light)] tw:bg-surface;
 }
 
 .admin-layout__header {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  border-bottom: 1px solid var(--el-border-color-light);
-  background-color: var(--el-bg-color);
+  @apply tw:flex tw:items-center tw:justify-end tw:[border-bottom:1px_solid_var(--el-border-color-light)] tw:bg-surface;
 }
 </style>

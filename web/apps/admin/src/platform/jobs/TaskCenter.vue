@@ -168,7 +168,7 @@ async function remove(job: JobTaskDto): Promise<void> {
       />
     </el-badge>
     <el-drawer v-model="open" :title="t('ui.kernel.jobs.title')" size="460px" append-to-body>
-      <div class="task-center__toolbar">
+      <div class="task-center__toolbar tw:flex tw:items-center tw:justify-between tw:mb-[12px]">
         <el-radio-group :model-value="store.filter" size="small" @change="changeFilter">
           <el-radio-button v-for="f in FILTERS" :key="f" :value="f">
             {{ f ? t(`enum.kernel.job_status.${f}`) : t('ui.kernel.jobs.filter.all') }}
@@ -179,10 +179,20 @@ async function remove(job: JobTaskDto): Promise<void> {
         </el-button>
       </div>
       <el-empty v-if="emptyVisible" :description="t('common.state.empty')" />
-      <ul v-else v-loading="store.loading && !store.items.length" class="task-center__list">
-        <li v-for="job in store.items" :key="job.id" class="task-center__item">
+      <ul
+        v-else
+        v-loading="store.loading && !store.items.length"
+        class="task-center__list tw:m-0 tw:p-0 tw:[list-style:none]"
+      >
+        <li
+          v-for="job in store.items"
+          :key="job.id"
+          class="task-center__item tw:p-[10px_8px] tw:[border-bottom:1px_solid_var(--el-border-color-lighter)]"
+        >
           <div class="task-center__head">
-            <span class="task-center__title">{{ titleOf(job) }}</span>
+            <span class="task-center__title tw:text-heading tw:font-semibold">{{
+              titleOf(job)
+            }}</span>
             <el-tag size="small" :type="STATUS_TAG[job.status] ?? 'info'">
               {{ statusText(job) }}
             </el-tag>
@@ -198,7 +208,12 @@ async function remove(job: JobTaskDto): Promise<void> {
           <div v-if="isJobActive(job) && job.total > 0" class="task-center__meta">
             {{ t('ui.kernel.jobs.progress', { processed: job.processed, total: job.total }) }}
           </div>
-          <div v-if="job.status === 'failed'" class="task-center__error">{{ errorOf(job) }}</div>
+          <div
+            v-if="job.status === 'failed'"
+            class="task-center__error tw:mt-[4px] tw:text-ui-sm tw:text-danger"
+          >
+            {{ errorOf(job) }}
+          </div>
           <div v-if="canDownload(job)" class="task-center__meta">{{ fileOf(job) }}</div>
           <div class="task-center__foot">
             <span class="task-center__meta">{{ formatTime(job.createdAt) }}</span>
@@ -234,7 +249,7 @@ async function remove(job: JobTaskDto): Promise<void> {
           </div>
         </li>
       </ul>
-      <div v-if="store.items.length" class="task-center__more">
+      <div v-if="store.items.length" class="task-center__more tw:p-[12px_0] tw:text-center">
         <el-button
           v-if="!store.finished"
           link
@@ -250,60 +265,22 @@ async function remove(job: JobTaskDto): Promise<void> {
 </template>
 
 <style scoped>
+@reference '../../app/styles/index.css';
+
 .task-center {
-  display: inline-flex;
-  margin-right: 16px;
-}
-
-.task-center__toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
-}
-
-.task-center__list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.task-center__item {
-  padding: 10px 8px;
-  border-bottom: 1px solid var(--el-border-color-lighter);
+  @apply tw:inline-flex tw:mr-[16px];
 }
 
 .task-center__head,
 .task-center__foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.task-center__title {
-  color: var(--el-text-color-primary);
-  font-weight: 600;
+  @apply tw:flex tw:items-center tw:justify-between tw:gap-[8px];
 }
 
 .task-center__progress {
-  margin-top: 8px;
+  @apply tw:mt-[8px];
 }
 
 .task-center__meta {
-  margin-top: 4px;
-  font-size: var(--el-font-size-small);
-  color: var(--el-text-color-secondary);
-}
-
-.task-center__error {
-  margin-top: 4px;
-  font-size: var(--el-font-size-small);
-  color: var(--el-color-danger);
-}
-
-.task-center__more {
-  padding: 12px 0;
-  text-align: center;
+  @apply tw:mt-[4px] tw:text-ui-sm tw:text-muted;
 }
 </style>

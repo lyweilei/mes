@@ -122,7 +122,9 @@ async function submit(): Promise<void> {
           maxlength="64"
           autocomplete="new-password"
         />
-        <div class="reset-password__hint">{{ t('ui.auth.reset.new_password_hint') }}</div>
+        <div class="reset-password__hint tw:text-ui-sm tw:text-muted">
+          {{ t('ui.auth.reset.new_password_hint') }}
+        </div>
       </el-form-item>
     </el-form>
     <template #footer>
@@ -140,22 +142,17 @@ async function submit(): Promise<void> {
 </template>
 
 <style scoped>
+@reference '../../app/styles/index.css';
+
 .reset-password__notice {
-  margin-bottom: 16px;
+  @apply tw:mb-[16px];
 }
 
 .reset-password__code {
-  display: flex;
-  gap: 12px;
-  width: 100%;
+  @apply tw:flex tw:gap-[12px] tw:w-full;
 }
 
 .reset-password__code-input {
-  flex: 1;
-}
-
-.reset-password__hint {
-  font-size: var(--el-font-size-small);
-  color: var(--el-text-color-secondary);
+  @apply tw:flex-1;
 }
 </style>

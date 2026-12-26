@@ -67,14 +67,14 @@ async function pick(file: File): Promise<void> {
 </template>
 
 <style scoped>
+@reference '../../app/styles/index.css';
+
 .tenant-license {
-  display: flex;
-  align-items: center;
+  @apply tw:flex tw:items-center;
 }
 
 .tenant-license__name,
 .tenant-license__hint {
-  margin-left: 12px;
-  color: var(--el-text-color-secondary);
+  @apply tw:ml-[12px] tw:text-muted;
 }
 </style>

@@ -219,12 +219,13 @@ void init()
 </template>
 
 <style scoped>
+@reference '../../../app/styles/index.css';
+
 .audit-page__select {
-  width: 160px;
+  @apply tw:w-[160px];
 }
 
 .audit-page__pager {
-  justify-content: flex-end;
-  margin-top: var(--el-spacing-md, 12px);
+  @apply tw:justify-end tw:mt-ui-md;
 }
 </style>

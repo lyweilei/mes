@@ -62,8 +62,12 @@ onMounted(() => {
 <template>
   <el-container class="ops-layout">
     <el-aside class="ops-layout__aside" width="220px">
-      <div class="ops-layout__brand">
-        <span class="ops-layout__title">{{ t('common.app.ops_title') }}</span>
+      <div
+        class="ops-layout__brand tw:flex tw:items-center tw:h-[var(--el-header-height,_60px)] tw:p-[0_20px] tw:[border-bottom:1px_solid_var(--el-border-color-light)]"
+      >
+        <span class="ops-layout__title tw:text-ui-lg tw:font-semibold tw:text-heading">{{
+          t('common.app.ops_title')
+        }}</span>
       </div>
       <el-menu class="ops-layout__menu" :default-active="activeMenu" router>
         <el-menu-item :index="HOME_ROUTE_NAME" :route="{ name: HOME_ROUTE_NAME }">
@@ -93,7 +97,9 @@ onMounted(() => {
     <el-container>
       <el-header class="ops-layout__header">
         <el-dropdown trigger="click" @command="onCommand">
-          <span class="ops-layout__user">
+          <span
+            class="ops-layout__user tw:inline-flex tw:items-center tw:gap-[8px] tw:cursor-pointer tw:text-body"
+          >
             <el-avatar :size="28" :icon="User" />
             <span>{{ displayName }}</span>
             <el-icon><ArrowDown /></el-icon>
@@ -130,50 +136,25 @@ onMounted(() => {
 </template>
 
 <style scoped>
+@reference '../app/styles/index.css';
+
 .ops-layout {
-  min-height: 100vh;
+  @apply tw:min-h-screen;
 }
 
 .ops-layout__aside {
-  border-right: 1px solid var(--el-border-color-light);
-  background-color: var(--el-bg-color);
-}
-
-.ops-layout__brand {
-  display: flex;
-  align-items: center;
-  height: var(--el-header-height, 60px);
-  padding: 0 20px;
-  border-bottom: 1px solid var(--el-border-color-light);
-}
-
-.ops-layout__title {
-  font-size: var(--el-font-size-large);
-  font-weight: 600;
-  color: var(--el-text-color-primary);
+  @apply tw:[border-right:1px_solid_var(--el-border-color-light)] tw:bg-surface;
 }
 
 .ops-layout__menu {
-  border-right: none;
+  @apply tw:[border-right:none];
 }
 
 .ops-layout__header {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  border-bottom: 1px solid var(--el-border-color-light);
-  background-color: var(--el-bg-color);
+  @apply tw:flex tw:items-center tw:justify-end tw:[border-bottom:1px_solid_var(--el-border-color-light)] tw:bg-surface;
 }
 
 .ops-layout__load-error {
-  margin-bottom: 16px;
-}
-
-.ops-layout__user {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  color: var(--el-text-color-regular);
+  @apply tw:mb-[16px];
 }
 </style>

@@ -1,6 +1,7 @@
 import 'vant/lib/index.css'
 import '@mes/shared/styles/theme.css'
 import '@mes/shared/styles/theme-mobile.css'
+import './styles/index.css'
 
 import { createAppI18n, createApiClients, createAuthSession } from '@mes/shared'
 import { createPinia } from 'pinia'

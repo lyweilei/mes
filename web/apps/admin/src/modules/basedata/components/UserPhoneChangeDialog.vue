@@ -240,14 +240,16 @@ onBeforeUnmount(stopTimer)
         <el-input v-model="newPhone" maxlength="11" :disabled="saving" />
       </el-form-item>
       <el-form-item :label="t('ui.basedata.user.phone.code')" :error="errors.get('code')" required>
-        <div class="phone-change__code">
+        <div class="phone-change__code tw:flex tw:gap-ui-sm tw:w-full">
           <el-input v-model="code" maxlength="6" :disabled="!codeSent || saving" />
           <el-button :disabled="!canSend" :loading="sending" @click="sendCode">
             {{ sendText }}
           </el-button>
         </div>
       </el-form-item>
-      <div class="phone-change__hint">{{ t('ui.basedata.user.phone.hint') }}</div>
+      <div class="phone-change__hint tw:pl-[100px] tw:text-ui-sm tw:text-muted">
+        {{ t('ui.basedata.user.phone.hint') }}
+      </div>
     </el-form>
     <template #footer>
       <el-button @click="open = false">{{ t('common.action.cancel') }}</el-button>
@@ -257,17 +259,3 @@ onBeforeUnmount(stopTimer)
     </template>
   </el-dialog>
 </template>
-
-<style scoped>
-.phone-change__code {
-  display: flex;
-  gap: var(--el-spacing-sm, 8px);
-  width: 100%;
-}
-
-.phone-change__hint {
-  padding-left: 100px;
-  font-size: var(--el-font-size-small);
-  color: var(--el-text-color-secondary);
-}
-</style>

@@ -43,7 +43,7 @@ const {
       </template>
     </el-result>
     <div v-else v-loading="loading" class="role-page">
-      <div class="role-page__side">
+      <div class="role-page__side tw:flex-none tw:w-[240px]">
         <el-button v-permission="'kernel.role.manage'" type="primary" @click="startCreate">
           {{ t('ui.kernel.role.create') }}
         </el-button>
@@ -53,11 +53,11 @@ const {
             <el-tag v-if="r.isPreset" size="small" type="info" class="role-page__tag">
               {{ t('ui.kernel.role.preset') }}
             </el-tag>
-            <span class="role-page__count">{{ r.userCount }}</span>
+            <span class="role-page__count tw:ml-auto tw:text-muted">{{ r.userCount }}</span>
           </el-menu-item>
         </el-menu>
       </div>
-      <div class="role-page__main">
+      <div class="role-page__main tw:flex-1 tw:min-w-0">
         <el-alert
           v-if="preset"
           type="info"
@@ -65,7 +65,7 @@ const {
           :title="t('ui.kernel.role.preset_hint')"
           class="role-page__alert"
         />
-        <div class="role-page__toolbar">
+        <div class="role-page__toolbar tw:flex tw:gap-ui-sm tw:justify-end tw:mb-ui-sm">
           <el-button v-if="preset && selectedId" v-permission="'kernel.role.manage'" @click="copy">
             {{ t('ui.kernel.role.copy') }}
           </el-button>
@@ -136,43 +136,21 @@ const {
 </template>
 
 <style scoped>
-.role-page {
-  display: flex;
-  gap: var(--el-spacing-lg, 24px);
-  min-height: 320px;
-}
+@reference '../../../app/styles/index.css';
 
-.role-page__side {
-  flex: none;
-  width: 240px;
+.role-page {
+  @apply tw:flex tw:gap-ui-lg tw:min-h-[320px];
 }
 
 .role-page__list {
-  margin-top: var(--el-spacing-sm, 8px);
-}
-
-.role-page__main {
-  flex: 1;
-  min-width: 0;
+  @apply tw:mt-ui-sm;
 }
 
 .role-page__tag {
-  margin-left: var(--el-spacing-sm, 8px);
-}
-
-.role-page__count {
-  margin-left: auto;
-  color: var(--el-text-color-secondary);
+  @apply tw:ml-ui-sm;
 }
 
 .role-page__alert {
-  margin-bottom: var(--el-spacing-sm, 8px);
-}
-
-.role-page__toolbar {
-  display: flex;
-  gap: var(--el-spacing-sm, 8px);
-  justify-content: flex-end;
-  margin-bottom: var(--el-spacing-sm, 8px);
+  @apply tw:mb-ui-sm;
 }
 </style>

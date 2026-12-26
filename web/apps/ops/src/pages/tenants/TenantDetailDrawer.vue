@@ -222,7 +222,9 @@ function stepType(status: string): 'success' | 'danger' | 'primary' | 'info' {
           </el-descriptions-item>
         </el-descriptions>
 
-        <h4 class="tenant-detail__section">{{ t('ui.ops.tenant.detail.provision') }}</h4>
+        <h4 class="tenant-detail__section tw:m-[20px_0_8px]">
+          {{ t('ui.ops.tenant.detail.provision') }}
+        </h4>
         <el-alert
           v-if="tenant.provisionError"
           class="tenant-detail__error"
@@ -242,7 +244,9 @@ function stepType(status: string): 'success' | 'danger' | 'primary' | 'info' {
                 status: t(`ui.ops.tenant.provision.${step.status}`),
               })
             }}
-            <div v-if="step.error" class="tenant-detail__step-error">{{ step.error }}</div>
+            <div v-if="step.error" class="tenant-detail__step-error tw:text-danger tw:text-ui-sm">
+              {{ step.error }}
+            </div>
           </el-timeline-item>
         </el-timeline>
         <el-button
@@ -262,16 +266,9 @@ function stepType(status: string): 'success' | 'danger' | 'primary' | 'info' {
 </template>
 
 <style scoped>
-.tenant-detail__section {
-  margin: 20px 0 8px;
-}
+@reference '../../app/styles/index.css';
 
 .tenant-detail__error {
-  margin-bottom: 12px;
-}
-
-.tenant-detail__step-error {
-  color: var(--el-color-danger);
-  font-size: var(--el-font-size-small);
+  @apply tw:mb-[12px];
 }
 </style>

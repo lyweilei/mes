@@ -138,7 +138,7 @@ void load()
 
 <template>
   <el-card :header="t(`${textPrefix}.title`)">
-    <div class="record-tree__toolbar">
+    <div class="record-tree__toolbar tw:flex tw:gap-ui-sm tw:items-center tw:mb-ui-md">
       <el-input
         v-model="keyword"
         class="record-tree__search"
@@ -229,14 +229,9 @@ void load()
 </template>
 
 <style scoped>
-.record-tree__toolbar {
-  display: flex;
-  gap: var(--el-spacing-sm, 8px);
-  align-items: center;
-  margin-bottom: var(--el-spacing-md, 12px);
-}
+@reference '../../app/styles/index.css';
 
 .record-tree__search {
-  width: 280px;
+  @apply tw:w-[280px];
 }
 </style>

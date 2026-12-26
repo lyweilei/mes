@@ -70,7 +70,7 @@ async function enqueue(): Promise<void> {
       data-test="no-template"
     />
     <div v-else v-loading="print.loading.value">
-      <div class="print-dialog__bar">
+      <div class="print-dialog__bar tw:flex tw:items-center tw:gap-[8px] tw:mb-[12px]">
         <span>{{ t('ui.kernel.print.template') }}</span>
         <el-select
           v-model="templateModel"
@@ -102,7 +102,11 @@ async function enqueue(): Promise<void> {
         :title="t('ui.kernel.print.too_many', { max: PRINT_SYNC_MAX })"
         data-test="too-many"
       />
-      <div v-else v-loading="print.rendering.value" class="print-dialog__preview">
+      <div
+        v-else
+        v-loading="print.rendering.value"
+        class="print-dialog__preview tw:h-[62vh] tw:[border:1px_solid_var(--el-border-color)]"
+      >
         <iframe
           v-if="print.pdfUrl.value"
           ref="frame"
@@ -142,25 +146,13 @@ async function enqueue(): Promise<void> {
 </template>
 
 <style scoped>
-.print-dialog__bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-}
+@reference '../../app/styles/index.css';
 
 .print-dialog__template {
-  width: 280px;
-}
-
-.print-dialog__preview {
-  height: 62vh;
-  border: 1px solid var(--el-border-color);
+  @apply tw:w-[280px];
 }
 
 .print-dialog__frame {
-  width: 100%;
-  height: 100%;
-  border: 0;
+  @apply tw:w-full tw:h-full tw:[border:0];
 }
 </style>

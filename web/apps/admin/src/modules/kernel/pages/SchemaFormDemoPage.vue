@@ -57,7 +57,9 @@ function showServerErrors() {
 
 <template>
   <el-card :header="t('ui.kernel.schema_form_demo.title')">
-    <div class="demo-toolbar">
+    <div
+      class="demo-toolbar tw:flex tw:flex-wrap tw:gap-[var(--el-component-size-small)] tw:items-center tw:mb-[var(--el-component-size)]"
+    >
       <el-radio-group v-model="mode" @change="reset">
         <el-radio-button v-for="item in MODES" :key="item" :value="item">
           {{ t(`ui.kernel.schema_form_demo.mode.${item}`) }}
@@ -85,17 +87,9 @@ function showServerErrors() {
 </template>
 
 <style scoped>
-.demo-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--el-component-size-small);
-  align-items: center;
-  margin-bottom: var(--el-component-size);
-}
+@reference '../../../app/styles/index.css';
 
 .demo-payload {
-  margin: 0;
-  font-size: var(--el-font-size-extra-small);
-  color: var(--el-text-color-regular);
+  @apply tw:m-0 tw:text-ui-xs tw:text-body;
 }
 </style>

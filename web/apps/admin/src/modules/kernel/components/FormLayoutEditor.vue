@@ -81,7 +81,7 @@ function onMoveTo(from: number, index: number, to: number): void {
       class="form-layout__group"
     >
       <template #header>
-        <div class="form-layout__head">
+        <div class="form-layout__head tw:flex tw:gap-ui-md tw:items-start">
           <el-form-item
             class="form-layout__title"
             :error="errors.get(`groups[${gi}].title`)"
@@ -114,7 +114,10 @@ function onMoveTo(from: number, index: number, to: number): void {
               />
             </el-select>
           </el-form-item>
-          <div v-if="!disabled" class="form-layout__ops">
+          <div
+            v-if="!disabled"
+            class="form-layout__ops tw:flex tw:flex-none tw:items-center tw:self-end"
+          >
             <el-button link :disabled="gi === 0" @click="moveGroup(draft, gi, -1)">
               {{ t('ui.kernel.form_design.move_up') }}
             </el-button>
@@ -255,50 +258,37 @@ function onMoveTo(from: number, index: number, to: number): void {
 </template>
 
 <style scoped>
-.form-layout {
-  display: flex;
-  flex-direction: column;
-  gap: var(--el-spacing-md, 12px);
-}
+@reference '../../../app/styles/index.css';
 
-.form-layout__head {
-  display: flex;
-  gap: var(--el-spacing-md, 12px);
-  align-items: flex-start;
+.form-layout {
+  @apply tw:flex tw:flex-col tw:gap-ui-md;
 }
 
 .form-layout__head :deep(.el-form-item) {
-  margin-bottom: 0;
+  @apply tw:mb-0;
 }
 
 .form-layout__title {
-  flex: 2;
+  @apply tw:flex-2;
 }
 
 .form-layout__code {
-  flex: 1;
+  @apply tw:flex-1;
 }
 
 .form-layout__cols {
-  flex: 1;
-}
-
-.form-layout__ops {
-  display: flex;
-  flex: none;
-  align-items: center;
-  align-self: flex-end;
+  @apply tw:flex-1;
 }
 
 .form-layout__cell {
-  margin-bottom: 0;
+  @apply tw:mb-0;
 }
 
 .form-layout__tag {
-  margin-left: var(--el-spacing-xs, 4px);
+  @apply tw:ml-ui-xs;
 }
 
 .form-layout__alert {
-  margin-bottom: var(--el-spacing-sm, 8px);
+  @apply tw:mb-ui-sm;
 }
 </style>

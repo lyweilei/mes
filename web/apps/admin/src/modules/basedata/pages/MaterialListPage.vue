@@ -191,7 +191,7 @@ void loadSchema()
         </el-button>
       </template>
     </SfTable>
-    <div v-else v-loading="true" class="material-list-loading" />
+    <div v-else v-loading="true" class="material-list-loading tw:min-h-[200px]" />
     <RecordChangeDrawer
       v-model:open="historyOpen"
       :object-code="MATERIAL_OBJECT"
@@ -200,9 +200,3 @@ void loadSchema()
     <MaterialFormDialog v-model:open="dialogOpen" :record-id="editingId" @saved="table?.reload()" />
   </el-card>
 </template>
-
-<style scoped>
-.material-list-loading {
-  min-height: 200px;
-}
-</style>

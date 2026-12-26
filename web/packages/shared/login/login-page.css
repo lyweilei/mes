@@ -1,0 +1,134 @@
+@reference './theme.css';
+
+:global(html:has(.login-page)),
+:global(body:has(.login-page)) {
+  @apply tw:min-w-0;
+}
+.login-page {
+  @apply tw:[--el-color-primary-light-3:#16c893] tw:[--el-color-primary-dark-2:#009e70];
+  @apply tw:[--el-border-color:#d3d8e3] tw:[--el-text-color-placeholder:#b7c0d1];
+  @apply tw:grid tw:grid-cols-1 tw:grid-rows-1 tw:place-items-center tw:h-dvh tw:overflow-clip tw:box-border tw:px-[24px];
+  @apply tw:bg-[#f6f9fc] tw:bg-[url('./login-bg.png')] tw:bg-top tw:bg-cover tw:bg-no-repeat tw:text-[#333];
+}
+.brand {
+  @apply tw:absolute tw:top-[18px] tw:left-[27px] tw:w-[min(273px,_64vw)];
+}
+.layout {
+  @apply tw:w-full tw:max-w-[1148px] tw:flex tw:justify-between tw:items-start;
+}
+.features {
+  @apply tw:w-[600px] tw:max-w-[calc(100%_-_524px)] tw:h-[450px] tw:object-contain tw:object-top tw:mt-[-3px];
+}
+.card {
+  @apply tw:size-[500px] tw:max-w-full tw:max-h-dvh tw:overflow-auto tw:box-border tw:p-[30px_32px];
+  @apply tw:text-[14px] tw:rounded-[14px] tw:bg-white tw:[box-shadow:0_2px_18px_#2345620d];
+}
+h1 {
+  @apply tw:text-[24px] tw:leading-[40px] tw:m-[0_0_4px];
+}
+.card :deep(.el-tabs__item) {
+  @apply tw:h-[44px] tw:text-[14px] tw:p-[0_22px];
+}
+.card :deep(.el-tabs__header) {
+  @apply tw:m-[0_0_19px];
+}
+.card :deep(.el-tabs__nav-wrap::after) {
+  @apply tw:h-[1px] tw:[background:#f0f0f0];
+}
+.card :deep(.el-form-item) {
+  @apply tw:mb-[27px];
+}
+.card :deep(.el-input__wrapper) {
+  @apply tw:p-[0_18px] tw:h-[44px] tw:rounded-[7px] tw:text-[14px];
+}
+.card :deep(.el-input__prefix-inner > :last-child) {
+  @apply tw:mr-[6px];
+}
+svg {
+  @apply tw:fill-none tw:stroke-current tw:w-[20px] tw:text-[color:#999];
+}
+.digits {
+  @apply tw:text-[color:#999] tw:[border-block:2px_solid] tw:[font:bold_14px/14px_Arial];
+}
+.login-page__send {
+  @apply tw:mr-[10px] tw:text-[14px];
+}
+.card :deep(.el-button[type='submit']) {
+  @apply tw:w-full tw:h-[44px] tw:rounded-[7px] tw:text-[14px] tw:tracking-[4px] tw:indent-[4px];
+}
+.switch,
+.first {
+  @apply tw:cursor-pointer tw:text-primary tw:[font:inherit] tw:[border:0] tw:p-0 tw:[background:none] tw:no-underline;
+}
+.switch {
+  @apply tw:block tw:m-[10px_auto_0] tw:leading-[24px];
+}
+.first {
+  @apply tw:flex tw:items-center tw:gap-[4px] tw:m-[10px_0_0_auto] tw:leading-[24px] tw:text-[color:#666];
+}
+.first svg {
+  @apply tw:w-[14px] tw:[stroke:#666];
+}
+@media (max-width: 1000px) {
+  .features {
+    @apply tw:hidden;
+  }
+  .card {
+    @apply tw:m-auto tw:p-[30px_22px];
+  }
+  .layout {
+    @apply tw:min-w-0;
+  }
+  .login-page {
+    @apply tw:p-[0_12px];
+  }
+  .login-page__send {
+    @apply tw:mr-0;
+  }
+}
+@media (max-height: 740px) {
+  .brand {
+    @apply tw:top-[10px] tw:left-[16px] tw:w-[min(200px,_50vw)];
+  }
+  .card {
+    @apply tw:p-[18px_20px];
+  }
+}
+@media (max-height: 540px) {
+  .card {
+    @apply tw:m-auto tw:[padding-block:8px];
+  }
+  .card :deep(.el-tabs__header) {
+    @apply tw:mb-[10px];
+  }
+  .card :deep(.el-form-item) {
+    @apply tw:mb-[20px];
+  }
+  .brand,
+  .features {
+    @apply tw:hidden;
+  }
+}
+@media (min-width: 540px) and (min-height: 541px) {
+  .card {
+    @apply tw:p-[34px_36px];
+  }
+  .card :deep(.el-input__wrapper) {
+    @apply tw:h-[50px];
+  }
+  .card :deep(.el-form-item) {
+    @apply tw:mb-[24px];
+  }
+  .card :deep(.agreement) {
+    @apply tw:m-[31px_0_20px];
+  }
+  .card :deep(.el-button[type='submit']) {
+    @apply tw:h-[48px];
+  }
+  .card .switch {
+    @apply tw:mt-[12px];
+  }
+  .card .first {
+    @apply tw:mt-[14px];
+  }
+}

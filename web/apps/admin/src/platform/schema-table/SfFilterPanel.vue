@@ -88,7 +88,12 @@ function changeValue(index: number, value: JsonValue) {
 
 <template>
   <div class="sf-filter-panel">
-    <div v-for="row in rows" :key="row.index" class="sf-filter-panel__row" :data-filter="row.index">
+    <div
+      v-for="row in rows"
+      :key="row.index"
+      class="sf-filter-panel__row tw:grid tw:grid-cols-[180px_120px_minmax(240px,_480px)_max-content] tw:justify-start tw:gap-[var(--el-component-size-small)] tw:items-start tw:mb-[var(--el-component-size-small)]"
+      :data-filter="row.index"
+    >
       <el-select
         :model-value="row.draft.field"
         filterable
@@ -121,7 +126,10 @@ function changeValue(index: number, value: JsonValue) {
           :model-value="row.draft.value"
           @update:model-value="(value) => changeValue(row.index, value)"
         />
-        <div v-if="errors?.[row.index]" class="sf-filter-panel__error">
+        <div
+          v-if="errors?.[row.index]"
+          class="sf-filter-panel__error tw:text-ui-xs tw:leading-[1.5] tw:text-danger"
+        >
           {{ errors[row.index] }}
         </div>
       </div>
@@ -144,22 +152,9 @@ function changeValue(index: number, value: JsonValue) {
 </template>
 
 <style scoped>
-.sf-filter-panel__row {
-  display: grid;
-  grid-template-columns: 180px 120px minmax(240px, 480px) max-content;
-  justify-content: start;
-  gap: var(--el-component-size-small);
-  align-items: start;
-  margin-bottom: var(--el-component-size-small);
-}
-
-.sf-filter-panel__error {
-  font-size: var(--el-font-size-extra-small);
-  line-height: 1.5;
-  color: var(--el-color-danger);
-}
+@reference '../../app/styles/index.css';
 
 .sf-filter-panel__remove {
-  height: var(--el-component-size);
+  @apply tw:h-[var(--el-component-size)];
 }
 </style>

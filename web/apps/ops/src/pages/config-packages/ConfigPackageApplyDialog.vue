@@ -148,7 +148,7 @@ async function apply(): Promise<void> {
         <p
           v-for="w in section.warnings"
           :key="`${section.code}/${w.key}/${w.messageKey}`"
-          class="config-apply__warning"
+          class="config-apply__warning tw:text-warning"
         >
           {{
             t('ui.ops.config_package.apply.warning_line', {
@@ -162,7 +162,7 @@ async function apply(): Promise<void> {
     </template>
 
     <template v-else>
-      <div class="config-apply__target">
+      <div class="config-apply__target tw:flex tw:gap-[12px]">
         <el-select
           v-model="tenantId"
           class="config-apply__tenant"
@@ -186,7 +186,7 @@ async function apply(): Promise<void> {
       </div>
 
       <template v-if="diff">
-        <p class="config-apply__summary">
+        <p class="config-apply__summary tw:m-[16px_0_4px] tw:font-semibold">
           {{
             t('ui.ops.config_package.apply.summary', {
               added: diff.added,
@@ -195,7 +195,9 @@ async function apply(): Promise<void> {
             })
           }}
         </p>
-        <p class="config-apply__hint">{{ t('ui.ops.config_package.apply.hint') }}</p>
+        <p class="config-apply__hint tw:m-[0_0_12px] tw:text-muted">
+          {{ t('ui.ops.config_package.apply.hint') }}
+        </p>
         <el-collapse>
           <el-collapse-item
             v-for="section in diff.sections"
@@ -204,7 +206,7 @@ async function apply(): Promise<void> {
           >
             <template #title>
               {{ sectionLabel(section.code, t, te) }}
-              <span class="config-apply__counts">
+              <span class="config-apply__counts tw:ml-[12px] tw:text-muted">
                 {{
                   t('ui.ops.config_package.apply.section_counts', {
                     added: section.added,
@@ -229,7 +231,11 @@ async function apply(): Promise<void> {
               </el-table-column>
               <el-table-column :label="t('ui.ops.config_package.column.warnings')" min-width="240">
                 <template #default="{ row }">
-                  <div v-for="w in row.warnings as string[]" :key="w" class="config-apply__warning">
+                  <div
+                    v-for="w in row.warnings as string[]"
+                    :key="w"
+                    class="config-apply__warning tw:text-warning"
+                  >
                     {{ warningText(w, t, te) }}
                   </div>
                 </template>
@@ -259,36 +265,14 @@ async function apply(): Promise<void> {
 </template>
 
 <style scoped>
+@reference '../../app/styles/index.css';
+
 .config-apply__notice,
 .config-apply__done {
-  margin-bottom: 16px;
-}
-
-.config-apply__target {
-  display: flex;
-  gap: 12px;
+  @apply tw:mb-[16px];
 }
 
 .config-apply__tenant {
-  flex: 1;
-}
-
-.config-apply__summary {
-  margin: 16px 0 4px;
-  font-weight: 600;
-}
-
-.config-apply__hint {
-  margin: 0 0 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.config-apply__counts {
-  margin-left: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.config-apply__warning {
-  color: var(--el-color-warning);
+  @apply tw:flex-1;
 }
 </style>

@@ -83,7 +83,7 @@ async function submit(): Promise<void> {
           : t('ui.kernel.tenant_export.send_code')
       }}
     </el-button>
-    <span v-if="sent" class="tenant-export__hint" data-field="sent">
+    <span v-if="sent" class="tenant-export__hint tw:ml-[12px] tw:text-muted" data-field="sent">
       {{ t('ui.kernel.tenant_export.code_sent', { minutes: expiresMinutes }) }}
     </span>
 
@@ -107,13 +107,9 @@ async function submit(): Promise<void> {
 </template>
 
 <style scoped>
-.tenant-export__code {
-  width: 220px;
-  margin-right: 12px;
-}
+@reference '../../../app/styles/index.css';
 
-.tenant-export__hint {
-  margin-left: 12px;
-  color: var(--el-text-color-secondary);
+.tenant-export__code {
+  @apply tw:w-[220px] tw:mr-[12px];
 }
 </style>

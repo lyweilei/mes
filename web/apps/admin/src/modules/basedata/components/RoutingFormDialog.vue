@@ -151,7 +151,7 @@ watch(
 
 <template>
   <el-dialog v-model="open" :title="title" width="1100px" top="6vh" destroy-on-close>
-    <div v-loading="loading" class="routing-form">
+    <div v-loading="loading" class="routing-form tw:min-h-[160px]">
       <SfForm
         v-if="schema"
         ref="form"
@@ -190,9 +190,3 @@ watch(
     </template>
   </el-dialog>
 </template>
-
-<style scoped>
-.routing-form {
-  min-height: 160px;
-}
-</style>

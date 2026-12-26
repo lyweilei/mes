@@ -86,7 +86,9 @@ onMounted(login)
 <template>
   <div class="ops-wechat-callback">
     <el-card class="ops-wechat-callback__card" shadow="never">
-      <h1 class="ops-wechat-callback__title">{{ t('common.app.ops_title') }}</h1>
+      <h1 class="ops-wechat-callback__title tw:m-[0_0_16px] tw:text-ui-xl tw:text-center">
+        {{ t('common.app.ops_title') }}
+      </h1>
       <el-alert
         v-if="notice"
         class="ops-wechat-callback__notice"
@@ -95,11 +97,11 @@ onMounted(login)
         :closable="false"
         show-icon
       />
-      <p v-if="processing" class="ops-wechat-callback__hint">
+      <p v-if="processing" class="ops-wechat-callback__hint tw:text-muted">
         {{ t('ui.auth.wechat.processing') }}
       </p>
       <el-form v-else-if="bindTicket" label-position="top" size="large" @submit.prevent="bind">
-        <p class="ops-wechat-callback__hint">{{ t('ui.auth.wechat.bind_hint') }}</p>
+        <p class="ops-wechat-callback__hint tw:text-muted">{{ t('ui.auth.wechat.bind_hint') }}</p>
         <el-form-item :label="t('ui.auth.login.phone')">
           <el-input
             v-model="form.phone"
@@ -148,39 +150,25 @@ onMounted(login)
 </template>
 
 <style scoped>
+@reference '../app/styles/index.css';
+
 .ops-wechat-callback {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 100vh;
-  background-color: var(--el-bg-color-page);
+  @apply tw:flex tw:items-center tw:justify-center tw:min-h-screen tw:bg-page;
 }
 
 .ops-wechat-callback__card {
-  width: 400px;
-}
-
-.ops-wechat-callback__title {
-  margin: 0 0 16px;
-  font-size: var(--el-font-size-extra-large);
-  text-align: center;
+  @apply tw:w-[400px];
 }
 
 .ops-wechat-callback__notice {
-  margin-bottom: 16px;
-}
-
-.ops-wechat-callback__hint {
-  color: var(--el-text-color-secondary);
+  @apply tw:mb-[16px];
 }
 
 .ops-wechat-callback__code {
-  display: flex;
-  gap: 12px;
-  width: 100%;
+  @apply tw:flex tw:gap-[12px] tw:w-full;
 }
 
 .ops-wechat-callback__code-input {
-  flex: 1;
+  @apply tw:flex-1;
 }
 </style>

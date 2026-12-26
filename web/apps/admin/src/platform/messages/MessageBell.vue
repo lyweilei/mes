@@ -132,7 +132,7 @@ onBeforeUnmount(() => {
       size="420px"
       append-to-body
     >
-      <div class="message-bell__toolbar">
+      <div class="message-bell__toolbar tw:flex tw:items-center tw:justify-between tw:mb-[12px]">
         <el-radio-group :model-value="store.filter" size="small" @change="changeFilter">
           <el-radio-button value="all">{{ t('ui.kernel.messages.filter.all') }}</el-radio-button>
           <el-radio-button value="unread">
@@ -153,7 +153,11 @@ onBeforeUnmount(() => {
         v-if="!store.items.length && !store.loading"
         :description="t('common.state.empty')"
       />
-      <ul v-else v-loading="store.loading && !store.items.length" class="message-bell__list">
+      <ul
+        v-else
+        v-loading="store.loading && !store.items.length"
+        class="message-bell__list tw:m-0 tw:p-0 tw:[list-style:none]"
+      >
         <li
           v-for="message in store.items"
           :key="message.id"
@@ -161,15 +165,25 @@ onBeforeUnmount(() => {
           :class="{ 'message-bell__item--unread': !message.isRead }"
           @click="activate(message)"
         >
-          <div class="message-bell__item-title">
-            <span v-if="!message.isRead" class="message-bell__dot" />
+          <div class="message-bell__item-title tw:flex tw:items-center tw:gap-[6px] tw:text-body">
+            <span
+              v-if="!message.isRead"
+              class="message-bell__dot tw:w-[8px] tw:h-[8px] tw:rounded-[50%] tw:bg-danger"
+            />
             {{ titleOf(message) }}
           </div>
-          <div v-if="bodyOf(message)" class="message-bell__item-body">{{ bodyOf(message) }}</div>
-          <div class="message-bell__item-time">{{ formatTime(message.createdAt) }}</div>
+          <div
+            v-if="bodyOf(message)"
+            class="message-bell__item-body tw:mt-[4px] tw:text-ui-sm tw:text-muted"
+          >
+            {{ bodyOf(message) }}
+          </div>
+          <div class="message-bell__item-time tw:mt-[4px] tw:text-ui-xs tw:text-placeholder">
+            {{ formatTime(message.createdAt) }}
+          </div>
         </li>
       </ul>
-      <div v-if="store.items.length" class="message-bell__more">
+      <div v-if="store.items.length" class="message-bell__more tw:p-[12px_0] tw:text-center">
         <el-button
           v-if="!store.finished"
           class="message-bell__load-more"
@@ -179,79 +193,30 @@ onBeforeUnmount(() => {
         >
           {{ t('ui.kernel.messages.load_more') }}
         </el-button>
-        <span v-else class="message-bell__end">{{ t('ui.kernel.messages.no_more') }}</span>
+        <span v-else class="message-bell__end tw:text-ui-sm tw:text-placeholder">{{
+          t('ui.kernel.messages.no_more')
+        }}</span>
       </div>
     </el-drawer>
   </div>
 </template>
 
 <style scoped>
+@reference '../../app/styles/index.css';
+
 .message-bell {
-  display: inline-flex;
-  margin-right: 16px;
-}
-
-.message-bell__toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
-}
-
-.message-bell__list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  @apply tw:inline-flex tw:mr-[16px];
 }
 
 .message-bell__item {
-  padding: 10px 8px;
-  border-bottom: 1px solid var(--el-border-color-lighter);
-  cursor: pointer;
+  @apply tw:p-[10px_8px] tw:[border-bottom:1px_solid_var(--el-border-color-lighter)] tw:cursor-pointer;
 }
 
 .message-bell__item:hover {
-  background-color: var(--el-fill-color-light);
-}
-
-.message-bell__item-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--el-text-color-regular);
+  @apply tw:bg-fill-light;
 }
 
 .message-bell__item--unread .message-bell__item-title {
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-}
-
-.message-bell__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background-color: var(--el-color-danger);
-}
-
-.message-bell__item-body {
-  margin-top: 4px;
-  font-size: var(--el-font-size-small);
-  color: var(--el-text-color-secondary);
-}
-
-.message-bell__item-time {
-  margin-top: 4px;
-  font-size: var(--el-font-size-extra-small);
-  color: var(--el-text-color-placeholder);
-}
-
-.message-bell__more {
-  padding: 12px 0;
-  text-align: center;
-}
-
-.message-bell__end {
-  font-size: var(--el-font-size-small);
-  color: var(--el-text-color-placeholder);
+  @apply tw:font-semibold tw:text-heading;
 }
 </style>

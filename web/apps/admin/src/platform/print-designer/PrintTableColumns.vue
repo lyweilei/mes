@@ -39,7 +39,11 @@ function move(index: number, offset: number): void {
 
 <template>
   <div class="pd-columns">
-    <div v-for="(column, index) in columns" :key="index" class="pd-columns__row">
+    <div
+      v-for="(column, index) in columns"
+      :key="index"
+      class="pd-columns__row tw:grid tw:grid-cols-[1fr_1fr] tw:gap-ui-xs tw:items-center tw:pb-ui-sm tw:mb-ui-sm tw:[border-bottom:1px_dashed_var(--el-border-color-lighter)]"
+    >
       <el-select
         :model-value="column.fieldKey"
         filterable
@@ -75,7 +79,7 @@ function move(index: number, offset: number): void {
           :label="t(`ui.kernel.print_design.align.${align}`)"
         />
       </el-select>
-      <div class="pd-columns__ops">
+      <div class="pd-columns__ops tw:[grid-column:1_/_-1]">
         <el-button size="small" link :disabled="index === 0" @click="move(index, -1)">
           {{ t('ui.kernel.print_design.move_up') }}
         </el-button>
@@ -97,12 +101,15 @@ function move(index: number, offset: number): void {
         </el-button>
       </div>
       <template v-for="name in ['title', 'fieldKey', 'width']" :key="name">
-        <div v-if="errors.get(`${path}[${index}].${name}`)" class="pd-columns__error">
+        <div
+          v-if="errors.get(`${path}[${index}].${name}`)"
+          class="pd-columns__error tw:[grid-column:1_/_-1] tw:text-ui-xs tw:text-danger"
+        >
           {{ errors.get(`${path}[${index}].${name}`) }}
         </div>
       </template>
     </div>
-    <div class="pd-columns__actions">
+    <div class="pd-columns__actions tw:flex tw:gap-ui-xs">
       <el-button
         size="small"
         :disabled="columns.length >= MAX_COLUMNS"
@@ -124,32 +131,9 @@ function move(index: number, offset: number): void {
 </template>
 
 <style scoped>
+@reference '../../app/styles/index.css';
+
 .pd-columns {
-  width: 100%;
-}
-
-.pd-columns__row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--el-spacing-xs, 4px);
-  align-items: center;
-  padding-bottom: var(--el-spacing-sm, 8px);
-  margin-bottom: var(--el-spacing-sm, 8px);
-  border-bottom: 1px dashed var(--el-border-color-lighter);
-}
-
-.pd-columns__ops {
-  grid-column: 1 / -1;
-}
-
-.pd-columns__error {
-  grid-column: 1 / -1;
-  font-size: var(--el-font-size-extra-small);
-  color: var(--el-color-danger);
-}
-
-.pd-columns__actions {
-  display: flex;
-  gap: var(--el-spacing-xs, 4px);
+  @apply tw:w-full;
 }
 </style>

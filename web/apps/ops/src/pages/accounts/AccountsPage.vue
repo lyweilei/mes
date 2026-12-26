@@ -106,8 +106,10 @@ onMounted(load)
 <template>
   <el-card shadow="never">
     <template #header>
-      <div class="accounts-page__header">
-        <span class="accounts-page__title">{{ t('ui.ops.account.title') }}</span>
+      <div class="accounts-page__header tw:flex tw:items-center tw:justify-between">
+        <span class="accounts-page__title tw:text-ui-lg tw:font-semibold">{{
+          t('ui.ops.account.title')
+        }}</span>
         <el-button class="accounts-page__create" type="primary" @click="createVisible = true">
           {{ t('common.action.create') }}
         </el-button>
@@ -166,7 +168,7 @@ onMounted(load)
       </el-table-column>
     </el-table>
 
-    <div v-if="loadFailed" class="accounts-page__retry">
+    <div v-if="loadFailed" class="accounts-page__retry tw:mt-[12px] tw:text-center">
       <el-button link type="primary" @click="load">{{ t('common.action.retry') }}</el-button>
     </div>
     <el-pagination
@@ -184,24 +186,9 @@ onMounted(load)
 </template>
 
 <style scoped>
-.accounts-page__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.accounts-page__title {
-  font-size: var(--el-font-size-large);
-  font-weight: 600;
-}
-
-.accounts-page__retry {
-  margin-top: 12px;
-  text-align: center;
-}
+@reference '../../app/styles/index.css';
 
 .accounts-page__pager {
-  justify-content: flex-end;
-  margin-top: 16px;
+  @apply tw:justify-end tw:mt-[16px];
 }
 </style>

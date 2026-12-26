@@ -95,7 +95,7 @@ watch(
         :timestamp="formatTime(log.occurredAt)"
         placement="top"
       >
-        <div class="record-change-log__head">
+        <div class="record-change-log__head tw:flex tw:gap-ui-sm tw:items-center tw:mb-ui-xs">
           <strong>{{ operator(log) }}</strong>
           <el-tag size="small">{{ t(actionKey(log.action)) }}</el-tag>
         </div>
@@ -115,12 +115,3 @@ watch(
     />
   </div>
 </template>
-
-<style scoped>
-.record-change-log__head {
-  display: flex;
-  gap: var(--el-spacing-sm, 8px);
-  align-items: center;
-  margin-bottom: var(--el-spacing-xs, 4px);
-}
-</style>

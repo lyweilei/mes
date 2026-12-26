@@ -40,7 +40,7 @@ void load()
 
 <template>
   <el-card :header="t('ui.kernel.print_design.title')">
-    <div class="print-page__toolbar">
+    <div class="print-page__toolbar tw:flex tw:gap-ui-sm tw:items-center tw:mb-ui-md">
       <span>{{ t('ui.kernel.field_manage.object') }}</span>
       <el-select v-model="objectCode" class="print-page__object" @change="loadObject()">
         <el-option
@@ -61,7 +61,7 @@ void load()
       :description="t('ui.kernel.print_design.no_objects')"
     />
     <div v-else v-loading="loading" class="print-page">
-      <div class="print-page__side">
+      <div class="print-page__side tw:flex-none tw:w-[200px]">
         <el-button
           v-permission="'kernel.print_template.manage'"
           type="primary"
@@ -82,11 +82,14 @@ void load()
             </el-tag>
           </el-menu-item>
         </el-menu>
-        <div v-if="templates.length === 0" class="print-page__hint">
+        <div
+          v-if="templates.length === 0"
+          class="print-page__hint tw:text-ui-xs tw:leading-[1.5] tw:text-muted"
+        >
           {{ t('ui.kernel.print_design.empty_hint') }}
         </div>
       </div>
-      <div class="print-page__main">
+      <div class="print-page__main tw:flex-1 tw:min-w-0">
         <el-form inline class="print-page__head" @submit.prevent>
           <el-form-item :label="t('ui.kernel.print_design.name')" :error="nameError" required>
             <el-input v-model="draft.name" :maxlength="MAX_TEMPLATE_NAME_LENGTH" data-test="name" />
@@ -94,7 +97,7 @@ void load()
           <el-form-item :label="t('ui.kernel.print_design.is_default')">
             <el-switch v-model="draft.isDefault" />
           </el-form-item>
-          <div class="print-page__actions">
+          <div class="print-page__actions tw:flex tw:gap-ui-sm tw:ml-auto">
             <el-button :loading="previewing" data-test="preview" @click="preview">
               {{ t('ui.kernel.print_design.preview') }}
             </el-button>
@@ -134,68 +137,37 @@ void load()
         :src="previewUrl"
         :title="t('ui.kernel.print_design.preview_title')"
       />
-      <div class="print-page__hint">{{ t('ui.kernel.print_design.preview_hint') }}</div>
+      <div class="print-page__hint tw:text-ui-xs tw:leading-[1.5] tw:text-muted">
+        {{ t('ui.kernel.print_design.preview_hint') }}
+      </div>
     </el-dialog>
   </el-card>
 </template>
 
 <style scoped>
-.print-page__toolbar {
-  display: flex;
-  gap: var(--el-spacing-sm, 8px);
-  align-items: center;
-  margin-bottom: var(--el-spacing-md, 12px);
-}
+@reference '../../../app/styles/index.css';
 
 .print-page__object {
-  width: 240px;
+  @apply tw:w-[240px];
 }
 
 .print-page {
-  display: flex;
-  gap: var(--el-spacing-lg, 24px);
-  min-height: 320px;
-}
-
-.print-page__side {
-  flex: none;
-  width: 200px;
+  @apply tw:flex tw:gap-ui-lg tw:min-h-[320px];
 }
 
 .print-page__list {
-  margin-top: var(--el-spacing-sm, 8px);
-}
-
-.print-page__main {
-  flex: 1;
-  min-width: 0;
+  @apply tw:mt-ui-sm;
 }
 
 .print-page__tag {
-  margin-left: var(--el-spacing-sm, 8px);
+  @apply tw:ml-ui-sm;
 }
 
 .print-page__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-}
-
-.print-page__actions {
-  display: flex;
-  gap: var(--el-spacing-sm, 8px);
-  margin-left: auto;
-}
-
-.print-page__hint {
-  font-size: var(--el-font-size-extra-small);
-  line-height: 1.5;
-  color: var(--el-text-color-secondary);
+  @apply tw:flex tw:flex-wrap tw:items-start;
 }
 
 .print-page__frame {
-  width: 100%;
-  height: 70vh;
-  border: 0;
+  @apply tw:w-full tw:h-[70vh] tw:[border:0];
 }
 </style>

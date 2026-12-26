@@ -294,7 +294,9 @@ async function submit(): Promise<void> {
 </template>
 
 <style scoped>
+@reference '../../app/styles/index.css';
+
 .tenant-create__notice {
-  margin-bottom: 16px;
+  @apply tw:mb-[16px];
 }
 </style>

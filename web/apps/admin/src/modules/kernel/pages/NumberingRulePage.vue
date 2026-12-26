@@ -210,7 +210,9 @@ void load()
             :category-keys="categoryKeys"
             :errors="errors"
           />
-          <div class="numbering-page__hint">{{ t('ui.kernel.numbering.segments_hint') }}</div>
+          <div class="numbering-page__hint tw:text-ui-sm tw:text-muted">
+            {{ t('ui.kernel.numbering.segments_hint') }}
+          </div>
         </el-form-item>
         <el-form-item
           v-for="key in usedCategories"
@@ -220,12 +222,14 @@ void load()
           <el-input v-model="categoryValues[key]" class="numbering-page__category" />
         </el-form-item>
         <el-form-item :label="t('ui.kernel.numbering.preview_next')">
-          <div class="numbering-page__preview">
+          <div class="numbering-page__preview tw:flex tw:gap-ui-md tw:items-center">
             <el-button :loading="previewing" @click="preview">
               {{ t('ui.kernel.numbering.preview') }}
             </el-button>
             <code v-if="previewCode !== null" class="numbering-page__code">{{ previewCode }}</code>
-            <span class="numbering-page__hint">{{ t('ui.kernel.numbering.preview_hint') }}</span>
+            <span class="numbering-page__hint tw:text-ui-sm tw:text-muted">{{
+              t('ui.kernel.numbering.preview_hint')
+            }}</span>
           </div>
         </el-form-item>
         <el-form-item>
@@ -244,43 +248,29 @@ void load()
 </template>
 
 <style scoped>
+@reference '../../../app/styles/index.css';
+
 .numbering-page {
-  display: flex;
-  gap: var(--el-spacing-lg, 24px);
-  min-height: 240px;
+  @apply tw:flex tw:gap-ui-lg tw:min-h-[240px];
 }
 
 .numbering-page__objects {
-  flex: none;
-  width: 220px;
+  @apply tw:flex-none tw:w-[220px];
 }
 
 .numbering-page__editor {
-  flex: 1;
-  min-width: 0;
+  @apply tw:flex-1 tw:min-w-0;
 }
 
 .numbering-page__tag {
-  margin-left: var(--el-spacing-sm, 8px);
-}
-
-.numbering-page__hint {
-  font-size: var(--el-font-size-small);
-  color: var(--el-text-color-secondary);
+  @apply tw:ml-ui-sm;
 }
 
 .numbering-page__category {
-  width: 240px;
-}
-
-.numbering-page__preview {
-  display: flex;
-  gap: var(--el-spacing-md, 12px);
-  align-items: center;
+  @apply tw:w-[240px];
 }
 
 .numbering-page__code {
-  font-size: var(--el-font-size-large);
-  font-weight: 600;
+  @apply tw:text-ui-lg tw:font-semibold;
 }
 </style>

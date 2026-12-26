@@ -137,7 +137,10 @@ onMounted(() => void load())
           </template>
         </el-table-column>
       </el-table>
-      <div v-if="list.hasMore.value" class="approval-exception__more">
+      <div
+        v-if="list.hasMore.value"
+        class="approval-exception__more tw:flex tw:justify-center tw:mt-ui-md"
+      >
         <el-button :loading="list.loading.value" data-action="more" @click="load(true)">
           {{ t('ui.kernel.approval.exception.load_more') }}
         </el-button>
@@ -149,13 +152,9 @@ onMounted(() => void load())
 </template>
 
 <style scoped>
-.approval-exception__hint {
-  margin-bottom: var(--el-spacing-md, 12px);
-}
+@reference '../../../app/styles/index.css';
 
-.approval-exception__more {
-  display: flex;
-  justify-content: center;
-  margin-top: var(--el-spacing-md, 12px);
+.approval-exception__hint {
+  @apply tw:mb-ui-md;
 }
 </style>
