@@ -9,9 +9,6 @@ public interface IImportLookup
     /// <summary>计量单位：先按编码精确匹配，没有再按名称匹配。</summary>
     Task<IReadOnlyList<Guid>> FindUnitsAsync(string text, CancellationToken cancellationToken);
 
-    /// <summary>物料分类：先按编码精确匹配，没有再按名称匹配。</summary>
-    Task<IReadOnlyList<Guid>> FindCategoriesAsync(string text, CancellationToken cancellationToken);
-
     /// <summary>物料：按编码精确匹配（编码租户内唯一）；结果里不存在的编码没有键。</summary>
     Task<IReadOnlyDictionary<string, Guid>> FindMaterialsByCodeAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken);
 

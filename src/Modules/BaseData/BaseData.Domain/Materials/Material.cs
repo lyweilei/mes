@@ -40,9 +40,6 @@ public sealed class Material : ITenantOwned, IExtensible, IVersioned
     /// <summary>规格型号，允许重复，可空。</summary>
     public string? Spec { get; private set; }
 
-    /// <summary>物料分类（F-B02），可空。</summary>
-    public Guid? CategoryId { get; private set; }
-
     /// <summary>物料属性，见 <see cref="MaterialTypes"/>。</summary>
     public string MaterialType { get; private set; } = MaterialTypes.SelfMade;
 
@@ -70,7 +67,7 @@ public sealed class Material : ITenantOwned, IExtensible, IVersioned
     public uint Version { get; private set; }
 
     public static Result<Material> Create(
-        string? code, string? name, string? spec, Guid? categoryId, string? materialType, Guid? uomId, Guid? defaultRoutingId,
+        string? code, string? name, string? spec, string? materialType, Guid? uomId, Guid? defaultRoutingId,
         JsonObject ext, DateTimeOffset now, Guid userId)
     {
         ArgumentNullException.ThrowIfNull(ext);
@@ -89,7 +86,6 @@ public sealed class Material : ITenantOwned, IExtensible, IVersioned
             Code = code!, // Check 已保证非空
             Name = name!, // 同上
             Spec = string.IsNullOrWhiteSpace(spec) ? null : spec,
-            CategoryId = categoryId,
             MaterialType = materialType!, // 同上
             UomId = uomId!.Value, // 同上
             DefaultRoutingId = defaultRoutingId,
@@ -104,7 +100,7 @@ public sealed class Material : ITenantOwned, IExtensible, IVersioned
 
     /// <summary>修改除编码、状态外的全部字段（状态只经 <see cref="SetStatus"/>）。计量单位能否修改、默认工艺路线是否可选由调用方先行判定。</summary>
     public Result Update(
-        string? name, string? spec, Guid? categoryId, string? materialType, Guid? uomId, Guid? defaultRoutingId,
+        string? name, string? spec, string? materialType, Guid? uomId, Guid? defaultRoutingId,
         JsonObject ext, DateTimeOffset now, Guid userId)
     {
         ArgumentNullException.ThrowIfNull(ext);
@@ -118,7 +114,6 @@ public sealed class Material : ITenantOwned, IExtensible, IVersioned
 
         Name = name!; // Validate 已保证非空
         Spec = string.IsNullOrWhiteSpace(spec) ? null : spec;
-        CategoryId = categoryId;
         MaterialType = materialType!; // 同上
         UomId = uomId!.Value;
         DefaultRoutingId = defaultRoutingId;
@@ -186,8 +181,6 @@ public static class MaterialFields
     public const string Name = "name";
 
     public const string Spec = "spec";
-
-    public const string CategoryId = "categoryId";
 
     public const string MaterialType = "materialType";
 

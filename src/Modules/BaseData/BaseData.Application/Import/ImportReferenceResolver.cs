@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using BaseData.Contracts.MaterialCategories;
 using BaseData.Contracts.Materials;
 using BaseData.Contracts.Units;
 using BuildingBlocks.Errors;
@@ -14,7 +13,6 @@ namespace BaseData.Application.Import;
 internal sealed class ImportReferenceResolver(IImportLookup lookup, IObjectFieldProvider fieldProvider)
 {
     private readonly Dictionary<string, IReadOnlyList<Guid>> _unitCache = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, IReadOnlyList<Guid>> _categoryCache = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReadOnlyList<Guid>> _departmentCache = new(StringComparer.Ordinal);
 
     private static readonly char[] _listSeparators = ['、', ',', '，', ';', '；', '\n'];
@@ -22,10 +20,6 @@ internal sealed class ImportReferenceResolver(IImportLookup lookup, IObjectField
 
     public Task<Result<Guid>> ResolveUnitAsync(string field, string text, CancellationToken cancellationToken) =>
         ResolveUniqueAsync(field, text, _unitCache, lookup.FindUnitsAsync, cancellationToken);
-
-    public Task<Result<Guid>> ResolveCategoryAsync(string field, string text, CancellationToken cancellationToken) =>
-        ResolveUniqueAsync(field, text, _categoryCache, lookup.FindCategoriesAsync, cancellationToken);
-
     /// <summary>多个部门（用 <c>、</c> <c>,</c> <c>;</c> 或换行分隔，编码或名称）；重复的只取一次。任何一个找不到或重名，整列按引用无效处理。</summary>
     public async Task<Result<IReadOnlyList<Guid>>> ResolveDepartmentsAsync(string field, string text, CancellationToken cancellationToken)
     {
@@ -99,11 +93,6 @@ internal sealed class ImportReferenceResolver(IImportLookup lookup, IObjectField
             {
                 var unit = await ResolveUnitAsync(key, text, cancellationToken).ConfigureAwait(false);
                 id = unit.IsSuccess ? unit.Value : null;
-            }
-            else if (target == MaterialCategoryObject.Code)
-            {
-                var category = await ResolveCategoryAsync(key, text, cancellationToken).ConfigureAwait(false);
-                id = category.IsSuccess ? category.Value : null;
             }
 
             if (id is { } resolved)

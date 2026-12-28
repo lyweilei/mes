@@ -174,7 +174,7 @@ export async function mockQuery(request: ListQueryRequest): Promise<ListQueryRes
   }
 }
 
-/** 引用候选：按 lookupUrl 区分物料分类与计量单位 */
+/** 引用候选：按 lookupUrl 区分引用对象与计量单位 */
 export async function mockLookup(
   lookupUrl: string,
   params: { keyword: string; page: number; pageSize: number },

@@ -32,6 +32,8 @@ const props = defineProps<{
   recordId: string | null
   /** 新增时的初始值（如树形页「新增下级」预填上级），按字段键 */
   initialValues?: Record<string, JsonValue>
+  /** 新增时初始值中引用字段的显示文本（如「新增下级」预填的上级名称），按字段键；缺省时下拉框会显示 ID */
+  initialDisplay?: Record<string, string>
 }>()
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ saved: [record: RecordData] }>()
@@ -143,7 +145,7 @@ watch(
         ref="form"
         v-model="values"
         :schema="schema"
-        :display="record?.display"
+        :display="record?.display ?? initialDisplay"
         :original="record?.values"
         :detail-display="record?.detailDisplay"
         :detail-attrs="record?.detailAttrs"

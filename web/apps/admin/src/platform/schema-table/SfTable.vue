@@ -3,7 +3,6 @@ import {
   buildFilters,
   checkListQuery,
   isSupportedSchemaVersion,
-  toExportRequest,
   type FieldError,
   type FilterCondition,
   type FilterDraft,
@@ -14,15 +13,16 @@ import {
   type RecordData,
   type SortSpec,
 } from '@mes/shared'
-import { ElMessage } from 'element-plus'
 import type { VxeTableInstance } from 'vxe-table'
 import { computed, inject, provide, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { notifyError } from '@/platform/api/errors'
 
+import SfColumnHeader from './SfColumnHeader.vue'
 import SfColumnPicker from './SfColumnPicker.vue'
 import SfFilterPanel from './SfFilterPanel.vue'
+import SfSeqCell from './SfSeqCell.vue'
 import SfTableCell from './SfTableCell.vue'
 import SfViewBar from './SfViewBar.vue'
 import {
@@ -33,6 +33,9 @@ import {
   toTableSort,
 } from './table-columns'
 import { warnSchemaProblems } from './dev-checks'
+import { useColumnMenu } from './use-column-menu'
+import { useRowSelection } from './use-row-selection'
+import { useTableExport } from './use-table-export'
 import { useTableViewActions } from './use-table-view-actions'
 import {
   REFERENCE_LOOKUP,
@@ -57,6 +60,8 @@ const props = defineProps<{
   views?: TableViews
   /** 显示勾选列（批量打印等批量操作，FE-302）；勾选跨页保留，变化时通过 selectionChange 给出选中记录的 ID */
   selectable?: boolean
+  /** 增强表格：表头点击弹出菜单（隐藏列 / 排序 / 冻结至该列），序号列悬停时变为勾选框 */
+  enhanced?: boolean
 }>()
 const emit = defineEmits<{ selectionChange: [ids: string[]] }>()
 defineSlots<{
@@ -81,7 +86,6 @@ const pageSize = ref(20)
 const rows = shallowRef<RecordData[]>([])
 const total = ref(0)
 const loading = ref(false)
-const exporting = ref(false)
 const columnSettings = ref<ListColumn[]>([])
 const tableKey = ref(0)
 const grid = useTemplateRef<VxeTableInstance>('grid')
@@ -164,47 +168,34 @@ function onPaginationChange() {
   void load()
 }
 
-async function exportRows() {
-  if (!props.exportData) return
-  const keys = columns.value.map((column) => column.key)
-  exporting.value = true
-  try {
-    const result = await props.exportData(
-      toExportRequest(props.schema, applied.value, sort.value, keys),
-    )
-    if (result) {
-      ElMessage.success(t('ui.kernel.schema_table.export.queued'))
-    }
-  } catch (error) {
-    notifyError(error, t)
-  } finally {
-    exporting.value = false
-  }
-}
-
 const { snapshot, applyView, onColumnResize } = useTableViewActions(
   () => props.schema,
   { drafts, draftErrors, applied, sort, page, columnSettings, tableKey },
   load,
 )
 
-/**
- * 勾选变化：当前页的勾选（getCheckboxRecords）与 reserve 保留的其他页勾选合并后按 ID 去重给出。
- * getCheckboxRecords(true) 只含当前已加载的数据，翻页前的勾选在 getCheckboxReserveRecords 里。
- */
-function onSelectionChange() {
-  const records = [
-    ...(grid.value?.getCheckboxReserveRecords(true) ?? []),
-    ...(grid.value?.getCheckboxRecords(true) ?? []),
-  ] as RecordData[]
-  emit('selectionChange', [...new Set(records.map((record) => record.id))])
-}
+const { onSelectionChange, clearSelection, toggleRow, toggleAll } = useRowSelection(grid, (ids) =>
+  emit('selectionChange', ids),
+)
 
-function clearSelection() {
-  // clearCheckboxRow 只清当前已加载的行，其他页保留的勾选要单独清
-  void grid.value?.clearCheckboxRow()
-  void grid.value?.clearCheckboxReserve()
-  emit('selectionChange', [])
+const { exporting, exportRows } = useTableExport({
+  schema: () => props.schema,
+  exportData: () => props.exportData,
+  applied,
+  sort,
+  columnKeys: () => columns.value.map((column) => column.key),
+  t,
+})
+const { sortDirection, isFreezeBoundary, onHeaderCommand } = useColumnMenu({
+  columnSettings,
+  sort,
+  page,
+  load,
+})
+
+/** 序号：跨页连续 */
+function rowNumber(index: number): number {
+  return (page.value - 1) * pageSize.value + index + 1
 }
 
 defineExpose({ reload: load, search, clearSelection })
@@ -272,7 +263,22 @@ watch(
       @checkbox-all="onSelectionChange"
       @column-resizable-change="onColumnResize"
     >
-      <vxe-column v-if="selectable" type="checkbox" width="48" fixed="left" />
+      <vxe-column v-if="selectable" type="checkbox" :width="enhanced ? 56 : 48" fixed="left">
+        <template v-if="enhanced" #checkbox="{ row, $rowIndex, checked, indeterminate }">
+          <el-checkbox
+            v-if="!row"
+            :model-value="checked"
+            :indeterminate="indeterminate"
+            @change="toggleAll(Boolean($event))"
+          />
+          <SfSeqCell
+            v-else
+            :no="rowNumber($rowIndex)"
+            :checked="checked"
+            @change="toggleRow(row as RecordData, $event)"
+          />
+        </template>
+      </vxe-column>
       <vxe-column
         v-for="column in columns"
         :key="column.key"
@@ -281,9 +287,18 @@ watch(
         :width="column.width"
         :min-width="column.width ? undefined : MIN_COLUMN_WIDTH"
         :fixed="column.fixed"
-        :sortable="column.sortable"
+        :sortable="column.sortable && !enhanced"
         :align="column.align"
       >
+        <template v-if="enhanced" #header>
+          <SfColumnHeader
+            :title="column.title"
+            :sortable="column.sortable"
+            :direction="sortDirection(column.key)"
+            :frozen="isFreezeBoundary(column.key)"
+            @command="onHeaderCommand(column.key, $event)"
+          />
+        </template>
         <template #default="{ row }">
           <SfTableCell :field="column.field" :row="row" />
         </template>

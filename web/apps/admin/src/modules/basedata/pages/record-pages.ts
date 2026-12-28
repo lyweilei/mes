@@ -54,12 +54,11 @@ export const unitPage: RecordPageConfig = {
   }),
 }
 
-/** 部门（F-B07）：树形，一次取全部（数据范围内）按 parentId 组树；删除确认里显示部门名称 */
+/** 部门（F-B07）：平铺列表（含「上级部门」列）；删除确认里显示部门名称 */
 export const departmentPage: RecordPageConfig = {
   objectCode: 'basedata.department',
   permission: 'basedata.department',
   labelField: 'name',
-  tree: { parentField: 'parentId', columns: ['name', 'code', 'leaderUserId', 'status'] },
   source: (api) => ({
     query: (request) => api.basedata.queryDepartments(request),
     exportData: async (request) => {
@@ -69,24 +68,6 @@ export const departmentPage: RecordPageConfig = {
     create: (request) => api.basedata.createDepartment(request),
     update: (id, request) => api.basedata.updateDepartment(id, request),
     remove: (id) => api.basedata.deleteDepartment(id),
-  }),
-}
-
-/** 物料分类（F-B02）：树形，一次取全部分类按 parentId 组树；删除确认里显示分类名称 */
-export const materialCategoryPage: RecordPageConfig = {
-  objectCode: 'basedata.material_category',
-  permission: 'basedata.material_category',
-  labelField: 'name',
-  tree: { parentField: 'parentId', columns: ['name', 'code', 'codeSegment'] },
-  source: (api) => ({
-    query: (request) => api.basedata.queryMaterialCategories(request),
-    exportData: async (request) => {
-      saveFile(await api.basedata.exportMaterialCategories(request), 'material-categories.xlsx')
-    },
-    get: (id) => api.basedata.getMaterialCategory(id),
-    create: (request) => api.basedata.createMaterialCategory(request),
-    update: (id, request) => api.basedata.updateMaterialCategory(id, request),
-    remove: (id) => api.basedata.deleteMaterialCategory(id),
   }),
 }
 

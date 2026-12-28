@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using BaseData.Contracts.Materials;
-using BaseData.Domain.MaterialCategories;
 using BaseData.Domain.Materials;
 using BaseData.Domain.Routings;
 using BaseData.Domain.Units;
@@ -22,14 +21,12 @@ namespace BaseData.Application.Materials;
 
 /// <summary>
 /// 物料用例（F-B03，BE-012 / BE-115）：读写、校验、编码、并发、列表查询等通用流程由内核 <see cref="RecordService{TEntity}"/> 提供，
-/// 本类只声明物料自己的差异：字段映射；编码规则的分类段取物料分类的编码段；分类与计量单位必须存在，计量单位须启用，
+/// 本类只声明物料自己的差异：字段映射；计量单位必须存在，计量单位须启用，
 /// 且物料被 BOM / 工艺路线 / 单据引用后不可改单位；删除前判定引用；候选项（<see cref="LookupAsync"/>）带出单位精度与取舍规则。
 /// </summary>
 public sealed class MaterialService(IMaterialRepository repository, IMaterialReferences usage, IStateMachineService stateMachine, RecordServiceDependencies dependencies)
     : RecordService<Material>(repository, dependencies)
 {
-    private const string CategoryKey = "category";
-
     protected override string ObjectCode => MaterialObject.Code;
 
     protected override IReadOnlyList<RecordInputField> InputFields { get; } =
@@ -37,7 +34,6 @@ public sealed class MaterialService(IMaterialRepository repository, IMaterialRef
         new(MaterialFields.Code),
         new(MaterialFields.Name),
         new(MaterialFields.Spec),
-        new(MaterialFields.CategoryId, RecordInputKind.Reference),
         new(MaterialFields.MaterialType),
         new(MaterialFields.UomId, RecordInputKind.Reference),
         new(MaterialFields.DefaultRoutingId, RecordInputKind.Reference),
@@ -91,7 +87,6 @@ public sealed class MaterialService(IMaterialRepository repository, IMaterialRef
             code,
             input.Text(MaterialFields.Name),
             input.Text(MaterialFields.Spec),
-            input.Reference(MaterialFields.CategoryId),
             input.Text(MaterialFields.MaterialType),
             input.Reference(MaterialFields.UomId),
             input.Reference(MaterialFields.DefaultRoutingId),
@@ -103,7 +98,6 @@ public sealed class MaterialService(IMaterialRepository repository, IMaterialRef
         item.Update(
             input.Has(MaterialFields.Name) ? input.Text(MaterialFields.Name) : item.Name,
             input.Has(MaterialFields.Spec) ? input.Text(MaterialFields.Spec) : item.Spec,
-            CategoryIdOf(input, item),
             input.Has(MaterialFields.MaterialType) ? input.Text(MaterialFields.MaterialType) : item.MaterialType,
             UomIdOf(input, item),
             DefaultRoutingIdOf(input, item),
@@ -116,34 +110,18 @@ public sealed class MaterialService(IMaterialRepository repository, IMaterialRef
         writer.Add(MaterialFields.Code, item.Code);
         writer.Add(MaterialFields.Name, item.Name);
         writer.Add(MaterialFields.Spec, item.Spec);
-        writer.Add(MaterialFields.CategoryId, item.CategoryId);
         writer.Add(MaterialFields.MaterialType, item.MaterialType);
         writer.Add(MaterialFields.UomId, item.UomId);
         writer.Add(MaterialFields.DefaultRoutingId, item.DefaultRoutingId);
         writer.Add(MaterialFields.Status, item.Status);
     }
 
-    /// <summary>编码规则的分类段取所选物料分类的编码段；分类不存在时不带上下文（引用检查已先行拒绝）。</summary>
-    protected override async Task<NumberingContext?> BuildNumberingContextAsync(RecordValues input, CancellationToken cancellationToken)
-    {
-        if (input.Reference(MaterialFields.CategoryId) is not { } categoryId)
-        {
-            return null;
-        }
-
-        var category = await repository.ExecuteInTransactionAsync(token => repository.FindCategoryAsync(categoryId, token), cancellationToken).ConfigureAwait(false);
-        return category is null
-            ? null
-            : new NumberingContext { Categories = new Dictionary<string, string>(StringComparer.Ordinal) { [CategoryKey] = category.EffectiveCodeSegment } };
-    }
-
     /// <summary>
-    /// 分类 / 计量单位必须存在；计量单位须启用（停用的单位不可选用；修改时单位未变不要求启用）。
+    /// 计量单位必须存在；计量单位须启用（停用的单位不可选用；修改时单位未变不要求启用）。
     /// 修改时物料已被 BOM / 工艺路线 / 单据引用则不可改计量单位。
     /// </summary>
     protected override async Task<Result> CheckReferencesAsync(RecordValues input, Material? existing, CancellationToken cancellationToken)
     {
-        var categoryId = existing is null ? input.Reference(MaterialFields.CategoryId) : CategoryIdOf(input, existing);
         var uomId = existing is null ? input.Reference(MaterialFields.UomId) : UomIdOf(input, existing);
         var uomChanged = existing is null || uomId != existing.UomId;
 
@@ -151,11 +129,6 @@ public sealed class MaterialService(IMaterialRepository repository, IMaterialRef
             && await usage.IsReferencedAsync(existing.Id, cancellationToken).ConfigureAwait(false))
         {
             return new AppError(MaterialErrors.UnitLocked);
-        }
-
-        if (categoryId is { } categoryKey && await repository.FindCategoryAsync(categoryKey, cancellationToken).ConfigureAwait(false) is null)
-        {
-            return AppError.Validation(FieldError.Validation(MaterialFields.CategoryId, "validation.reference_invalid"));
         }
 
         if (uomId is { } unitKey)
@@ -212,13 +185,6 @@ public sealed class MaterialService(IMaterialRepository repository, IMaterialRef
 
     protected override async Task AddDisplayAsync(Material item, ObjectFieldSet fields, IDictionary<string, JsonElement> display, CancellationToken cancellationToken)
     {
-        if (item.CategoryId is { } categoryId
-            && fields.Fields.Any(field => field.Key == MaterialFields.CategoryId)
-            && await repository.FindCategoryAsync(categoryId, cancellationToken).ConfigureAwait(false) is { } category)
-        {
-            display[MaterialFields.CategoryId] = JsonSerializer.SerializeToElement(category.Name);
-        }
-
         if (fields.Fields.Any(field => field.Key == MaterialFields.UomId)
             && await repository.FindUnitAsync(item.UomId, cancellationToken).ConfigureAwait(false) is { } unit)
         {
@@ -303,13 +269,11 @@ public sealed class MaterialService(IMaterialRepository repository, IMaterialRef
         }
     }
 
-    /// <summary>所选分类、单位或默认工艺路线在校验之后被并发删除：外键兜底。</summary>
+    /// <summary>所选单位或默认工艺路线在校验之后被并发删除：外键兜底。</summary>
     protected override AppError? TranslateSaveFailure(Exception exception) =>
         exception is MaterialRelationViolatedException
-            ? AppError.Validation(FieldError.Validation(MaterialFields.CategoryId, "validation.reference_invalid"))
+            ? AppError.Validation(FieldError.Validation(MaterialFields.UomId, "validation.reference_invalid"))
             : null;
-
-    private static Guid? CategoryIdOf(RecordValues input, Material item) => input.Has(MaterialFields.CategoryId) ? input.Reference(MaterialFields.CategoryId) : item.CategoryId;
 
     private static Guid? DefaultRoutingIdOf(RecordValues input, Material item) =>
         input.Has(MaterialFields.DefaultRoutingId) ? input.Reference(MaterialFields.DefaultRoutingId) : item.DefaultRoutingId;

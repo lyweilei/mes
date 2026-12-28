@@ -30,8 +30,8 @@ public class FormSchemaApiTests(BaseDataHostFixture fixture)
         SchemaChecker.CheckFormSchema(schema).ShouldBeEmpty();
         schema.Mode.ShouldBe(FormMode.Create);
         schema.FormCode.ShouldBe("basedata.material.default");
-        schema.Fields.Select(field => field.Key).ShouldBe(["code", "name", "spec", "categoryId", "materialType", "uomId", "defaultRoutingId", "status", "ext.customer_part_no"]);
-        schema.Groups.ShouldHaveSingleItem().Fields.ShouldBe(["code", "name", "spec", "categoryId", "materialType", "uomId", "defaultRoutingId", "status", "ext.customer_part_no"]);
+        schema.Fields.Select(field => field.Key).ShouldBe(["code", "name", "spec", "materialType", "uomId", "defaultRoutingId", "status", "ext.customer_part_no"]);
+        schema.Groups.ShouldHaveSingleItem().Fields.ShouldBe(["code", "name", "spec", "materialType", "uomId", "defaultRoutingId", "status", "ext.customer_part_no"]);
 
         var code = schema.Fields[0];
         code.LabelKey.ShouldBe("field.basedata.material.code");

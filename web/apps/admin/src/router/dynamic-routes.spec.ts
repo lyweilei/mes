@@ -43,7 +43,7 @@ describe('pageKeyForRoute', () => {
   it('两段路由页面缺省为 list；连字符转下划线；不合约定返回 null', () => {
     expect(pageKeyForRoute('/basedata/material')).toBe('basedata.material.list')
     expect(pageKeyForRoute('/basedata/material/detail')).toBe('basedata.material.detail')
-    expect(pageKeyForRoute('/basedata/material-category')).toBe('basedata.material_category.list')
+    expect(pageKeyForRoute('/basedata/defect-item')).toBe('basedata.defect_item.list')
     expect(pageKeyForRoute('/basedata')).toBeNull()
     expect(pageKeyForRoute('/a/b/c/d')).toBeNull()
     expect(pageKeyForRoute('/Basedata/Material')).toBeNull()

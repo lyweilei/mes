@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 树形记录页：自引用的基础资料（物料分类等）。一次取全部记录，按上级字段组树；搜索时展开命中节点的路径。
+// 树形记录页：自引用的基础资料。一次取全部记录，按上级字段组树；搜索时展开命中节点的路径。
 // 新增 / 编辑沿用 Schema 表单对话框，「新增下级」预填上级。
 import { getFieldValue, type ListSchema, type RecordData } from '@mes/shared'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -37,6 +37,7 @@ const keyword = ref('')
 const dialogOpen = ref(false)
 const editingId = ref<string | null>(null)
 const initialValues = shallowRef<Record<string, string> | undefined>(undefined)
+const initialDisplay = shallowRef<Record<string, string> | undefined>(undefined)
 const historyOpen = ref(false)
 const historyId = ref<string | null>(null)
 
@@ -88,6 +89,10 @@ async function load(): Promise<void> {
 function openCreate(parent: RecordData | null = null): void {
   editingId.value = null
   initialValues.value = parent ? { [parentField.value]: parent.id } : undefined
+  // 引用下拉框要显示上级名称而不是 ID
+  initialDisplay.value = parent
+    ? { [parentField.value]: String(parent.values[labelField.value] ?? parent.id) }
+    : undefined
   dialogOpen.value = true
 }
 
@@ -223,6 +228,7 @@ void load()
       :source="source"
       :record-id="editingId"
       :initial-values="initialValues"
+      :initial-display="initialDisplay"
       @saved="load"
     />
   </el-card>

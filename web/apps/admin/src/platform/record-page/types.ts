@@ -34,7 +34,7 @@ export interface RecordWorkflow {
   confirm?: readonly string[]
 }
 
-/** 树形展示（物料分类等自引用对象）：一次取全部记录，按上级字段组树，搜索时展开命中节点的路径 */
+/** 树形展示（自引用对象）：一次取全部记录，按上级字段组树，搜索时展开命中节点的路径 */
 export interface RecordTree {
   /** 上级引用字段键，如 `parentId` */
   parentField: string

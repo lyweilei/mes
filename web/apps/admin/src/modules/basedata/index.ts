@@ -6,7 +6,6 @@ import {
   departmentPage,
   equipmentPage,
   equipmentTypePage,
-  materialCategoryPage,
   processPage,
   unitPage,
 } from './pages/record-pages'
@@ -17,9 +16,8 @@ export default defineModule({
     // 页面 key ↔ 菜单路由约定见 router/dynamic-routes.ts：/basedata/department
     'basedata.department.list': () => recordPage(departmentPage),
     'basedata.user.list': () => import('./pages/UserListPage.vue'),
-    // FE-110：路由 /basedata/unit（记录页）、/basedata/material-category、/basedata/material
+    // FE-110：路由 /basedata/unit（记录页）、/basedata/material
     'basedata.unit.list': () => recordPage(unitPage),
-    'basedata.material_category.list': () => recordPage(materialCategoryPage),
     'basedata.material.list': () => import('./pages/MaterialListPage.vue'),
     // FE-210：路由 /basedata/bom
     'basedata.bom.list': () => import('./pages/BomListPage.vue'),

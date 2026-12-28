@@ -21,8 +21,8 @@ const SEGMENT = /^[a-z][a-z0-9-]*$/
 
 /**
  * 菜单路由 → 页面 key 的约定：`/<模块>/<对象>[/<页面>]` ↔ `<模块>.<对象>.<页面>`，
- * 页面缺省为 `list`；路由里的连字符对应页面 key 的下划线（`/basedata/material-category` →
- * `basedata.material_category.list`）。不符合约定返回 `null`。
+ * 页面缺省为 `list`；路由里的连字符对应页面 key 的下划线（`/basedata/defect-item` →
+ * `basedata.defect_item.list`）。不符合约定返回 `null`。
  */
 export function pageKeyForRoute(route: string): string | null {
   const segments = route.replace(/^\//, '').split('/')

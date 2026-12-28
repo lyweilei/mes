@@ -35,7 +35,7 @@
       "key": "categoryId",
       "type": "reference",
       "source": "system",
-      "labelKey": "field.basedata.material.category",
+      "labelKey": "field.basedata.material.default_routing_id",
       "required": true,
       "reference": {
         "objectCode": "basedata.material_category",

@@ -6,7 +6,6 @@ import {
   departmentPage,
   equipmentPage,
   equipmentTypePage,
-  materialCategoryPage,
   processPage,
   unitPage,
   userPage,
@@ -28,12 +27,6 @@ const cases = [
     plural: 'DefectItems',
   },
   { page: processPage, object: 'basedata.process', name: 'Process', plural: 'Processes' },
-  {
-    page: materialCategoryPage,
-    object: 'basedata.material_category',
-    name: 'MaterialCategory',
-    plural: 'MaterialCategories',
-  },
   {
     page: departmentPage,
     object: 'basedata.department',

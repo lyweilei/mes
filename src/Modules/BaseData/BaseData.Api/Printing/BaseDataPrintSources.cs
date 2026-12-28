@@ -25,10 +25,7 @@ public sealed class MaterialPrintDataSource(BaseDataDbContext db, LocaleResource
             {
                 var visible = await filter.VisibleFieldsAsync(MaterialObject.Code, token).ConfigureAwait(false);
                 var materials = await db.Materials.AsNoTracking().Where(material => ids.Contains(material.Id)).ToListAsync(token).ConfigureAwait(false);
-                var categoryIds = materials.Where(material => material.CategoryId is not null).Select(material => material.CategoryId!.Value).Distinct().ToList();
                 var uomIds = materials.Select(material => material.UomId).Distinct().ToList();
-                var categories = await db.MaterialCategories.AsNoTracking().Where(category => categoryIds.Contains(category.Id))
-                    .ToDictionaryAsync(category => category.Id, category => category.Name, token).ConfigureAwait(false);
                 var units = await db.Units.AsNoTracking().Where(unit => uomIds.Contains(unit.Id))
                     .ToDictionaryAsync(unit => unit.Id, unit => unit.Name, token).ConfigureAwait(false);
 
@@ -40,7 +37,6 @@ public sealed class MaterialPrintDataSource(BaseDataDbContext db, LocaleResource
                         [MaterialFields.Code] = material.Code,
                         [MaterialFields.Name] = material.Name,
                         [MaterialFields.Spec] = material.Spec,
-                        [MaterialFields.CategoryId] = material.CategoryId is { } categoryId ? categories.GetValueOrDefault(categoryId) : null,
                         [MaterialFields.MaterialType] = locale.Text($"enum.basedata.material_type.{material.MaterialType}"),
                         [MaterialFields.UomId] = units.GetValueOrDefault(material.UomId),
                         [MaterialFields.Status] = locale.Text($"enum.basedata.material_status.{material.Status}"),

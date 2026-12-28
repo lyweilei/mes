@@ -24,7 +24,8 @@ namespace Platform.Identity;
 /// <param name="UserId">用户 ID（令牌的 <c>sub</c>）。</param>
 /// <param name="TenantId">所属租户。</param>
 /// <param name="Phone">登录手机号。</param>
-public sealed record CurrentUser(Guid UserId, Guid TenantId, string Phone);
+/// <param name="FactoryName">所属工厂名称；没有租户记录（本地开发租户）时为空。</param>
+public sealed record CurrentUser(Guid UserId, Guid TenantId, string Phone, string? FactoryName = null);
 
 /// <summary>设置 / 修改密码。</summary>
 /// <param name="CurrentPassword">当前密码；尚未设置过密码时不需要。</param>
@@ -261,6 +262,7 @@ public static class IdentityEndpoints
     private static async Task<IResult> GetCurrentUserAsync(
         ITenantContext tenant,
         TenantUserAccountStore accounts,
+        ITenantAccessPolicy tenantAccess,
         CancellationToken cancellationToken)
     {
         if (tenant is not { TenantId: { } tenantId, UserId: { } userId })
@@ -270,9 +272,13 @@ public static class IdentityEndpoints
 
         // 账号已停用（或被移到其他租户）：与续期一致按会话失效处理（PRD F-A05）
         var account = await accounts.FindActiveByUserIdAsync(userId, cancellationToken).ConfigureAwait(false);
-        return account is null || account.TenantId != tenantId
-            ? new AppError(AuthErrors.SessionExpired).ToHttpResult()
-            : Results.Ok(new CurrentUser(account.UserId, account.TenantId, account.Phone));
+        if (account is null || account.TenantId != tenantId)
+        {
+            return new AppError(AuthErrors.SessionExpired).ToHttpResult();
+        }
+
+        var factoryName = await tenantAccess.FindFactoryNameAsync(tenantId, cancellationToken).ConfigureAwait(false);
+        return Results.Ok(new CurrentUser(account.UserId, account.TenantId, account.Phone, factoryName));
     }
 
     private static async Task<IResult> SendSmsCodeAsync(

@@ -16,17 +16,6 @@ internal sealed class ImportLookup(BaseDataDbContext db) : IImportLookup
             },
             cancellationToken);
 
-    public Task<IReadOnlyList<Guid>> FindCategoriesAsync(string text, CancellationToken cancellationToken) =>
-        db.ExecuteInTransactionAsync<IReadOnlyList<Guid>>(
-            async token =>
-            {
-                var byCode = await db.MaterialCategories.AsNoTracking().Where(category => category.Code == text).Select(category => category.Id).ToListAsync(token).ConfigureAwait(false);
-                return byCode.Count > 0
-                    ? byCode
-                    : await db.MaterialCategories.AsNoTracking().Where(category => category.Name == text).Select(category => category.Id).Take(2).ToListAsync(token).ConfigureAwait(false);
-            },
-            cancellationToken);
-
     public Task<IReadOnlyDictionary<string, Guid>> FindMaterialsByCodeAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken) =>
         db.ExecuteInTransactionAsync<IReadOnlyDictionary<string, Guid>>(
             async token =>

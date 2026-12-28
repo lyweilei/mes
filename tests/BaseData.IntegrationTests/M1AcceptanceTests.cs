@@ -39,28 +39,26 @@ public class M1AcceptanceTests(BaseDataHostFixture fixture)
         var listSchema = await admin.GetFromJsonAsync<JsonObject>("/api/kernel/list-schemas/basedata.material", CancellationToken);
         listSchema!["fields"]!.AsArray().Select(field => field!["key"]!.GetValue<string>()).ShouldContain("ext.customer_part_no");
 
-        // 编码规则：按分类独立流水（分类编码 + 4 位）
+        // 编码规则：前缀 + 4 位流水
         using (var rule = await admin.PutAsJsonAsync(
             "/api/kernel/numbering/objects/basedata.material/rule",
-            new { mode = "auto", segments = new object[] { new { kind = "category", categoryKey = "category" }, new { kind = "serial", length = 4, reset = "never" } } },
+            new { mode = "auto", segments = new object[] { new { kind = "prefix", text = "M" }, new { kind = "serial", length = 4, reset = "never" } } },
             CancellationToken))
         {
             rule.StatusCode.ShouldBe(HttpStatusCode.OK, await rule.Content.ReadAsStringAsync(CancellationToken));
         }
 
-        var bolt = await PostAsync(admin, "/api/basedata/material-categories", new { values = new { code = "BOLT", name = "螺栓" } });
-        var plate = await PostAsync(admin, "/api/basedata/material-categories", new { values = new { code = "PLATE", name = "板材" } });
         var unit = await MaterialTestData.UnitAsync(admin, CancellationToken);
 
         // 附件：物料图纸（申请 → 直传 → 确认）
         var drawing = await UploadAsync(admin, "图纸.pdf", 2048);
 
-        var first = await CreateMaterialAsync(admin, unit, bolt, "螺栓 M6", new { customer_part_no = "KH-001", drawing = new[] { drawing } });
-        var second = await CreateMaterialAsync(admin, unit, bolt, "螺栓 M8", new { customer_part_no = "KH-002" });
-        var third = await CreateMaterialAsync(admin, unit, plate, "钢板", new { customer_part_no = "KH-100" });
-        first["values"]!["code"]!.GetValue<string>().ShouldBe("BOLT0001");
-        second["values"]!["code"]!.GetValue<string>().ShouldBe("BOLT0002");
-        third["values"]!["code"]!.GetValue<string>().ShouldBe("PLATE0001");
+        var first = await CreateMaterialAsync(admin, unit, "螺栓 M6", new { customer_part_no = "KH-001", drawing = new[] { drawing } });
+        var second = await CreateMaterialAsync(admin, unit, "螺栓 M8", new { customer_part_no = "KH-002" });
+        var third = await CreateMaterialAsync(admin, unit, "钢板", new { customer_part_no = "KH-100" });
+        first["values"]!["code"]!.GetValue<string>().ShouldBe("M0001");
+        second["values"]!["code"]!.GetValue<string>().ShouldBe("M0002");
+        third["values"]!["code"]!.GetValue<string>().ShouldBe("M0003");
 
         // 自定义字段筛选 + 列表显示名：用「客户料号」筛选，只命中一条
         using (var query = await admin.PostAsJsonAsync(
@@ -165,7 +163,7 @@ public class M1AcceptanceTests(BaseDataHostFixture fixture)
         using var b = fixture.CreateClient(tenantB);
         await PostAsync(a, Fields, new { code = "customer_part_no", type = "text", name = "客户料号", filterable = true });
         var unit = await MaterialTestData.UnitAsync(a, CancellationToken);
-        var material = await CreateMaterialAsync(a, unit, null, "仅 A 租户", new { customer_part_no = "X" }, "M-A");
+        var material = await CreateMaterialAsync(a, unit, "仅 A 租户", new { customer_part_no = "X" }, "M-A");
 
         using var read = await b.GetAsync($"{Materials}/{material["id"]}", CancellationToken);
         read.StatusCode.ShouldBe(HttpStatusCode.NotFound);
@@ -183,8 +181,8 @@ public class M1AcceptanceTests(BaseDataHostFixture fixture)
     private static async Task<Guid> CreateUserAsync(HttpClient client, string account, params Guid[] departmentIds) =>
         (await PostAsync(client, Users, new { values = new { account, name = account, phone = Phone(), departmentIds } }))["id"]!.GetValue<Guid>();
 
-    private static async Task<JsonObject> CreateMaterialAsync(HttpClient client, Guid unit, JsonObject? category, string name, object ext, string? code = null) =>
-        await PostAsync(client, Materials, new { values = new { code, name, materialType = "self_made", uomId = unit, categoryId = category?["id"]!.GetValue<Guid>(), ext } });
+    private static async Task<JsonObject> CreateMaterialAsync(HttpClient client, Guid unit, string name, object ext, string? code = null) =>
+        await PostAsync(client, Materials, new { values = new { code, name, materialType = "self_made", uomId = unit, ext } });
 
     private static async Task<JsonObject> PostAsync(HttpClient client, string url, object body)
     {

@@ -4,7 +4,6 @@ using BaseData.Api.DefectItems;
 using BaseData.Api.Departments;
 using BaseData.Api.Equipments;
 using BaseData.Api.EquipmentTypes;
-using BaseData.Api.MaterialCategories;
 using BaseData.Api.Materials;
 using BaseData.Api.Printing;
 using BaseData.Api.Processes;
@@ -17,7 +16,6 @@ using BaseData.Application.Departments;
 using BaseData.Application.Equipments;
 using BaseData.Application.EquipmentTypes;
 using BaseData.Application.Import;
-using BaseData.Application.MaterialCategories;
 using BaseData.Application.Materials;
 using BaseData.Application.Processes;
 using BaseData.Application.Routings;
@@ -28,7 +26,6 @@ using BaseData.Contracts.DefectItems;
 using BaseData.Contracts.Departments;
 using BaseData.Contracts.Equipments;
 using BaseData.Contracts.EquipmentTypes;
-using BaseData.Contracts.MaterialCategories;
 using BaseData.Contracts.Materials;
 using BaseData.Contracts.Processes;
 using BaseData.Contracts.Routings;
@@ -40,7 +37,6 @@ using BaseData.Domain.Departments;
 using BaseData.Domain.Users;
 using BaseData.Domain.Equipments;
 using BaseData.Domain.EquipmentTypes;
-using BaseData.Domain.MaterialCategories;
 using BaseData.Domain.Units;
 using BaseData.Domain.Materials;
 using BaseData.Domain.Processes;
@@ -76,7 +72,6 @@ public sealed class BaseDataModule : IAppModule
         new("basedata.department", "basedata.root", "/basedata/department", BaseDataPermissions.DepartmentView, 10),
         new("basedata.user", "basedata.root", "/basedata/user", BaseDataPermissions.UserView, 20),
         new("basedata.unit", "basedata.root", "/basedata/unit", BaseDataPermissions.UnitView, 30),
-        new("basedata.material_category", "basedata.root", "/basedata/material-category", BaseDataPermissions.MaterialCategoryView, 40),
         new("basedata.material", "basedata.root", "/basedata/material", BaseDataPermissions.MaterialView, 50),
         new("basedata.bom", "basedata.root", "/basedata/bom", BaseDataPermissions.BomView, 60),
         new("basedata.defect_item", "basedata.root", "/basedata/defect-item", BaseDataPermissions.DefectItemView, 70),
@@ -93,7 +88,6 @@ public sealed class BaseDataModule : IAppModule
     public IEnumerable<ReferenceTargetDefinition> ReferenceTargets =>
     [
         new(DepartmentObject.Code, "/api/basedata/departments/lookup"),
-        new(MaterialCategoryObject.Code, "/api/basedata/material-categories/lookup"),
         new(UnitObject.Code, "/api/basedata/units/lookup"),
         new(MaterialObject.Code, "/api/basedata/materials/lookup"),
         new(RoutingObject.Code, "/api/basedata/routings/lookup"),
@@ -105,10 +99,9 @@ public sealed class BaseDataModule : IAppModule
 
     public IEnumerable<NumberingObjectDefinition> NumberingObjects =>
     [
-        new(MaterialObject.Code) { CategoryKeys = ["category"] },
+        new(MaterialObject.Code),
         new(DepartmentObject.Code),
         new(UserObject.Code),
-        new(MaterialCategoryObject.Code),
         new(UnitObject.Code),
         new(BomObject.Code),
         new(DefectItemObject.Code),
@@ -169,7 +162,6 @@ public sealed class BaseDataModule : IAppModule
         new(MaterialObject.Code, BaseDataPermissions.MaterialView, BaseDataPermissions.MaterialUpdate),
         new(DefectItemObject.Code, BaseDataPermissions.DefectItemView, BaseDataPermissions.DefectItemUpdate),
         new(UnitObject.Code, BaseDataPermissions.UnitView, BaseDataPermissions.UnitUpdate),
-        new(MaterialCategoryObject.Code, BaseDataPermissions.MaterialCategoryView, BaseDataPermissions.MaterialCategoryUpdate),
         new(DepartmentObject.Code, BaseDataPermissions.DepartmentView, BaseDataPermissions.DepartmentUpdate),
         new(UserObject.Code, BaseDataPermissions.UserView, BaseDataPermissions.UserUpdate),
         new(EquipmentTypeObject.Code, BaseDataPermissions.EquipmentTypeView, BaseDataPermissions.EquipmentTypeUpdate),
@@ -228,11 +220,6 @@ public sealed class BaseDataModule : IAppModule
                 {
                     Filterable = true,
                     Rules = new FieldRules { MaxLength = Material.SpecMaxLength },
-                },
-                new SystemFieldDefinition(MaterialFields.CategoryId, FieldType.Reference)
-                {
-                    Filterable = true,
-                    Reference = new ReferenceOptions { ObjectCode = MaterialCategoryObject.Code, LookupUrl = "/api/basedata/material-categories/lookup" },
                 },
                 new SystemFieldDefinition(MaterialFields.MaterialType, FieldType.Select)
                 {
@@ -404,37 +391,6 @@ public sealed class BaseDataModule : IAppModule
                 },
             ],
         },
-
-        // 物料分类（F-B02）：树形，上级为同对象的引用字段；列表是全部分类的平铺结果，前端按 parentId 组树
-        new BusinessObjectDefinition(MaterialCategoryObject.Code, MaterialCategoryObject.TableName)
-        {
-            SystemFields =
-            [
-                new SystemFieldDefinition(MaterialCategoryFields.Code, FieldType.Text)
-                {
-                    Immutable = true,
-                    Filterable = true,
-                    Rules = new FieldRules { MaxLength = MaterialCategory.CodeMaxLength },
-                },
-                new SystemFieldDefinition(MaterialCategoryFields.Name, FieldType.Text)
-                {
-                    Required = true,
-                    Filterable = true,
-                    Rules = new FieldRules { MaxLength = MaterialCategory.NameMaxLength },
-                },
-                new SystemFieldDefinition(MaterialCategoryFields.ParentId, FieldType.Reference)
-                {
-                    Filterable = true,
-                    Reference = new ReferenceOptions { ObjectCode = MaterialCategoryObject.Code, LookupUrl = "/api/basedata/material-categories/lookup" },
-                },
-                new SystemFieldDefinition(MaterialCategoryFields.CodeSegment, FieldType.Text)
-                {
-                    Filterable = true,
-                    Rules = new FieldRules { MaxLength = MaterialCategory.CodeSegmentMaxLength, Pattern = "^[A-Za-z0-9_\\-./]+$" },
-                },
-            ],
-        },
-
         // 设备类型（F-B08，BE-305）：租户可维护的设备分类选项，结构同不良品项
         new BusinessObjectDefinition(EquipmentTypeObject.Code, EquipmentTypeObject.TableName)
         {
@@ -767,7 +723,6 @@ public sealed class BaseDataModule : IAppModule
         services.AddScoped<DepartmentRowScope>();
         services.AddScoped<IListRowScope>(provider => provider.GetRequiredService<DepartmentRowScope>());
         services.AddScoped<UnitService>();
-        services.AddScoped<MaterialCategoryService>();
         services.AddScoped<UserService>();
         services.AddScoped<UserRowScope>();
         services.AddScoped<IListRowScope>(provider => provider.GetRequiredService<UserRowScope>());
@@ -784,7 +739,6 @@ public sealed class BaseDataModule : IAppModule
         endpoints.MapProcesses();
         endpoints.MapDepartments();
         endpoints.MapUnits();
-        endpoints.MapMaterialCategories();
         endpoints.MapUsers();
     }
 

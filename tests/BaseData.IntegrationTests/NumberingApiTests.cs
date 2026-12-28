@@ -6,7 +6,7 @@ using Platform.Kernel.Numbering;
 
 namespace BaseData.IntegrationTests;
 
-/// <summary>编码规则（F-K04，BE-107）：规则配置、预览、并发取号、按分类 / 周期独立计数、规则修改只影响之后、权限。</summary>
+/// <summary>编码规则（F-K04，BE-107）：规则配置、预览、并发取号、按周期独立计数、规则修改只影响之后、权限。</summary>
 public class NumberingApiTests(BaseDataHostFixture fixture)
 {
     private const string Material = "basedata.material";
@@ -16,15 +16,11 @@ public class NumberingApiTests(BaseDataHostFixture fixture)
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
-    private static object[] CategorySerial(int length = 4, string reset = "never", string prefix = "") =>
+    private static object[] PrefixSerial(int length = 4, string reset = "never", string prefix = "") =>
     [
         .. prefix.Length > 0 ? new object[] { new { kind = "prefix", text = prefix } } : [],
-        new { kind = "category", categoryKey = "category" },
         new { kind = "serial", length, reset },
     ];
-
-    private static NumberingContext Category(string value, DateOnly? date = null) =>
-        new() { Categories = new Dictionary<string, string> { ["category"] = value }, Date = date };
 
     private static async Task<HttpResponseMessage> SaveRuleAsync(HttpClient client, string mode, object[] segments, long? version = null) =>
         await client.PutAsJsonAsync($"{Objects}/{Material}/rule", new { mode, segments, version }, CancellationToken);
@@ -42,7 +38,7 @@ public class NumberingApiTests(BaseDataHostFixture fixture)
         var material = list.ShouldNotBeNull().Single(item => item!["objectCode"]!.GetValue<string>() == Material)!;
         material["mode"]!.GetValue<string>().ShouldBe("manual");
         material["isConfigured"]!.GetValue<bool>().ShouldBeFalse();
-        material["categoryKeys"]!.AsArray().Select(key => key!.GetValue<string>()).ShouldBe(["category"]);
+        material["categoryKeys"]!.AsArray().ShouldBeEmpty();
         material["nameKey"]!.GetValue<string>().ShouldBe("numbering.basedata.material");
     }
 
@@ -51,24 +47,24 @@ public class NumberingApiTests(BaseDataHostFixture fixture)
     {
         using var client = fixture.CreateClient();
 
-        using var first = await SaveRuleAsync(client, "auto", CategorySerial(prefix: "MAT"));
+        using var first = await SaveRuleAsync(client, "auto", PrefixSerial(prefix: "MAT"));
         first.StatusCode.ShouldBe(HttpStatusCode.OK);
         var saved = (await first.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!;
         saved["isConfigured"]!.GetValue<bool>().ShouldBeTrue();
-        saved["segments"]!.AsArray().Count.ShouldBe(3);
+        saved["segments"]!.AsArray().Count.ShouldBe(2);
         var version = saved["version"]!.GetValue<long>();
 
-        using var noVersion = await SaveRuleAsync(client, "auto", CategorySerial());
+        using var noVersion = await SaveRuleAsync(client, "auto", PrefixSerial());
         noVersion.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 
-        using var stale = await SaveRuleAsync(client, "auto", CategorySerial(), version + 12345);
+        using var stale = await SaveRuleAsync(client, "auto", PrefixSerial(), version + 12345);
         stale.StatusCode.ShouldBe(HttpStatusCode.Conflict);
 
-        using var updated = await SaveRuleAsync(client, "auto_editable", CategorySerial(5), version);
+        using var updated = await SaveRuleAsync(client, "auto_editable", PrefixSerial(5), version);
         updated.StatusCode.ShouldBe(HttpStatusCode.OK);
         var got = await client.GetFromJsonAsync<JsonObject>($"{Objects}/{Material}", CancellationToken);
         got!["mode"]!.GetValue<string>().ShouldBe("auto_editable");
-        got["segments"]!.AsArray()[1]!["length"]!.GetValue<int>().ShouldBe(5);
+        got["segments"]!.AsArray()[0]!["length"]!.GetValue<int>().ShouldBe(5);
     }
 
     [Fact]
@@ -90,7 +86,7 @@ public class NumberingApiTests(BaseDataHostFixture fixture)
     {
         using var client = fixture.CreateClient();
 
-        using var response = await client.PutAsJsonAsync($"{Objects}/no.such_object/rule", new { mode = "auto", segments = CategorySerial() }, CancellationToken);
+        using var response = await client.PutAsJsonAsync($"{Objects}/no.such_object/rule", new { mode = "auto", segments = PrefixSerial() }, CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
@@ -100,41 +96,37 @@ public class NumberingApiTests(BaseDataHostFixture fixture)
     {
         var tenant = Guid.CreateVersion7();
         using var client = fixture.CreateClient(tenant);
-        using var saved = await SaveRuleAsync(client, "auto", CategorySerial(prefix: "M"));
+        using var saved = await SaveRuleAsync(client, "auto", PrefixSerial(prefix: "M"));
         saved.EnsureSuccessStatusCode();
 
         string? preview = null;
         for (var i = 0; i < 2; i++)
         {
-            using var response = await client.PostAsJsonAsync($"{Objects}/{Material}/preview", new { segments = CategorySerial(prefix: "M"), categories = new { category = "A1" } }, CancellationToken);
+            using var response = await client.PostAsJsonAsync($"{Objects}/{Material}/preview", new { segments = PrefixSerial(prefix: "M") }, CancellationToken);
             response.EnsureSuccessStatusCode();
             preview = (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["code"]!.GetValue<string>();
-            preview.ShouldBe("MA10001", "预览不占号，两次预览相同");
+            preview.ShouldBe("M0001", "预览不占号，两次预览相同");
         }
 
-        (await InTenantAsync(tenant, service => service.NextAsync(Material, Category("A1"), CancellationToken))).Value.ShouldBe(preview);
-        using var after = await client.PostAsJsonAsync($"{Objects}/{Material}/preview", new { segments = CategorySerial(prefix: "M"), categories = new { category = "A1" } }, CancellationToken);
-        (await after.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["code"]!.GetValue<string>().ShouldBe("MA10002");
-
-        using var missing = await client.PostAsJsonAsync($"{Objects}/{Material}/preview", new { segments = CategorySerial() }, CancellationToken);
-        missing.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await InTenantAsync(tenant, service => service.NextAsync(Material, null, CancellationToken))).Value.ShouldBe(preview);
+        using var after = await client.PostAsJsonAsync($"{Objects}/{Material}/preview", new { segments = PrefixSerial(prefix: "M") }, CancellationToken);
+        (await after.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["code"]!.GetValue<string>().ShouldBe("M0002");
     }
 
-    /// <summary>PRD 验收：「分类编码 + 4 位流水，按分类独立计数」，并发新建同分类物料不重号。</summary>
+    /// <summary>并发取号不重号：40 个并发请求拿到连续的 40 个流水号。</summary>
     [Fact]
-    public async Task ConcurrentNext_SameCategory_NeverDuplicates_AndCategoriesCountIndependently()
+    public async Task ConcurrentNext_NeverDuplicates()
     {
         var tenant = Guid.CreateVersion7();
         using var client = fixture.CreateClient(tenant);
-        (await SaveRuleAsync(client, "auto", CategorySerial())).EnsureSuccessStatusCode();
+        (await SaveRuleAsync(client, "auto", PrefixSerial())).EnsureSuccessStatusCode();
 
-        var tasks = Enumerable.Range(0, 40).Select(index =>
-            InTenantAsync(tenant, service => service.NextAsync(Material, Category(index % 2 == 0 ? "A" : "B"), CancellationToken)));
+        var tasks = Enumerable.Range(0, 40).Select(_ =>
+            InTenantAsync(tenant, service => service.NextAsync(Material, null, CancellationToken)));
         var codes = (await Task.WhenAll(tasks)).Select(result => result.Value).ToList();
 
         codes.Distinct().Count().ShouldBe(40);
-        codes.Where(code => code.StartsWith('A')).Order().ShouldBe(Enumerable.Range(1, 20).Select(number => $"A{number:0000}"));
-        codes.Where(code => code.StartsWith('B')).Order().ShouldBe(Enumerable.Range(1, 20).Select(number => $"B{number:0000}"));
+        codes.Order().ShouldBe(Enumerable.Range(1, 40).Select(number => $"{number:0000}"));
     }
 
     [Fact]
@@ -145,12 +137,12 @@ public class NumberingApiTests(BaseDataHostFixture fixture)
         foreach (var tenant in new[] { tenantA, tenantB })
         {
             using var client = fixture.CreateClient(tenant);
-            (await SaveRuleAsync(client, "auto", CategorySerial())).EnsureSuccessStatusCode();
+            (await SaveRuleAsync(client, "auto", PrefixSerial())).EnsureSuccessStatusCode();
         }
 
-        (await InTenantAsync(tenantA, service => service.NextAsync(Material, Category("X"), CancellationToken))).Value.ShouldBe("X0001");
-        (await InTenantAsync(tenantA, service => service.NextAsync(Material, Category("X"), CancellationToken))).Value.ShouldBe("X0002");
-        (await InTenantAsync(tenantB, service => service.NextAsync(Material, Category("X"), CancellationToken))).Value.ShouldBe("X0001");
+        (await InTenantAsync(tenantA, service => service.NextAsync(Material, null, CancellationToken))).Value.ShouldBe("0001");
+        (await InTenantAsync(tenantA, service => service.NextAsync(Material, null, CancellationToken))).Value.ShouldBe("0002");
+        (await InTenantAsync(tenantB, service => service.NextAsync(Material, null, CancellationToken))).Value.ShouldBe("0001");
     }
 
     [Fact]
@@ -185,17 +177,17 @@ public class NumberingApiTests(BaseDataHostFixture fixture)
     {
         var tenant = Guid.CreateVersion7();
         using var client = fixture.CreateClient(tenant);
-        using var first = await SaveRuleAsync(client, "auto", CategorySerial(prefix: "OLD"));
+        using var first = await SaveRuleAsync(client, "auto", PrefixSerial(prefix: "OLD"));
         var version = (await first.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["version"]!.GetValue<long>();
-        (await InTenantAsync(tenant, service => service.NextAsync(Material, Category("A"), CancellationToken))).Value.ShouldBe("OLDA0001");
+        (await InTenantAsync(tenant, service => service.NextAsync(Material, null, CancellationToken))).Value.ShouldBe("OLD0001");
 
-        (await SaveRuleAsync(client, "auto", CategorySerial(prefix: "NEW"), version)).EnsureSuccessStatusCode();
-        (await InTenantAsync(tenant, service => service.NextAsync(Material, Category("A"), CancellationToken))).Value.ShouldBe("NEWA0001");
+        (await SaveRuleAsync(client, "auto", PrefixSerial(prefix: "NEW"), version)).EnsureSuccessStatusCode();
+        (await InTenantAsync(tenant, service => service.NextAsync(Material, null, CancellationToken))).Value.ShouldBe("NEW0001");
 
-        // 改回旧前缀：旧计数器还在，不会重发 OLDA0001
+        // 改回旧前缀：旧计数器还在，不会重发 OLD0001
         var current = await client.GetFromJsonAsync<JsonObject>($"{Objects}/{Material}", CancellationToken);
-        (await SaveRuleAsync(client, "auto", CategorySerial(prefix: "OLD"), current!["version"]!.GetValue<long>())).EnsureSuccessStatusCode();
-        (await InTenantAsync(tenant, service => service.NextAsync(Material, Category("A"), CancellationToken))).Value.ShouldBe("OLDA0002");
+        (await SaveRuleAsync(client, "auto", PrefixSerial(prefix: "OLD"), current!["version"]!.GetValue<long>())).EnsureSuccessStatusCode();
+        (await InTenantAsync(tenant, service => service.NextAsync(Material, null, CancellationToken))).Value.ShouldBe("OLD0002");
     }
 
     [Fact]
@@ -216,15 +208,11 @@ public class NumberingApiTests(BaseDataHostFixture fixture)
     }
 
     [Fact]
-    public async Task NextWithoutRule_FailsWithRuleMissing_AndMissingCategoryFails()
+    public async Task NextWithoutRule_FailsWithRuleMissing()
     {
         var tenant = Guid.CreateVersion7();
 
         (await InTenantAsync(tenant, service => service.NextAsync(Material, null, CancellationToken))).Error.Code.ShouldBe(NumberingErrors.RuleMissing);
-
-        using var client = fixture.CreateClient(tenant);
-        (await SaveRuleAsync(client, "auto", CategorySerial())).EnsureSuccessStatusCode();
-        (await InTenantAsync(tenant, service => service.NextAsync(Material, null, CancellationToken))).Error.Code.ShouldBe(NumberingErrors.CategoryRequired);
     }
 
     [Fact]
@@ -232,19 +220,19 @@ public class NumberingApiTests(BaseDataHostFixture fixture)
     {
         var tenant = Guid.CreateVersion7();
         using var client = fixture.CreateClient(tenant);
-        var context = Category("A");
+        NumberingContext? context = null;
 
         // 默认手工
         (await InTenantAsync(tenant, service => service.ResolveCodeAsync(Material, null, context, CancellationToken))).Error.Code.ShouldBe(NumberingErrors.CodeRequired);
         (await InTenantAsync(tenant, service => service.ResolveCodeAsync(Material, " MY-1 ", context, CancellationToken))).Value.ShouldBe("MY-1");
 
-        using var auto = await SaveRuleAsync(client, "auto", CategorySerial());
+        using var auto = await SaveRuleAsync(client, "auto", PrefixSerial());
         var version = (await auto.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["version"]!.GetValue<long>();
-        (await InTenantAsync(tenant, service => service.ResolveCodeAsync(Material, "IGNORED", context, CancellationToken))).Value.ShouldBe("A0001");
+        (await InTenantAsync(tenant, service => service.ResolveCodeAsync(Material, "IGNORED", context, CancellationToken))).Value.ShouldBe("0001");
 
-        (await SaveRuleAsync(client, "auto_editable", CategorySerial(), version)).EnsureSuccessStatusCode();
+        (await SaveRuleAsync(client, "auto_editable", PrefixSerial(), version)).EnsureSuccessStatusCode();
         (await InTenantAsync(tenant, service => service.ResolveCodeAsync(Material, "HAND", context, CancellationToken))).Value.ShouldBe("HAND");
-        (await InTenantAsync(tenant, service => service.ResolveCodeAsync(Material, null, context, CancellationToken))).Value.ShouldBe("A0002");
+        (await InTenantAsync(tenant, service => service.ResolveCodeAsync(Material, null, context, CancellationToken))).Value.ShouldBe("0002");
     }
 
     [Fact]
@@ -266,9 +254,9 @@ public class NumberingApiTests(BaseDataHostFixture fixture)
         members.EnsureSuccessStatusCode();
 
         (await viewer.GetAsync(new Uri(Objects, UriKind.Relative), CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.OK);
-        using var preview = await viewer.PostAsJsonAsync($"{Objects}/{Material}/preview", new { segments = CategorySerial(), categories = new { category = "A" } }, CancellationToken);
+        using var preview = await viewer.PostAsJsonAsync($"{Objects}/{Material}/preview", new { segments = PrefixSerial() }, CancellationToken);
         preview.StatusCode.ShouldBe(HttpStatusCode.OK);
-        using var save = await SaveRuleAsync(viewer, "auto", CategorySerial());
+        using var save = await SaveRuleAsync(viewer, "auto", PrefixSerial());
         save.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
 }

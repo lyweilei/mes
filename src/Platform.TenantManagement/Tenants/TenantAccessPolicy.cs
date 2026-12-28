@@ -23,6 +23,16 @@ internal sealed class TenantAccessPolicy(SystemDbContext db) : ITenantAccessPoli
         return state is null || (state.Status == Tenant.ActiveStatus && state.ProvisionStatus == ProvisionStatuses.Succeeded);
     }
 
+    public async Task<string?> FindFactoryNameAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        var name = await db.Set<Tenant>().AsNoTracking()
+            .Where(tenant => tenant.Id == tenantId)
+            .Select(tenant => tenant.FactoryName)
+            .SingleOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+        return string.IsNullOrWhiteSpace(name) ? null : name;
+    }
+
     public async Task<Guid?> FindByFactoryCodeAsync(string factoryCode, CancellationToken cancellationToken)
     {
         var code = factoryCode.Trim().ToUpperInvariant();

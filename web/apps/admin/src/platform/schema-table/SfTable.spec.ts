@@ -98,7 +98,7 @@ describe('SfTable 渲染', () => {
       t('field.basedata.material.code'),
       t('field.basedata.material.name'),
       '规格',
-      t('field.basedata.material.category'),
+      t('field.basedata.material.default_routing_id'),
       t('field.basedata.material.material_type'),
       t('field.basedata.material.uom'),
       '客户料号',

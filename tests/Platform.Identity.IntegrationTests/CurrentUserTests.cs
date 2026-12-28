@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Platform.Kernel.Modularity;
 
 namespace Platform.Identity.IntegrationTests;
@@ -21,6 +22,29 @@ public class CurrentUserTests(IdentityHostFixture fixture)
         var me = await client.GetFromJsonAsync<CurrentUser>(IdentityEndpoints.CurrentUserRoute, CancellationToken);
 
         me.ShouldBe(new CurrentUser(account.UserId, account.TenantId, phone));
+    }
+
+    [Fact]
+    public async Task Me_WhenTenantHasFactoryName_ReturnsIt()
+    {
+        var phone = AuthApi.NewPhone();
+        var account = await fixture.RegisterAccountAsync(phone);
+        using var anonymous = fixture.CreateClient();
+        var token = await AuthApi.SignInAsync(fixture, anonymous, phone);
+
+        using var client = fixture.CreateClient(
+            services => services.AddSingleton<Platform.Kernel.MultiTenancy.ITenantAccessPolicy>(new NamedFactoryPolicy("测试工厂")));
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token.AccessToken);
+        var me = await client.GetFromJsonAsync<CurrentUser>(IdentityEndpoints.CurrentUserRoute, CancellationToken);
+
+        me.ShouldBe(new CurrentUser(account.UserId, account.TenantId, phone, "测试工厂"));
+    }
+
+    private sealed class NamedFactoryPolicy(string name) : Platform.Kernel.MultiTenancy.ITenantAccessPolicy
+    {
+        public Task<bool> IsUsableAsync(Guid tenantId, CancellationToken cancellationToken) => Task.FromResult(true);
+
+        public Task<string?> FindFactoryNameAsync(Guid tenantId, CancellationToken cancellationToken) => Task.FromResult<string?>(name);
     }
 
     [Fact]

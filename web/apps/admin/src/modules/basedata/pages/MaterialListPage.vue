@@ -138,6 +138,7 @@ void loadSchema()
       :export-data="exportData"
       :views="views"
       selectable
+      enhanced
       @selection-change="selectedIds = $event"
     >
       <template #toolbar>

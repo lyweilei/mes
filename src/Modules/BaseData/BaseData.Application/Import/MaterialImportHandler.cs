@@ -96,20 +96,6 @@ public sealed class MaterialImportHandler(
     {
         var values = new Dictionary<string, System.Text.Json.JsonElement>(record.Values, StringComparer.Ordinal);
         var errors = new List<FieldError>();
-
-        if (record.References.TryGetValue(MaterialFields.CategoryId, out var categoryText))
-        {
-            var category = await _resolver.ResolveCategoryAsync(MaterialFields.CategoryId, categoryText, cancellationToken).ConfigureAwait(false);
-            if (category.IsSuccess)
-            {
-                values = ImportReferenceResolver.WithReference(values, MaterialFields.CategoryId, category.Value);
-            }
-            else
-            {
-                errors.AddRange(category.Error.FieldErrors);
-            }
-        }
-
         if (record.References.TryGetValue(MaterialFields.UomId, out var unitText))
         {
             var unit = await _resolver.ResolveUnitAsync(MaterialFields.UomId, unitText, cancellationToken).ConfigureAwait(false);

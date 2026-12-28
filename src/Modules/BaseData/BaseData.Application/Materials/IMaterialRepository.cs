@@ -1,4 +1,3 @@
-using BaseData.Domain.MaterialCategories;
 using BaseData.Domain.Materials;
 using BaseData.Domain.Routings;
 using BaseData.Domain.Units;
@@ -12,9 +11,6 @@ public interface IMaterialRepository : IRecordStore<Material>
 {
     /// <summary><paramref name="commitWhen"/> 对结果为假（如失败的 <c>Result</c>）时回滚整个事务（整批导入用）。</summary>
     Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, Func<T, bool> commitWhen, CancellationToken cancellationToken);
-
-    /// <summary>物料分类（用于校验引用并取编码规则的分类段）。</summary>
-    Task<MaterialCategory?> FindCategoryAsync(Guid id, CancellationToken cancellationToken);
 
     /// <summary>计量单位（用于校验引用与启用状态）。</summary>
     Task<Unit?> FindUnitAsync(Guid id, CancellationToken cancellationToken);

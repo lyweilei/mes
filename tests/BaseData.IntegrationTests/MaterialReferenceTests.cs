@@ -4,11 +4,10 @@ using System.Text.Json.Nodes;
 
 namespace BaseData.IntegrationTests;
 
-/// <summary>物料（F-B03，BE-115）引用字段：物料分类、计量单位、编码规则分类段、候选项接口与删除保护。</summary>
+/// <summary>物料（F-B03，BE-115）引用字段：计量单位、编码规则、候选项接口与删除保护。</summary>
 public class MaterialReferenceTests(BaseDataHostFixture fixture)
 {
     private const string Materials = "/api/basedata/materials";
-    private const string Categories = "/api/basedata/material-categories";
     private const string Units = "/api/basedata/units";
     private const string Rule = "/api/kernel/numbering/objects/basedata.material/rule";
     private const string Fields = "/api/kernel/business-objects/basedata.material/fields";
@@ -16,41 +15,34 @@ public class MaterialReferenceTests(BaseDataHostFixture fixture)
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task Create_WithCategoryAndAttributes_ReturnsDisplayNames_AndListShowsThem()
+    public async Task Create_WithUnitAndAttributes_ReturnsDisplayNames_AndListShowsThem()
     {
         using var client = fixture.CreateClient();
         var uom = await MaterialTestData.UnitAsync(client, CancellationToken);
-        var category = await CreateCategoryAsync(client, "STRUCT", "结构件");
+        var created = await CreateAsync(client, new { code = "M-1", name = "支架", spec = "100x20", materialType = "purchased", uomId = uom });
 
-        var created = await CreateAsync(client, new { code = "M-1", name = "支架", spec = "100x20", categoryId = category, materialType = "purchased", uomId = uom });
-
-        created["values"]!["categoryId"]!.GetValue<Guid>().ShouldBe(category);
         created["values"]!["status"]!.GetValue<string>().ShouldBe("draft");
-        created["display"]!["categoryId"]!.GetValue<string>().ShouldBe("结构件");
         created["display"]!["uomId"]!.GetValue<string>().ShouldBe("个");
 
-        using var query = await client.PostAsJsonAsync(Materials + "/query", new { filters = new[] { new { field = "categoryId", @operator = "eq", value = category.ToString() } } }, CancellationToken);
+        using var query = await client.PostAsJsonAsync(Materials + "/query", new { filters = new[] { new { field = "materialType", @operator = "eq", value = "purchased" } } }, CancellationToken);
         query.StatusCode.ShouldBe(HttpStatusCode.OK, await query.Content.ReadAsStringAsync(CancellationToken));
         var result = await query.Content.ReadFromJsonAsync<JsonObject>(CancellationToken);
         var row = result!["items"]!.AsArray().ShouldHaveSingleItem()!;
         row["values"]!["spec"]!.GetValue<string>().ShouldBe("100x20");
-        row["display"]!["categoryId"]!.GetValue<string>().ShouldBe("结构件");
         row["display"]!["uomId"]!.GetValue<string>().ShouldBe("个");
     }
 
     [Fact]
-    public async Task Query_ByCategoryAndCustomField_ReturnsMatchingMaterial()
+    public async Task Query_ByMaterialTypeAndCustomField_ReturnsMatchingMaterial()
     {
-        // PRD F-B03 验收：物料分类 = 结构件 且 客户料号包含 X
+        // PRD F-B03 验收：物料属性 = 自制件 且 客户料号包含 X
         using var client = fixture.CreateClient();
         using var field = await client.PostAsJsonAsync(Fields, new { code = "customer_part_no", type = "text", name = "客户料号", filterable = true }, CancellationToken);
         field.EnsureSuccessStatusCode();
         var uom = await MaterialTestData.UnitAsync(client, CancellationToken);
-        var struct1 = await CreateCategoryAsync(client, "STRUCT", "结构件");
-        var other = await CreateCategoryAsync(client, "ELEC", "电气件");
-        await CreateAsync(client, new { code = "M-1", name = "a", categoryId = struct1, materialType = "self_made", uomId = uom, ext = new { customer_part_no = "XA-1" } });
-        await CreateAsync(client, new { code = "M-2", name = "b", categoryId = struct1, materialType = "self_made", uomId = uom, ext = new { customer_part_no = "YB-2" } });
-        await CreateAsync(client, new { code = "M-3", name = "c", categoryId = other, materialType = "self_made", uomId = uom, ext = new { customer_part_no = "XA-3" } });
+        await CreateAsync(client, new { code = "M-1", name = "a", materialType = "self_made", uomId = uom, ext = new { customer_part_no = "XA-1" } });
+        await CreateAsync(client, new { code = "M-2", name = "b", materialType = "self_made", uomId = uom, ext = new { customer_part_no = "YB-2" } });
+        await CreateAsync(client, new { code = "M-3", name = "c", materialType = "purchased", uomId = uom, ext = new { customer_part_no = "XA-3" } });
 
         using var response = await client.PostAsJsonAsync(
             Materials + "/query",
@@ -58,7 +50,7 @@ public class MaterialReferenceTests(BaseDataHostFixture fixture)
             {
                 filters = new[]
                 {
-                    new { field = "categoryId", @operator = "eq", value = struct1.ToString() },
+                    new { field = "materialType", @operator = "eq", value = "self_made" },
                     new { field = "ext.customer_part_no", @operator = "contains", value = "x" },
                 },
             },
@@ -70,17 +62,13 @@ public class MaterialReferenceTests(BaseDataHostFixture fixture)
     }
 
     [Fact]
-    public async Task Create_WithUnknownCategoryOrUnit_ReturnsReferenceInvalid()
+    public async Task Create_WithUnknownUnit_ReturnsReferenceInvalid()
     {
         using var client = fixture.CreateClient();
         var uom = await MaterialTestData.UnitAsync(client, CancellationToken);
 
-        using var badCategory = await PostAsync(client, new { code = "M-1", name = "a", categoryId = Guid.CreateVersion7(), materialType = "self_made", uomId = uom });
-        var problem = await ReadProblemAsync(badCategory, HttpStatusCode.BadRequest, "common.validation.failed");
-        problem["errors"]!.AsArray().ShouldHaveSingleItem()!["field"]!.GetValue<string>().ShouldBe("categoryId");
-
         using var badUnit = await PostAsync(client, new { code = "M-1", name = "a", materialType = "self_made", uomId = Guid.CreateVersion7() });
-        problem = await ReadProblemAsync(badUnit, HttpStatusCode.BadRequest, "common.validation.failed");
+        var problem = await ReadProblemAsync(badUnit, HttpStatusCode.BadRequest, "common.validation.failed");
         problem["errors"]!.AsArray().ShouldHaveSingleItem()!["field"]!.GetValue<string>().ShouldBe("uomId");
     }
 
@@ -116,17 +104,16 @@ public class MaterialReferenceTests(BaseDataHostFixture fixture)
     }
 
     [Fact]
-    public async Task Update_ChangesCategoryAndUnit_AndClearsCategory()
+    public async Task Update_ChangesMaterialTypeAndUnit()
     {
         using var client = fixture.CreateClient();
         var pcs = await MaterialTestData.UnitAsync(client, CancellationToken);
         var kg = await MaterialTestData.UnitAsync(client, CancellationToken, "KG", "千克");
-        var category = await CreateCategoryAsync(client, "C-1", "分类一");
-        var material = await CreateAsync(client, new { code = "M-1", name = "a", categoryId = category, materialType = "self_made", uomId = pcs });
+        var material = await CreateAsync(client, new { code = "M-1", name = "a", materialType = "self_made", uomId = pcs });
 
         using var changed = await client.PutAsJsonAsync(
             $"{Materials}/{material["id"]}",
-            new { version = material["version"], values = new { materialType = "outsourced", uomId = kg, categoryId = (Guid?)null } },
+            new { version = material["version"], values = new { materialType = "outsourced", uomId = kg } },
             CancellationToken);
 
         changed.StatusCode.ShouldBe(HttpStatusCode.OK, await changed.Content.ReadAsStringAsync(CancellationToken));
@@ -134,51 +121,39 @@ public class MaterialReferenceTests(BaseDataHostFixture fixture)
         values["materialType"]!.GetValue<string>().ShouldBe("outsourced");
         values["uomId"]!.GetValue<Guid>().ShouldBe(kg);
         values["status"]!.GetValue<string>().ShouldBe("draft");
-        values["categoryId"].ShouldBeNull();
     }
 
     [Fact]
-    public async Task Delete_CategoryOrUnitUsedByMaterial_IsRejected()
+    public async Task Delete_UnitUsedByMaterial_IsRejected()
     {
         using var client = fixture.CreateClient();
         var uom = await MaterialTestData.UnitAsync(client, CancellationToken);
-        var category = await CreateCategoryAsync(client, "C-1", "分类一");
-        var material = await CreateAsync(client, new { code = "M-1", name = "a", categoryId = category, materialType = "self_made", uomId = uom });
+        var material = await CreateAsync(client, new { code = "M-1", name = "a", materialType = "self_made", uomId = uom });
 
-        using var deleteCategory = await client.DeleteAsync($"{Categories}/{category}", CancellationToken);
-        await ReadProblemAsync(deleteCategory, HttpStatusCode.UnprocessableEntity, "common.record.referenced");
         using var deleteUnit = await client.DeleteAsync($"{Units}/{uom}", CancellationToken);
         await ReadProblemAsync(deleteUnit, HttpStatusCode.UnprocessableEntity, "common.record.referenced");
 
         using var deleteMaterial = await client.DeleteAsync($"{Materials}/{material["id"]}", CancellationToken);
         deleteMaterial.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        using var deleteCategoryAgain = await client.DeleteAsync($"{Categories}/{category}", CancellationToken);
-        deleteCategoryAgain.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         using var deleteUnitAgain = await client.DeleteAsync($"{Units}/{uom}", CancellationToken);
         deleteUnitAgain.StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
 
     [Fact]
-    public async Task Create_WithAutoNumbering_UsesCategoryCodeSegment()
+    public async Task Create_WithAutoNumbering_GeneratesCode()
     {
         using var client = fixture.CreateClient();
         using var rule = await client.PutAsJsonAsync(
             Rule,
-            new { mode = "auto", segments = new object[] { new { kind = "prefix", text = "M" }, new { kind = "category", categoryKey = "category" }, new { kind = "serial", length = 3, reset = "never" } } },
+            new { mode = "auto", segments = new object[] { new { kind = "prefix", text = "M" }, new { kind = "serial", length = 3, reset = "never" } } },
             CancellationToken);
         rule.EnsureSuccessStatusCode();
         var uom = await MaterialTestData.UnitAsync(client, CancellationToken);
-        var category = await CreateCategoryAsync(client, "STRUCT", "结构件", codeSegment: "JGJ");
+        var first = await CreateAsync(client, new { name = "a", materialType = "self_made", uomId = uom });
+        var second = await CreateAsync(client, new { code = "IGNORED", name = "b", materialType = "self_made", uomId = uom });
 
-        var first = await CreateAsync(client, new { name = "a", categoryId = category, materialType = "self_made", uomId = uom });
-        var second = await CreateAsync(client, new { code = "IGNORED", name = "b", categoryId = category, materialType = "self_made", uomId = uom });
-
-        first["values"]!["code"]!.GetValue<string>().ShouldBe("MJGJ001");
-        second["values"]!["code"]!.GetValue<string>().ShouldBe("MJGJ002");
-
-        // 分类段缺值（没选分类）时无法生成编码，也不能白占号
-        using var noCategory = await PostAsync(client, new { name = "c", materialType = "self_made", uomId = uom });
-        await ReadProblemAsync(noCategory, HttpStatusCode.UnprocessableEntity, "kernel.numbering.category_required");
+        first["values"]!["code"]!.GetValue<string>().ShouldBe("M001");
+        second["values"]!["code"]!.GetValue<string>().ShouldBe("M002");
     }
 
     [Fact]
@@ -194,44 +169,16 @@ public class MaterialReferenceTests(BaseDataHostFixture fixture)
     }
 
     [Fact]
-    public async Task Lookup_ReturnsEnabledUnitsAndAllCategories_FilteredByKeyword()
+    public async Task Lookup_ReturnsEnabledUnits()
     {
         using var client = fixture.CreateClient();
         var pcs = await MaterialTestData.UnitAsync(client, CancellationToken);
         var kg = await MaterialTestData.UnitAsync(client, CancellationToken, "KG", "千克");
         await SetUnitEnabledAsync(client, kg, enabled: false);
-        await CreateCategoryAsync(client, "STRUCT", "结构件");
-        await CreateCategoryAsync(client, "ELEC", "电气件");
 
         var units = await client.GetFromJsonAsync<JsonObject>(Units + "/lookup", CancellationToken);
         units!["items"]!.AsArray().Select(item => item!["id"]!.GetValue<Guid>()).ShouldBe([pcs]);
         units["total"]!.GetValue<long>().ShouldBe(1);
-
-        var categories = await client.GetFromJsonAsync<JsonObject>(Categories + "/lookup?keyword=结构&pageSize=5", CancellationToken);
-        categories!["items"]!.AsArray().Select(item => item!["label"]!.GetValue<string>()).ShouldBe(["结构件"]);
-        categories["pageSize"]!.GetValue<int>().ShouldBe(5);
-
-        var wildcard = await client.GetFromJsonAsync<JsonObject>(Categories + "/lookup?keyword=%25", CancellationToken);
-        wildcard!["total"]!.GetValue<long>().ShouldBe(0); // 通配符按字面匹配，不会匹配全部
-    }
-
-    [Fact]
-    public async Task Lookup_OfAnotherTenant_IsNotVisible()
-    {
-        using var owner = fixture.CreateClient();
-        await CreateCategoryAsync(owner, "STRUCT", "结构件");
-        using var other = fixture.CreateClient();
-
-        var categories = await other.GetFromJsonAsync<JsonObject>(Categories + "/lookup", CancellationToken);
-
-        categories!["items"]!.AsArray().ShouldBeEmpty();
-    }
-
-    private static async Task<Guid> CreateCategoryAsync(HttpClient client, string code, string name, string? codeSegment = null)
-    {
-        using var response = await client.PostAsJsonAsync(Categories, new { values = new { code, name, codeSegment } }, CancellationToken);
-        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(CancellationToken));
-        return (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
     }
 
     private static async Task SetUnitEnabledAsync(HttpClient client, Guid unitId, bool enabled)

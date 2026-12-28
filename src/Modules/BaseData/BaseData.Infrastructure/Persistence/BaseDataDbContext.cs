@@ -3,7 +3,6 @@ using BaseData.Domain.DefectItems;
 using BaseData.Domain.Departments;
 using BaseData.Domain.Equipments;
 using BaseData.Domain.EquipmentTypes;
-using BaseData.Domain.MaterialCategories;
 using BaseData.Domain.Materials;
 using BaseData.Domain.Processes;
 using BaseData.Domain.Routings;
@@ -24,7 +23,6 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
 
     /// <summary>物料编码唯一索引。</summary>
     internal const string MaterialCodeIndex = "ux_material_tenant_id_code";
-    internal const string MaterialCategoryForeignKey = "fk_material_category_id";
     internal const string MaterialUnitForeignKey = "fk_material_uom_id";
     internal const string MaterialDefaultRoutingForeignKey = "fk_material_default_routing_id";
 
@@ -35,12 +33,6 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
 
     /// <summary>部门上级外键：禁止删除有下级的部门，也禁止挂到不存在的上级下。</summary>
     internal const string DepartmentParentForeignKey = "fk_department_parent_department_id";
-
-    /// <summary>物料分类编码唯一索引。</summary>
-    internal const string MaterialCategoryCodeIndex = "ux_material_category_tenant_id_code";
-
-    /// <summary>物料分类上级外键：禁止删除有子分类的分类，也禁止挂到不存在的上级下。</summary>
-    internal const string MaterialCategoryParentForeignKey = "fk_material_category_parent_id";
 
     /// <summary>计量单位编码唯一索引。</summary>
     internal const string UnitCodeIndex = "ux_unit_tenant_id_code";
@@ -132,7 +124,6 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
 
     public DbSet<Department> Departments => Set<Department>();
 
-    public DbSet<MaterialCategory> MaterialCategories => Set<MaterialCategory>();
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
@@ -144,7 +135,6 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
         ConfigureProcess(modelBuilder);
         ConfigureDepartment(modelBuilder);
         ConfigureUnit(modelBuilder);
-        ConfigureMaterialCategory(modelBuilder);
         ConfigureUser(modelBuilder);
     }
 
@@ -457,28 +447,6 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
             entity.HasIndex(unit => new { unit.TenantId, unit.Code }).IsUnique().HasDatabaseName(UnitCodeIndex);
         });
 
-    private static void ConfigureMaterialCategory(ModelBuilder modelBuilder) =>
-        modelBuilder.Entity<MaterialCategory>(entity =>
-        {
-            entity.HasKey(category => category.Id);
-            entity.Property(category => category.Id).ValueGeneratedNever();
-            entity.Property(category => category.Code).IsRequired();
-            entity.Property(category => category.Name).IsRequired();
-            entity.Ignore(category => category.EffectiveCodeSegment);
-
-            entity.HasIndex(category => new { category.TenantId, category.Code })
-                .IsUnique()
-                .HasDatabaseName(MaterialCategoryCodeIndex);
-
-            // 同一 schema 内的外键（规范 06：只禁止跨 schema）；RESTRICT：有子分类不能删
-            entity.HasOne<MaterialCategory>()
-                .WithMany()
-                .HasForeignKey(category => category.ParentId)
-                .OnDelete(DeleteBehavior.Restrict)
-                .HasConstraintName(MaterialCategoryParentForeignKey);
-            entity.HasIndex(category => category.ParentId).HasDatabaseName("ix_material_category_parent_id");
-        });
-
     private static void ConfigureMaterial(ModelBuilder modelBuilder) =>
         modelBuilder.Entity<Material>(entity =>
         {
@@ -490,11 +458,6 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
             entity.Property(material => material.Status).IsRequired();
 
             // 同一 schema 内的外键（规范 06：只禁止跨 schema）；RESTRICT：被物料引用的分类 / 单位不能被物理删除
-            entity.HasOne<MaterialCategory>()
-                .WithMany()
-                .HasForeignKey(material => material.CategoryId)
-                .OnDelete(DeleteBehavior.Restrict)
-                .HasConstraintName(MaterialCategoryForeignKey);
             entity.HasOne<Unit>()
                 .WithMany()
                 .HasForeignKey(material => material.UomId)
@@ -507,7 +470,6 @@ public sealed class BaseDataDbContext(DbContextOptions<BaseDataDbContext> option
                 .OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName(MaterialDefaultRoutingForeignKey);
             entity.HasIndex(material => material.DefaultRoutingId).HasDatabaseName("ix_material_default_routing_id");
-            entity.HasIndex(material => material.CategoryId).HasDatabaseName("ix_material_category_id");
             entity.HasIndex(material => material.UomId).HasDatabaseName("ix_material_uom_id");
 
             // 物料唯一性只以物料编码判定（F-B03），编码在租户内唯一（docs/standards/06 §6）

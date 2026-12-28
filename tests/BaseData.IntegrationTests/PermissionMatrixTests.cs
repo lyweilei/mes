@@ -245,7 +245,6 @@ public partial class PermissionMatrixTests(BaseDataHostFixture fixture)
         "/api/kernel/imports", // 导入（对象清单、下载模板、上传导入）：权限随对象在用例里判定（对象声明的导入权限），数据范围与字段权限同新建（BE-303）
         "/api/kernel/approval/tasks", // 审批办理：待办必须属于当前用户，办理不看功能权限（BE-206）
         "/api/kernel/approval/instances", // 发起人 / 经手人 / 有 kernel.approval.view 者可看进度，撤回只限发起人
-        "/api/basedata/material-categories/lookup",
         "/api/basedata/units/lookup",
         "/api/basedata/users/quota",
         "/api/basedata/users/lookup", // 启用用户的 ID / 姓名 / 账号候选，供审批转交等选同事；转交接口本身只要求任务属于自己，不应再要求用户查看权限（ADR 0066）
