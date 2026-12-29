@@ -188,8 +188,8 @@ describe('BomListPage', () => {
     click(t('common.action.delete'))
     await settle()
     const box = document.body.querySelector('.el-message-box')!
-    expect(box.textContent).toContain(t('ui.basedata.bom.confirm.delete', { code: 'BOM-d1' }))
-    click(t('common.action.confirm'), box)
+    expect(box.textContent).toContain(t('ui.basedata.bom.delete_confirm', { code: 'BOM-d1' }))
+    click(t('common.action.delete'), box)
     await settle()
     expect(api.basedata.deleteBom).toHaveBeenCalledWith('d1')
     expect(api.basedata.queryBoms).toHaveBeenCalledTimes(2)

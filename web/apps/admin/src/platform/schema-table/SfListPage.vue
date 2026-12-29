@@ -53,6 +53,8 @@ const props = withDefaults(
     createDisabled?: boolean
     /** 行操作除「编辑」外都收进「操作」菜单 */
     collapseActions?: boolean
+    /** 行上是否显示「编辑」/「删除」（如 BOM 只有草稿可改可删）；不给则都显示 */
+    rowGuard?: { edit?: (row: RecordData) => boolean; remove?: (row: RecordData) => boolean }
     printable?: boolean
     newDefaultFields?: string[]
   }>(),
@@ -66,6 +68,7 @@ const props = withDefaults(
     importable: true,
     createDisabled: false,
     collapseActions: false,
+    rowGuard: undefined,
     printable: true,
     newDefaultFields: () => ['createdBy', 'createdAt', 'updatedBy', 'updatedAt'],
   },
@@ -276,7 +279,13 @@ void loadSchema()
         >
       </template>
       <template #rowActions="{ row }">
-        <el-button v-permission="perm('update')" link type="primary" @click="openEdit(row.id)">
+        <el-button
+          v-if="rowGuard?.edit?.(row) ?? true"
+          v-permission="perm('update')"
+          link
+          type="primary"
+          @click="openEdit(row.id)"
+        >
           {{ t('common.action.edit') }}
         </el-button>
         <SfRowActions :collapsed="collapseActions">
@@ -290,7 +299,7 @@ void loadSchema()
             {{ t('ui.kernel.audit.record_title') }}
           </el-button>
           <el-button
-            v-if="removeRecord"
+            v-if="removeRecord && (rowGuard?.remove?.(row) ?? true)"
             v-permission="perm('delete')"
             link
             type="danger"

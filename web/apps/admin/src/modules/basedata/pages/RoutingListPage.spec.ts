@@ -176,6 +176,8 @@ describe('RoutingListPage', () => {
   it('打印入口随查看权限显示（FE-306）', async () => {
     mountPage(fakeApi([row('d1', 'draft')]), ['basedata.routing.view'])
     await settle()
+    document.querySelector<HTMLInputElement>('.sf-seq input')!.click()
+    await settle()
     expect(actionTexts()).toContain(t('ui.kernel.print.entry'))
   })
 
@@ -186,8 +188,8 @@ describe('RoutingListPage', () => {
     click(t('common.action.delete'))
     await settle()
     const box = document.body.querySelector('.el-message-box')!
-    expect(box.textContent).toContain(t('ui.basedata.routing.confirm.delete', { code: 'RT-d1' }))
-    click(t('common.action.confirm'), box)
+    expect(box.textContent).toContain(t('ui.basedata.routing.delete_confirm', { code: 'RT-d1' }))
+    click(t('common.action.delete'), box)
     await settle()
     expect(api.basedata.deleteRouting).toHaveBeenCalledWith('d1')
     expect(api.basedata.queryRoutings).toHaveBeenCalledTimes(2)
