@@ -65,7 +65,7 @@ pnpm --filter @mes/admin exec vitest run -t "未知路径进入 404"       # 按
 
 CI：`.github/workflows/web-ci.yml`，先检查生成的 API 客户端与 OpenAPI 文档一致，再按上面顺序执行 format:check → lint → typecheck → test → build，另有 audit 作业。
 
-前端要点：模块在 `apps/admin/src/modules/<模块>/index.ts` 用 `defineModule` 登记「页面 key → 组件」，由 `app/modules.ts` 自动收集；开发页用页面 key `<模块>.dev.<页面>` 只在 `import.meta.env.DEV` 时登记，路由自动为 `/dev/<模块>/<页面>`（如 Schema 表单样例页 `/dev/kernel/schema_form`、表格样例页 `/dev/kernel/schema_table`），契约样例可用别名 `@contracts/*` 导入；资源文件在 `packages/shared/locales/zh-CN/<模块>.json`（扁平点分键、按键排序，由单元测试校验）。**所有业务模块（含后续新增模块）的列表页必须按 `docs/standards/07-前端编码规范.md` §4.1 实现**：只有 Schema 表格 + 表单 + 删除的页面用 `recordSfPage(config)` 登记，其余用 `SfListPage` + `SfQueryFilters` + `useQuickQuery` 只写差异部分；整页骨架、筛选区、批量栏、行操作收纳、列偏好保存不得在页面里重写，交互改动改通用组件。前端技术决策见 `docs/adr/0002`。
+前端要点：模块在 `apps/admin/src/modules/<模块>/index.ts` 用 `defineModule` 登记「页面 key → 组件」，由 `app/modules.ts` 自动收集；开发页用页面 key `<模块>.dev.<页面>` 只在 `import.meta.env.DEV` 时登记，路由自动为 `/dev/<模块>/<页面>`（如 Schema 表单样例页 `/dev/kernel/schema_form`、表格样例页 `/dev/kernel/schema_table`），契约样例可用别名 `@contracts/*` 导入；资源文件在 `packages/shared/locales/zh-CN/<模块>.json`（扁平点分键、按键排序，由单元测试校验）。**所有业务模块（含后续新增模块）的列表页必须按 `docs/standards/07-前端编码规范.md` §4.1 实现，版式遵循 `docs/standards/08-设计规范.md` §5.1 的统一列表页范式**：只有 Schema 表格 + 表单 + 删除的页面用 `recordSfPage(config)` 登记，其余用 `SfListPage` + `SfQueryFilters` + `useQuickQuery` 只写差异部分；整页骨架、筛选区、批量栏、行操作收纳、列偏好保存不得在页面里重写，交互改动改通用组件。前端技术决策见 `docs/adr/0002`。
 
 ## 文档地图
 
