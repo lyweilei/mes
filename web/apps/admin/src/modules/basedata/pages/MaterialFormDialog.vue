@@ -176,8 +176,8 @@ watch(
       <SfForm
         v-if="schema"
         ref="form"
-        single-column
         v-model="values"
+        single-column
         :schema="schema"
         :display="record?.display"
         :original="record?.values"

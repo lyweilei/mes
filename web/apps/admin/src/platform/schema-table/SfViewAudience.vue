@@ -164,7 +164,7 @@ function expand(id: string) {
     </template>
     <div class="audience-list" @keydown.esc="open = false">
       <el-input v-model="keyword" :prefix-icon="Search" :placeholder="text('search')" clearable />
-      <div class="scroll" v-loading="loading">
+      <div v-loading="loading" class="scroll">
         <div class="heading">
           {{ text('mine')
           }}<button
@@ -226,89 +226,4 @@ function expand(id: string) {
   </el-popover>
 </template>
 
-<style scoped>
-.audience,
-.heading,
-.department,
-.tags {
-  display: flex;
-  align-items: center;
-}
-.audience,
-.heading {
-  justify-content: space-between;
-}
-.audience {
-  width: 100%;
-  min-height: 32px;
-  box-sizing: border-box;
-  border: 1px solid var(--el-border-color);
-  border-radius: 4px;
-  padding: 3px 10px;
-  cursor: pointer;
-  color: var(--el-text-color-placeholder);
-}
-.audience[aria-expanded='true'] {
-  border-color: var(--el-color-primary);
-}
-.tags {
-  flex-wrap: wrap;
-  gap: 4px;
-  max-height: 88px;
-  overflow: auto;
-  line-height: 24px;
-}
-.scroll {
-  max-height: min(300px, 40vh);
-  overflow: auto;
-}
-.audience-list :deep(.el-input__wrapper) {
-  box-shadow: none;
-  height: 36px;
-  padding: 0 14px;
-}
-.heading {
-  background: var(--el-fill-color-light);
-  padding: 0 16px;
-  height: 32px;
-  color: var(--el-text-color-secondary);
-}
-button {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  padding: 0;
-  cursor: pointer;
-  font: inherit;
-  color: var(--el-color-primary);
-}
-.department button {
-  color: var(--el-text-color-regular);
-  padding: 0 4px 0 14px;
-  display: flex;
-  height: 36px;
-  align-items: center;
-}
-.audience-list .el-checkbox {
-  display: flex;
-  height: 36px;
-  padding: 0 16px;
-  margin: 0;
-}
-.department .el-checkbox {
-  padding-left: 0;
-  flex: 1;
-}
-.audience-list .el-checkbox:hover {
-  background: var(--el-fill-color-lighter);
-}
-.audience-list :deep(.el-checkbox__label) {
-  color: var(--el-text-color-regular);
-}
-.members {
-  padding-left: 34px;
-}
-small {
-  color: var(--el-text-color-secondary);
-}
-</style>
+<style scoped src="./SfViewAudience.css"></style>

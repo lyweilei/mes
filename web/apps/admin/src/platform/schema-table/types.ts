@@ -5,11 +5,13 @@
 import type {
   ExportRequest,
   FilterCondition,
+  FilterDraft,
   ListColumn,
   ListQueryRequest,
   ListQueryResponse,
   JsonValue,
   ListView,
+  RecordData,
   SortSpec,
 } from '@mes/shared'
 import type { ListViewSettings } from '@mes/api-client'
@@ -78,4 +80,25 @@ export interface TableViews {
   /** 覆盖保存：名称与范围不变，内容换成快照 */
   overwrite(view: SavedView, snapshot: ViewSnapshot): Promise<SavedView>
   remove(view: SavedView): Promise<void>
+}
+
+/** SfTable 的插槽：filters 替换默认筛选面板，其余是工具栏与行操作 */
+export interface SfTableSlots {
+  filters?: (props: {
+    drafts: FilterDraft[]
+    errors: string[]
+    update: (drafts: FilterDraft[]) => void
+    search: () => Promise<void>
+    reset: () => Promise<void>
+    snapshot: () => ViewSnapshot | null
+    applyView: (view: SavedView | null) => void
+    rows: RecordData[]
+    total: number
+    applied: FilterCondition[]
+  }) => unknown
+  toolbar?: () => unknown
+  afterExport?: () => unknown
+  toolbarEnd?: () => unknown
+  selection?: (props: { canExport: boolean; exportSelected: () => void }) => unknown
+  rowActions?: (props: { row: RecordData }) => unknown
 }

@@ -9,7 +9,13 @@ export function useColumnMenu(state: {
   sort: ShallowRef<SortSpec[]>
   page: Ref<number>
   load: () => Promise<void>
+  /** 列设置被表头菜单改动后的保存（个人偏好）；不给则只改内存 */
+  commit?: (next: ListColumn[]) => void
 }) {
+  const setColumns = (next: ListColumn[]) => {
+    state.columnSettings.value = next
+    state.commit?.(next)
+  }
   /** 该列当前的排序方向（表头显示箭头） */
   function sortDirection(key: string): 'asc' | 'desc' | null {
     return state.sort.value.find((item) => item.field === key)?.direction ?? null
@@ -29,16 +35,18 @@ export function useColumnMenu(state: {
     const columns = state.columnSettings.value
     const index = columns.findIndex((column) => column.key === key)
     const unfreeze = isFreezeBoundary(key)
-    state.columnSettings.value = columns.map((column, i) => {
-      if (column.fixed === 'right') return column
-      const next: ListColumn = { key: column.key, width: column.width }
-      return !unfreeze && i <= index ? { ...next, fixed: 'left' } : next
-    })
+    setColumns(
+      columns.map((column, i) => {
+        if (column.fixed === 'right') return column
+        const next: ListColumn = { key: column.key, width: column.width }
+        return !unfreeze && i <= index ? { ...next, fixed: 'left' } : next
+      }),
+    )
   }
 
   function onHeaderCommand(key: string, command: HeaderCommand): void {
     if (command === 'hide') {
-      state.columnSettings.value = state.columnSettings.value.filter((column) => column.key !== key)
+      setColumns(state.columnSettings.value.filter((column) => column.key !== key))
     } else if (command === 'freeze') {
       freezeTo(key)
     } else {

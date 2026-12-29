@@ -47,7 +47,9 @@ function filterNodes(nodes: MenuNode[], kw: string): MenuNode[] {
 const kw = computed(() => keyword.value.trim().toLowerCase())
 const visibleMenus = computed(() => (kw.value ? filterNodes(props.menus, kw.value) : props.menus))
 const visibleDevLinks = computed(() =>
-  kw.value ? props.devLinks.filter((l) => l.label.toLowerCase().includes(kw.value)) : props.devLinks,
+  kw.value
+    ? props.devLinks.filter((l) => l.label.toLowerCase().includes(kw.value))
+    : props.devLinks,
 )
 const showHome = computed(() => !kw.value || t('common.nav.home').toLowerCase().includes(kw.value))
 </script>

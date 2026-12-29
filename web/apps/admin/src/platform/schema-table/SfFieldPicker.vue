@@ -192,12 +192,12 @@ function confirm() {
     >
     <div class="batch-content">
       <SfViewFields
+        v-model:columns="draft"
         batch
         section="columns"
         :schema="schema"
         :titles="titles"
         :allowed="[...titles.keys()]"
-        v-model:columns="draft"
       />
     </div>
     <template #footer>

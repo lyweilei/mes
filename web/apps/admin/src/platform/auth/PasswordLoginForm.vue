@@ -68,24 +68,24 @@ async function submit(): Promise<void> {
     <el-form-item v-if="firstLogin" :error="fieldErrors.factoryCode">
       <el-input
         v-model="form.factoryCode"
-        @input="fieldErrors.factoryCode = ''"
         maxlength="32"
         :prefix-icon="OfficeBuilding"
         :aria-label="t('ui.auth.login.factory_code')"
         :placeholder="t('ui.auth.login.enter_factory')"
+        @input="fieldErrors.factoryCode = ''"
       />
     </el-form-item>
     <el-form-item :error="fieldErrors.phone">
       <el-input
         v-if="firstLogin"
         v-model="phone"
-        @input="fieldErrors.phone = ''"
         maxlength="11"
         inputmode="tel"
         autocomplete="username"
         :prefix-icon="User"
         :placeholder="t('ui.auth.login.enter_account')"
         :aria-label="t('ui.auth.login.enter_account')"
+        @input="fieldErrors.phone = ''"
       />
       <login-phone-input
         v-else
@@ -97,13 +97,13 @@ async function submit(): Promise<void> {
     <el-form-item :error="fieldErrors.password">
       <el-input
         v-model="form.password"
-        @input="fieldErrors.password = ''"
         class="password-login__password"
         :type="visible ? 'text' : 'password'"
         maxlength="64"
         autocomplete="current-password"
         :aria-label="t('ui.auth.login.password')"
         :placeholder="t('ui.auth.login.password_placeholder')"
+        @input="fieldErrors.password = ''"
       >
         <template #prefix>
           <svg

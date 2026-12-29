@@ -110,9 +110,9 @@ describe('MaterialListPage', () => {
     expect(wrapper.find('.sf-filter-panel__actions').exists()).toBe(false)
     expect(wrapper.find('.sf-table__views').exists()).toBe(false)
     expect(wrapper.get('.view-tab').text()).toContain(t('ui.kernel.schema_table.view.all'))
-    expect(wrapper.get('.material-types span').text()).toBe('2')
+    expect(wrapper.get('.sf-query-types span').text()).toBe('2')
     await wrapper.get('input[data-key="code"]').setValue('M-01')
-    await wrapper.findAll('.material-types button')[1]!.trigger('click')
+    await wrapper.findAll('.sf-query-types button')[1]!.trigger('click')
     await settle()
     expect(api.basedata.queryMaterials).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -142,7 +142,7 @@ describe('MaterialListPage', () => {
     )
     await wrapper.get('.filter-edge button').trigger('click')
     expect(wrapper.find('.sf-filter-panel__actions').exists()).toBe(false)
-    const grid = wrapper.get('.material-search > .query-fields')
+    const grid = wrapper.get('.sf-query > .query-fields')
     expect(grid.findAll('[data-query]')).toHaveLength(
       schema.fields.filter((field) => field.filterable && field.operators?.length).length + 1,
     )
@@ -389,7 +389,7 @@ describe('MaterialListPage', () => {
     ])
     const restored = mountPage(api)
     await settle()
-    expect(restored.wrapper.findAll('.material-types button')).toHaveLength(4)
+    expect(restored.wrapper.findAll('.sf-query-types button')).toHaveLength(4)
     expect(restored.wrapper.find('.view-tab.is-current').exists()).toBe(true)
     expect(restored.wrapper.get('.sf-table__viewport').text()).not.toContain(
       t('field.basedata.material.name'),

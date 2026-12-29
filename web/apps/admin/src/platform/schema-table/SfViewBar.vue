@@ -24,6 +24,8 @@ const props = defineProps<{
   tabs?: boolean
   schema?: ListSchema
   group?: string
+  /** 未带设置的旧视图另存时使用的分组字段 */
+  defaultGroup?: string
   snapshot: () => ViewSnapshot | null
 }>()
 const emit = defineEmits<{ apply: [view: SavedView | null] }>()
@@ -68,7 +70,11 @@ function edit(view: SavedView, copy = false, create = false) {
   const settings = {
     ...data.settings,
     audienceUserIds: create ? undefined : data.settings?.audienceUserIds,
-    groupField: active ? props.group : view.settings ? view.settings.groupField : 'materialType',
+    groupField: active
+      ? props.group
+      : view.settings
+        ? view.settings.groupField
+        : props.defaultGroup,
     isDefault: !copy && !create && (!view.id || !!view.settings?.isDefault),
   }
   editor.value = {
