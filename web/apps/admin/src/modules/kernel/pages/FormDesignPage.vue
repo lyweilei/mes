@@ -41,7 +41,7 @@ void load()
 </script>
 
 <template>
-  <el-card :header="t('ui.kernel.form_design.title')">
+  <el-card role="region" :aria-label="t('ui.kernel.form_design.title')">
     <div class="form-design__toolbar tw:flex tw:gap-ui-sm tw:items-center tw:mb-ui-md">
       <span>{{ t('ui.kernel.field_manage.object') }}</span>
       <el-select v-model="objectCode" class="form-design__object" @change="loadObject()">

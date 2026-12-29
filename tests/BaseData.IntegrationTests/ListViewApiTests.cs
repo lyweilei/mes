@@ -12,6 +12,32 @@ public class ListViewApiTests(BaseDataHostFixture fixture)
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task RestrictedView_IsListedOnlyForOwnerAndSelectedMembers()
+    {
+        var tenant = Guid.CreateVersion7();
+        await fixture.ProvisionTenantAsync(tenant, "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture), CancellationToken);
+        using var owner = fixture.CreateClient(tenant, Guid.CreateVersion7());
+        using var response = await owner.PostAsJsonAsync("/api/basedata/users", new
+        {
+            values = new { account = "audience", name = "视图成员", phone = "1" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture) },
+        }, CancellationToken);
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var memberId = (await response.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!["id"]!.GetValue<Guid>();
+        using var member = fixture.CreateClient(tenant, memberId);
+        using var other = fixture.CreateClient(tenant, Guid.CreateVersion7());
+        var created = await CreateAsync(owner, new
+        {
+            scope = "public", name = "指定成员", columns = new[] { new { key = "name" } },
+            settings = new { audienceUserIds = new[] { memberId } },
+        });
+        (await owner.GetFromJsonAsync<JsonArray>(Views, CancellationToken))!.Count.ShouldBe(1);
+        (await member.GetFromJsonAsync<JsonArray>(Views, CancellationToken))!.Count.ShouldBe(1);
+        (await other.GetFromJsonAsync<JsonArray>(Views, CancellationToken))!.ShouldBeEmpty();
+        using var denied = await other.DeleteAsync($"{Views}/{created["id"]!.GetValue<Guid>()}", CancellationToken);
+        denied.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task PersonalView_Lifecycle_SaveReadUpdateDelete()
     {
         using var client = fixture.CreateClient();

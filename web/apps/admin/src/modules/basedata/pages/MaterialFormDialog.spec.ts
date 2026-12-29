@@ -79,6 +79,13 @@ describe('MaterialFormDialog', () => {
     const { wrapper, api } = mountDialog(null)
     await settle()
     expect(api.kernel.getFormSchema).toHaveBeenCalledWith('basedata.material', 'create')
+    expect(document.querySelector('.material-editor.rtl .el-drawer__title')?.textContent).toContain(
+      t('ui.basedata.material.create'),
+    )
+    expect(document.querySelector('.material-editor .sf-form__group .el-col-24')).toBeTruthy()
+    expect(
+      document.querySelector('.material-editor .el-drawer__footer .el-button--primary'),
+    ).toBeTruthy()
     expect(api.basedata.getMaterial).not.toHaveBeenCalled()
 
     // 样例记录的表面处理是已停用选项：新录入不可选（契约 §3.4），新增时换成可用的
@@ -111,6 +118,9 @@ describe('MaterialFormDialog', () => {
   it('编辑：取 edit 表单与记录，保存带版本号', async () => {
     const { wrapper, api } = mountDialog(record.id)
     await settle()
+    expect(document.querySelector('.material-editor.rtl .el-drawer__title')?.textContent).toContain(
+      t('ui.basedata.material.dialog.edit'),
+    )
     expect(api.kernel.getFormSchema).toHaveBeenCalledWith('basedata.material', 'edit')
     expect(api.basedata.getMaterial).toHaveBeenCalledWith(record.id)
 

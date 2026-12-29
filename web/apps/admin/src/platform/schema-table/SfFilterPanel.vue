@@ -24,6 +24,7 @@ import { operatorLabelKey } from './table-columns'
  * 可选的字段是 Schema 中 filterable 的字段（含自定义字段），运算符取字段下发的 operators。
  */
 const props = defineProps<{
+  compact?: boolean
   schema: ListSchema
   /** 与条件一一对应的已翻译错误文案；空字符串表示无错误 */
   errors?: readonly string[]
@@ -87,7 +88,7 @@ function changeValue(index: number, value: JsonValue) {
 </script>
 
 <template>
-  <div class="sf-filter-panel">
+  <div class="sf-filter-panel" :class="{ 'is-compact': compact }">
     <div
       v-for="row in rows"
       :key="row.index"
@@ -141,10 +142,15 @@ function changeValue(index: number, value: JsonValue) {
       <el-button v-if="filterable.length > 0" class="sf-filter-panel__add" @click="add">
         {{ t('ui.kernel.schema_table.filter.add') }}
       </el-button>
-      <el-button type="primary" class="sf-filter-panel__search" @click="emit('search')">
+      <el-button
+        v-if="!compact"
+        type="primary"
+        class="sf-filter-panel__search"
+        @click="emit('search')"
+      >
         {{ t('common.action.search') }}
       </el-button>
-      <el-button class="sf-filter-panel__reset" @click="emit('reset')">
+      <el-button v-if="!compact" class="sf-filter-panel__reset" @click="emit('reset')">
         {{ t('common.action.reset') }}
       </el-button>
     </div>
@@ -154,6 +160,20 @@ function changeValue(index: number, value: JsonValue) {
 <style scoped>
 @reference '../../app/styles/index.css';
 
+.is-compact .sf-filter-panel__row {
+  grid-template-columns: minmax(100px, 1fr) minmax(110px, 1fr) minmax(130px, 1.5fr) auto;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.is-compact .sf-filter-panel__add {
+  border: 0;
+  color: var(--mes-link-color);
+  padding-left: 0;
+}
+.is-compact .sf-filter-panel__add::before {
+  content: '+';
+  margin-right: 8px;
+}
 .sf-filter-panel__remove {
   @apply tw:h-[var(--el-component-size)];
 }

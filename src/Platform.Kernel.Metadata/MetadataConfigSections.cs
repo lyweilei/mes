@@ -332,7 +332,9 @@ internal sealed class ViewConfigSection(MetadataDbContext db, BusinessObjectRegi
     {
         var views = await db.ExecuteInTransactionAsync(
             token => db.ListViews.AsNoTracking().Where(view => view.Scope == ListViewScope.Public).ToListAsync(token), cancellationToken).ConfigureAwait(false);
-        return [.. views.OrderBy(view => view.BusinessObjectCode, StringComparer.Ordinal).ThenBy(view => view.Name, StringComparer.Ordinal).Select(view => new ConfigItem(
+        // 指定成员的视图不能作为全员视图复制到其他租户。
+        return [.. views.Where(view => view.Settings?.AudienceUserIds is not { Count: > 0 })
+            .OrderBy(view => view.BusinessObjectCode, StringComparer.Ordinal).ThenBy(view => view.Name, StringComparer.Ordinal).Select(view => new ConfigItem(
             $"{view.BusinessObjectCode}/{view.Name}",
             view.Name,
             FieldConfigSection.Object(

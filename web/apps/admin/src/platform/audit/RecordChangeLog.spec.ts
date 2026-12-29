@@ -28,6 +28,7 @@ const log: AuditLogDto = {
 
 function setup(items: AuditLogDto[] = [log]) {
   const api = {
+    lookup: vi.fn(async () => ({ items: [{ id: 'uom2', label: '箱' }] })),
     kernel: {
       getRecordAuditLogs: vi.fn(() =>
         Promise.resolve({ items, total: items.length, page: 1, pageSize: 20 }),
@@ -36,10 +37,45 @@ function setup(items: AuditLogDto[] = [log]) {
         Promise.resolve([
           { key: 'name', source: 'system', type: 'text', labelKey: 'field.basedata.material.name' },
           { key: 'ext.color', source: 'custom', type: 'boolean', label: '颜色' },
+          {
+            key: 'materialType',
+            type: 'select',
+            options: ['purchased', 'self_made'].map((value) => ({
+              value,
+              labelKey: 'enum.basedata.material_type.' + value,
+            })),
+          },
+          {
+            key: 'status',
+            type: 'select',
+            options: [{ value: 'active', labelKey: 'enum.basedata.material_status.active' }],
+          },
+          {
+            key: 'ext.tags',
+            type: 'multiSelect',
+            options: [
+              { value: 'a', label: '红色' },
+              { value: 'b', label: '蓝色', disabled: true },
+            ],
+          },
+          {
+            key: 'uomId',
+            type: 'reference',
+            reference: { objectCode: 'basedata.unit', lookupUrl: '/api/basedata/units/lookup' },
+          },
+          {
+            key: 'ext.units',
+            type: 'multiReference',
+            reference: { objectCode: 'basedata.unit', lookupUrl: '/api/basedata/units/lookup' },
+          },
         ]),
       ),
     },
     basedata: {
+      getUnit: vi.fn(async (id: string) => {
+        if (id === 'uom1') return { values: { name: '个' } }
+        throw new Error('missing')
+      }),
       getUserNames: vi.fn(() => Promise.resolve({ items: [{ id: 'u1', name: '张三' }] })),
     },
   }
@@ -54,6 +90,39 @@ function setup(items: AuditLogDto[] = [log]) {
 }
 
 describe('RecordChangeLog', () => {
+  it('物料隐藏新增事件，保留修改，不影响其他记录', async () => {
+    const { wrapper } = setup([{ ...log, id: 'create', action: 'create' }, log])
+    await flushPromises()
+    expect(wrapper.findAll('.el-timeline-item')).toHaveLength(2)
+    await wrapper.setProps({ hideCreate: true })
+    await flushPromises()
+    expect(wrapper.findAll('.el-timeline-item')).toHaveLength(1)
+    expect(wrapper.text()).toContain(t('enum.kernel.audit_action.update'))
+    expect(wrapper.text()).not.toContain(t('enum.kernel.audit_action.create'))
+  })
+  it('新旧值按名称展示，复用引用查询，并处理停用及已删除记录', async () => {
+    const changes = [
+      { field: 'materialType', old: 'purchased', new: 'self_made' },
+      { field: 'status', new: 'active' },
+      { field: 'uomId', old: 'uom1', new: 'uom2' },
+      { field: 'ext.tags', new: ['a', 'b'] },
+      { field: 'ext.units', new: ['uom2', 'uom1', 'gone'] },
+      { field: 'categoryId', new: 'legacy-id' },
+    ]
+    const { wrapper, api } = setup([{ ...log, changes }])
+    await flushPromises()
+    const text = wrapper.text()
+    expect(text).toContain('外购件→自制件')
+    expect(text).toContain('启用')
+    expect(text).toContain('个→箱')
+    expect(text).toContain('红色、蓝色')
+    expect(text).toContain('箱、个、名称不可用')
+    expect(text).toContain('物料分类')
+    expect(text).not.toMatch(/legacy-id|purchased|self_made|uom1|uom2|gone/)
+    expect(api.lookup).toHaveBeenCalledTimes(1)
+    expect(api.basedata.getUnit).toHaveBeenCalledTimes(2)
+    expect(changes[0]?.old).toBe('purchased')
+  })
   it('显示操作人、动作与字段变化（字段名、旧值 → 新值）', async () => {
     const { api, wrapper } = setup()
     await flushPromises()

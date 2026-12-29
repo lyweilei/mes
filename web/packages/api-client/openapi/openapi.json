@@ -26203,7 +26203,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "表单 Schema（契约 §4）：按当前用户解析后的结果，已选定表单、已应用字段权限。\n前端据此渲染，后端保存时据此校验。"
+        "description": "表单 Schema（契约 §4）：按当前用户解析后的结果，已选定表单、已应用字段权限。\r\n前端据此渲染，后端保存时据此校验。"
       },
       "FormulaOptions": {
         "required": [
@@ -26690,6 +26690,19 @@
         ],
         "type": "object",
         "properties": {
+          "settings": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/ListViewSettings"
+              }
+            ]
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -26736,6 +26749,42 @@
           "public"
         ],
         "description": "列表视图范围（契约 §5.3）。"
+      },
+      "ListViewSettings": {
+        "type": "object",
+        "properties": {
+          "audienceUserIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "nullable": true
+          },
+          "groupField": {
+            "type": "string",
+            "nullable": true
+          },
+          "rowHeight": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "icon": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "allowedFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
       },
       "LookupItem": {
         "required": [
@@ -27544,7 +27593,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "打印模板的版面（F-K08）：纸张 + 元素列表，以 JSON（camelCase）存入模板表，也是设计器与接口的传输格式。\n长度一律是毫米，坐标原点在所属区域（页眉 / 正文 / 页脚）的左上角。"
+        "description": "打印模板的版面（F-K08）：纸张 + 元素列表，以 JSON（camelCase）存入模板表，也是设计器与接口的传输格式。\r\n长度一律是毫米，坐标原点在所属区域（页眉 / 正文 / 页脚）的左上角。"
       },
       "PrintObjectDto": {
         "required": [
@@ -27832,7 +27881,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "数量舍入配置（契约 §3.5，1.1）：固定单位写 int? QuantityOptions.Scale + string? QuantityOptions.RoundingRule，\n随所选记录的单位写 string? QuantityOptions.UnitFrom，二选一。前端即时舍入，服务端保存时以 `QuantityRounding` 为准。"
+        "description": "数量舍入配置（契约 §3.5，1.1）：固定单位写 int? QuantityOptions.Scale + string? QuantityOptions.RoundingRule，\r\n随所选记录的单位写 string? QuantityOptions.UnitFrom，二选一。前端即时舍入，服务端保存时以 `QuantityRounding` 为准。"
       },
       "RecordData": {
         "required": [
@@ -28219,6 +28268,19 @@
       "SaveListViewRequest": {
         "type": "object",
         "properties": {
+          "settings": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/ListViewSettings"
+              }
+            ]
+          },
           "version": {
             "type": "integer",
             "format": "uint32",

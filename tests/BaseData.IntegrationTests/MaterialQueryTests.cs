@@ -31,8 +31,9 @@ public class MaterialQueryTests(BaseDataHostFixture fixture)
         SchemaChecker.CheckListSchema(schema).ShouldBeEmpty();
         schema.ObjectCode.ShouldBe("basedata.material");
         schema.ListCode.ShouldBe("basedata.material.default");
-        schema.Fields.Select(field => field.Key).ShouldBe(["code", "name", "spec", "materialType", "uomId", "defaultRoutingId", "status", "ext.customer_part_no", "ext.colors"]);
-        schema.Columns.Select(column => column.Key).ShouldBe(["code", "name", "spec", "materialType", "uomId", "defaultRoutingId", "status", "ext.customer_part_no", "ext.colors"]);
+        string[] expected = ["code", "name", "spec", "materialType", "uomId", "defaultRoutingId", "status", "ext.customer_part_no", "ext.colors", "createdBy", "createdAt", "updatedBy", "updatedAt"];
+        schema.Fields.Select(field => field.Key).ShouldBe(expected);
+        schema.Columns.Select(column => column.Key).ShouldBe(expected);
         schema.DefaultSort.ShouldNotBeNull().ShouldHaveSingleItem().ShouldBe(new SortSpec { Field = "code", Direction = SortDirection.Asc });
         schema.DefaultPageSize.ShouldBe(20);
         schema.PageSizes.ShouldBe([20, 50, 100, 200]);
@@ -81,6 +82,9 @@ public class MaterialQueryTests(BaseDataHostFixture fixture)
         var row = combined["items"]!.AsArray().Single()!;
         var values = row["values"]!;
         values["code"]!.GetValue<string>().ShouldBe("M-0102");
+        values["createdBy"]!.GetValue<Guid>().ShouldNotBe(Guid.Empty);
+        values["updatedBy"]!.GetValue<Guid>().ShouldBe(values["createdBy"]!.GetValue<Guid>());
+        values["createdAt"]!.GetValue<DateTimeOffset>().ShouldBe(values["updatedAt"]!.GetValue<DateTimeOffset>());
         values["name"]!.GetValue<string>().ShouldBe("侧板");
         values["materialType"]!.GetValue<string>().ShouldBe("self_made");
         values["status"]!.GetValue<string>().ShouldBe("draft");

@@ -9,6 +9,7 @@ import { notifyError } from '@/platform/api/errors'
 import AuditChanges from './AuditChanges.vue'
 import { actionKey, formatTime } from './audit-format'
 import { useFieldLabels } from './useFieldLabels'
+import { useChangeValues } from './useChangeValues'
 import { useUserNames } from './useUserNames'
 
 const PAGE_SIZE = 20
@@ -17,12 +18,13 @@ const PAGE_SIZE = 20
  * 单据详情的「变更记录」（F-K10）：某条记录的新增 / 修改 / 删除历史，新的在前，每条显示操作人、时间与字段变化。
  * 日志只读；字段显示名按对象字段清单解析，操作人由用户 ID 解析姓名。
  */
-const props = defineProps<{ objectCode: string; recordId: string }>()
+const props = defineProps<{ objectCode: string; recordId: string; hideCreate?: boolean }>()
 
 const { t } = useI18n()
 const api = useApi()
 const userNames = useUserNames()
 const labels = useFieldLabels()
+const values = useChangeValues(labels.definition)
 
 const items = shallowRef<AuditLogDto[]>([])
 const total = ref(0)
@@ -44,13 +46,34 @@ async function load(): Promise<void> {
       page.value,
       PAGE_SIZE,
     )
+    if (current !== sequence) return
+    const visible = props.hideCreate
+      ? result.items.filter((item) => item.action !== 'create')
+      : result.items
+    let count = result.total - (result.items.length - visible.length)
+    // 仅当最后一页可能只含创建事件时核对末条，避免空白尾页。
+    if (
+      props.hideCreate &&
+      page.value * PAGE_SIZE < result.total &&
+      result.total % PAGE_SIZE === 1
+    ) {
+      const oldest = await api.kernel.getRecordAuditLogs(
+        props.objectCode,
+        props.recordId,
+        Math.ceil(result.total / PAGE_SIZE),
+        PAGE_SIZE,
+      )
+      if (oldest.items[0]?.action === 'create') count--
+    }
     await Promise.all([
-      userNames.resolve(result.items.map((i) => i.userId)),
-      labels.load([props.objectCode]),
+      userNames.resolve(visible.map((i) => i.userId)),
+      labels
+        .load([props.objectCode])
+        .then(() => (current === sequence ? values.load(props.objectCode, visible) : undefined)),
     ])
     if (current === sequence) {
-      items.value = result.items
-      total.value = result.total
+      items.value = visible
+      total.value = count
     }
   } catch (error) {
     if (current === sequence) {
@@ -68,7 +91,7 @@ const operator = (log: AuditLogDto): string =>
   (log.userId ? userNames.names.get(log.userId) : '') || t('ui.kernel.audit.unknown_user')
 
 watch(
-  () => [props.objectCode, props.recordId],
+  () => [props.objectCode, props.recordId, props.hideCreate],
   () => {
     page.value = 1
     void load()
@@ -100,7 +123,7 @@ watch(
           <el-tag size="small">{{ t(actionKey(log.action)) }}</el-tag>
         </div>
         <AuditChanges
-          :changes="log.changes"
+          :changes="values.changes(log.objectCode ?? objectCode, log.changes)"
           :label="(key: string) => labels.label(log.objectCode ?? objectCode, key)"
         />
       </el-timeline-item>

@@ -28,6 +28,9 @@ internal sealed class MetadataDbContext(DbContextOptions<MetadataDbContext> opti
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         base.ConfigureConventions(configurationBuilder);
+        configurationBuilder.Properties<ListViewSettings>()
+            .HaveColumnType("jsonb")
+            .HaveConversion<JsonColumnConverter<ListViewSettings>, JsonColumnComparer<ListViewSettings>>();
         configurationBuilder.Properties<IReadOnlyList<FieldOption>>()
             .HaveColumnType("jsonb")
             .HaveConversion<JsonColumnConverter<IReadOnlyList<FieldOption>>, JsonColumnComparer<IReadOnlyList<FieldOption>>>();

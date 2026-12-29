@@ -21614,6 +21614,7 @@ export interface ListSchema {
 }
 
 export interface ListViewDto {
+    settings?: ListViewSettings | null;
     id: string;
     name: string;
     scope: ListViewScope;
@@ -21626,6 +21627,15 @@ export interface ListViewDto {
 
 /** 列表视图范围（契约 §5.3）。 */
 export type ListViewScope = "personal" | "public";
+
+export interface ListViewSettings {
+    audienceUserIds?: string[] | null;
+    groupField?: string | null;
+    rowHeight?: number;
+    icon?: number;
+    isDefault?: boolean;
+    allowedFields?: string[] | null;
+}
 
 /** 引用字段的候选项（契约 §3.4 `lookupUrl` 的响应项）。 */
 export interface LookupItem {
@@ -22054,6 +22064,7 @@ export interface SaveFormDefinitionRequest {
 }
 
 export interface SaveListViewRequest {
+    settings?: ListViewSettings | null;
     version?: number | null;
     name?: string | null;
     scope?: ListViewScope | null;

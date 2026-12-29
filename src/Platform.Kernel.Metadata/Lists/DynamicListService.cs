@@ -101,6 +101,12 @@ internal sealed class DynamicListService(
             return null;
         }
 
+        if (registry.Find(objectCode) is { ListOnlyFields.Count: > 0 } definition)
+        {
+            var extra = definition.ListOnlyFields.Select(field => BusinessObjectRegistry.ToObjectField(definition, field));
+            fieldSet = fieldSet with { Fields = [.. fieldSet.Fields, .. extra] };
+        }
+
         var access = await fieldAccess.GetAsync(objectCode, cancellationToken).ConfigureAwait(false);
         return fieldSet.Apply(access);
     }

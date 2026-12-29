@@ -11,12 +11,16 @@ export function useRowSelection(
    * 勾选变化：当前页的勾选（getCheckboxRecords）与 reserve 保留的其他页勾选合并后按 ID 去重给出。
    * getCheckboxRecords(true) 只含当前已加载的数据，翻页前的勾选在 getCheckboxReserveRecords 里。
    */
-  function onSelectionChange(): void {
+  function selectedRows(): RecordData[] {
     const records = [
       ...(grid.value?.getCheckboxReserveRecords(true) ?? []),
       ...(grid.value?.getCheckboxRecords(true) ?? []),
     ] as RecordData[]
-    emitChange([...new Set(records.map((record) => record.id))])
+    return [...new Map(records.map((record) => [record.id, record])).values()]
+  }
+
+  function onSelectionChange(): void {
+    emitChange(selectedRows().map((record) => record.id))
   }
 
   function clearSelection(): void {
@@ -34,5 +38,5 @@ export function useRowSelection(
     void grid.value?.setAllCheckboxRow(checked).then(onSelectionChange)
   }
 
-  return { onSelectionChange, clearSelection, toggleRow, toggleAll }
+  return { selectedRows, onSelectionChange, clearSelection, toggleRow, toggleAll }
 }

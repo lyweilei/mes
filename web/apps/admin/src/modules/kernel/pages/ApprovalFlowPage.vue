@@ -143,7 +143,7 @@ void load()
 </script>
 
 <template>
-  <el-card :header="t('ui.kernel.approval.title')">
+  <el-card role="region" :aria-label="t('ui.kernel.approval.title')">
     <el-result v-if="failed" icon="error" :title="t('ui.kernel.approval.load_failed')">
       <template #extra>
         <el-button type="primary" @click="load()">{{ t('common.action.retry') }}</el-button>

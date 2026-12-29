@@ -149,6 +149,8 @@ describe('RecordListPage（配置驱动的记录页）', () => {
 
     expect(api.kernel.getListSchema).toHaveBeenCalledWith('sample.voucher')
     expect(query).toHaveBeenCalled()
-    expect(document.body.textContent).toContain('样例单据')
+    const page = document.querySelector('.el-card[role="region"]')
+    expect(page?.getAttribute('aria-label')).toBe('样例单据')
+    expect(page?.querySelector('.el-card__header')).toBeNull()
   })
 })

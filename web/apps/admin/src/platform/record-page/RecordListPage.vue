@@ -144,7 +144,7 @@ void loadSchema()
 </script>
 
 <template>
-  <el-card :header="t(`${textPrefix}.title`)">
+  <el-card role="region" :aria-label="t(`${textPrefix}.title`)">
     <el-result v-if="schemaFailed" icon="error" :title="t(`${textPrefix}.schema_failed`)">
       <template #extra>
         <el-button type="primary" @click="loadSchema">{{ t('common.action.retry') }}</el-button>

@@ -31,6 +31,7 @@ import SfField from './SfField.vue'
  */
 const props = defineProps<{
   schema: FormSchema
+  singleColumn?: boolean
   /** reference / attachment 的显示文本（记录数据的 display） */
   display?: Record<string, string | string[]> | null
   /** 修改前的记录值，用于判定停用选项（编辑时传入记录的 values；新建时省略） */
@@ -237,7 +238,13 @@ watch(
     icon="warning"
     :title="t('ui.kernel.schema_form.version_unsupported')"
   />
-  <el-form v-else class="sf-form" label-position="top" @submit.prevent>
+  <el-form
+    v-else
+    class="sf-form"
+    :label-position="singleColumn ? 'left' : 'top'"
+    :label-width="singleColumn ? 'var(--sf-label-width, 124px)' : undefined"
+    @submit.prevent
+  >
     <el-alert
       v-if="formErrors.length > 0"
       type="error"
@@ -249,13 +256,17 @@ watch(
     </el-alert>
     <section v-for="group in groups" :key="group.code" class="sf-form__group">
       <h3
-        v-if="group.title"
+        v-if="group.title && (!singleColumn || groups.length > 1)"
         class="sf-form__group-title tw:m-[0_0_var(--el-component-size-small)] tw:pl-[var(--el-border-width,_1px)] tw:text-ui-md tw:font-semibold tw:text-heading"
       >
         {{ group.title }}
       </h3>
       <el-row :gutter="24">
-        <el-col v-for="item in group.fields" :key="item.field.key" :span="item.span">
+        <el-col
+          v-for="item in group.fields"
+          :key="item.field.key"
+          :span="singleColumn ? 24 : item.span"
+        >
           <SfField
             :field="item.field"
             :model-value="getFieldValue(values, item.field.key)"
@@ -265,7 +276,11 @@ watch(
             :error="fieldError(item.field.key)"
             @update:model-value="(value) => update(item.field, value)"
             @change="validateOne(item.field)"
-          />
+          >
+            <template v-if="$slots.fieldIcon" #icon
+              ><slot name="fieldIcon" :field="item.field"
+            /></template>
+          </SfField>
         </el-col>
       </el-row>
     </section>

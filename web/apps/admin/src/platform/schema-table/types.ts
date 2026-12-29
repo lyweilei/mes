@@ -12,6 +12,7 @@ import type {
   ListView,
   SortSpec,
 } from '@mes/shared'
+import type { ListViewSettings } from '@mes/api-client'
 import type { InjectionKey } from 'vue'
 
 /** 列表查询：`POST /api/{模块}/{资源}/query`（契约 §7.4） */
@@ -57,6 +58,7 @@ export const REFERENCE_LOOKUP: InjectionKey<ReferenceLookup | undefined> = Symbo
 
 /** 一个视图的内容：列（顺序、宽度、冻结）、筛选与排序（契约 §5.3） */
 export interface ViewSnapshot {
+  settings?: ListViewSettings | null
   columns: ListColumn[]
   filters: FilterCondition[]
   sort: SortSpec[]
@@ -64,6 +66,7 @@ export interface ViewSnapshot {
 
 /** 已保存的视图；`editable` 为当前用户能否修改 / 删除，`version` 修改时带回 */
 export interface SavedView extends ListView {
+  settings?: ListViewSettings | null
   version: number
   editable: boolean
 }

@@ -200,6 +200,21 @@ public sealed class BaseDataModule : IAppModule
         // 物料（F-B03，BE-012 / BE-115）：预置字段的规则与领域对象 Material 一致
         new BusinessObjectDefinition(MaterialObject.Code, MaterialObject.TableName)
         {
+            ListOnlyFields =
+            [
+                new SystemFieldDefinition("createdBy", FieldType.Reference)
+                {
+                    ReadOnly = true,
+                    Reference = new ReferenceOptions { ObjectCode = UserObject.Code, LookupUrl = "/api/basedata/users/lookup" },
+                },
+                new SystemFieldDefinition("createdAt", FieldType.DateTime) { ReadOnly = true },
+                new SystemFieldDefinition("updatedBy", FieldType.Reference)
+                {
+                    ReadOnly = true,
+                    Reference = new ReferenceOptions { ObjectCode = UserObject.Code, LookupUrl = "/api/basedata/users/lookup" },
+                },
+                new SystemFieldDefinition("updatedAt", FieldType.DateTime) { ReadOnly = true },
+            ],
             SystemFields =
             [
                 // 编码是否必填取决于编码规则（手工输入时必填，自动生成时忽略提交的值），由 MaterialService 判定，Schema 里不标必填

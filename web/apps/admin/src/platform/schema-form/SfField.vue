@@ -107,6 +107,7 @@ const shown = computed(() =>
     :data-field="field.key"
     class="sf-field"
   >
+    <template v-if="$slots.icon" #label><slot name="icon" />{{ label }}</template>
     <AttachmentUploader
       v-if="isAttachment"
       v-model="attachmentIds"

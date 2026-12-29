@@ -118,7 +118,7 @@ void load()
 </script>
 
 <template>
-  <el-card :header="t('ui.kernel.field_manage.title')">
+  <el-card role="region" :aria-label="t('ui.kernel.field_manage.title')">
     <div class="field-manage__toolbar tw:flex tw:gap-ui-sm tw:items-center tw:mb-ui-md">
       <span>{{ t('ui.kernel.field_manage.object') }}</span>
       <el-select v-model="objectCode" class="field-manage__object" @change="loadFields">

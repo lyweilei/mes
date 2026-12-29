@@ -39,7 +39,7 @@ void load()
 </script>
 
 <template>
-  <el-card :header="t('ui.kernel.print_design.title')">
+  <el-card role="region" :aria-label="t('ui.kernel.print_design.title')">
     <div class="print-page__toolbar tw:flex tw:gap-ui-sm tw:items-center tw:mb-ui-md">
       <span>{{ t('ui.kernel.field_manage.object') }}</span>
       <el-select v-model="objectCode" class="print-page__object" @change="loadObject()">

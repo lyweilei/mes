@@ -164,7 +164,7 @@ onMounted(() => void load('todo'))
 </script>
 
 <template>
-  <el-card :header="t('ui.kernel.approval.center.title')">
+  <el-card role="region" :aria-label="t('ui.kernel.approval.center.title')">
     <el-tabs :model-value="tab" @update:model-value="switchTab">
       <el-tab-pane name="todo" :label="t('ui.kernel.approval.center.tab.todo')" />
       <el-tab-pane name="done" :label="t('ui.kernel.approval.center.tab.done')" />

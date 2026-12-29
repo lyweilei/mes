@@ -31,5 +31,6 @@ export function useFieldLabels() {
   const label = (objectCode: string | null | undefined, key: string): string =>
     fieldLabel(t, te, objectCode, key, definitions.get(objectCode ?? '') ?? new Map())
 
-  return { load, label }
+  const definition = (code: string, key: string) => definitions.get(code)?.get(key)
+  return { load, label, definition }
 }

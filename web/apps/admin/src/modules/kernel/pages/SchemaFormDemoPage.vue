@@ -56,7 +56,7 @@ function showServerErrors() {
 </script>
 
 <template>
-  <el-card :header="t('ui.kernel.schema_form_demo.title')">
+  <el-card role="region" :aria-label="t('ui.kernel.schema_form_demo.title')">
     <div
       class="demo-toolbar tw:flex tw:flex-wrap tw:gap-[var(--el-component-size-small)] tw:items-center tw:mb-[var(--el-component-size)]"
     >

@@ -48,6 +48,7 @@ internal sealed class ListViewService(
 
         // 公共视图在前，各自按名称排序
         return views
+            .Where(view => view.IsVisibleTo(userId))
             .OrderBy(view => view.Scope == ListViewScope.Public ? 0 : 1)
             .ThenBy(view => view.Name, StringComparer.CurrentCulture)
             .Select(view => ToDto(view, userId, canPublish))
@@ -80,6 +81,10 @@ internal sealed class ListViewService(
 
         var userId = tenantContext.UserId!.Value;
         var view = SavedListView.Create(objectCode, request.Name!, scope, request.Columns!, request.Filters, request.Sort, timeProvider.GetUtcNow(), userId);
+        if (request.Settings is { } settings)
+        {
+            view.SetSettings(settings);
+        }
         return await db.ExecuteInTransactionAsync<Result<ListViewDto>>(
             async token =>
             {
@@ -128,7 +133,17 @@ internal sealed class ListViewService(
 
                     if (request.Scope is { } scope && scope != view.Scope)
                     {
-                        return AppError.Validation(FieldError.Validation("scope", "validation.option_invalid"));
+                        if (scope != ListViewScope.Public || request.Settings?.AudienceUserIds is null)
+                        {
+                            return AppError.Validation(FieldError.Validation("scope", "validation.option_invalid"));
+                        }
+
+                        if (!canPublish)
+                        {
+                            return new AppError(PermErrors.FunctionDenied);
+                        }
+
+                        view.Publish();
                     }
 
                     if (await ValidateAsync(objectCode, request, token).ConfigureAwait(false) is { } invalid)
@@ -137,6 +152,10 @@ internal sealed class ListViewService(
                     }
 
                     view.Update(request.Name!, request.Columns!, request.Filters, request.Sort, timeProvider.GetUtcNow(), userId);
+                    if (request.Settings is { } settings)
+                    {
+                        view.SetSettings(settings);
+                    }
                     if (await NameTakenAsync(view, token).ConfigureAwait(false))
                     {
                         return NameDuplicated(view.Name);
@@ -191,11 +210,12 @@ internal sealed class ListViewService(
         }
     }
 
-    /// <summary>别人的个人视图当作不存在（404）；公共视图与自己的个人视图可见。</summary>
-    private Task<SavedListView?> FindAsync(string objectCode, Guid id, Guid userId, CancellationToken cancellationToken) =>
-        db.ListViews.FirstOrDefaultAsync(
-            view => view.Id == id && view.BusinessObjectCode == objectCode && (view.Scope == ListViewScope.Public || view.OwnerUserId == userId),
-            cancellationToken);
+    private async Task<SavedListView?> FindAsync(string objectCode, Guid id, Guid userId, CancellationToken cancellationToken)
+    {
+        var view = await db.ListViews.FirstOrDefaultAsync(
+            item => item.Id == id && item.BusinessObjectCode == objectCode, cancellationToken).ConfigureAwait(false);
+        return view?.IsVisibleTo(userId) == true ? view : null;
+    }
 
     private Task<bool> NameTakenAsync(SavedListView view, CancellationToken cancellationToken) =>
         db.ListViews.AnyAsync(
@@ -230,6 +250,7 @@ internal sealed class ListViewService(
         Name = view.Name,
         Scope = view.Scope,
         Columns = view.Columns,
+        Settings = view.Settings,
         Filters = view.Filters,
         Sort = view.Sort,
         Version = view.Version,
@@ -261,6 +282,36 @@ internal sealed class ListViewService(
         }
 
         CheckColumns(errors, request.Columns, fields);
+        if (request.Settings is { } settings)
+        {
+            if (settings.AudienceUserIds is { Count: > 0 } audience)
+            {
+                var organization = services.GetRequiredService<IOrganizationDirectory>();
+                var existing = await organization.GetExistingUserIdsAsync(audience, cancellationToken).ConfigureAwait(false);
+                if (existing.Count != audience.Count)
+                {
+                    errors.Add(FieldError.Validation("settings.audienceUserIds", "validation.reference_invalid"));
+                }
+            }
+
+            if (settings.RowHeight is not (32 or 36 or 44) || settings.Icon is < 0 or > 4)
+            {
+                errors.Add(FieldError.Validation("settings", "validation.option_invalid"));
+            }
+
+            if (settings.GroupField is { } group && (!fields.TryGetValue(group, out var field)
+                || field.Type != FieldType.Select || field.Filterable != true || field.Operators?.Contains(FilterOperator.Eq) != true))
+            {
+                errors.Add(FieldError.Validation("settings.groupField", "validation.option_invalid"));
+            }
+
+            if (settings.AllowedFields is { } keys && (keys.Count > fields.Count
+                || keys.Any(key => key is null || !fields.ContainsKey(key))
+                || request.Columns?.Any(column => column is not null && !keys.Contains(column.Key, StringComparer.Ordinal)) == true))
+            {
+                errors.Add(FieldError.Validation("settings.allowedFields", "validation.option_invalid"));
+            }
+        }
         CheckFilters(errors, request.Filters, fields);
         CheckSort(errors, request.Sort, fields);
         return errors.ToValidationError();

@@ -66,7 +66,7 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <el-card :header="t('ui.kernel.tenant_export.title')" class="tenant-export">
+  <el-card role="region" :aria-label="t('ui.kernel.tenant_export.title')" class="tenant-export">
     <p>{{ t('ui.kernel.tenant_export.intro') }}</p>
     <el-alert :title="t('ui.kernel.tenant_export.notice')" type="warning" :closable="false" />
 

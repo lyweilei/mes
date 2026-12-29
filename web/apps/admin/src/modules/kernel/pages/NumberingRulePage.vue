@@ -171,7 +171,7 @@ void load()
 </script>
 
 <template>
-  <el-card :header="t('ui.kernel.numbering.title')">
+  <el-card role="region" :aria-label="t('ui.kernel.numbering.title')">
     <el-result v-if="failed" icon="error" :title="t('ui.kernel.numbering.load_failed')">
       <template #extra>
         <el-button type="primary" @click="load()">{{ t('common.action.retry') }}</el-button>

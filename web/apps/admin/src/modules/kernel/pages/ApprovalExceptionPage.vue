@@ -81,7 +81,7 @@ onMounted(() => void load())
 </script>
 
 <template>
-  <el-card :header="t('ui.kernel.approval.exception.title')">
+  <el-card role="region" :aria-label="t('ui.kernel.approval.exception.title')">
     <el-alert
       type="info"
       :closable="false"

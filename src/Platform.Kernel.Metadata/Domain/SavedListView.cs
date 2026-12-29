@@ -38,6 +38,16 @@ internal sealed class SavedListView : ITenantOwned, IVersioned
 
     public IReadOnlyList<SortSpec>? Sort { get; private set; }
 
+    public ListViewSettings? Settings { get; private set; }
+
+    public void SetSettings(ListViewSettings settings) => Settings = settings;
+
+    public void Publish() => Scope = ListViewScope.Public;
+
+    public bool IsVisibleTo(Guid userId) =>
+        OwnerUserId == userId || (Scope == ListViewScope.Public
+            && (Settings?.AudienceUserIds is not { Count: > 0 } audience || audience.Contains(userId)));
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public Guid CreatedBy { get; private set; }
@@ -69,7 +79,7 @@ internal sealed class SavedListView : ITenantOwned, IVersioned
         return view;
     }
 
-    /// <summary>修改名称与内容；范围与所有者创建后不变（个人 ↔ 公共需另存）。</summary>
+    /// <summary>修改名称与内容，保留原所有者。</summary>
     public void Update(
         string name, IReadOnlyList<ListColumn> columns, IReadOnlyList<FilterCondition>? filters, IReadOnlyList<SortSpec>? sort,
         DateTimeOffset now, Guid userId) => Apply(name, columns, filters, sort, now, userId);

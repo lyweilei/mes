@@ -2,9 +2,28 @@ using Platform.Kernel.Schemas;
 
 namespace Platform.Kernel.Metadata;
 
+/// <summary>列表视图的显示设置。字段范围只控制视图展示，不能授予业务数据权限。</summary>
+public sealed record ListViewSettings
+{
+    /// <summary>公共视图的指定用户，空数组表示所有人；null 兼容原有视图范围。</summary>
+    public IReadOnlyList<Guid>? AudienceUserIds { get; init; }
+
+    public string? GroupField { get; init; }
+
+    public int RowHeight { get; init; } = 36;
+
+    public int Icon { get; init; }
+
+    public bool IsDefault { get; init; }
+
+    public IReadOnlyList<string>? AllowedFields { get; init; }
+}
+
 /// <summary>已保存的列表视图（契约 §5.3 <c>ListView</c> 加上并发版本与编辑权限）。</summary>
 public sealed record ListViewDto
 {
+    public ListViewSettings? Settings { get; init; }
+
     public required Guid Id { get; init; }
 
     public required string Name { get; init; }
@@ -24,9 +43,11 @@ public sealed record ListViewDto
     public required bool Editable { get; init; }
 }
 
-/// <summary>新增 / 修改视图。修改时 <see cref="Scope"/> 省略或与原值一致，范围创建后不能变（个人 ↔ 公共请另存）。</summary>
+/// <summary>新增 / 修改视图。个人视图显式指定使用范围后可由有发布权限的所有者发布。</summary>
 public sealed record SaveListViewRequest
 {
+    public ListViewSettings? Settings { get; init; }
+
     /// <summary>修改时必填：读取时得到的版本。</summary>
     public uint? Version { get; init; }
 

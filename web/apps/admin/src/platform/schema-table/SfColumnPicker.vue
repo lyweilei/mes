@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Operation } from '@element-plus/icons-vue'
 import type { ListColumn, ListSchema } from '@mes/shared'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -11,7 +12,7 @@ import { defaultColumns, pickableFields } from './table-columns'
  * 列设置（契约 §5.2、F-K03）：选择显示哪些列、调整顺序、冻结到左 / 右，可恢复默认。
  * 取值是有序的列设置（含宽度，宽度由表头拖拽改变）；未显示的字段排在后面，勾选后追加到末尾。
  */
-const props = defineProps<{ schema: ListSchema }>()
+const props = defineProps<{ schema: ListSchema; enhanced?: boolean }>()
 const columns = defineModel<ListColumn[]>({ required: true })
 
 const { t } = useI18n()
@@ -59,8 +60,18 @@ function restore() {
 <template>
   <el-popover trigger="click" placement="bottom-end" :width="360">
     <template #reference>
-      <el-button class="sf-column-picker__trigger">
-        {{ t('ui.kernel.schema_table.action.columns') }}
+      <el-button
+        class="sf-column-picker__trigger"
+        :text="enhanced"
+        :icon="enhanced ? Operation : undefined"
+      >
+        {{
+          t(
+            enhanced
+              ? 'ui.kernel.schema_table.action.fields'
+              : 'ui.kernel.schema_table.action.columns',
+          )
+        }}
       </el-button>
     </template>
     <div class="sf-column-picker__list tw:max-h-[360px] tw:overflow-y-auto">

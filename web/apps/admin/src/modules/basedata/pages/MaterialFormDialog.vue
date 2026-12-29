@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import { isProblemDetails } from '@mes/api-client'
 import {
+  Box,
+  Calendar,
+  Connection,
+  Document,
+  List,
+  Paperclip,
+  ScaleToOriginal,
+  Tickets,
+} from '@element-plus/icons-vue'
+import {
   createFormValues,
   toSaveRequest,
   type FormSchema,
@@ -22,7 +32,7 @@ import { MATERIAL_OBJECT } from './material-api'
 const CONCURRENCY_CONFLICT = 'common.concurrency.conflict'
 
 /**
- * 物料新增 / 编辑对话框：表单 Schema（BE-009）+ 记录（BE-012）渲染 SfForm，保存走 create / update；
+ * 物料创建 / 编辑抽屉：表单 Schema（BE-009）+ 记录（BE-012）渲染 SfForm，保存走 create / update；
  * 后端 400 的字段级错误回填到表单，409 冲突时提示并可重新加载最新数据。
  */
 const props = defineProps<{
@@ -42,12 +52,29 @@ const values = ref<Record<string, JsonValue>>({})
 const loading = ref(false)
 const saving = ref(false)
 const title = computed(() =>
-  t(
-    props.recordId === null
-      ? 'ui.basedata.material.dialog.create'
-      : 'ui.basedata.material.dialog.edit',
-  ),
+  t(props.recordId === null ? 'ui.basedata.material.create' : 'ui.basedata.material.dialog.edit'),
 )
+
+function fieldIcon(field: FormSchema['fields'][number]) {
+  if (field.key === 'materialType') return Box
+  if (field.key === 'uomId') return ScaleToOriginal
+  if (field.key === 'code') return Tickets
+  switch (field.type) {
+    case 'reference':
+    case 'multiReference':
+      return Connection
+    case 'select':
+    case 'multiSelect':
+      return List
+    case 'attachment':
+      return Paperclip
+    case 'datetime':
+    case 'date':
+      return Calendar
+    default:
+      return Document
+  }
+}
 
 /** 只采用最后一次加载的结果（连续打开不同记录时旧响应可能后到） */
 let sequence = 0
@@ -133,22 +160,102 @@ watch(
 </script>
 
 <template>
-  <el-dialog v-model="open" :title="title" width="720px" destroy-on-close>
+  <el-drawer
+    v-model="open"
+    :title="title"
+    direction="rtl"
+    size="min(100vw, max(80vw, 720px))"
+    class="material-editor"
+    append-to-body
+    destroy-on-close
+    :close-on-click-modal="false"
+    :close-on-press-escape="!saving"
+    :show-close="!saving"
+  >
     <div v-loading="loading" class="material-form tw:min-h-[120px]">
       <SfForm
         v-if="schema"
         ref="form"
+        single-column
         v-model="values"
         :schema="schema"
         :display="record?.display"
         :original="record?.values"
-      />
+      >
+        <template #fieldIcon="{ field }">
+          <el-icon aria-hidden="true"><component :is="fieldIcon(field)" /></el-icon>
+        </template>
+      </SfForm>
     </div>
     <template #footer>
-      <el-button @click="open = false">{{ t('common.action.cancel') }}</el-button>
+      <el-button :disabled="saving" @click="open = false">{{
+        t('common.action.cancel')
+      }}</el-button>
       <el-button type="primary" :loading="saving" :disabled="!schema" @click="save">
         {{ t('common.action.save') }}
       </el-button>
     </template>
-  </el-dialog>
+  </el-drawer>
 </template>
+
+<style>
+.material-editor.el-drawer {
+  --el-drawer-padding-primary: var(--mes-space-6);
+}
+.material-editor .el-drawer__header {
+  box-sizing: border-box;
+  min-height: 50px;
+  padding: 0 var(--mes-space-6);
+  margin: 0;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  color: var(--el-text-color-primary);
+}
+.material-editor .el-drawer__title {
+  font-size: var(--el-font-size-medium);
+  font-weight: 600;
+}
+.material-editor .el-drawer__body {
+  padding: var(--mes-space-5) var(--mes-space-6);
+  overflow: auto;
+}
+.material-editor .material-form {
+  max-width: 654px;
+}
+.material-editor .sf-field {
+  margin-bottom: var(--mes-space-6);
+}
+.material-editor .sf-field .el-form-item__label {
+  position: relative;
+  align-items: center;
+  height: auto;
+  align-self: flex-start;
+  min-height: var(--el-component-size);
+  line-height: 1.25;
+  color: var(--el-text-color-primary);
+}
+.material-editor .sf-field .el-form-item__label::before {
+  position: absolute;
+  right: 100%;
+}
+.material-editor .el-form-item__label .el-icon {
+  flex: none;
+  margin-right: var(--mes-space-1);
+  font-size: var(--el-font-size-medium);
+}
+.material-editor .el-drawer__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--mes-space-4);
+  padding: var(--mes-space-4) var(--mes-space-6);
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+.material-editor .el-drawer__footer .el-button {
+  min-width: 80px;
+  margin: 0;
+}
+@media (max-width: 520px) {
+  .material-editor .material-form {
+    --sf-label-width: 100px;
+  }
+}
+</style>

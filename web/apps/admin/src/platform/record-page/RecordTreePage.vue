@@ -142,7 +142,7 @@ void load()
 </script>
 
 <template>
-  <el-card :header="t(`${textPrefix}.title`)">
+  <el-card role="region" :aria-label="t(`${textPrefix}.title`)">
     <div class="record-tree__toolbar tw:flex tw:gap-ui-sm tw:items-center tw:mb-ui-md">
       <el-input
         v-model="keyword"

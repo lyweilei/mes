@@ -14,7 +14,7 @@ export const actionKey = (action: string): string => `enum.kernel.audit_action.$
 
 /**
  * 变更值的显示文本：空 → `-`，布尔 → 是 / 否，数组逐项用顿号连接，对象退回 JSON。
- * 引用字段在日志里只存 ID（不存显示名快照），按 ID 显示。
+ * 变更记录在格式化之前解析选项及引用的显示名。
  */
 export function formatChangeValue(t: Translate, value: unknown): string {
   if (value === null || value === undefined || value === '') {

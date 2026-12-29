@@ -55,6 +55,8 @@ function mountForm(mode: FormMode = 'edit', overrides: Partial<FormSchema> = {})
 
 /** Element Plus 的表单项错误状态有 100ms 防抖 */
 const settle = async () => {
+  // 等字段收到新的 error 属性，再开始等待 Element Plus 的防抖计时。
+  await nextTick()
   await new Promise((resolve) => setTimeout(resolve, 120))
   await nextTick()
 }

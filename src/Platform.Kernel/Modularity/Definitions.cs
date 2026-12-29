@@ -33,6 +33,9 @@ public sealed record BusinessObjectDefinition(string Code, string TableName)
     /// <summary>预置字段（代码中定义的列），按显示顺序。租户不能删除，也不能改类型。</summary>
     public IReadOnlyList<SystemFieldDefinition> SystemFields { get; init; } = [];
 
+    /// <summary>仅供列表查询和导出的只读列，追加在自定义字段之后，不参与表单和写入。</summary>
+    public IReadOnlyList<SystemFieldDefinition> ListOnlyFields { get; init; } = [];
+
     /// <summary>
     /// 明细子表（契约 §4.4，ADR 0059）：主从对象（如 BOM）的表单 Schema 据此带出子表，行对象是另一个已登记的业务对象
     /// （行的自定义字段与字段权限都按行对象配置）。没有明细的对象不声明。

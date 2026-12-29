@@ -12,14 +12,17 @@ export function useColumnMenu(state: {
 }) {
   /** 该列当前的排序方向（表头显示箭头） */
   function sortDirection(key: string): 'asc' | 'desc' | null {
-    const current = state.sort.value[0]
-    return current?.field === key ? current.direction : null
+    return state.sort.value.find((item) => item.field === key)?.direction ?? null
   }
 
   /** 该列是否是最后一个左冻结列（此时再选「冻结至该列」为取消冻结） */
   function isFreezeBoundary(key: string): boolean {
     const columns = state.columnSettings.value
-    return columns.findLast((column) => column.fixed === 'left')?.key === key
+    for (let i = columns.length - 1; i >= 0; i--) {
+      const column = columns[i]
+      if (column?.fixed === 'left') return column.key === key
+    }
+    return false
   }
 
   function freezeTo(key: string): void {

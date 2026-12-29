@@ -4,6 +4,7 @@
 import type { AuditLogDto } from '@mes/api-client'
 import { computed, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 
 import { useApi } from '@/platform/api/api-clients'
 import { notifyError } from '@/platform/api/errors'
@@ -31,8 +32,9 @@ const objectCodes = shallowRef<string[]>([])
 const operatorOptions = shallowRef<UserOption[]>([])
 
 const category = ref('')
-const action = ref('')
-const objectCode = ref('')
+const initialQuery = useRoute()?.query
+const action = ref(initialQuery?.action === 'import' ? 'import' : '')
+const objectCode = ref(typeof initialQuery?.objectCode === 'string' ? initialQuery.objectCode : '')
 const userId = ref('')
 const range = ref<[Date, Date] | null>(null)
 const keyword = ref('')
@@ -123,7 +125,7 @@ void init()
 </script>
 
 <template>
-  <el-card :header="t('ui.kernel.audit.title')">
+  <el-card role="region" :aria-label="t('ui.kernel.audit.title')">
     <el-form inline class="audit-page__filters" @submit.prevent="search">
       <el-form-item :label="t('ui.kernel.audit.column.category')">
         <el-select v-model="category" clearable class="audit-page__select">

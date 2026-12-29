@@ -8,8 +8,11 @@ import type { ListViewDto, SaveListViewRequest } from '@mes/api-client'
 /** 生成的客户端把契约里的 `fixed` 声明成了宽松对象类型，此处按契约收窄 */
 const toView = (dto: ListViewDto): SavedView => dto as unknown as SavedView
 
-function body(snapshot: ViewSnapshot): Pick<SaveListViewRequest, 'columns' | 'filters' | 'sort'> {
+function body(
+  snapshot: ViewSnapshot,
+): Pick<SaveListViewRequest, 'columns' | 'filters' | 'sort' | 'settings'> {
   return {
+    settings: snapshot.settings,
     columns: snapshot.columns as SaveListViewRequest['columns'],
     filters: snapshot.filters as SaveListViewRequest['filters'],
     sort: snapshot.sort,

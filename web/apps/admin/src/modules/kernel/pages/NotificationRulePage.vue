@@ -162,7 +162,7 @@ void load()
 </script>
 
 <template>
-  <el-card :header="t('ui.kernel.notification_rule.title')">
+  <el-card role="region" :aria-label="t('ui.kernel.notification_rule.title')">
     <el-result v-if="failed" icon="error" :title="t('ui.kernel.notification_rule.load_failed')">
       <template #extra>
         <el-button type="primary" @click="load()">{{ t('common.action.retry') }}</el-button>

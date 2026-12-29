@@ -30,7 +30,7 @@ async function exportData(request: ExportRequest): Promise<ExportResult> {
 </script>
 
 <template>
-  <el-card :header="t('ui.kernel.schema_table_demo.title')">
+  <el-card role="region" :aria-label="t('ui.kernel.schema_table_demo.title')">
     <SfTable :schema="schema" :query="query" :export-data="exportData" :lookup="mockLookup">
       <template #toolbar>
         <el-checkbox v-model="asyncExport" :label="t('ui.kernel.schema_table_demo.async_export')" />
