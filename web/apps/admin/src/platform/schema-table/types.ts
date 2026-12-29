@@ -97,6 +97,8 @@ export interface SfTableSlots {
     applied: FilterCondition[]
   }) => unknown
   toolbar?: () => unknown
+  /** 工具栏下方的独立一行（提示、配额等） */
+  afterToolbar?: () => unknown
   afterExport?: () => unknown
   toolbarEnd?: () => unknown
   selection?: (props: { canExport: boolean; exportSelected: () => void }) => unknown

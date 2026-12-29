@@ -60,3 +60,10 @@
 .sf-table--enhanced .sf-table__pagination {
   margin-top: 16px;
 }
+
+.sf-table__notice {
+  display: flex;
+  align-items: center;
+  gap: var(--mes-space-3);
+  margin-bottom: var(--mes-space-3);
+}

@@ -8,8 +8,7 @@ import { useI18n } from 'vue-i18n'
 
 import { useApi } from '@/platform/api/api-clients'
 import { notifyError } from '@/platform/api/errors'
-import ImportButton from '@/platform/import-wizard/ImportButton.vue'
-import RecordListPage from '@/platform/record-page/RecordListPage.vue'
+import RecordSfListPage from '@/platform/record-page/RecordSfListPage.vue'
 
 import UserPhoneChangeDialog, {
   type PhoneChangeTarget,
@@ -19,7 +18,7 @@ import { isUserEnabled, toggleUser } from './user-toggle'
 
 const { t } = useI18n()
 const api = useApi()
-const list = useTemplateRef<InstanceType<typeof RecordListPage>>('list')
+const list = useTemplateRef<InstanceType<typeof RecordSfListPage>>('list')
 
 const quota = ref<UserQuotaDto | null>(null)
 const phoneDialogOpen = ref(false)
@@ -68,13 +67,16 @@ void loadQuota()
 </script>
 
 <template>
-  <RecordListPage ref="list" :config="userPage" :create-disabled="quotaFull" @saved="loadQuota">
-    <template #toolbar>
-      <ImportButton
-        v-permission="'basedata.user.create'"
-        :object-code="userPage.objectCode"
-        @imported="refresh"
-      />
+  <RecordSfListPage
+    ref="list"
+    :config="userPage"
+    importable
+    collapse-actions
+    :create-disabled="quotaFull"
+    @saved="loadQuota"
+    @imported="loadQuota"
+  >
+    <template #notice>
       <el-tag v-if="quota" class="user-list__quota" :type="quotaFull ? 'danger' : 'info'">
         {{ quotaText }}
       </el-tag>
@@ -107,7 +109,7 @@ void loadQuota()
         }}
       </el-button>
     </template>
-  </RecordListPage>
+  </RecordSfListPage>
   <UserPhoneChangeDialog v-model:open="phoneDialogOpen" :user="phoneUser" @changed="refresh" />
 </template>
 

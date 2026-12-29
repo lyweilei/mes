@@ -1,4 +1,4 @@
-import listSample from '@contracts/material.list.json'
+﻿import listSample from '@contracts/material.list.json'
 import type { ProblemDetails, UserQuotaDto } from '@mes/api-client'
 import { createAppI18n, type ListSchema, type RecordData } from '@mes/shared'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -98,7 +98,7 @@ describe('UserListPage', () => {
     document.body.innerHTML = ''
 
     await mountPage(setup({ used: 5, limit: 5, canAdd: false }))
-    expect(buttons(t('common.action.create'))[0]?.disabled).toBe(true)
+    expect(buttons(t('ui.basedata.user.create'))[0]?.disabled).toBe(true)
     expect(document.body.textContent).toContain(t('ui.basedata.user.quota_full'))
   })
 

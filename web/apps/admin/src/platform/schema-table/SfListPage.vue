@@ -23,6 +23,7 @@ import RecordChangeDrawer from '@/platform/audit/RecordChangeDrawer.vue'
 import ImportButton from '@/platform/import-wizard/ImportButton.vue'
 import PrintButton from '@/platform/print/PrintButton.vue'
 
+import SfRowActions from './SfRowActions.vue'
 import SfTable from './SfTable.vue'
 import type { ListQueryFn, TableViews } from './types'
 import { useListDelete } from './use-list-delete'
@@ -48,6 +49,10 @@ const props = withDefaults(
     /** 批量编辑上限 */
     batchLimit?: number
     importable?: boolean
+    /** 禁用「新增」按钮（如用户数已满额） */
+    createDisabled?: boolean
+    /** 行操作除「编辑」外都收进「操作」菜单 */
+    collapseActions?: boolean
     printable?: boolean
     newDefaultFields?: string[]
   }>(),
@@ -59,15 +64,21 @@ const props = withDefaults(
     recordCode: (row: RecordData) => String(row.values.code ?? ''),
     batchLimit: 1000,
     importable: true,
+    createDisabled: false,
+    collapseActions: false,
     printable: true,
     newDefaultFields: () => ['createdBy', 'createdAt', 'updatedBy', 'updatedAt'],
   },
 )
 
+const emit = defineEmits<{ saved: []; imported: [] }>()
+
 defineSlots<{
   /** 筛选区：透传 SfTable 的 filters 插槽参数，并附带已加载的 schema */
   filters?: (props: Record<string, unknown> & { schema: ListSchema }) => unknown
   toolbar?: () => unknown
+  /** 工具栏下方的独立一行（提示、配额等） */
+  notice?: () => unknown
   /** 新增 / 编辑表单：业务页渲染自己的抽屉或对话框 */
   form?: (props: {
     recordId: string | null
@@ -114,6 +125,12 @@ function reload(): Promise<void> | undefined {
 function onSaved(): void {
   void reload()
   table.value?.clearSelection()
+  emit('saved')
+}
+
+function onImported(): void {
+  void reload()
+  emit('imported')
 }
 
 function openCreate(): void {
@@ -186,17 +203,19 @@ void loadSchema()
           v-permission="perm('create')"
           :icon="CirclePlusFilled"
           type="primary"
+          :disabled="createDisabled"
           @click="openCreate"
           >{{ t(key('create')) }}</el-button
         >
         <slot name="toolbar" />
       </template>
+      <template v-if="$slots.notice" #afterToolbar><slot name="notice" /></template>
       <template v-if="importable" #afterExport>
         <ImportButton
           v-permission="perm('create')"
           show-icon
           :object-code="objectCode"
-          @imported="reload()"
+          @imported="onImported"
         />
       </template>
       <template #toolbarEnd>
@@ -260,19 +279,26 @@ void loadSchema()
         <el-button v-permission="perm('update')" link type="primary" @click="openEdit(row.id)">
           {{ t('common.action.edit') }}
         </el-button>
-        <slot name="rowActions" :row="row" :reload="reload" />
-        <el-button v-permission="'kernel.audit.view'" link type="primary" @click="openHistory(row)">
-          {{ t('ui.kernel.audit.record_title') }}
-        </el-button>
-        <el-button
-          v-if="removeRecord"
-          v-permission="perm('delete')"
-          link
-          type="danger"
-          @click="confirmRemove(row)"
-        >
-          {{ t('common.action.delete') }}
-        </el-button>
+        <SfRowActions :collapsed="collapseActions">
+          <slot name="rowActions" :row="row" :reload="reload" />
+          <el-button
+            v-permission="'kernel.audit.view'"
+            link
+            type="primary"
+            @click="openHistory(row)"
+          >
+            {{ t('ui.kernel.audit.record_title') }}
+          </el-button>
+          <el-button
+            v-if="removeRecord"
+            v-permission="perm('delete')"
+            link
+            type="danger"
+            @click="confirmRemove(row)"
+          >
+            {{ t('common.action.delete') }}
+          </el-button>
+        </SfRowActions>
       </template>
     </SfTable>
     <div v-else v-loading="true" class="tw:min-h-[200px]" />

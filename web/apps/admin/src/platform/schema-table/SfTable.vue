@@ -279,6 +279,7 @@ watch(
         <div class="sf-table__logs"><slot name="toolbarEnd" /></div>
       </template>
     </div>
+    <div v-if="$slots.afterToolbar" class="sf-table__notice"><slot name="afterToolbar" /></div>
     <SfTableGrid
       ref="gridView"
       :schema="schema"
