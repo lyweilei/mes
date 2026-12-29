@@ -1,0 +1,44 @@
+@reference '../../app/styles/index.css';
+
+/* 列表自行横向滚动，避免全局桌面最小宽度把固定操作列推到屏幕外。 */
+:global(html:has(.el-main > .sf-list-page)),
+:global(body:has(.el-main > .sf-list-page)) {
+  min-width: 0;
+}
+
+:global(.admin-layout:has(.el-main > .sf-list-page)) {
+  height: 100dvh;
+}
+
+:global(.el-main:has(> .sf-list-page)) {
+  padding: 0;
+}
+
+.sf-list-page {
+  @apply tw:box-border tw:flex tw:h-full tw:flex-col;
+  border: 0;
+  border-radius: 0;
+  overflow: auto;
+}
+
+.sf-list-page > :deep(.el-card__body) {
+  @apply tw:flex tw:flex-1 tw:flex-col;
+  padding: 0 24px 16px;
+}
+
+.sf-list-batch-count {
+  padding: 0 16px 0 8px;
+  font-size: var(--el-font-size-base);
+}
+
+.sf-list-batch-delete {
+  --el-button-text-color: var(--el-color-danger);
+  --el-button-border-color: var(--el-color-danger);
+  --el-button-hover-text-color: var(--el-color-danger);
+  --el-button-hover-border-color: var(--el-color-danger);
+  --el-button-hover-bg-color: var(--el-color-danger-light-9);
+}
+
+.sf-list-batch-cancel {
+  margin-left: auto;
+}

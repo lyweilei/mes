@@ -1,0 +1,62 @@
+@reference '../../app/styles/index.css';
+
+.sf-table__toolbar {
+  @apply tw:flex tw:items-center tw:m-[var(--el-component-size-small)_0];
+}
+
+.sf-table__pagination {
+  @apply tw:justify-end tw:mt-[var(--el-component-size-small)];
+}
+
+.sf-table--enhanced {
+  --vxe-ui-table-row-checkbox-checked-background-color: color-mix(
+    in srgb,
+    var(--mes-link-color) 8%,
+    var(--el-bg-color)
+  );
+  @apply tw:flex tw:flex-1 tw:flex-col;
+}
+
+.sf-table__views {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+}
+
+.sf-table__logs {
+  display: flex;
+  margin-left: auto;
+  gap: 8px;
+}
+
+.sf-table--enhanced .sf-table__toolbar {
+  flex-wrap: wrap;
+  gap: 8px;
+  border-top: 1px solid var(--el-border-color-light);
+  padding-top: 16px;
+  margin: 16px 0 12px;
+}
+
+.sf-table--enhanced .sf-table__toolbar :deep(.el-button),
+.sf-table--enhanced .sf-table__toolbar :deep(.import-button) {
+  margin-left: 0;
+}
+
+.sf-table--enhanced .sf-table__toolbar :deep(.el-button.is-text) {
+  padding-inline: 10px;
+  color: var(--el-text-color-primary);
+}
+
+.sf-table--enhanced .sf-table__toolbar :deep(.el-button:not(.is-text)) {
+  padding-inline: 16px;
+  margin-right: 8px;
+}
+
+.sf-table--enhanced .sf-table__toolbar :deep(.el-button.is-text[aria-expanded='true']) {
+  color: var(--el-color-primary);
+  background: var(--el-fill-color-light);
+}
+.sf-table--enhanced .sf-table__pagination {
+  margin-top: 16px;
+}

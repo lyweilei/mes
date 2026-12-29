@@ -1,5 +1,5 @@
-import { defineModule } from '@/platform/module/define-module'
-import { recordPage, recordSfPage } from '@/platform/record-page/define-record-page'
+﻿import { defineModule } from '@/platform/module/define-module'
+import { recordSfPage } from '@/platform/record-page/define-record-page'
 
 import {
   defectItemPage,
@@ -24,10 +24,10 @@ export default defineModule({
     // FE-209：路由 /basedata/routing
     'basedata.routing.list': () => import('./pages/RoutingListPage.vue'),
     // FE-208：路由 /basedata/defect-item、/basedata/process
-    'basedata.defect_item.list': () => recordPage(defectItemPage),
-    'basedata.process.list': () => recordPage(processPage),
+    'basedata.defect_item.list': () => recordSfPage(defectItemPage),
+    'basedata.process.list': () => recordSfPage(processPage),
     // FE-305：路由 /basedata/equipment-type、/basedata/equipment
-    'basedata.equipment_type.list': () => recordPage(equipmentTypePage),
-    'basedata.equipment.list': () => recordPage(equipmentPage),
+    'basedata.equipment_type.list': () => recordSfPage(equipmentTypePage),
+    'basedata.equipment.list': () => recordSfPage(equipmentPage),
   },
 })

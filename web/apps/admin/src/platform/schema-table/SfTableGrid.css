@@ -1,0 +1,79 @@
+@reference '../../app/styles/index.css';
+
+.sf-table__viewport {
+  @apply tw:min-h-[140px] tw:flex-1 tw:overflow-hidden;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: var(--mes-radius-md);
+}
+
+.sf-table__viewport .sf-table__grid {
+  --vxe-ui-table-header-background-color: var(--el-fill-color-light);
+  --vxe-ui-table-border-color: var(--el-border-color-light);
+  --vxe-ui-table-row-hover-background-color: var(--el-fill-color-light);
+  --vxe-ui-table-current-cell-padding: 12px;
+  --vxe-ui-table-resizable-line-color: transparent;
+  font-size: var(--el-font-size-base);
+  color: var(--el-text-color-primary);
+}
+
+.sf-table__viewport .compact-rows :deep(.vxe-body--column > .vxe-cell) {
+  padding-block: 0;
+  align-items: center;
+}
+
+.sf-table__viewport :deep(.vxe-header--column) {
+  font-weight: 400;
+  color: var(--el-text-color-regular);
+  box-shadow: inset -1px 0 var(--el-border-color-light);
+}
+
+/* 固定区覆盖整个表身，分界线不占列宽，也不拦截拖动列宽。 */
+.has-frozen-columns :deep(.vxe-table--fixed-left-wrapper)::after,
+.has-frozen-columns:not(.is--scroll-x)::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  z-index: 3;
+  width: 2px;
+  background: var(--el-border-color);
+  pointer-events: none;
+}
+
+.has-frozen-columns :deep(.vxe-table--fixed-left-wrapper)::after {
+  right: 0;
+}
+
+.has-frozen-columns:not(.is--scroll-x)::after {
+  display: none;
+}
+
+/* 列宽未超出视口时，vxe 不渲染固定区，改用最后一个冻结表头定位。 */
+@supports (left: anchor(right)) {
+  .has-frozen-columns:not(.is--scroll-x) {
+    anchor-scope: --frozen-column;
+  }
+
+  .has-frozen-columns:not(.is--scroll-x) :deep(.vxe-header--column:has(.is-freeze-boundary)) {
+    anchor-name: --frozen-column;
+  }
+
+  .has-frozen-columns:not(.is--scroll-x)::after {
+    display: block;
+    position-anchor: --frozen-column;
+    left: anchor(right, -2px);
+    transform: translateX(-100%);
+  }
+}
+
+.sf-table__viewport :deep(.vxe-table--fixed-right-wrapper) {
+  border-left: 1px solid var(--el-border-color-light);
+  box-shadow: var(--el-box-shadow-light);
+}
+
+.sf-table__viewport :deep(.vxe-body--column .el-button + .el-button) {
+  margin-left: 8px;
+}
+
+.sf-table__viewport :deep(.vxe-body--column .el-button.is-link) {
+  color: var(--mes-link-color);
+}
