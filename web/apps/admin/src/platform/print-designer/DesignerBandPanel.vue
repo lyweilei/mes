@@ -1,12 +1,15 @@
 <script setup lang="ts">
 // 页眉 / 页脚设置（点击画布上的页眉 / 页脚区进入，FE-321）：高度、背景、边框、内容三块、字号 / 粗细 / 颜色。
 // 固定在纸张顶部 / 底部、不可拖动；一个模板各至多一个。
-import type { PrintHeaderFooter } from '@mes/api-client'
+import type { PrintFieldsDto, PrintHeaderFooter } from '@mes/api-client'
 import { useI18n } from 'vue-i18n'
+
+import ContentInput from './ContentInput.vue'
 
 const props = defineProps<{
   band: 'header' | 'footer'
   value: PrintHeaderFooter
+  fields: PrintFieldsDto
   errors: ReadonlyMap<string, string>
 }>()
 const emit = defineEmits<{ change: [value: PrintHeaderFooter]; remove: [] }>()
@@ -66,11 +69,13 @@ const error = (key: string): string | undefined => props.errors.get(`${props.ban
       :label="t(`ui.kernel.print_designer.band_${part}`)"
       :error="error(part)"
     >
-      <el-input
-        :model-value="value[part] ?? ''"
-        maxlength="200"
-        :data-test="`band-${part}`"
-        @input="(v: string) => set({ [part]: v })"
+      <ContentInput
+        :model-value="value[part]"
+        :fields="fields"
+        allow-page
+        :maxlength="200"
+        :test-id="`band-${part}`"
+        @update:model-value="(v) => set({ [part]: v ?? '' })"
       />
     </el-form-item>
     <div class="bp__row">

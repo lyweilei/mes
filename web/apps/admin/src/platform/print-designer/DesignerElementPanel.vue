@@ -1,15 +1,22 @@
 <script setup lang="ts">
 // 选中组件的「通用配置」（FE-321）：位置与尺寸、层级、锁定、每页重复、位置跟随、删除；多选时只给对齐 / 分布与删除。
 // 各组件自己的「组件配置」在 FE-322 补；这里只给文本 / 二维码一个内容输入，保证设计器可用。
-import type { PrintElementV2 } from '@mes/api-client'
+import type { PrintElementV2, PrintFieldsDto } from '@mes/api-client'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { followTargets, keyPart, type ZMove } from './layout-ops'
+import PropDynamicTable from './PropDynamicTable.vue'
+import PropImage from './PropImage.vue'
+import PropShape from './PropShape.vue'
+import PropStaticTable from './PropStaticTable.vue'
+import PropText from './PropText.vue'
 
 const props = defineProps<{
   element: PrintElementV2
   elements: readonly PrintElementV2[]
+  fields: PrintFieldsDto
+  multiImage: boolean
   errors: ReadonlyMap<string, string>
   path: string
 }>()
@@ -25,7 +32,6 @@ const { t } = useI18n()
 const isLine = computed(() => props.element.type === 'line')
 const canFollow = computed(() => props.element.type === 'qrcode' || props.element.type === 'image')
 const targets = computed(() => followTargets(props.elements, props.element.id))
-const hasContent = computed(() => props.element.type === 'text' || props.element.type === 'qrcode')
 const locked = computed(() => props.element.locked === true)
 
 const error = (key: string): string | undefined => props.errors.get(`${props.path}.${key}`)
@@ -47,20 +53,48 @@ const moves: ZMove[] = ['up', 'down', 'bottom', 'top']
       {{ t(`ui.kernel.print_designer.type.${keyPart(element.type)}`) }}
     </div>
 
-    <template v-if="hasContent">
-      <el-form-item :label="t('ui.kernel.print_designer.content')" :error="error('content')">
-        <el-input
-          type="textarea"
-          :rows="3"
-          :model-value="element.content ?? ''"
-          maxlength="500"
-          data-test="content"
-          @input="(v: string) => emit('patch', { content: v })"
-        />
-      </el-form-item>
-    </template>
+    <PropText
+      v-if="element.type === 'text' || element.type === 'qrcode'"
+      :element="element"
+      :fields="fields"
+      :errors="errors"
+      :path="path"
+      @patch="(changes) => emit('patch', changes)"
+    />
+    <PropShape
+      v-else-if="element.type === 'line' || element.type === 'rect'"
+      :element="element"
+      :errors="errors"
+      :path="path"
+      @patch="(changes) => emit('patch', changes)"
+    />
+    <PropImage
+      v-else-if="element.type === 'image'"
+      :element="element"
+      :fields="fields"
+      :multi-image="multiImage"
+      :errors="errors"
+      :path="path"
+      @patch="(changes) => emit('patch', changes)"
+    />
+    <PropStaticTable
+      v-else-if="element.type === 'staticTable'"
+      :element="element"
+      :fields="fields"
+      :errors="errors"
+      :path="path"
+      @patch="(changes) => emit('patch', changes)"
+    />
+    <PropDynamicTable
+      v-else-if="element.type === 'dynamicTable'"
+      :element="element"
+      :fields="fields"
+      :errors="errors"
+      :path="path"
+      @patch="(changes) => emit('patch', changes)"
+    />
 
-    <div class="ep__section tw:text-ui-xs tw:text-muted tw:mb-ui-xs">
+    <div class="ep__section tw:text-ui-xs tw:text-muted tw:mb-ui-xs tw:mt-ui-sm">
       {{ t('ui.kernel.print_designer.general') }}
     </div>
     <div v-if="!isLine" class="ep__grid">

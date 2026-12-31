@@ -5,6 +5,7 @@
 import { useI18n } from 'vue-i18n'
 
 import PrintDesigner from '@/platform/print-designer/PrintDesigner.vue'
+import PrintPreviewDialog from '@/platform/print-designer/PrintPreviewDialog.vue'
 import { MAX_TEMPLATE_NAME_LENGTH } from '@/platform/print-designer/layout-ops'
 
 import { usePrintTemplates } from '../components/usePrintTemplates'
@@ -22,6 +23,7 @@ const {
   saving,
   previewing,
   previewUrl,
+  previewPages,
   layoutErrors,
   nameError,
   objectLabel,
@@ -140,23 +142,7 @@ void load()
         <PrintDesigner v-model="draft.layout" :fields="fields" :errors="layoutErrors" />
       </div>
     </div>
-    <el-dialog
-      :model-value="previewUrl !== null"
-      :title="t('ui.kernel.print_design.preview_title')"
-      width="70%"
-      top="4vh"
-      @close="closePreview"
-    >
-      <iframe
-        v-if="previewUrl"
-        class="print-page__frame"
-        :src="previewUrl"
-        :title="t('ui.kernel.print_design.preview_title')"
-      />
-      <div class="print-page__hint tw:text-ui-xs tw:leading-[1.5] tw:text-muted">
-        {{ t('ui.kernel.print_design.preview_hint') }}
-      </div>
-    </el-dialog>
+    <PrintPreviewDialog :url="previewUrl" :pages="previewPages" @close="closePreview" />
   </el-card>
 </template>
 
@@ -181,9 +167,5 @@ void load()
 
 .print-page__head {
   @apply tw:flex tw:flex-wrap tw:items-start;
-}
-
-.print-page__frame {
-  @apply tw:w-full tw:h-[70vh] tw:[border:0];
 }
 </style>

@@ -13,6 +13,7 @@ import { useI18n } from 'vue-i18n'
 
 import { useApi } from '@/platform/api/api-clients'
 import { errorText, notifyError } from '@/platform/api/errors'
+import { countPdfPages } from '@/platform/print-designer/pdf-pages'
 import { emptyLayoutV2, MAX_TEMPLATE_NAME_LENGTH } from '@/platform/print-designer/layout-ops'
 
 const CONCURRENCY_CONFLICT = 'common.concurrency.conflict'
@@ -59,6 +60,7 @@ export function usePrintTemplates() {
   const saving = ref(false)
   const previewing = ref(false)
   const previewUrl = ref<string | null>(null)
+  const previewPages = ref<number | null>(null)
 
   /** 只采用最后一次加载的结果（快速切换对象时旧响应可能后到） */
   let sequence = 0
@@ -305,6 +307,7 @@ export function usePrintTemplates() {
       const file = await api.kernel.previewPrintLayout(code, { layout: draft.value.layout })
       closePreview()
       previewUrl.value = URL.createObjectURL(file.data)
+      previewPages.value = await countPdfPages(file.data)
     } catch (error) {
       if (isProblemDetails(error) && error.errors && error.errors.length > 0) {
         errorList.value = error.errors as FieldError[]
@@ -336,6 +339,7 @@ export function usePrintTemplates() {
     saving,
     previewing,
     previewUrl,
+    previewPages,
     layoutErrors,
     nameError,
     objectLabel,

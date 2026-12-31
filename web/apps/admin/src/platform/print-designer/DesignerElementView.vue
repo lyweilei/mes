@@ -91,7 +91,7 @@ const columns = computed(() => props.element.columns ?? [])
       :y1="lineBox.y1 * pxPerMm"
       :x2="lineBox.x2 * pxPerMm"
       :y2="lineBox.y2 * pxPerMm"
-      :stroke="element.color ?? '#000000'"
+      :stroke="element.borderColor ?? '#000000'"
       :stroke-width="Math.max((element.borderWidth ?? 0.4) * pxPerMm, 1)"
       :stroke-dasharray="dash"
     />

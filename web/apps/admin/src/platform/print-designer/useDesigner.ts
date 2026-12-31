@@ -32,7 +32,12 @@ export const PX_PER_MM = 96 / 25.4
 export const clampZoom = (value: number): number =>
   Math.min(Math.max(Math.round(value * 10) / 10, ZOOM_MIN), ZOOM_MAX)
 
-export function useDesigner(layout: Ref<PrintLayoutV2>) {
+export interface DesignerOptions {
+  /** 新建元素后的补充（如动态列表的默认列名要走多语言，纯函数层不管） */
+  decorate?: (element: PrintElementV2) => PrintElementV2
+}
+
+export function useDesigner(layout: Ref<PrintLayoutV2>, options: DesignerOptions = {}) {
   const selection = ref<string[]>([])
   const zoom = ref(1)
   const history = createHistory(toRaw(layout.value))
@@ -163,7 +168,8 @@ export function useDesigner(layout: Ref<PrintLayoutV2>) {
     if (!canAdd(emitted.elements, type)) {
       return null
     }
-    const element = createElement(type, emitted.elements, usableArea(emitted), at)
+    const created = createElement(type, emitted.elements, usableArea(emitted), at)
+    const element = options.decorate ? options.decorate(created) : created
     setElements([...emitted.elements, element])
     selection.value = [element.id]
     return element.id

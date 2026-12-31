@@ -12,13 +12,23 @@ import DesignerElementPanel from './DesignerElementPanel.vue'
 import DesignerTemplatePanel from './DesignerTemplatePanel.vue'
 import { canAdd, keyPart, ELEMENT_TYPES, PALETTE_DRAG_TYPE, type AlignKind } from './layout-ops'
 import { printFieldName } from './print-fields'
+import { resizeColumns } from './table-ops'
 import { useDesigner, ZOOM_STEP } from './useDesigner'
 
 const model = defineModel<PrintLayoutV2>({ required: true })
 const props = defineProps<{ fields: PrintFieldsDto; errors: readonly FieldError[] }>()
 
 const { t } = useI18n()
-const designer = useDesigner(model)
+const designer = useDesigner(model, {
+  // 动态列表默认 3 列（列名走多语言）
+  decorate: (element) =>
+    element.type === 'dynamicTable'
+      ? {
+          ...element,
+          columns: resizeColumns([], 3, (n) => t('ui.kernel.print_designer.column_default', { n })),
+        }
+      : element,
+})
 const band = ref<'header' | 'footer' | null>(null)
 
 const errorMap = computed(() => {
@@ -181,6 +191,7 @@ defineExpose({ designer })
         v-if="band && model[band]"
         :band="band"
         :value="model[band]!"
+        :fields="fields"
         :errors="errorMap"
         @change="patchBand(band, $event)"
         @remove="(patchBand(band, null), (band = null))"
@@ -189,6 +200,8 @@ defineExpose({ designer })
         v-else-if="designer.single.value"
         :element="designer.single.value"
         :elements="designer.elements.value"
+        :fields="fields"
+        :multi-image="model.mode === 'multiImage'"
         :errors="errorMap"
         :path="`elements[${selectedIndex}]`"
         @patch="designer.patch(designer.single.value.id, $event)"
