@@ -24,7 +24,8 @@ internal sealed class PrintConfigSection(PrintDbContext db, PrintCatalog catalog
 
     public async Task<IReadOnlyList<ConfigItem>> ExportAsync(CancellationToken cancellationToken)
     {
-        var templates = await db.ExecuteInTransactionAsync(token => db.Templates.AsNoTracking().ToListAsync(token), cancellationToken).ConfigureAwait(false);
+        // 系统模板由模块预置，随租户开通写入，不进配置包
+        var templates = await db.ExecuteInTransactionAsync(token => db.Templates.AsNoTracking().Where(template => !template.IsSystem).ToListAsync(token), cancellationToken).ConfigureAwait(false);
         return [.. templates.OrderBy(template => template.ObjectCode, StringComparer.Ordinal).ThenBy(template => template.Name, StringComparer.Ordinal).Select(template => new ConfigItem(
             $"{template.ObjectCode}/{template.Name}",
             template.Name,
@@ -33,7 +34,7 @@ internal sealed class PrintConfigSection(PrintDbContext db, PrintCatalog catalog
                 ["objectCode"] = template.ObjectCode,
                 ["name"] = template.Name,
                 ["isDefault"] = template.IsDefault,
-                ["layout"] = JsonSerializer.SerializeToNode(template.Layout, _json),
+                ["layout"] = PrintLayoutDocument.ToNode(template.LayoutJson),
             }))];
     }
 
@@ -43,7 +44,7 @@ internal sealed class PrintConfigSection(PrintDbContext db, PrintCatalog catalog
         ArgumentNullException.ThrowIfNull(context);
 
         var warnings = new List<ConfigApplyWarning>();
-        var prepared = new List<(string ObjectCode, string Name, bool IsDefault, PrintLayout Layout)>();
+        var prepared = new List<(string ObjectCode, string Name, bool IsDefault, string LayoutJson)>();
         foreach (var item in items)
         {
             var objectCode = item.Content["objectCode"]?.GetValue<string>() ?? string.Empty;
@@ -53,12 +54,9 @@ internal sealed class PrintConfigSection(PrintDbContext db, PrintCatalog catalog
                 continue;
             }
 
-            PrintLayout? layout;
-            try
-            {
-                layout = item.Content["layout"]?.Deserialize<PrintLayout>(_json);
-            }
-            catch (JsonException)
+            // 包里可能是 v2，也可能是旧环境导出的 v1：v1 能升级就升级后存 v2，升级不了的按原样保存
+            var stored = PrintLayoutDocument.Read(item.Content["layout"]);
+            if (stored.V2 is null && stored.Legacy is null)
             {
                 return AppError.Validation(FieldError.Validation($"{item.Key}.layout", "validation.option_invalid"));
             }
@@ -67,21 +65,22 @@ internal sealed class PrintConfigSection(PrintDbContext db, PrintCatalog catalog
             {
                 Name = item.Content["name"]?.GetValue<string>(),
                 IsDefault = item.Content["isDefault"]?.GetValue<bool>() ?? false,
-                Layout = layout,
+                Layout = stored.V2,
             };
-            if (PrintTemplateService.Check(request, printObject) is { } invalid)
+            var problem = stored.V2 is not null ? PrintTemplateService.Check(request, printObject) : PrintTemplateService.CheckLegacy(request, stored.Legacy!, printObject);
+            if (problem is { } invalid)
             {
                 return invalid;
             }
 
-            prepared.Add((objectCode, request.Name!.Trim(), request.IsDefault == true, layout!));
+            prepared.Add((objectCode, request.Name!.Trim(), request.IsDefault == true, stored.V2 is { } v2 ? PrintLayoutDocument.Serialize(v2) : PrintLayoutDocument.Serialize(stored.Legacy!)));
         }
 
         return await db.ExecuteInTransactionAsync(
             async token =>
             {
                 int created = 0, updated = 0;
-                foreach (var (objectCode, name, isDefault, layout) in prepared)
+                foreach (var (objectCode, name, isDefault, layoutJson) in prepared)
                 {
                     var siblings = await db.Templates.Where(template => template.ObjectCode == objectCode).ToListAsync(token).ConfigureAwait(false);
                     var current = siblings.Find(template => template.Name == name);
@@ -102,12 +101,16 @@ internal sealed class PrintConfigSection(PrintDbContext db, PrintCatalog catalog
 
                     if (current is null)
                     {
-                        db.Templates.Add(PrintTemplate.Create(objectCode, name, isDefault, layout, context.Now, context.ActorId));
+                        db.Templates.Add(PrintTemplate.Create(objectCode, name, isDefault, layoutJson, isSystem: false, context.Now, context.ActorId));
                         created++;
+                    }
+                    else if (current.IsSystem)
+                    {
+                        continue;
                     }
                     else
                     {
-                        current.Update(name, isDefault, layout, context.Now, context.ActorId);
+                        current.Update(name, isDefault, layoutJson, context.Now, context.ActorId);
                         updated++;
                     }
 

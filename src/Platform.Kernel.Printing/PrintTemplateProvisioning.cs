@@ -45,7 +45,7 @@ internal sealed class PrintTemplateProvisioning(PrintDbContext db, PrintCatalog 
                     }
 
                     var isDefault = preset.IsDefault && !siblings.Exists(template => template.IsDefault);
-                    db.Templates.Add(PrintTemplate.Create(preset.ObjectCode, preset.Name, isDefault, preset.Layout, now, actorId));
+                    db.Templates.Add(PrintTemplate.Create(preset.ObjectCode, preset.Name, isDefault, preset.Layout, isSystem: true, now, actorId));
                     await db.SaveChangesAsync(token).ConfigureAwait(false);
                 }
             },

@@ -72,6 +72,12 @@ public sealed record PrintTemplateSummaryDto
 
     public required bool IsDefault { get; init; }
 
+    /// <summary>系统模板：模块预置，不可编辑、不可删除，只能复制。</summary>
+    public required bool IsSystem { get; init; }
+
+    /// <summary>旧版模板且无法自动转换：设计器提示「旧版模板，需重新设计」，打印仍按原样渲染。</summary>
+    public required bool IsLegacy { get; init; }
+
     public required uint Version { get; init; }
 }
 
@@ -86,7 +92,13 @@ public sealed record PrintTemplateDto
 
     public required bool IsDefault { get; init; }
 
-    public required PrintLayout Layout { get; init; }
+    public required bool IsSystem { get; init; }
+
+    /// <summary>旧版模板且无法转换为 v2：<see cref="Layout"/> 为空，需在设计器里重新设计后保存。</summary>
+    public required bool IsLegacy { get; init; }
+
+    /// <summary>版面（v2）；旧版模板自动升级后给出，无法升级时为空。</summary>
+    public PrintLayoutV2? Layout { get; init; }
 
     /// <summary>读取时的版本，修改时原样带回，不一致返回 409。</summary>
     public required uint Version { get; init; }
@@ -104,7 +116,26 @@ public sealed record SavePrintTemplateRequest
     /// <summary>设为默认模板；同对象原来的默认模板随之取消。省略为否。</summary>
     public bool? IsDefault { get; init; }
 
-    public PrintLayout? Layout { get; init; }
+    public PrintLayoutV2? Layout { get; init; }
+}
+
+/// <summary>复制模板：新名称省略时用「原名称 副本」（重名自动加序号）。</summary>
+public sealed record CopyPrintTemplateRequest
+{
+    public string? Name { get; init; }
+}
+
+/// <summary>模板的导出 / 导入内容（JSON，只含设计）：不含附件引用，导入后上传图片需重新设置。</summary>
+public sealed record PrintTemplateFileDto
+{
+    /// <summary>文件格式版本，目前为 1。</summary>
+    public int Format { get; init; } = 1;
+
+    public string? ObjectCode { get; init; }
+
+    public string? Name { get; init; }
+
+    public PrintLayoutV2? Layout { get; init; }
 }
 
 /// <summary>打印一批记录。</summary>
@@ -122,9 +153,15 @@ public sealed record RenderPrintRequest
 /// <summary>预览一份（未保存的）版面：给出记录 ID 就用真实数据，省略则用示例数据（每个字段显示成 <c>[字段键]</c>）。</summary>
 public sealed record PreviewPrintRequest
 {
-    public PrintLayout? Layout { get; init; }
+    public PrintLayoutV2? Layout { get; init; }
 
     public Guid? RecordId { get; init; }
+
+    /// <summary>示例数据（前端按字段类型生成）：字段键 → 显示值；没给的字段显示成 <c>[字段键]</c>。给了记录 ID 时忽略。</summary>
+    public IReadOnlyDictionary<string, string?>? SampleValues { get; init; }
+
+    /// <summary>明细表示例行：明细键 → 行（列键 → 显示值）；没给时每个明细表生成三行 <c>[列键]</c>。</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<IReadOnlyDictionary<string, string?>>>? SampleDetails { get; init; }
 }
 
 /// <summary>提交后台打印任务的结果。</summary>

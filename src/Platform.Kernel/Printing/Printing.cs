@@ -67,7 +67,7 @@ public interface IPrintDataSource
 /// <param name="Name">模板名称（纸面之外的管理名称，对象内唯一）。</param>
 /// <param name="IsDefault">对象还没有默认模板时是否设为默认。</param>
 /// <param name="Layout">版面。</param>
-public sealed record PrintPresetTemplate(string ObjectCode, string Name, bool IsDefault, PrintLayout Layout);
+public sealed record PrintPresetTemplate(string ObjectCode, string Name, bool IsDefault, PrintLayoutV2 Layout);
 
 /// <summary>开通租户时由业务模块调用的打印模板初始化入口（需要租户上下文）。</summary>
 public interface IPrintTemplateProvisioning
@@ -109,6 +109,15 @@ public static class PrintErrors
 
     /// <summary>条码 / 二维码的内容无法编码（空，或一维码含非 ASCII 字符）；参数 <c>index</c> 为记录在请求中的序号（从 1 起）。</summary>
     public static readonly ErrorCode BarcodeInvalid = new("kernel.print.barcode_invalid", ErrorKind.BusinessRule);
+
+    /// <summary>系统模板不可编辑、不可删除，只能复制。</summary>
+    public static readonly ErrorCode TemplateSystemReadonly = new("kernel.print.template_system_readonly", ErrorKind.BusinessRule);
+
+    /// <summary>租户的模板数量已达上限；参数 <c>max</c>。</summary>
+    public static readonly ErrorCode TemplateLimit = new("kernel.print.template_limit", ErrorKind.BusinessRule);
+
+    /// <summary>导入的模板文件无法识别（不是模板、版本不对或内容损坏）。</summary>
+    public static readonly ErrorCode TemplateImportInvalid = new("kernel.print.template_import_invalid", ErrorKind.BusinessRule);
 
     /// <summary>一次同步打印的记录数超过上限。</summary>
     public static readonly ErrorCode TooManyRecords = new("kernel.print.too_many_records", ErrorKind.BusinessRule);

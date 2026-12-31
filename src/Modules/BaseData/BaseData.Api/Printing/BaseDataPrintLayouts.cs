@@ -24,13 +24,13 @@ public static class BaseDataPrintLayouts
 
     public static IReadOnlyList<PrintPresetTemplate> Presets =>
     [
-        new(MaterialObject.Code, MaterialLabelName, true, MaterialLabel()),
-        new(RoutingObject.Code, RoutingCardName, true, RoutingCard()),
+        new(MaterialObject.Code, MaterialLabelName, true, MaterialLabelV2()),
+        new(RoutingObject.Code, RoutingCardName, true, RoutingCardV2()),
     ];
 
     /// <summary>
     /// 版面 v2 的预置（ADR 0098）：与 <see cref="MaterialLabel"/> 同版式。v2 坐标相对纸张左上角（含页边距）。
-    /// 生产打印链路切到 v2 后，预置只写这一份（BE-323）。
+    /// 预置只写 v2（BE-325）；下面的 v1 版面仅用于升级器与旧版渲染的兼容测试。
     /// </summary>
     public static PrintLayoutV2 MaterialLabelV2() => new()
     {
@@ -95,7 +95,7 @@ public static class BaseDataPrintLayouts
         RowStyle = new PrintTextStyle { FontSize = 10, Align = align },
     };
 
-    /// <summary>60 × 40 毫米标签：左侧二维码（内容为物料编码），右侧编码、名称、规格、单位。</summary>
+    /// <summary>（旧版 v1，仅兼容测试用）60 × 40 毫米标签：左侧二维码（内容为物料编码），右侧编码、名称、规格、单位。</summary>
     public static PrintLayout MaterialLabel() => new()
     {
         Paper = new PrintPaper { Size = PrintPaperSizes.Custom, WidthMm = LabelWidth, HeightMm = LabelHeight, Orientation = PrintOrientations.Portrait, MarginMm = 2 },

@@ -11,6 +11,10 @@ public sealed class PrintIsolationSpec : TenantIsolationSpec
     private const string Templates = "/api/kernel/print/objects/{objectCode}/templates";
     private const string Template = "/api/kernel/print/templates/{id:guid}";
     private const string Fields = "/api/kernel/print/objects/{objectCode}/fields";
+    private const string Copy = "/api/kernel/print/templates/{id:guid}/copy";
+    private const string SetDefault = "/api/kernel/print/templates/{id:guid}/default";
+    private const string Export = "/api/kernel/print/templates/{id:guid}/export";
+    private const string Import = "/api/kernel/print/objects/{objectCode}/templates/import";
     private const string Preview = "/api/kernel/print/objects/{objectCode}/preview";
     private const string Jobs = "/api/kernel/jobs";
 
@@ -66,6 +70,34 @@ public sealed class PrintIsolationSpec : TenantIsolationSpec
         {
             var created = await CreateTemplateAsync(owner, UniqueName(), cancellationToken);
             return new CrossTenantRequest($"/api/kernel/print/templates/{created.Id}");
+        }),
+
+        CrossTenantCase.NotFound("POST", Copy, async (owner, cancellationToken) =>
+        {
+            var created = await CreateTemplateAsync(owner, UniqueName(), cancellationToken);
+            return new CrossTenantRequest($"/api/kernel/print/templates/{created.Id}/copy", new { }, Marker: created.Name);
+        }),
+
+        CrossTenantCase.NotFound("POST", SetDefault, async (owner, cancellationToken) =>
+        {
+            var created = await CreateTemplateAsync(owner, UniqueName(), cancellationToken);
+            return new CrossTenantRequest($"/api/kernel/print/templates/{created.Id}/default", new { }, Marker: created.Name);
+        }),
+
+        CrossTenantCase.NotFound("GET", Export, async (owner, cancellationToken) =>
+        {
+            var created = await CreateTemplateAsync(owner, UniqueName(), cancellationToken);
+            return new CrossTenantRequest($"/api/kernel/print/templates/{created.Id}/export", Marker: created.Name);
+        }),
+
+        // 导入落在调用者所在租户：导入后只有本租户看得到
+        CrossTenantCase.Custom("POST", Import, async (owner, other, cancellationToken) =>
+        {
+            var name = UniqueName();
+            using var imported = await owner.SendAsync(HttpMethod.Post, $"{_object}/templates/import", new { format = 1, name, layout = Layout() }, cancellationToken);
+            imported.StatusCode.ShouldBe(HttpStatusCode.Created);
+            (await owner.Http.GetStringAsync(new Uri($"{_object}/templates", UriKind.Relative), cancellationToken)).ShouldContain(name);
+            (await other.Http.GetStringAsync(new Uri($"{_object}/templates", UriKind.Relative), cancellationToken)).ShouldNotContain(name);
         }),
 
         // 设计器字段清单含租户自定义字段：本租户新增的字段不能出现在其他租户的清单里
@@ -135,11 +167,12 @@ public sealed class PrintIsolationSpec : TenantIsolationSpec
 
     private static object Layout() => new
     {
-        paper = new { size = "custom", widthMm = 60, heightMm = 40, marginMm = 2 },
+        version = 2,
+        paper = new { size = "custom", widthMm = 60, heightMm = 40, margin = new { top = 2, bottom = 2, left = 2, right = 2 } },
         elements = new object[]
         {
-            new { id = "n", type = "field", band = "body", x = 0, y = 0, width = 40, label = "名称：", fieldKey = "name" },
-            new { id = "q", type = "barcode", band = "body", x = 40, y = 0, width = 16, height = 16, barcodeFormat = "qrcode", text = "{{name}}" },
+            new { id = "n", type = "text", x = 2, y = 2, width = 36, height = 6, content = "名称：{{name}}" },
+            new { id = "q", type = "qrcode", x = 40, y = 2, width = 16, height = 16, content = "{{name}}" },
         },
     };
 

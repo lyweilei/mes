@@ -28,7 +28,11 @@ internal sealed class PrintTemplate : ITenantOwned, IVersioned
     /// <summary>默认模板：打印时没有指定模板就用它；一个对象至多一套。</summary>
     public bool IsDefault { get; private set; }
 
-    public PrintLayout Layout { get; private set; } = null!;
+    /// <summary>系统模板：模块预置，不可编辑、不可删除，只能复制出可编辑的副本。</summary>
+    public bool IsSystem { get; private set; }
+
+    /// <summary>版面 JSON（jsonb）。可能是 v1（旧版）或 v2，读取见 <see cref="PrintLayoutDocument"/>。</summary>
+    public string LayoutJson { get; private set; } = "";
 
     public DateTimeOffset CreatedAt { get; private set; }
 
@@ -40,18 +44,38 @@ internal sealed class PrintTemplate : ITenantOwned, IVersioned
 
     public uint Version { get; private set; }
 
-    public static PrintTemplate Create(string objectCode, string name, bool isDefault, PrintLayout layout, DateTimeOffset now, Guid userId)
+    public static PrintTemplate Create(string objectCode, string name, bool isDefault, PrintLayout layout, DateTimeOffset now, Guid userId) =>
+        Create(objectCode, name, isDefault, PrintLayoutDocument.Serialize(layout), isSystem: false, now, userId);
+
+    public static PrintTemplate Create(string objectCode, string name, bool isDefault, PrintLayoutV2 layout, bool isSystem, DateTimeOffset now, Guid userId) =>
+        Create(objectCode, name, isDefault, PrintLayoutDocument.Serialize(layout), isSystem, now, userId);
+
+    public static PrintTemplate Create(string objectCode, string name, bool isDefault, string layoutJson, bool isSystem, DateTimeOffset now, Guid userId)
     {
-        var template = new PrintTemplate { Id = Guid.CreateVersion7(), ObjectCode = objectCode, CreatedAt = now, CreatedBy = userId };
-        template.Update(name, isDefault, layout, now, userId);
+        var template = new PrintTemplate { Id = Guid.CreateVersion7(), ObjectCode = objectCode, IsSystem = isSystem, CreatedAt = now, CreatedBy = userId };
+        template.Update(name, isDefault, layoutJson, now, userId);
         return template;
     }
 
-    public void Update(string name, bool isDefault, PrintLayout layout, DateTimeOffset now, Guid userId)
+    public void Update(string name, bool isDefault, PrintLayout layout, DateTimeOffset now, Guid userId) =>
+        Update(name, isDefault, PrintLayoutDocument.Serialize(layout), now, userId);
+
+    public void Update(string name, bool isDefault, PrintLayoutV2 layout, DateTimeOffset now, Guid userId) =>
+        Update(name, isDefault, PrintLayoutDocument.Serialize(layout), now, userId);
+
+    public void Update(string name, bool isDefault, string layoutJson, DateTimeOffset now, Guid userId)
     {
         Name = name.Trim();
         IsDefault = isDefault;
-        Layout = layout;
+        LayoutJson = layoutJson;
+        UpdatedAt = now;
+        UpdatedBy = userId;
+    }
+
+    /// <summary>只改默认标记（设为默认不算编辑，系统模板也可以设为默认）。</summary>
+    public void SetDefault(bool isDefault, DateTimeOffset now, Guid userId)
+    {
+        IsDefault = isDefault;
         UpdatedAt = now;
         UpdatedBy = userId;
     }
