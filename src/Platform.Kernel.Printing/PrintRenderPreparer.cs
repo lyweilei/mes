@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.Extensions.Options;
 using Platform.Kernel.Attachments;
+using Platform.Kernel.MultiTenancy;
 
 namespace Platform.Kernel.Printing;
 
@@ -22,10 +23,28 @@ public sealed record PrintSystemInfo(string? UserName, string? FactoryName, stri
     public static PrintSystemInfo Empty { get; } = new(null, null, null, null, null, null);
 }
 
-/// <summary>没有宿主实现时的默认值：系统变量只有日期，其余为空。</summary>
-internal sealed class NullPrintSystemInfoProvider : IPrintSystemInfoProvider
+/// <summary>
+/// 系统变量的来源：登录用户姓名取自用户查询（<see cref="IUserNameLookup"/>，由基础资料实现），工厂名称 / 联系人 / 电话取自租户记录（<see cref="ITenantAccessPolicy"/>）。
+/// 租户记录里没有联系地址与 Logo，这两项暂为空；没有对应实现或没有记录时各项为空。
+/// </summary>
+internal sealed class PrintSystemInfoProvider(ITenantContext tenantContext, ITenantAccessPolicy tenants, IEnumerable<IUserNameLookup> users) : IPrintSystemInfoProvider
 {
-    public Task<PrintSystemInfo> GetAsync(CancellationToken cancellationToken) => Task.FromResult(PrintSystemInfo.Empty);
+    public async Task<PrintSystemInfo> GetAsync(CancellationToken cancellationToken)
+    {
+        string? userName = null;
+        if (tenantContext.UserId is { } userId && users.FirstOrDefault() is { } lookup)
+        {
+            userName = await lookup.FindNameAsync(userId, cancellationToken).ConfigureAwait(false);
+        }
+
+        TenantFactoryProfile? profile = null;
+        if (tenantContext.TenantId is { } tenantId)
+        {
+            profile = await tenants.FindFactoryProfileAsync(tenantId, cancellationToken).ConfigureAwait(false);
+        }
+
+        return new PrintSystemInfo(userName, profile?.FactoryName, profile?.ContactName, profile?.ContactPhone, null, null);
+    }
 }
 
 /// <summary>

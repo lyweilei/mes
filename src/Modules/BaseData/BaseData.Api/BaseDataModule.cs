@@ -721,6 +721,7 @@ public sealed class BaseDataModule : IAppModule
         services.AddBaseDataInfrastructure();
         services.AddScoped<MaterialService>();
         services.AddScoped<PrintValueFilter>();
+        services.AddScoped<Platform.Kernel.MultiTenancy.IUserNameLookup, Printing.UserNameLookup>();
         services.AddPrintDataSource<MaterialPrintDataSource>();
         services.AddPrintDataSource<RoutingPrintDataSource>();
         services.AddImportHandler<MaterialImportHandler>();

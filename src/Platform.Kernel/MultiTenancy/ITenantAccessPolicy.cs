@@ -14,7 +14,13 @@ public interface ITenantAccessPolicy
 
     /// <summary>租户的工厂名称（开通时填写）；没有租户记录或没有填写返回空。默认没有。</summary>
     Task<string?> FindFactoryNameAsync(Guid tenantId, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+
+    /// <summary>租户的工厂名称、联系人与联系电话（租户记录里手工维护）；没有租户记录返回空。默认没有。</summary>
+    Task<TenantFactoryProfile?> FindFactoryProfileAsync(Guid tenantId, CancellationToken cancellationToken) => Task.FromResult<TenantFactoryProfile?>(null);
 }
+
+/// <summary>工厂档案：打印系统变量用。没填的项为空。</summary>
+public sealed record TenantFactoryProfile(string? FactoryName, string? ContactName, string? ContactPhone);
 
 /// <summary>默认实现：全部可用。装配了租户管理（<c>AddTenantManagement</c>）后被租户记录驱动的实现替换。</summary>
 internal sealed class AllowAllTenantAccessPolicy : ITenantAccessPolicy

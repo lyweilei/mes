@@ -38,7 +38,7 @@ public static class PrintExtensions
         services.TryAddSingleton<PrintPdfRenderer>();
         services.TryAddSingleton<PrintPdfRendererV2>();
         services.TryAddSingleton<PrintImageFetcher>();
-        services.TryAddScoped<IPrintSystemInfoProvider, NullPrintSystemInfoProvider>();
+        services.TryAddScoped<IPrintSystemInfoProvider, PrintSystemInfoProvider>();
         services.TryAddScoped<PrintRenderPreparer>();
         services.TryAddScoped<PrintAccess>();
         services.TryAddScoped<PrintTemplateService>();
