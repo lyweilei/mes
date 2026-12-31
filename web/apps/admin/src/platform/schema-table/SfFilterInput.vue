@@ -131,7 +131,9 @@ function onVisible(visible: boolean) {
   <el-input
     v-if="kind === 'text'"
     v-model="text"
-    :inputmode="type === 'integer' || type === 'decimal' ? 'decimal' : undefined"
+    :inputmode="
+      type === 'integer' || type === 'decimal' || type === 'money' ? 'decimal' : undefined
+    "
     :placeholder="shownPlaceholder"
     clearable
     class="sf-filter-input"

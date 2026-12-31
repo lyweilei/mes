@@ -1,7 +1,7 @@
 import type { FieldBase, FieldType, FilterOperator } from './types'
 
 /** 当前契约版本（契约 §2），与后端 SchemaContract.Version 一致 */
-export const SCHEMA_CONTRACT_VERSION = '1.3'
+export const SCHEMA_CONTRACT_VERSION = '1.4'
 
 /** 前端支持的主版本 */
 export const SCHEMA_MAJOR_VERSION = 1
@@ -38,6 +38,8 @@ export const FILTER_OPERATORS: Readonly<
   switch: ['eq'],
   reference: ['eq', 'ne', 'in', 'notIn', 'isEmpty', 'isNotEmpty'],
   attachment: ['isEmpty', 'isNotEmpty'],
+  money: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'between', 'isEmpty', 'isNotEmpty'],
+  image: ['isEmpty', 'isNotEmpty'],
 }
 
 /** 参与运算符矩阵与值校验的有效类型：计算字段取其结果类型 */
@@ -59,6 +61,7 @@ export function isSortableType(type: FieldType): boolean {
     type !== 'multiSelect' &&
     type !== 'multiReference' &&
     type !== 'textarea' &&
-    type !== 'attachment'
+    type !== 'attachment' &&
+    type !== 'image'
   )
 }

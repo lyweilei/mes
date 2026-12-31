@@ -33,6 +33,7 @@ public static class FilterOperatorMatrix
                 [FilterOperator.Contains, FilterOperator.NotContains, FilterOperator.IsEmpty, FilterOperator.IsNotEmpty],
             [FieldType.Integer] = _numeric,
             [FieldType.Decimal] = _numeric,
+            [FieldType.Money] = _numeric,
             [FieldType.Date] =
             [
                 FilterOperator.Between, FilterOperator.Eq, FilterOperator.Gte, FilterOperator.Lte,
@@ -48,6 +49,7 @@ public static class FilterOperatorMatrix
             [FieldType.Switch] = [FilterOperator.Eq],
             [FieldType.Reference] = _choice,
             [FieldType.Attachment] = [FilterOperator.IsEmpty, FilterOperator.IsNotEmpty],
+            [FieldType.Image] = [FilterOperator.IsEmpty, FilterOperator.IsNotEmpty],
         }.ToFrozenDictionary();
 
     /// <summary>字段允许的运算符（计算字段按结果类型）。</summary>
@@ -59,5 +61,5 @@ public static class FilterOperatorMatrix
 
     /// <summary>不可排序的类型（契约 §7.3）。</summary>
     public static bool IsSortable(FieldType type) =>
-        type is not (FieldType.MultiSelect or FieldType.MultiReference or FieldType.Textarea or FieldType.Attachment);
+        type is not (FieldType.MultiSelect or FieldType.MultiReference or FieldType.Textarea or FieldType.Attachment or FieldType.Image);
 }

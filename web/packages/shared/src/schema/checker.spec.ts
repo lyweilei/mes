@@ -217,7 +217,7 @@ describe('checkFormSchema', () => {
 
   it('小数位数只用于小数且在 0..6', () => {
     expect(checkFormSchema(withExtraField(text('ext.s', { scale: 2 })))).toContain(
-      'fields[ext.s].scale: only allowed for decimal',
+      'fields[ext.s].scale: only allowed for decimal / money',
     )
     expect(checkFormSchema(withExtraField(text('ext.d', { type: 'decimal', scale: 7 })))).toContain(
       'fields[ext.d].scale: must be within 0..6',

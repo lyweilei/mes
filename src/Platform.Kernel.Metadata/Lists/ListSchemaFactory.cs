@@ -62,7 +62,7 @@ internal static class ListSchemaFactory
         Help = field.Help,
         Options = field.Options,
         Reference = field.Reference,
-        Scale = field.Type == FieldType.Decimal ? field.Scale : null,
+        Scale = field.Type.IsDecimalKind() ? field.Scale : null,
         Sortable = FilterOperatorMatrix.IsSortable(field.Type) ? true : null,
         Filterable = field.Filterable ? true : null,
         Operators = field.Filterable ? FilterOperatorMatrix.ByType[field.Type] : null,

@@ -16,7 +16,7 @@ import { fieldLabel, type Translate } from '@/platform/schema-form/field-text'
 export const MIN_COLUMN_WIDTH = 120
 
 /** 右对齐的数值类型 */
-const NUMERIC_TYPES = new Set(['integer', 'decimal'])
+const NUMERIC_TYPES = new Set(['integer', 'decimal', 'money'])
 
 export interface TableColumn {
   key: string

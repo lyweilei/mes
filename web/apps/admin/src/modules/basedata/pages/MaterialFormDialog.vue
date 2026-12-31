@@ -67,6 +67,7 @@ function fieldIcon(field: FormSchema['fields'][number]) {
     case 'multiSelect':
       return List
     case 'attachment':
+    case 'image':
       return Paperclip
     case 'datetime':
     case 'date':

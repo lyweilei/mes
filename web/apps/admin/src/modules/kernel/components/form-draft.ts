@@ -219,6 +219,7 @@ const DEFAULT_KINDS: Partial<Record<FieldType, DefaultKind>> = {
   textarea: 'text',
   integer: 'integer',
   decimal: 'decimal',
+  money: 'decimal',
   date: 'date',
   select: 'select',
   multiSelect: 'multiSelect',

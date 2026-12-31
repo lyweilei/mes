@@ -409,7 +409,7 @@ function checkFieldBase(problems: string[], path: string, field: FieldBase): voi
     field.type === 'formula',
     field.type,
   )
-  if (field.attachment != null && field.type !== 'attachment') {
+  if (field.attachment != null && field.type !== 'attachment' && field.type !== 'image') {
     problems.push(`${path}.attachment: not allowed for type '${field.type}'`)
   }
 
@@ -425,8 +425,8 @@ function checkFieldBase(problems: string[], path: string, field: FieldBase): voi
   }
 
   if (field.scale != null) {
-    if (effectiveType(field) !== 'decimal') {
-      problems.push(`${path}.scale: only allowed for decimal`)
+    if (effectiveType(field) !== 'decimal' && effectiveType(field) !== 'money') {
+      problems.push(`${path}.scale: only allowed for decimal / money`)
     } else if (field.scale < 0 || field.scale > 6) {
       problems.push(`${path}.scale: must be within 0..6`)
     }
@@ -549,7 +549,7 @@ function resolvePath(
 
 function checkRules(problems: string[], path: string, type: FieldType, rules: FieldRules): void {
   const isText = type === 'text' || type === 'textarea'
-  const isNumber = type === 'integer' || type === 'decimal'
+  const isNumber = type === 'integer' || type === 'decimal' || type === 'money'
   const { minLength, maxLength, min, max, pattern } = rules
 
   if ((minLength != null || maxLength != null) && !isText) {
@@ -679,6 +679,7 @@ function isValidScalar(field: FieldBase, value: JsonValue): boolean {
     case 'multiReference':
       return typeof value === 'string' && UUID.test(value)
     case 'attachment':
+    case 'image':
       return false
     default:
       return isValidValue(field, value)
@@ -696,6 +697,7 @@ function isValidValue(field: FieldBase, value: JsonValue): boolean {
         typeof value === 'number' && Number.isInteger(value) && Math.abs(value) <= MAX_SAFE_INTEGER
       )
     case 'decimal':
+    case 'money':
       return typeof value === 'string' && DECIMAL.test(value)
     case 'date':
       return typeof value === 'string' && isDate(value)
@@ -720,6 +722,7 @@ function isValidValue(field: FieldBase, value: JsonValue): boolean {
         new Set(value).size === value.length
       )
     case 'attachment':
+    case 'image':
       return (
         Array.isArray(value) && value.every((item) => typeof item === 'string' && UUID.test(item))
       )

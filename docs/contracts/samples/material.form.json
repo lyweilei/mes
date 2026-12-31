@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.3",
+  "schemaVersion": "1.4",
   "objectCode": "basedata.material",
   "formCode": "basedata.material.default",
   "mode": "edit",
@@ -184,6 +184,21 @@
       "attachment": { "maxCount": 5, "accept": [".pdf", ".dwg"] }
     },
     {
+      "key": "ext.unit_cost",
+      "type": "money",
+      "source": "custom",
+      "label": "单件成本",
+      "scale": 2,
+      "rules": { "min": "0" }
+    },
+    {
+      "key": "ext.photos",
+      "type": "image",
+      "source": "custom",
+      "label": "现场照片",
+      "attachment": { "maxCount": 3, "accept": [".jpg", ".png"] }
+    },
+    {
       "key": "ext.unit_weight_kg",
       "type": "formula",
       "source": "custom",
@@ -230,6 +245,8 @@
         "ext.is_key_part",
         "ext.owner_department",
         "ext.drawings",
+        "ext.unit_cost",
+        "ext.photos",
         "ext.unit_weight_kg",
         "ext.remark",
         "ext.legacy_code"

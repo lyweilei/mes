@@ -48,7 +48,9 @@ const menuOptions = { modifiers: [{ name: 'offset', options: { offset: [0, 3] } 
         <Connection v-if="fieldType === 'reference' || fieldType === 'multiReference'" />
         <List v-else-if="fieldType === 'select' || fieldType === 'multiSelect'" />
         <Calendar v-else-if="fieldType === 'date' || fieldType === 'datetime'" />
-        <Tickets v-else-if="fieldType === 'integer' || fieldType === 'decimal'" />
+        <Tickets
+          v-else-if="fieldType === 'integer' || fieldType === 'decimal' || fieldType === 'money'"
+        />
         <Document v-else />
       </el-icon>
       <span class="tw:truncate">{{ title }}</span>

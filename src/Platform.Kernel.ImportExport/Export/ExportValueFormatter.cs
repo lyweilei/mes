@@ -57,7 +57,7 @@ public sealed class ExportValueFormatter
             return JoinOrNull(names.EnumerateArray().Select(Plain));
         }
 
-        if (type == FieldType.Attachment && display is { ValueKind: JsonValueKind.Array } files)
+        if (type is FieldType.Attachment or FieldType.Image && display is { ValueKind: JsonValueKind.Array } files)
         {
             return JoinOrNull(files.EnumerateArray().Select(Plain));
         }
@@ -70,14 +70,14 @@ public sealed class ExportValueFormatter
 
         return type switch
         {
-            FieldType.Decimal => FormatDecimal(element, field.Scale ?? DefaultScale),
+            FieldType.Decimal or FieldType.Money => FormatDecimal(element, field.Scale ?? DefaultScale),
             FieldType.DateTime => FormatDateTime(element),
             FieldType.Select => OptionText(field, element),
             FieldType.MultiSelect when element.ValueKind == JsonValueKind.Array =>
                 JoinOrNull(element.EnumerateArray().Select(item => OptionText(field, item))),
             FieldType.Switch when element.ValueKind is JsonValueKind.True or JsonValueKind.False =>
                 _texts.Text(element.GetBoolean() ? YesKey : NoKey),
-            FieldType.Attachment when element.ValueKind == JsonValueKind.Array => JoinOrNull(element.EnumerateArray().Select(Plain)),
+            FieldType.Attachment or FieldType.Image when element.ValueKind == JsonValueKind.Array => JoinOrNull(element.EnumerateArray().Select(Plain)),
             _ => Plain(element),
         };
     }

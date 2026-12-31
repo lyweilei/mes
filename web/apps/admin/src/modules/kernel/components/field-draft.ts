@@ -27,6 +27,8 @@ export const CUSTOM_FIELD_TYPES = [
   'switch',
   'reference',
   'attachment',
+  'money',
+  'image',
 ] as const satisfies readonly FieldType[]
 
 export type CustomFieldType = (typeof CUSTOM_FIELD_TYPES)[number]
@@ -51,10 +53,11 @@ const MAX_SAFE_INTEGER = 9007199254740991n
 
 export const hasOptions = (type: FieldType): boolean => type === 'select' || type === 'multiSelect'
 export const hasLength = (type: FieldType): boolean => type === 'text' || type === 'textarea'
-export const hasRange = (type: FieldType): boolean => type === 'integer' || type === 'decimal'
+export const hasRange = (type: FieldType): boolean =>
+  type === 'integer' || type === 'decimal' || type === 'money'
 export const hasPattern = (type: FieldType): boolean => type === 'text'
 export const hasReference = (type: FieldType): boolean => type === 'reference'
-export const hasAttachment = (type: FieldType): boolean => type === 'attachment'
+export const hasAttachment = (type: FieldType): boolean => type === 'attachment' || type === 'image'
 
 /** 允许的扩展名输入：逗号 / 空白分隔，统一小写；空串即不收窄 */
 export const parseAccept = (text: string): string[] =>
@@ -215,7 +218,7 @@ function toSpec(draft: FieldDraft) {
     listVisible: draft.listVisible,
     exportable: draft.exportable,
     options: toOptions(draft),
-    scale: draft.type === 'decimal' ? draft.scale : null,
+    scale: draft.type === 'decimal' || draft.type === 'money' ? draft.scale : null,
     rules: toRules(draft),
     attachment: toAttachment(draft),
   }
@@ -393,7 +396,7 @@ export function validateDraft(draft: FieldDraft, creating: boolean): FieldError[
   checkText(errors, 'help', draft.help, false, MAX_HELP_LENGTH)
   checkOptions(errors, draft)
   if (
-    draft.type === 'decimal' &&
+    (draft.type === 'decimal' || draft.type === 'money') &&
     draft.scale !== null &&
     (draft.scale < 0 || draft.scale > MAX_SCALE)
   ) {

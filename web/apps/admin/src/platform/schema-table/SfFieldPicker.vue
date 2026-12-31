@@ -48,6 +48,7 @@ function icon(key: string) {
       return Calendar
     case 'integer':
     case 'decimal':
+    case 'money':
       return Tickets
     default:
       return Document

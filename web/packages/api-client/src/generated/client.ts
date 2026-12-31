@@ -21309,7 +21309,7 @@ export interface FieldRules {
 export type FieldSource = "system" | "custom";
 
 /** 字段类型（契约 §3.1，对应 PRD F-K01 的字段类型）。创建后不可变更。 */
-export type FieldType = "text" | "textarea" | "integer" | "decimal" | "date" | "datetime" | "select" | "multiSelect" | "switch" | "reference" | "multiReference" | "attachment" | "formula";
+export type FieldType = "text" | "textarea" | "integer" | "decimal" | "date" | "datetime" | "select" | "multiSelect" | "switch" | "reference" | "multiReference" | "attachment" | "formula" | "money" | "image";
 
 /** 筛选条件（契约 §7.1）。 */
 export interface FilterCondition {

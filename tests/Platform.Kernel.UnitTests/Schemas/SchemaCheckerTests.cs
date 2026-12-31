@@ -117,7 +117,7 @@ public class SchemaCheckerTests
     [Fact]
     public void CheckFormSchema_ScaleOnText_ReportsScale() =>
         SchemaChecker.CheckFormSchema(WithExtraField(Text("ext.s") with { Scale = 2 }))
-            .ShouldContain("fields[ext.s].scale: only allowed for decimal");
+            .ShouldContain("fields[ext.s].scale: only allowed for decimal / money");
 
     [Fact]
     public void CheckFormSchema_FieldNotInAnyGroup_ReportsPlacement() =>

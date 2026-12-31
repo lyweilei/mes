@@ -109,6 +109,31 @@ public class FieldDefinitionTests
     }
 
     [Fact]
+    public void Create_Money_AllowsScaleAndKeepsType()
+    {
+        var field = Create("unit_cost", FieldType.Money, Spec() with { Scale = 2 }).Value;
+
+        field.Type.ShouldBe(FieldType.Money);
+        field.Scale.ShouldBe(2);
+        field.ToObjectField().Type.ShouldBe(FieldType.Money);
+    }
+
+    [Fact]
+    public void Create_MoneyScaleOverRange_IsRejected() =>
+        Create("unit_cost", FieldType.Money, Spec() with { Scale = 7 }).IsFailure.ShouldBeTrue();
+
+    [Fact]
+    public void Create_Image_AcceptsImageExtensionsOnly()
+    {
+        var ok = Create("photo", FieldType.Image, Spec() with { Attachment = new AttachmentOptions { MaxCount = 3, Accept = [".png", ".jpg"] } });
+        var bad = Create("photo", FieldType.Image, Spec() with { Attachment = new AttachmentOptions { Accept = [".pdf"] } });
+
+        ok.IsSuccess.ShouldBeTrue();
+        ok.Value.Attachment!.Accept.ShouldBe([".png", ".jpg"]);
+        bad.IsFailure.ShouldBeTrue();
+    }
+
+    [Fact]
     public void Create_AttachmentOptionsOnOtherType_IsRejected() =>
         Create("note", FieldType.Text, Spec() with { Attachment = new AttachmentOptions { MaxCount = 1 } }).IsFailure.ShouldBeTrue();
 

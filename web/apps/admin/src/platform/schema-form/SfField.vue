@@ -78,7 +78,9 @@ const referenceLabel = computed(() => {
   return typeof text === 'string' ? text : null
 })
 const referenceId = computed(() => (typeof props.modelValue === 'string' ? props.modelValue : null))
-const isAttachment = computed(() => props.field.type === 'attachment' && props.objectCode)
+const isAttachment = computed(
+  () => (props.field.type === 'attachment' || props.field.type === 'image') && props.objectCode,
+)
 const attachmentIds = computed({
   get: () =>
     Array.isArray(props.modelValue)

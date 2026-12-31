@@ -62,7 +62,7 @@ export function formatFieldValue(
   if (type === 'multiReference') {
     return Array.isArray(shown) ? shown : []
   }
-  if (type === 'attachment') {
+  if (type === 'attachment' || type === 'image') {
     return Array.isArray(shown) ? shown : []
   }
   if (value === undefined || value === null || value === '') {
@@ -93,6 +93,7 @@ const EDITABLE_TYPES = new Set([
   'textarea',
   'integer',
   'decimal',
+  'money',
   'date',
   'datetime',
   'select',
@@ -108,6 +109,7 @@ const KNOWN_TYPES = new Set([
   'reference',
   'multiReference',
   'attachment',
+  'image',
   'formula',
 ])
 
