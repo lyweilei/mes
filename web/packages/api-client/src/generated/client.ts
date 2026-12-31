@@ -21845,12 +21845,16 @@ export interface PrintFieldDto {
     type: FieldType;
     labelKey?: string | null;
     label?: string | null;
+    referenceObject?: string | null;
+    children?: PrintFieldDto[] | null;
 }
 
 export interface PrintFieldsDto {
     objectCode: string;
     fields: PrintFieldDto[];
     details: PrintDetailFieldsDto[];
+    systemVariables?: PrintFieldDto[];
+    maxImagesPerRecord?: number;
 }
 
 export interface PrintJobDto {

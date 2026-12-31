@@ -1,6 +1,7 @@
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Errors;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Platform.Kernel.Errors;
 using Platform.Kernel.Metadata;
 using Platform.Kernel.MultiTenancy;
@@ -21,6 +22,7 @@ internal sealed class PrintTemplateService(
     IObjectFieldProvider fieldProvider,
     PrintAccess access,
     ITenantContext tenantContext,
+    IOptions<PrintOptions> options,
     TimeProvider timeProvider)
 {
     public IReadOnlyList<PrintObjectDto> ListObjects() =>
@@ -49,7 +51,14 @@ internal sealed class PrintTemplateService(
             });
         }
 
-        return new PrintFieldsDto { ObjectCode = printObject.ObjectCode, Fields = fields, Details = details };
+        return new PrintFieldsDto
+        {
+            ObjectCode = printObject.ObjectCode,
+            Fields = fields,
+            Details = details,
+            SystemVariables = PrintSystemVariables.All,
+            MaxImagesPerRecord = options.Value.MaxImagesPerRecord,
+        };
     }
 
     /// <summary>某对象的模板，按创建顺序。打印时选模板用，需要该对象的打印权限。</summary>
@@ -235,13 +244,8 @@ internal sealed class PrintTemplateService(
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<IReadOnlyList<PrintFieldDto>> FieldsOfAsync(string objectCode, CancellationToken cancellationToken)
-    {
-        var set = await fieldProvider.GetAsync(objectCode, cancellationToken).ConfigureAwait(false);
-        return set is null
-            ? []
-            : [.. set.Fields.Select(field => new PrintFieldDto { Key = field.Key, Type = field.Type, LabelKey = field.LabelKey, Label = field.Label })];
-    }
+    private Task<IReadOnlyList<PrintFieldDto>> FieldsOfAsync(string objectCode, CancellationToken cancellationToken) =>
+        new PrintFieldExpander(fieldProvider, options.Value.ReferenceExpandDepth).ExpandAsync(objectCode, cancellationToken);
 
     private static PrintTemplateDto ToDto(PrintTemplate template) => new()
     {

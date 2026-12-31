@@ -28,6 +28,12 @@ public sealed record PrintFieldsDto
     public required IReadOnlyList<PrintFieldDto> Fields { get; init; }
 
     public required IReadOnlyList<PrintDetailFieldsDto> Details { get; init; }
+
+    /// <summary>系统变量（系统日期、登录用户、工厂信息、页码），由内核注入，不由业务模块提供。</summary>
+    public IReadOnlyList<PrintFieldDto> SystemVariables { get; init; } = [];
+
+    /// <summary>多图模式下每条数据最多展开的张数（平台配置）。</summary>
+    public int MaxImagesPerRecord { get; init; }
 }
 
 public sealed record PrintDetailFieldsDto
@@ -49,6 +55,12 @@ public sealed record PrintFieldDto
 
     /// <summary>名称文本（自定义字段）。</summary>
     public string? Label { get; init; }
+
+    /// <summary>引用字段指向的业务对象代码。</summary>
+    public string? ReferenceObject { get; init; }
+
+    /// <summary>引用字段展开的被引用对象字段（至多 2 层）；键是完整路径，如 <c>materialId.name</c>。</summary>
+    public IReadOnlyList<PrintFieldDto>? Children { get; init; }
 }
 
 /// <summary>打印模板列表项（打印时选模板）。</summary>

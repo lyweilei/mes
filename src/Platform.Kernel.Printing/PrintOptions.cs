@@ -10,6 +10,12 @@ public sealed class PrintOptions
     /// </summary>
     public int SyncMaxRecords { get; set; } = 100;
 
+    /// <summary>多图模式下每条数据最多展开的张数，超出的忽略。平台级设置，租户不可改。</summary>
+    public int MaxImagesPerRecord { get; set; } = 20;
+
+    /// <summary>引用字段在字段清单里展开的最大层数。</summary>
+    public int ReferenceExpandDepth { get; set; } = 2;
+
     /// <summary>后台打印一次最多的记录数。</summary>
     public int AsyncMaxRecords { get; set; } = 5000;
 

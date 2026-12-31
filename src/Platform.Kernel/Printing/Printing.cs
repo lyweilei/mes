@@ -34,6 +34,19 @@ public sealed record PrintRecord(Guid Id, IReadOnlyDictionary<string, string?> V
     /// <summary>明细表行：键为 <see cref="PrintDetailDefinition.Key"/>，行内是列键 → 文本，按行号顺序。</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<IReadOnlyDictionary<string, string?>>> Details { get; init; } =
         new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, string?>>>();
+
+    /// <summary>
+    /// 引用字段展开值（ADR 0098）：键为路径 <c>引用字段.被引用字段</c>（至多 2 层，如 <c>materialId.categoryId.name</c>），值同样是可直接印出的文本。
+    /// 数据源只需提供模板用到的路径；没有的路径按空印。
+    /// </summary>
+    public IReadOnlyDictionary<string, string?> Related { get; init; } = new Dictionary<string, string?>();
+
+    /// <summary>图片 / 附件字段的文件：字段键 → 附件 ID（按显示顺序）。渲染器经内核附件服务取文件；多图模式按此展开。</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<Guid>> Attachments { get; init; } = new Dictionary<string, IReadOnlyList<Guid>>();
+
+    /// <summary>明细行的图片 / 附件：明细表键 → 每行（与 <see cref="Details"/> 同序）的「列键 → 附件 ID」。</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<IReadOnlyDictionary<string, IReadOnlyList<Guid>>>> DetailAttachments { get; init; } =
+        new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, IReadOnlyList<Guid>>>>();
 }
 
 /// <summary>

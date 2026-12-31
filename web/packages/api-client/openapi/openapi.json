@@ -27533,6 +27533,17 @@
           "label": {
             "type": "string",
             "nullable": true
+          },
+          "referenceObject": {
+            "type": "string",
+            "nullable": true
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrintFieldDto"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -27559,6 +27570,16 @@
             "items": {
               "$ref": "#/components/schemas/PrintDetailFieldsDto"
             }
+          },
+          "systemVariables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrintFieldDto"
+            }
+          },
+          "maxImagesPerRecord": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false
