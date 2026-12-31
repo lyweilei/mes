@@ -13,46 +13,46 @@ internal sealed class AttachmentContentReader(AttachmentDbContext db, IObjectSto
     /// <summary>可读取的图片扩展名：浏览器可预览的位图，加上 SVG（打印时由渲染器解析，不在站内域下执行）。</summary>
     private static readonly HashSet<string> _imageExtensions = new(StringComparer.Ordinal) { ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".svg" };
 
-    public async Task<IReadOnlyDictionary<Guid, byte[]>> ReadImagesAsync(IReadOnlyCollection<Guid> ids, long maxBytesEach, CancellationToken cancellationToken)
+    public async Task<IReadOnlyDictionary<Guid, byte[]>> ReadImagesAsync(IReadOnlyCollection<Guid> ids, string? objectCode, long maxBytesEach, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(ids);
         var result = new Dictionary<Guid, byte[]>();
-        if (ids.Count == 0)
+
+        // 一次查询带的 ID 有上限，超出的分批查，不丢弃
+        foreach (var batch in ids.Distinct().Chunk(MaxIds))
         {
-            return result;
-        }
+            var wanted = batch.ToList();
+            var items = await db.ExecuteInTransactionAsync<IReadOnlyList<ReadyFile>>(
+                async token => await db.Attachments.AsNoTracking()
+                    .Where(item => wanted.Contains(item.Id) && item.Status == Attachment.StatusReady && (objectCode == null || item.ObjectCode == objectCode))
+                    .Select(item => new ReadyFile(item.Id, item.StorageKey, item.Extension, item.Size))
+                    .ToListAsync(token).ConfigureAwait(false),
+                cancellationToken).ConfigureAwait(false);
 
-        var wanted = ids.Distinct().Take(MaxIds).ToList();
-        var items = await db.ExecuteInTransactionAsync<IReadOnlyList<ReadyFile>>(
-            async token => await db.Attachments.AsNoTracking()
-                .Where(item => wanted.Contains(item.Id) && item.Status == Attachment.StatusReady)
-                .Select(item => new ReadyFile(item.Id, item.StorageKey, item.Extension, item.Size))
-                .ToListAsync(token).ConfigureAwait(false),
-            cancellationToken).ConfigureAwait(false);
-
-        foreach (var file in items)
-        {
-            if (!_imageExtensions.Contains(file.Extension) || file.Size > maxBytesEach)
+            foreach (var file in items)
             {
-                continue;
-            }
-
-            try
-            {
-                var stream = await storage.OpenReadAsync(file.StorageKey, cancellationToken).ConfigureAwait(false);
-                await using (stream.ConfigureAwait(false))
+                if (!_imageExtensions.Contains(file.Extension) || file.Size > maxBytesEach)
                 {
-                    using var buffer = new MemoryStream();
-                    await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
-                    if (buffer.Length <= maxBytesEach)
+                    continue;
+                }
+
+                try
+                {
+                    var stream = await storage.OpenReadAsync(file.StorageKey, cancellationToken).ConfigureAwait(false);
+                    await using (stream.ConfigureAwait(false))
                     {
-                        result[file.Id] = buffer.ToArray();
+                        using var buffer = new MemoryStream();
+                        await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
+                        if (buffer.Length <= maxBytesEach)
+                        {
+                            result[file.Id] = buffer.ToArray();
+                        }
                     }
                 }
-            }
-            catch (FileNotFoundException)
-            {
-                // 对象存储里没有文件：当作没有这张图
+                catch (FileNotFoundException)
+                {
+                    // 对象存储里没有文件：当作没有这张图
+                }
             }
         }
 

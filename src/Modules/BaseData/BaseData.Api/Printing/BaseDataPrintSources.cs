@@ -123,20 +123,34 @@ public sealed class RoutingPrintDataSource(BaseDataDbContext db, LocaleResources
         visible,
         MaterialsKey);
 
-        var steps = routing.Steps.OrderBy(step => step.SeqNo).Select(step => (IReadOnlyDictionary<string, string?>)filter.Build(
-        new Dictionary<string, string?>(StringComparer.Ordinal)
+        var steps = routing.Steps.OrderBy(step => step.SeqNo).Select(step =>
         {
-            [RoutingStepFields.SeqNo] = step.SeqNo.ToString(CultureInfo.InvariantCulture),
-            [RoutingStepFields.ProcessId] = processes.GetValueOrDefault(step.ProcessId)?.Name,
-            [RoutingStepFields.ProcessingType] = locale.Text($"enum.basedata.processing_type.{step.ProcessingType}"),
-            [RoutingStepFields.SetupHours] = Format(step.SetupHours, 2),
-            [RoutingStepFields.UnitHours] = Format(step.UnitHours, 4),
-            [RoutingStepFields.StandardBatch] = Format(step.StandardBatch, 0),
-            [RoutingStepFields.StandardHours] = Format(step.StandardHours, RoutingStep.HoursScale),
-            [RoutingStepFields.Remark] = step.Remark,
-        },
-        step.Ext,
-        visibleSteps)).ToList();
+            var row = filter.Build(
+            new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                [RoutingStepFields.SeqNo] = step.SeqNo.ToString(CultureInfo.InvariantCulture),
+                [RoutingStepFields.ProcessId] = processes.GetValueOrDefault(step.ProcessId)?.Name,
+                [RoutingStepFields.ProcessingType] = locale.Text($"enum.basedata.processing_type.{step.ProcessingType}"),
+                [RoutingStepFields.SetupHours] = Format(step.SetupHours, 2),
+                [RoutingStepFields.UnitHours] = Format(step.UnitHours, 4),
+                [RoutingStepFields.StandardBatch] = Format(step.StandardBatch, 0),
+                [RoutingStepFields.StandardHours] = Format(step.StandardHours, RoutingStep.HoursScale),
+                [RoutingStepFields.Remark] = step.Remark,
+            },
+            step.Ext,
+            visibleSteps);
+
+            // 字段选择器提供的「工序.编码 / 工序.名称」展开路径，行数据里要有对应的值（引用字段不可见时不给）
+            if (processes.GetValueOrDefault(step.ProcessId) is { } process)
+            {
+                foreach (var (key, value) in PrintValueFilter.Related(RoutingStepFields.ProcessId, visibleSteps, process.Code, process.Name))
+                {
+                    row[key] = value;
+                }
+            }
+
+            return (IReadOnlyDictionary<string, string?>)row;
+        }).ToList();
 
         var orderedSteps = routing.Steps.OrderBy(step => step.SeqNo).ToList();
         var stepFiles = orderedSteps.Select(step => (IReadOnlyDictionary<string, IReadOnlyList<Guid>>)PrintValueFilter.Attachments(step.Ext, visibleSteps)).ToList();

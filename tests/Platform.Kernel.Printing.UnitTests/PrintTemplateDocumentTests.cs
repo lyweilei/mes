@@ -86,6 +86,31 @@ public sealed class PrintTemplateDocumentTests
     }
 
     [Fact]
+    public void Renumbered_RemapsFollowReferencesToTheNewIds()
+    {
+        var layout = V2() with
+        {
+            Elements =
+            [
+                V2().Elements[0] with { Id = "text-a", FollowId = null },
+                V2().Elements[1] with { Id = "qr-b", FollowId = "text-a" },
+            ],
+        };
+
+        var result = PrintTemplateService.Renumbered(layout).Elements;
+
+        result[1].FollowId.ShouldBe(result[0].Id);
+    }
+
+    [Fact]
+    public void Renumbered_KeepsDanglingFollowReferenceSoValidationStillRejectsIt()
+    {
+        var layout = V2() with { Elements = [V2().Elements[0] with { Id = "a", FollowId = "missing" }, V2().Elements[1]] };
+
+        PrintTemplateService.Renumbered(layout).Elements[0].FollowId.ShouldBe("missing");
+    }
+
+    [Fact]
     public void SampleData_UsesGivenValuesAndFallsBackToPlaceholders()
     {
         var printObject = new PrintObjectDefinition("t.o") { Details = [new PrintDetailDefinition("lines")] };

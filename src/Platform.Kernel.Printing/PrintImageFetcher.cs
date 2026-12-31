@@ -34,21 +34,25 @@ internal sealed class PrintImageFetcher : IDisposable
             return null;
         }
 
+        // HttpClient.Timeout 只管到响应头；服务器发完头后拖着不发正文也要能超时，所以请求加正文读取整体用一个超时令牌
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(Timeout);
+        var token = timeout.Token;
         try
         {
-            using var response = await _client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+            using var response = await _client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > MaxBytes)
             {
                 return null;
             }
 
-            var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
             await using (stream.ConfigureAwait(false))
             {
                 using var buffer = new MemoryStream();
                 var chunk = new byte[16 * 1024];
                 int read;
-                while ((read = await stream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
+                while ((read = await stream.ReadAsync(chunk, token).ConfigureAwait(false)) > 0)
                 {
                     if (buffer.Length + read > MaxBytes)
                     {

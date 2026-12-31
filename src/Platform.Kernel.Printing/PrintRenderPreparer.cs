@@ -67,7 +67,7 @@ internal sealed class PrintRenderPreparer(
         var images = new Dictionary<string, byte[]>(StringComparer.Ordinal);
 
         // 先收集要读的附件 ID，一次读完，再按键分发
-        var requests = new List<(string Key, Guid Attachment)>();
+        var requests = new List<ImageRequest>();
         foreach (var element in layout.Elements)
         {
             switch (element.Type)
@@ -81,10 +81,17 @@ internal sealed class PrintRenderPreparer(
             }
         }
 
-        if (requests.Count > 0)
+        // 单据数据里的附件 ID 已经过单据查看权限；模板里用户直接提交的上传图只认模板图片对象，防止拿别的单据附件 ID 越权读图
+        foreach (var upload in new[] { false, true })
         {
-            var files = await attachments.ReadImagesAsync([.. requests.Select(item => item.Attachment).Distinct()], PrintImageFetcher.MaxBytes, cancellationToken).ConfigureAwait(false);
-            foreach (var (key, id) in requests)
+            var group = requests.Where(item => item.Upload == upload).ToList();
+            if (group.Count == 0)
+            {
+                continue;
+            }
+
+            var files = await attachments.ReadImagesAsync([.. group.Select(item => item.Attachment).Distinct()], upload ? PrintImageAttachment.ObjectCode : null, PrintImageFetcher.MaxBytes, cancellationToken).ConfigureAwait(false);
+            foreach (var (key, id, _) in group)
             {
                 if (files.TryGetValue(id, out var bytes))
                 {
@@ -101,7 +108,7 @@ internal sealed class PrintRenderPreparer(
         PrintElementV2 element,
         IReadOnlyList<PrintRecord> records,
         PrintSystemInfo info,
-        List<(string Key, Guid Attachment)> requests,
+        List<ImageRequest> requests,
         Dictionary<string, byte[]> images,
         CancellationToken cancellationToken)
     {
@@ -110,7 +117,7 @@ internal sealed class PrintRenderPreparer(
             case PrintImageSources.Upload when element.AttachmentId is { } id:
                 for (var record = 0; record < records.Count; record++)
                 {
-                    requests.Add((PrintRenderContext.ImageKey(record, element.Id), id));
+                    requests.Add(new(PrintRenderContext.ImageKey(record, element.Id), id, Upload: true));
                 }
 
                 break;
@@ -146,7 +153,7 @@ internal sealed class PrintRenderPreparer(
                     var wanted = layout.Mode == PrintModes.MultiImage ? Enumerable.Range(1, ids.Count) : [Math.Max(element.Index ?? 1, 1)];
                     foreach (var index in wanted.Where(index => index <= ids.Count))
                     {
-                        requests.Add((PrintRenderContext.ImageKey(record, element.Id, index), ids[index - 1]));
+                        requests.Add(new(PrintRenderContext.ImageKey(record, element.Id, index), ids[index - 1], Upload: false));
                     }
                 }
 
@@ -154,13 +161,27 @@ internal sealed class PrintRenderPreparer(
         }
     }
 
-    /// <summary>动态列表里格式为「图片」的列：内容是单个明细列键，取该行该列的第一个附件。</summary>
-    private static void CollectColumnImages(PrintElementV2 element, IReadOnlyList<PrintRecord> records, List<(string Key, Guid Attachment)> requests)
+    /// <summary>动态列表里格式为「图片」的列：内容是单个明细列键，取该行该列的第一个附件；数据源为主表时只有一行，附件取主记录的。</summary>
+    private static void CollectColumnImages(PrintElementV2 element, IReadOnlyList<PrintRecord> records, List<ImageRequest> requests)
     {
         var columns = element.Columns ?? [];
+        if (element.DataSource is not { } source)
+        {
+            return;
+        }
+
         for (var record = 0; record < records.Count; record++)
         {
-            if (element.DataSource is not { } source || !records[record].DetailAttachments.TryGetValue(source, out var rows))
+            IReadOnlyList<IReadOnlyDictionary<string, IReadOnlyList<Guid>>> rows;
+            if (source == PrintDataSources.Main)
+            {
+                rows = [records[record].Attachments];
+            }
+            else if (records[record].DetailAttachments.TryGetValue(source, out var detailRows))
+            {
+                rows = detailRows;
+            }
+            else
             {
                 continue;
             }
@@ -173,7 +194,7 @@ internal sealed class PrintRenderPreparer(
                         && PrintText.Parse(columns[column].Content ?? string.Empty) is [{ IsKey: true } part]
                         && rows[row].TryGetValue(part.Text, out var ids) && ids.Count > 0)
                     {
-                        requests.Add((PrintRenderContext.CellImageKey(record, element.Id, row, column), ids[0]));
+                        requests.Add(new(PrintRenderContext.CellImageKey(record, element.Id, row, column), ids[0], Upload: false));
                     }
                 }
             }
@@ -210,4 +231,6 @@ internal sealed class PrintRenderPreparer(
             return TimeZoneInfo.Utc;
         }
     }
+
+    private readonly record struct ImageRequest(string Key, Guid Attachment, bool Upload);
 }

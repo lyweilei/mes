@@ -15,6 +15,7 @@ import {
   pasteElements,
   removeElements,
   reorderElement,
+  scaleTableTracks,
   setFollow,
   usableArea,
   type AlignKind,
@@ -178,9 +179,26 @@ export function useDesigner(layout: Ref<PrintLayoutV2>, options: DesignerOptions
   /** 更新一个元素（属性面板）；`record = false` 用于连续输入的中间值 */
   function patch(id: string, changes: Partial<PrintElementV2>, record = true): void {
     setElements(
-      emitted.elements.map((element) => (element.id === id ? { ...element, ...changes } : element)),
+      emitted.elements.map((element) =>
+        element.id === id ? applyChanges(element, changes) : element,
+      ),
       record,
     )
+  }
+
+  /** 静态表格改宽高时行列轨道要跟着等比缩放（校验要求轨道之和等于宽高）；调用方同时给了轨道则以调用方为准 */
+  function applyChanges(element: PrintElementV2, changes: Partial<PrintElementV2>): PrintElementV2 {
+    const next = { ...element, ...changes }
+    const resized = changes.width !== undefined || changes.height !== undefined
+    if (element.type !== 'staticTable' || !resized || changes.colWidths || changes.rowHeights) {
+      return next
+    }
+    return scaleTableTracks(next, {
+      x: element.x ?? 0,
+      y: element.y ?? 0,
+      width: element.width ?? 0,
+      height: element.height ?? 0,
+    })
   }
 
   function remove(ids: readonly string[] = selection.value): void {

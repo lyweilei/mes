@@ -411,9 +411,27 @@ internal sealed class PrintTemplateService(
     internal static PrintLayoutV2 WithoutAttachments(PrintLayoutV2 layout) =>
         layout with { Elements = [.. layout.Elements.Select(element => element.AttachmentId is null ? element : element with { AttachmentId = null })] };
 
-    /// <summary>导入后元素 ID 重新分配（e1、e2…），避免与外来 ID 冲突。</summary>
-    internal static PrintLayoutV2 Renumbered(PrintLayoutV2 layout) =>
-        layout with { Elements = [.. layout.Elements.Select((element, index) => element with { Id = $"e{index + 1}" })] };
+    /// <summary>导入后元素 ID 重新分配（e1、e2…），避免与外来 ID 冲突；「跟随」引用同步改成新 ID，指向不存在元素的引用保持原样交给校验器拒绝。</summary>
+    internal static PrintLayoutV2 Renumbered(PrintLayoutV2 layout)
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (var index = 0; index < layout.Elements.Count; index++)
+        {
+            map.TryAdd(layout.Elements[index].Id, $"e{index + 1}");
+        }
+
+        return layout with
+        {
+            Elements =
+            [
+                .. layout.Elements.Select((element, index) => element with
+                {
+                    Id = $"e{index + 1}",
+                    FollowId = element.FollowId is { } follow && map.TryGetValue(follow, out var mapped) ? mapped : element.FollowId,
+                }),
+            ],
+        };
+    }
 
     private async Task<AppError?> LimitReachedAsync(string objectCode, CancellationToken cancellationToken)
     {

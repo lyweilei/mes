@@ -62,7 +62,7 @@ namespace BaseData.Api;
 public sealed class BaseDataModule : IAppModule
 {
     /// <summary>打印模板图片的附件对象代码（前端上传用，见 FE-322）。</summary>
-    public const string PrintImageAttachmentObject = "basedata.print_template";
+    public const string PrintImageAttachmentObject = Platform.Kernel.Printing.PrintImageAttachment.ObjectCode;
 
     public string Code => "basedata";
 

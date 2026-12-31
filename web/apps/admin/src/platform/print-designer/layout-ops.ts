@@ -383,7 +383,7 @@ export function resizeElement(
 }
 
 /** 表格整体缩放时，行高 / 列宽等比例跟着变 */
-function scaleTableTracks(next: PrintElementV2, from: Rect): PrintElementV2 {
+export function scaleTableTracks(next: PrintElementV2, from: Rect): PrintElementV2 {
   if (next.type !== 'staticTable') {
     return next
   }

@@ -166,6 +166,22 @@ describe('PrintDesigner 组件配置（FE-322）', () => {
     expect(layout().elements[0]?.cols).toBe(2)
   })
 
+  it('静态表格：属性面板改宽度时列宽等比缩放，轨道之和仍等于宽度', async () => {
+    const { wrapper, layout } = mountDesigner()
+    await drop(wrapper, 'staticTable')
+    const before = layout().elements[0]!
+    const width = before.width ?? 0
+    const sum = (values?: number[]) => (values ?? []).reduce((total, value) => total + value, 0)
+    expect(sum(before.colWidths)).toBeCloseTo(width, 1)
+
+    const input = wrapper.find('[data-test="prop-width"] input')
+    await input.setValue(String(width / 2))
+    await input.trigger('change')
+    const after = layout().elements[0]!
+    expect(after.width).toBeCloseTo(width / 2, 1)
+    expect(sum(after.colWidths)).toBeCloseTo(after.width ?? 0, 1)
+  })
+
   it('动态列表：默认 3 列；换数据源清空列内容；列内容只列该数据源的字段', async () => {
     const { wrapper, layout } = mountDesigner()
     await drop(wrapper, 'dynamicTable')
