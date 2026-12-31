@@ -75,6 +75,32 @@ public class PresetPrintTemplateTests(BaseDataHostFixture fixture)
         await ShouldBePdfAsync(response);
     }
 
+    /// <summary>QA-320 权限：没有任何权限的用户，管理类接口（模板、预览）与按对象的打印都被拒绝；字段清单要求设计权限。</summary>
+    [Fact]
+    public async Task UserWithoutPermissions_IsForbiddenOnDesignAndPrint()
+    {
+        var tenantId = await ProvisionAsync();
+        using var client = fixture.CreateClient(tenantId, enforcePermissions: true);
+        var layout = new { version = 2, paper = new { size = "A4", widthMm = 210, heightMm = 297 }, elements = Array.Empty<object>() };
+
+        var responses = new[]
+        {
+            await client.GetAsync("/api/kernel/print/objects/basedata.material/templates", CancellationToken),
+            await client.GetAsync("/api/kernel/print/objects/basedata.material/fields", CancellationToken),
+            await client.PostAsJsonAsync("/api/kernel/print/objects/basedata.material/templates", new { name = "x", layout }, CancellationToken),
+            await client.PostAsJsonAsync("/api/kernel/print/objects/basedata.material/preview", new { layout }, CancellationToken),
+            await client.PostAsJsonAsync(Render, new { objectCode = "basedata.material", ids = new[] { Guid.CreateVersion7() } }, CancellationToken),
+        };
+
+        foreach (var response in responses)
+        {
+            using (response)
+            {
+                response.StatusCode.ShouldBe(HttpStatusCode.Forbidden, response.RequestMessage!.RequestUri!.AbsolutePath);
+            }
+        }
+    }
+
     private async Task<Guid> ProvisionAsync()
     {
         var tenantId = Guid.CreateVersion7();

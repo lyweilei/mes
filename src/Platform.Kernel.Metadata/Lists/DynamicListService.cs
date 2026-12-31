@@ -216,7 +216,7 @@ internal sealed class DynamicListService(
 
     private async Task<List<RecordData>> AttachAttachmentDisplayAsync(List<RecordData> records, ObjectFieldSet fields, CancellationToken cancellationToken)
     {
-        var attachmentFields = fields.Fields.Where(field => field is { Type: FieldType.Attachment, Source: FieldSource.Custom }).ToList();
+        var attachmentFields = fields.Fields.Where(field => field is { Type: FieldType.Attachment or FieldType.Image, Source: FieldSource.Custom }).ToList();
         if (attachmentFields.Count == 0 || services.GetService<IAttachmentService>() is not { } attachments)
         {
             return records;

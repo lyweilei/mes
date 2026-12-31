@@ -1,6 +1,6 @@
 # Schema 契约（表单 / 列表）
 
-- 契约版本：**1.3**（1.3 新增字段类型 `multiReference`（多值引用，只开放给预置字段），见 ADR 0087；1.1 新增明细子表、行内带出与数量即时舍入，见 CO-002 / ADR 0057；1.2 新增子表选择器 `layout` / `pickerColumn`，见 CO-003 / ADR 0064。两端类型、检查器、样例已随 CO-003 落地）
+- 契约版本：**1.4**（1.4 新增字段类型 `money`（金额，值同 `decimal`，语义是金额，打印可选中文大写）与 `image`（图片，值同 `attachment`，只允许图片类文件），见 ADR 0098；1.3 新增字段类型 `multiReference`（多值引用，只开放给预置字段），见 ADR 0087；1.1 新增明细子表、行内带出与数量即时舍入，见 CO-002 / ADR 0057；1.2 新增子表选择器 `layout` / `pickerColumn`，见 CO-003 / ADR 0064。两端类型、检查器、样例已随 CO-003 落地）
 - 对应任务：task.md CO-001、CO-002、CO-003；需求 PRD F-K01（自定义字段）、F-K02（动态表单）、F-K03（列表、筛选与视图）、F-K09（导出）
 - 实现：后端 `src/Platform.Kernel/Schemas/`，前端 `web/packages/shared/src/schema/`
 - 样例：`docs/contracts/samples/`（前端模拟数据与前后端契约测试共用，见第 9 节）
@@ -35,7 +35,7 @@
 
 | 字段 | 含义 | 何时变化 |
 | --- | --- | --- |
-| `schemaVersion` | 契约格式版本，`主.次`，当前 `"1.3"` | 契约本身修改时 |
+| `schemaVersion` | 契约格式版本，`主.次`，当前 `"1.4"` | 契约本身修改时 |
 | `revision` | 元数据修订号，不透明字符串 | 租户改了字段、表单、列表配置，或用户角色变化时 |
 
 **`schemaVersion` 规则**
@@ -68,6 +68,8 @@
 | `reference` | 引用业务对象 | `string`（被引用记录的 UUID） | 必须带 `reference`；显示文本见第 6 节 `display` |
 | `multiReference` | 多值引用业务对象 | `string[]`（被引用记录的 UUID，不重复） | 1.3。必须带 `reference`；只开放给预置字段（自定义字段暂不支持）；显示文本为 `display` 里与值一一对应的 `string[]`；预置字段在列表表里对应 `uuid[]` 列 |
 | `attachment` | 附件 | `string[]`（附件 UUID） | 可带 `attachment`；文件名见 `display` |
+| `money` | 金额 | `string`，同 `decimal` | 1.4。存储、校验、`scale` / `rules.min` / `rules.max`、筛选运算符都与 `decimal` 一致；不支持 `quantity`（数量舍入只给 `decimal`）；打印可选「中文大写」 |
+| `image` | 图片 | `string[]`（附件 UUID），同 `attachment` | 1.4。可带 `attachment`（文件数、大小；`accept` 只能是图片扩展名 `.png` / `.jpg` / `.jpeg` / `.webp` / `.svg`）；保存时服务端按扩展名核对，非图片文件报 `validation.attachment_type`；文件名见 `display` |
 | `formula` | 计算字段 | 与 `formula.resultType` 对应类型一致 | **永远只读**，只在服务端求值（F-K06）；保存时前端不提交，提交了也忽略 |
 
 `null` 表示「无值」。
@@ -110,7 +112,7 @@
 | `reference` | ReferenceOptions | `reference`、`multiReference` 必有 | 见下 |
 | `attachment` | AttachmentOptions | 否 | 仅 `attachment` |
 | `formula` | FormulaOptions | `formula` 必有 | 见下 |
-| `scale` | integer 0–6 | 否 | 仅 `decimal`（及 `formula` 结果为 `decimal`）：小数位数，用于输入校验与显示。省略时按 6 位。带 `quantity` 的数量字段取 6（输入上限），按单位的舍入见 3.5 |
+| `scale` | integer 0–6 | 否 | 仅 `decimal` / `money`（及 `formula` 结果为 `decimal`）：小数位数，用于输入校验与显示。省略时按 6 位。带 `quantity` 的数量字段取 6（输入上限），按单位的舍入见 3.5 |
 | `quantity` | QuantityOptions | 否 | 仅 `decimal`：数量字段按计量单位即时舍入，见 3.5 |
 
 `FieldOption`：
@@ -419,7 +421,7 @@ F-K03 的个人视图 / 公共视图保存的是「列 + 筛选 + 排序」：
 | --- | --- |
 | `text` | `contains`、`eq`、`ne`、`notContains`、`startsWith`、`in`、`isEmpty`、`isNotEmpty` |
 | `textarea` | `contains`、`notContains`、`isEmpty`、`isNotEmpty` |
-| `integer`、`decimal` | `eq`、`ne`、`gt`、`gte`、`lt`、`lte`、`between`、`isEmpty`、`isNotEmpty` |
+| `integer`、`decimal`、`money` | `eq`、`ne`、`gt`、`gte`、`lt`、`lte`、`between`、`isEmpty`、`isNotEmpty` |
 | `date` | `between`、`eq`、`gte`、`lte`、`isEmpty`、`isNotEmpty` |
 | `datetime` | `between`、`gte`、`lt`、`isEmpty`、`isNotEmpty` |
 | `select`、`reference` | `eq`、`ne`、`in`、`notIn`、`isEmpty`、`isNotEmpty` |

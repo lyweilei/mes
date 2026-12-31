@@ -27,7 +27,9 @@ public class ListViewApiTests(BaseDataHostFixture fixture)
         using var other = fixture.CreateClient(tenant, Guid.CreateVersion7());
         var created = await CreateAsync(owner, new
         {
-            scope = "public", name = "指定成员", columns = new[] { new { key = "name" } },
+            scope = "public",
+            name = "指定成员",
+            columns = new[] { new { key = "name" } },
             settings = new { audienceUserIds = new[] { memberId } },
         });
         (await owner.GetFromJsonAsync<JsonArray>(Views, CancellationToken))!.Count.ShouldBe(1);

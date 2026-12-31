@@ -61,6 +61,9 @@ namespace BaseData.Api;
 /// <summary>基础资料模块（Phase 1）：部门、用户、计量单位、物料分类、物料、不良品项（BE-208）、工序（BE-209）、工艺路线、BOM、设备。</summary>
 public sealed class BaseDataModule : IAppModule
 {
+    /// <summary>打印模板图片的附件对象代码（前端上传用，见 FE-322）。</summary>
+    public const string PrintImageAttachmentObject = Platform.Kernel.Printing.PrintImageAttachment.ObjectCode;
+
     public string Code => "basedata";
 
     public IEnumerable<PermissionDefinition> Permissions => BaseDataPermissions.All;
@@ -173,6 +176,9 @@ public sealed class BaseDataModule : IAppModule
         new(ProcessObject.Code, BaseDataPermissions.ProcessView, BaseDataPermissions.ProcessUpdate),
         new(ProcessReportUserObject.Code, BaseDataPermissions.ProcessView, BaseDataPermissions.ProcessUpdate),
         new(ProcessDefectItemObject.Code, BaseDataPermissions.ProcessView, BaseDataPermissions.ProcessUpdate),
+
+        // 打印模板里「上传」来源的图片（FE-322）：内核没有自己的模块声明，随模板设计权限挂在这里
+        new(PrintImageAttachmentObject, KernelPermissions.PrintTemplateManage, KernelPermissions.PrintTemplateManage),
     ];
 
     /// <summary>可导入的对象（BE-304）：物料；BOM 表头 + 明细（用 BOM 编码关联，明细行靠它找到所属表头）。</summary>
@@ -721,6 +727,7 @@ public sealed class BaseDataModule : IAppModule
         services.AddBaseDataInfrastructure();
         services.AddScoped<MaterialService>();
         services.AddScoped<PrintValueFilter>();
+        services.AddScoped<Platform.Kernel.MultiTenancy.IUserNameLookup, Printing.UserNameLookup>();
         services.AddPrintDataSource<MaterialPrintDataSource>();
         services.AddPrintDataSource<RoutingPrintDataSource>();
         services.AddImportHandler<MaterialImportHandler>();

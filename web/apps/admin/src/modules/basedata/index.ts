@@ -12,6 +12,11 @@ import {
 
 export default defineModule({
   code: 'basedata',
+  // 可打印的业务对象（顶栏「打印模板」按钮）：与后端 `PrintObjects` 一致
+  printObjects: {
+    'basedata.material.list': 'basedata.material',
+    'basedata.routing.list': 'basedata.routing',
+  },
   pages: {
     // 页面 key ↔ 菜单路由约定见 router/dynamic-routes.ts：/basedata/department
     'basedata.department.list': () => recordSfPage(departmentPage),

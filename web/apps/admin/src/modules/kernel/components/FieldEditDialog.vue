@@ -73,7 +73,7 @@ const typeOptions = computed(() =>
   CUSTOM_FIELD_TYPES.map((type) => ({ value: type, label: t(fieldTypeLabelKey(type)) })),
 )
 const showOptions = computed(() => hasOptions(draft.value.type))
-const showScale = computed(() => draft.value.type === 'decimal')
+const showScale = computed(() => draft.value.type === 'decimal' || draft.value.type === 'money')
 const showLength = computed(() => hasLength(draft.value.type))
 const showRange = computed(() => hasRange(draft.value.type))
 const showPattern = computed(() => hasPattern(draft.value.type))

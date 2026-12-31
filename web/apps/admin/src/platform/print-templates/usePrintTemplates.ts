@@ -1,7 +1,7 @@
 import {
   isProblemDetails,
   type PrintFieldsDto,
-  type PrintLayout,
+  type PrintLayoutV2,
   type PrintObjectDto,
   type PrintTemplateDto,
   type PrintTemplateSummaryDto,
@@ -13,11 +13,8 @@ import { useI18n } from 'vue-i18n'
 
 import { useApi } from '@/platform/api/api-clients'
 import { errorText, notifyError } from '@/platform/api/errors'
-import {
-  emptyLayout,
-  MAX_TEMPLATE_NAME_LENGTH,
-  validateLayout,
-} from '@/platform/print-designer/layout-model'
+import { countPdfPages } from '@/platform/print-designer/pdf-pages'
+import { emptyLayoutV2, MAX_TEMPLATE_NAME_LENGTH } from '@/platform/print-designer/layout-ops'
 
 const CONCURRENCY_CONFLICT = 'common.concurrency.conflict'
 
@@ -25,38 +22,54 @@ const CONCURRENCY_CONFLICT = 'common.concurrency.conflict'
 export interface PrintTemplateDraft {
   name: string
   isDefault: boolean
-  layout: PrintLayout
+  layout: PrintLayoutV2
   version: number | null
+  /** 旧版模板且无法自动转换：版面是空白的，需在设计器里重新设计后保存 */
+  legacy: boolean
+  /** 系统模板不可编辑 */
+  system: boolean
 }
 
 const emptyDraft = (): PrintTemplateDraft => ({
   name: '',
   isDefault: false,
-  layout: emptyLayout(),
+  layout: emptyLayoutV2(),
   version: null,
+  legacy: false,
+  system: false,
 })
 
 /**
  * 打印模板设置页的状态与动作（FE-301）：选可打印对象 → 该对象的字段与模板 → 选择 / 新增 / 保存 / 删除 / 预览。
  * 保存带 `version`，409 时提示并可重新加载；前后端的字段错误按同一路径（`name`、`layout.elements[0].width`）回填。
  */
-export function usePrintTemplates() {
+export function usePrintTemplates(options: { objectCode?: string } = {}) {
   const { t, te } = useI18n()
   const api = useApi()
 
   const objects = shallowRef<PrintObjectDto[]>([])
-  const objectCode = ref<string | null>(null)
+  const objectCode = ref<string | null>(options.objectCode ?? null)
   const fields = shallowRef<PrintFieldsDto>({ objectCode: '', fields: [], details: [] })
   const templates = shallowRef<PrintTemplateSummaryDto[]>([])
   /** 选中的模板；`null` 表示正在新建 */
   const selectedId = ref<string | null>(null)
   const draft = ref<PrintTemplateDraft>(emptyDraft())
   const errorList = ref<FieldError[]>([])
+  /** 加载或保存时的草稿快照，用来判断有没有未保存的改动 */
+  const baseline = ref('')
+  const snapshot = (): string =>
+    JSON.stringify({
+      name: draft.value.name,
+      isDefault: draft.value.isDefault,
+      layout: draft.value.layout,
+    })
+  const dirty = computed(() => snapshot() !== baseline.value)
   const loading = ref(false)
   const failed = ref(false)
   const saving = ref(false)
   const previewing = ref(false)
   const previewUrl = ref<string | null>(null)
+  const previewPages = ref<number | null>(null)
 
   /** 只采用最后一次加载的结果（快速切换对象时旧响应可能后到） */
   let sequence = 0
@@ -74,23 +87,26 @@ export function usePrintTemplates() {
 
   const objectLabel = (code: string): string =>
     te(`ui.${code}.title`) ? t(`ui.${code}.title`) : code
-  const detailKeys = computed(() => fields.value.details.map((detail) => detail.key))
 
   function apply(dto: PrintTemplateDto): void {
     selectedId.value = dto.id
     draft.value = {
       name: dto.name,
       isDefault: dto.isDefault,
-      layout: structuredClone(dto.layout),
+      layout: dto.layout ? structuredClone(dto.layout) : emptyLayoutV2(),
       version: dto.version,
+      legacy: dto.isLegacy,
+      system: dto.isSystem,
     }
     errorList.value = []
+    baseline.value = snapshot()
   }
 
   function startCreate(): void {
     selectedId.value = null
     draft.value = emptyDraft()
     errorList.value = []
+    baseline.value = snapshot()
   }
 
   async function loadObject(keep: string | null = null): Promise<void> {
@@ -130,10 +146,45 @@ export function usePrintTemplates() {
     }
   }
 
+  /** 在固定对象上打开某个模板（`null` 为新建）：对话框里的全屏设计器用 */
+  async function open(id: string | null): Promise<void> {
+    const code = objectCode.value
+    if (code === null) {
+      return
+    }
+    const current = ++sequence
+    loading.value = true
+    failed.value = false
+    try {
+      const [fieldList, dto] = await Promise.all([
+        api.kernel.getPrintFields(code),
+        id === null ? null : api.kernel.getPrintTemplate(id),
+      ])
+      if (current !== sequence) {
+        return
+      }
+      fields.value = fieldList
+      if (dto) {
+        apply(dto)
+      } else {
+        startCreate()
+      }
+    } catch (error) {
+      if (current === sequence) {
+        failed.value = true
+        notifyError(error, t)
+      }
+    } finally {
+      if (current === sequence) {
+        loading.value = false
+      }
+    }
+  }
+
   async function load(): Promise<void> {
     failed.value = false
     try {
-      if (objects.value.length === 0) {
+      if (objects.value.length === 0 && options.objectCode === undefined) {
         objects.value = await api.kernel.listPrintObjects()
         objectCode.value = objects.value[0]?.code ?? null
       }
@@ -175,9 +226,6 @@ export function usePrintTemplates() {
       errors.push(fieldError('name', 'validation.required'))
     } else if ([...name].length > MAX_TEMPLATE_NAME_LENGTH) {
       errors.push(fieldError('name', 'validation.max_length', { max: MAX_TEMPLATE_NAME_LENGTH }))
-    }
-    for (const item of validateLayout(draft.value.layout, detailKeys.value)) {
-      errors.push({ ...item, field: `layout.${item.field}` })
     }
     errorList.value = errors
     return errors.length === 0
@@ -300,16 +348,12 @@ export function usePrintTemplates() {
       return
     }
     errorList.value = []
-    const layoutProblems = validateLayout(draft.value.layout, detailKeys.value)
-    if (layoutProblems.length > 0) {
-      errorList.value = layoutProblems.map((item) => ({ ...item, field: `layout.${item.field}` }))
-      return
-    }
     previewing.value = true
     try {
       const file = await api.kernel.previewPrintLayout(code, { layout: draft.value.layout })
       closePreview()
       previewUrl.value = URL.createObjectURL(file.data)
+      previewPages.value = await countPdfPages(file.data)
     } catch (error) {
       if (isProblemDetails(error) && error.errors && error.errors.length > 0) {
         errorList.value = error.errors as FieldError[]
@@ -335,17 +379,20 @@ export function usePrintTemplates() {
     fields,
     templates,
     selectedId,
+    dirty,
     draft,
     loading,
     failed,
     saving,
     previewing,
     previewUrl,
+    previewPages,
     layoutErrors,
     nameError,
     objectLabel,
     load,
     loadObject,
+    open,
     select,
     newTemplate,
     save,

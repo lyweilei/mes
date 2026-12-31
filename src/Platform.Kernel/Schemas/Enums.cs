@@ -73,6 +73,24 @@ public enum FieldType
     /// <summary>计算字段，只读，只在服务端求值。</summary>
     [JsonStringEnumMemberName("formula")]
     Formula,
+
+    /// <summary>金额（契约 1.4），存储与校验同 <see cref="Decimal"/>（十进制字符串），语义上是金额：打印可选「中文大写」。</summary>
+    [JsonStringEnumMemberName("money")]
+    Money,
+
+    /// <summary>图片（契约 1.4），值同 <see cref="Attachment"/>（附件 UUID 数组），只允许图片类文件；打印的图片组件只能绑定它。</summary>
+    [JsonStringEnumMemberName("image")]
+    Image,
+}
+
+/// <summary>字段类型的归类判断：<c>money</c> 按 <c>decimal</c> 处理，<c>image</c> 按 <c>attachment</c> 处理（契约 1.4）。</summary>
+public static class FieldTypeKinds
+{
+    /// <summary>十进制数值：<see cref="FieldType.Decimal"/> 或 <see cref="FieldType.Money"/>。</summary>
+    public static bool IsDecimalKind(this FieldType type) => type is FieldType.Decimal or FieldType.Money;
+
+    /// <summary>附件数组：<see cref="FieldType.Attachment"/> 或 <see cref="FieldType.Image"/>。</summary>
+    public static bool IsAttachmentKind(this FieldType type) => type is FieldType.Attachment or FieldType.Image;
 }
 
 /// <summary>字段来源（契约 §3.2）。</summary>

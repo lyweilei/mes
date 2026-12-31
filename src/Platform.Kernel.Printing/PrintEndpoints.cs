@@ -50,6 +50,36 @@ internal static class PrintEndpoints
             .WithSummary("新增打印模板")
             .Produces<PrintTemplateDto>(StatusCodes.Status201Created);
 
+        print.MapPost("/objects/{objectCode}/templates/import", async (string objectCode, PrintTemplateFileDto file, PrintTemplateService service, CancellationToken cancellationToken) =>
+                (await service.ImportAsync(objectCode, file, cancellationToken).ConfigureAwait(false))
+                    .ToHttpResult(created => Results.Created($"/api/kernel/print/templates/{created.Id}", created)))
+            .RequirePermission(KernelPermissions.PrintTemplateManage)
+            .WithName("ImportPrintTemplate")
+            .WithSummary("导入模板设计（JSON）：元素 ID 重新分配、附件引用忽略、重名自动加序号")
+            .Produces<PrintTemplateDto>(StatusCodes.Status201Created);
+
+        print.MapPost("/templates/{id:guid}/copy", async (Guid id, CopyPrintTemplateRequest request, PrintTemplateService service, CancellationToken cancellationToken) =>
+                (await service.CopyAsync(id, request, cancellationToken).ConfigureAwait(false))
+                    .ToHttpResult(created => Results.Created($"/api/kernel/print/templates/{created.Id}", created)))
+            .RequirePermission(KernelPermissions.PrintTemplateManage)
+            .WithName("CopyPrintTemplate")
+            .WithSummary("复制模板：副本是可编辑的普通模板（系统模板只能复制）")
+            .Produces<PrintTemplateDto>(StatusCodes.Status201Created);
+
+        print.MapPost("/templates/{id:guid}/default", async (Guid id, PrintTemplateService service, CancellationToken cancellationToken) =>
+                (await service.SetDefaultAsync(id, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(KernelPermissions.PrintTemplateManage)
+            .WithName("SetDefaultPrintTemplate")
+            .WithSummary("设为默认模板：同对象原默认模板随之取消")
+            .Produces<PrintTemplateDto>();
+
+        print.MapGet("/templates/{id:guid}/export", async (Guid id, PrintTemplateService service, CancellationToken cancellationToken) =>
+                (await service.ExportAsync(id, cancellationToken).ConfigureAwait(false)).ToHttpResult())
+            .RequirePermission(KernelPermissions.PrintTemplateManage)
+            .WithName("ExportPrintTemplate")
+            .WithSummary("导出模板设计（JSON，不含附件引用）")
+            .Produces<PrintTemplateFileDto>();
+
         print.MapGet("/templates/{id:guid}", async (Guid id, PrintTemplateService service, CancellationToken cancellationToken) =>
                 (await service.GetAsync(id, cancellationToken).ConfigureAwait(false)).ToHttpResult())
             .RequirePermission(KernelPermissions.PrintTemplateManage)

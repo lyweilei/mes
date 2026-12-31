@@ -23,6 +23,8 @@ export type FieldType =
   | 'multiReference'
   | 'attachment'
   | 'formula'
+  | 'money'
+  | 'image'
 
 /** 计算字段允许的结果类型（契约 §3.4） */
 export type FormulaResultType = 'text' | 'integer' | 'decimal' | 'date' | 'datetime' | 'switch'

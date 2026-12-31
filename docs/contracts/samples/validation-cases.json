@@ -1309,6 +1309,82 @@
       },
       "value": null,
       "error": null
+    },
+    {
+      "name": "金额：合法",
+      "field": {
+        "key": "f",
+        "type": "money",
+        "source": "system",
+        "label": "字段",
+        "scale": 2,
+        "rules": {
+          "min": "0",
+          "max": "999999"
+        }
+      },
+      "value": "120.50",
+      "error": null
+    },
+    {
+      "name": "金额：小数位数超过 scale",
+      "field": {
+        "key": "f",
+        "type": "money",
+        "source": "system",
+        "label": "字段",
+        "scale": 2,
+        "rules": {
+          "min": "0",
+          "max": "999999"
+        }
+      },
+      "value": "120.505",
+      "error": {
+        "code": "validation.decimal_scale",
+        "args": {
+          "scale": 2
+        }
+      }
+    },
+    {
+      "name": "金额：低于最小值",
+      "field": {
+        "key": "f",
+        "type": "money",
+        "source": "system",
+        "label": "字段",
+        "scale": 2,
+        "rules": {
+          "min": "0",
+          "max": "999999"
+        }
+      },
+      "value": "-0.01",
+      "error": {
+        "code": "validation.min",
+        "args": {
+          "min": "0"
+        }
+      }
+    },
+    {
+      "name": "金额：格式不对",
+      "field": {
+        "key": "f",
+        "type": "money",
+        "source": "system",
+        "label": "字段",
+        "scale": 2,
+        "rules": {
+          "min": "0",
+          "max": "999999"
+        }
+      },
+      "value": "12,5",
+      "error": {
+        "code": "validation.decimal"
+      }
     }
   ]
 }

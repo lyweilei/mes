@@ -1,10 +1,11 @@
 using BaseData.Api;
 using BaseData.Api.Printing;
+using Microsoft.Extensions.Options;
 using Platform.Kernel.Printing;
 
 namespace BaseData.UnitTests;
 
-/// <summary>预置打印版面（FE-306）：通过内核的版面校验、字段键都是对象声明过的字段、能渲染成 PDF。</summary>
+/// <summary>预置打印版面（FE-306，v2）：通过内核的版面校验、字段键都是对象声明过的字段、能渲染成 PDF；旧版 v1 版面仍能升级。</summary>
 public sealed class PresetPrintLayoutTests
 {
     private static readonly BaseDataModule _module = new();
@@ -15,13 +16,15 @@ public sealed class PresetPrintLayoutTests
 
     private static PrintObjectDefinition PrintObject(string objectCode) => _module.PrintObjects.Single(item => item.ObjectCode == objectCode);
 
+    private static PrintPdfRendererV2 Renderer() => new(Options.Create(new PrintOptions()));
+
     [Theory]
     [MemberData(nameof(PresetNames))]
     public void Layout_PassesKernelValidation(string name)
     {
         var preset = Preset(name);
 
-        PrintLayoutValidator.Validate(preset.Layout, PrintObject(preset.ObjectCode)).ShouldBeEmpty();
+        PrintLayoutV2Validator.Validate(preset.Layout, PrintObject(preset.ObjectCode)).ShouldBeEmpty();
         preset.IsDefault.ShouldBeTrue();
         name.Length.ShouldBeLessThanOrEqualTo(50);
     }
@@ -36,29 +39,39 @@ public sealed class PresetPrintLayoutTests
     [MemberData(nameof(PresetNames))]
     public void Layout_ReferencesOnlyDeclaredFields(string name)
     {
-        var preset = Preset(name);
         var objects = _module.BusinessObjects.ToDictionary(item => item.Code, item => item.SystemFields.Select(field => field.Key).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
+        var preset = Preset(name);
         var header = objects[preset.ObjectCode];
-        // 路线卡的 {{materials}} 是数据源给的汇总值（不是表单字段），只在文本占位符里使用
-        var summary = new HashSet<string>(StringComparer.Ordinal) { RoutingPrintDataSource.MaterialsKey, "page", "pages" };
+        // 路线卡的 {{materials}} 是数据源给的汇总值（不是表单字段），页码是系统变量
+        var summary = new HashSet<string>(StringComparer.Ordinal) { RoutingPrintDataSource.MaterialsKey, PrintSystemVariables.Page, PrintSystemVariables.Pages };
 
-        foreach (var element in preset.Layout.Elements)
+        foreach (var key in preset.Layout.Elements.SelectMany(element => PlaceholdersOf(element.Content)))
         {
-            if (element.FieldKey is { } fieldKey)
-            {
-                header.ShouldContain(fieldKey);
-            }
+            (header.Contains(key) || summary.Contains(key)).ShouldBeTrue($"{name}: {key}");
+        }
 
-            foreach (var key in PlaceholdersOf(element.Text))
-            {
-                (header.Contains(key) || summary.Contains(key)).ShouldBeTrue($"{element.Id}: {key}");
-            }
+        foreach (var column in preset.Layout.Elements.SelectMany(element => element.Columns ?? []))
+        {
+            var detail = PrintObject(preset.ObjectCode).Details.Single();
+            objects[detail.ObjectCode!].ShouldContain(PlaceholdersOf(column.Content).Single());
+        }
+    }
 
-            foreach (var column in element.Columns ?? [])
-            {
-                var stepFields = objects[PrintObject(preset.ObjectCode).Details.Single(detail => detail.Key == element.DetailKey).ObjectCode!];
-                stepFields.ShouldContain(column.FieldKey);
-            }
+    [Fact]
+    public void V1Layouts_StillUpgradeToValidV2()
+    {
+        (PrintLayout Layout, string ObjectCode)[] legacy =
+        [
+            (BaseDataPrintLayouts.MaterialLabel(), Preset(BaseDataPrintLayouts.MaterialLabelName).ObjectCode),
+            (BaseDataPrintLayouts.RoutingCard(), Preset(BaseDataPrintLayouts.RoutingCardName).ObjectCode),
+        ];
+
+        foreach (var (layout, objectCode) in legacy)
+        {
+            var upgrade = PrintLayoutUpgrader.Upgrade(layout);
+
+            upgrade.Succeeded.ShouldBeTrue(objectCode);
+            PrintLayoutV2Validator.Validate(upgrade.Layout!, PrintObject(objectCode)).ShouldBeEmpty(objectCode);
         }
     }
 
@@ -67,9 +80,9 @@ public sealed class PresetPrintLayoutTests
     {
         var layout = Preset(BaseDataPrintLayouts.RoutingCardName).Layout;
 
-        layout.Paper.Size.ShouldBe(PrintPaperSizes.A4);
+        layout.Paper.Size.ShouldBe(PrintPaperPresets.A4);
         layout.Paper.Orientation.ShouldBe(PrintOrientations.Landscape);
-        layout.Elements.Count(element => element.Type == PrintElementTypes.Table).ShouldBe(1);
+        layout.Elements.Count(element => element.Type == PrintElementTypesV2.DynamicTable).ShouldBe(1);
     }
 
     [Fact]
@@ -77,12 +90,9 @@ public sealed class PresetPrintLayoutTests
     {
         var layout = Preset(BaseDataPrintLayouts.MaterialLabelName).Layout;
 
-        layout.Paper.Size.ShouldBe(PrintPaperSizes.Custom);
         layout.Paper.WidthMm.ShouldBe(BaseDataPrintLayouts.LabelWidth);
         layout.Paper.HeightMm.ShouldBe(BaseDataPrintLayouts.LabelHeight);
-        var qr = layout.Elements.Single(element => element.Type == PrintElementTypes.Barcode);
-        qr.BarcodeFormat.ShouldBe(PrintBarcodeFormats.QrCode);
-        qr.Text.ShouldBe("{{code}}");
+        layout.Elements.Single(element => element.Type == PrintElementTypesV2.QrCode).Content.ShouldBe("{{code}}");
     }
 
     [Fact]
@@ -99,9 +109,7 @@ public sealed class PresetPrintLayoutTests
                 ["uomId"] = "个",
             })).ToList();
 
-        var pdf = new PrintPdfRenderer(Microsoft.Extensions.Options.Options.Create(new PrintOptions())).Render(layout, records);
-
-        System.Text.Encoding.ASCII.GetString(pdf, 0, 5).ShouldBe("%PDF-");
+        Renderer().RenderImages(layout, records).Count.ShouldBe(3);
     }
 
     [Fact]
@@ -124,9 +132,7 @@ public sealed class PresetPrintLayoutTests
             Details = new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, string?>>> { ["steps"] = steps },
         };
 
-        var pdf = new PrintPdfRenderer(Microsoft.Extensions.Options.Options.Create(new PrintOptions())).Render(layout, [record]);
-
-        System.Text.Encoding.ASCII.GetString(pdf, 0, 5).ShouldBe("%PDF-");
+        Renderer().RenderImages(layout, [record]).Count.ShouldBeGreaterThan(1);
     }
 
     private static IEnumerable<string> PlaceholdersOf(string? text) =>

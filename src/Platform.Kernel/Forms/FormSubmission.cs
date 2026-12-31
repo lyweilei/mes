@@ -145,7 +145,7 @@ public static class FormSubmission
     {
         FieldType.Text or FieldType.Textarea => value.ValueKind == JsonValueKind.String,
         FieldType.Switch => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
-        FieldType.Attachment => value.ValueKind == JsonValueKind.Array && value.EnumerateArray().All(item => item.ValueKind == JsonValueKind.String),
+        FieldType.Attachment or FieldType.Image => value.ValueKind == JsonValueKind.Array && value.EnumerateArray().All(item => item.ValueKind == JsonValueKind.String),
         _ => true,
     };
 }

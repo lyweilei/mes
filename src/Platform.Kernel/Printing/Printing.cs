@@ -34,6 +34,19 @@ public sealed record PrintRecord(Guid Id, IReadOnlyDictionary<string, string?> V
     /// <summary>明细表行：键为 <see cref="PrintDetailDefinition.Key"/>，行内是列键 → 文本，按行号顺序。</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<IReadOnlyDictionary<string, string?>>> Details { get; init; } =
         new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, string?>>>();
+
+    /// <summary>
+    /// 引用字段展开值（ADR 0098）：键为路径 <c>引用字段.被引用字段</c>（至多 2 层，如 <c>materialId.categoryId.name</c>），值同样是可直接印出的文本。
+    /// 数据源只需提供模板用到的路径；没有的路径按空印。
+    /// </summary>
+    public IReadOnlyDictionary<string, string?> Related { get; init; } = new Dictionary<string, string?>();
+
+    /// <summary>图片 / 附件字段的文件：字段键 → 附件 ID（按显示顺序）。渲染器经内核附件服务取文件；多图模式按此展开。</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<Guid>> Attachments { get; init; } = new Dictionary<string, IReadOnlyList<Guid>>();
+
+    /// <summary>明细行的图片 / 附件：明细表键 → 每行（与 <see cref="Details"/> 同序）的「列键 → 附件 ID」。</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<IReadOnlyDictionary<string, IReadOnlyList<Guid>>>> DetailAttachments { get; init; } =
+        new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, IReadOnlyList<Guid>>>>();
 }
 
 /// <summary>
@@ -54,7 +67,7 @@ public interface IPrintDataSource
 /// <param name="Name">模板名称（纸面之外的管理名称，对象内唯一）。</param>
 /// <param name="IsDefault">对象还没有默认模板时是否设为默认。</param>
 /// <param name="Layout">版面。</param>
-public sealed record PrintPresetTemplate(string ObjectCode, string Name, bool IsDefault, PrintLayout Layout);
+public sealed record PrintPresetTemplate(string ObjectCode, string Name, bool IsDefault, PrintLayoutV2 Layout);
 
 /// <summary>开通租户时由业务模块调用的打印模板初始化入口（需要租户上下文）。</summary>
 public interface IPrintTemplateProvisioning
@@ -96,6 +109,15 @@ public static class PrintErrors
 
     /// <summary>条码 / 二维码的内容无法编码（空，或一维码含非 ASCII 字符）；参数 <c>index</c> 为记录在请求中的序号（从 1 起）。</summary>
     public static readonly ErrorCode BarcodeInvalid = new("kernel.print.barcode_invalid", ErrorKind.BusinessRule);
+
+    /// <summary>系统模板不可编辑、不可删除，只能复制。</summary>
+    public static readonly ErrorCode TemplateSystemReadonly = new("kernel.print.template_system_readonly", ErrorKind.BusinessRule);
+
+    /// <summary>租户的模板数量已达上限；参数 <c>max</c>。</summary>
+    public static readonly ErrorCode TemplateLimit = new("kernel.print.template_limit", ErrorKind.BusinessRule);
+
+    /// <summary>导入的模板文件无法识别（不是模板、版本不对或内容损坏）。</summary>
+    public static readonly ErrorCode TemplateImportInvalid = new("kernel.print.template_import_invalid", ErrorKind.BusinessRule);
 
     /// <summary>一次同步打印的记录数超过上限。</summary>
     public static readonly ErrorCode TooManyRecords = new("kernel.print.too_many_records", ErrorKind.BusinessRule);

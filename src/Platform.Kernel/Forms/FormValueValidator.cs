@@ -106,6 +106,7 @@ public static partial class FormValueValidator
                 return TryGetSafeInteger(value, out _) ? null : Fail(key, "validation.integer");
 
             case FieldType.Decimal:
+            case FieldType.Money:
                 {
                     if (StringOf(value) is not { } text || !DecimalShape().IsMatch(text))
                     {
@@ -202,7 +203,7 @@ public static partial class FormValueValidator
             }
         }
 
-        if (field.Type is FieldType.Integer or FieldType.Decimal && TryGetNumber(field.Type, value, out var number))
+        if (field.Type is FieldType.Integer or FieldType.Decimal or FieldType.Money && TryGetNumber(field.Type, value, out var number))
         {
             if (rules.Min is { } min && TryParseDecimal(min, out var minValue) && number < minValue)
             {

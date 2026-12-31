@@ -19,6 +19,9 @@ public static class AttachmentFieldValues
     /// <summary>字段未配置文件数时的上限。</summary>
     public const int DefaultMaxCount = 20;
 
+    /// <summary>图片字段（<see cref="FieldType.Image"/>）允许的文件扩展名（小写、带点）。</summary>
+    public static IReadOnlyList<string> ImageExtensions { get; } = [".png", ".jpg", ".jpeg", ".webp", ".svg"];
+
     /// <summary>
     /// 检查 <paramref name="ext"/> 中新写入或改变的附件字段；与 <paramref name="previous"/> 相同的值视为未修改，不再检查
     /// （附件被删除后旧单据仍可无关修改）。
@@ -77,7 +80,7 @@ public static class AttachmentFieldValues
                 continue;
             }
 
-            if (options is { Accept: not null } or { MaxSizeMb: not null })
+            if (field.Type == FieldType.Image || options is { Accept: not null } or { MaxSizeMb: not null })
             {
                 var infos = await attachments.GetInfosAsync(ids, cancellationToken).ConfigureAwait(false);
                 errors.AddRange(CheckLimits(field, options, infos.Values));
@@ -127,18 +130,25 @@ public static class AttachmentFieldValues
         return display;
     }
 
-    private static IEnumerable<FieldError> CheckLimits(ObjectField field, AttachmentOptions options, IEnumerable<AttachmentInfo> infos)
+    private static IEnumerable<FieldError> CheckLimits(ObjectField field, AttachmentOptions? options, IEnumerable<AttachmentInfo> infos)
     {
         foreach (var info in infos)
         {
-            if (options.Accept is { Count: > 0 } accept
+            if (field.Type == FieldType.Image
+                && !ImageExtensions.Contains(Path.GetExtension(info.FileName).ToLowerInvariant(), StringComparer.Ordinal))
+            {
+                yield return FieldError.Validation(field.Key, "validation.attachment_type");
+                yield break;
+            }
+
+            if (options?.Accept is { Count: > 0 } accept
                 && !accept.Contains(Path.GetExtension(info.FileName).ToLowerInvariant(), StringComparer.Ordinal))
             {
                 yield return FieldError.Validation(field.Key, "validation.attachment_type");
                 yield break;
             }
 
-            if (options.MaxSizeMb is { } maxSizeMb && info.Size > maxSizeMb * 1024L * 1024L)
+            if (options?.MaxSizeMb is { } maxSizeMb && info.Size > maxSizeMb * 1024L * 1024L)
             {
                 yield return FieldError.Validation(field.Key, "validation.attachment_size", new Dictionary<string, object?>(StringComparer.Ordinal) { ["max"] = maxSizeMb });
                 yield break;
@@ -147,7 +157,7 @@ public static class AttachmentFieldValues
     }
 
     private static IEnumerable<ObjectField> AttachmentFields(ObjectFieldSet fields) =>
-        fields.Fields.Where(item => item is { Source: FieldSource.Custom, Type: FieldType.Attachment });
+        fields.Fields.Where(item => item is { Source: FieldSource.Custom, Type: FieldType.Attachment or FieldType.Image });
 
     /// <summary>附件 ID 数组；形态不对（不是字符串数组或不是 UUID）返回 <see langword="null"/>，由表单层的形态校验报告。</summary>
     private static List<Guid>? ParseIds(JsonNode? node)

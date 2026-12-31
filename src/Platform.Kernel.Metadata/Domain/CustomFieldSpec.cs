@@ -179,7 +179,7 @@ internal static partial class CustomFieldValidator
             return;
         }
 
-        if (type != FieldType.Attachment)
+        if (!type.IsAttachmentKind())
         {
             errors.Add(FieldError.FromCode("attachment", CommonErrors.RequestInvalid));
             return;
@@ -214,6 +214,10 @@ internal static partial class CustomFieldValidator
                 {
                     errors.Add(FieldError.Validation($"attachment.accept[{index}]", "validation.pattern"));
                 }
+                else if (type == FieldType.Image && !Platform.Kernel.Forms.AttachmentFieldValues.ImageExtensions.Contains(extension.ToLowerInvariant(), StringComparer.Ordinal))
+                {
+                    errors.Add(FieldError.Validation($"attachment.accept[{index}]", "validation.attachment_type"));
+                }
             }
         }
     }
@@ -225,7 +229,7 @@ internal static partial class CustomFieldValidator
             return;
         }
 
-        if (type != FieldType.Decimal)
+        if (!type.IsDecimalKind())
         {
             errors.Add(FieldError.FromCode("scale", CommonErrors.RequestInvalid));
         }

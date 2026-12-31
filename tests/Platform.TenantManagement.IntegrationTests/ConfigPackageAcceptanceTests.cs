@@ -147,8 +147,9 @@ public sealed class ConfigPackageAcceptanceTests(TenantHostFixture fixture)
                 isDefault = false,
                 layout = new
                 {
-                    paper = new { size = "custom", widthMm = 60, heightMm = 40, marginMm = 2 },
-                    elements = new object[] { new { id = "n", type = "field", band = "body", x = 0, y = 0, width = 40, label = "名称：", fieldKey = "name" } },
+                    version = 2,
+                    paper = new { size = "custom", widthMm = 60, heightMm = 40, margin = new { top = 2, bottom = 2, left = 2, right = 2 } },
+                    elements = new object[] { new { id = "n", type = "text", x = 2, y = 2, width = 40, height = 6, content = "名称：{{name}}" } },
                 },
             },
             _json,

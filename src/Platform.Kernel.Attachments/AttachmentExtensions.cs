@@ -31,6 +31,7 @@ public static class AttachmentExtensions
         services.TryAddScoped<AttachmentService>();
         services.TryAddScoped<IAttachmentService>(provider => provider.GetRequiredService<AttachmentService>());
         services.TryAddScoped<IAttachmentExportSource, AttachmentExportSource>();
+        services.TryAddScoped<IAttachmentContentReader, AttachmentContentReader>();
         return services;
     }
 

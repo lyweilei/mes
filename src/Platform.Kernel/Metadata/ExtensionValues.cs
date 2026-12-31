@@ -105,7 +105,7 @@ public static class ExtensionValues
     {
         FieldType.Integer => Forms.FormValueValidator.TryGetSafeInteger(value, out _),
         FieldType.Switch => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
-        FieldType.MultiSelect or FieldType.Attachment =>
+        FieldType.MultiSelect or FieldType.Attachment or FieldType.Image =>
             value.ValueKind == JsonValueKind.Array && value.EnumerateArray().All(item => item.ValueKind == JsonValueKind.String),
         _ => value.ValueKind == JsonValueKind.String,
     };

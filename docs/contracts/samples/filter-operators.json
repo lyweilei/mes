@@ -10,5 +10,7 @@
   "switch": ["eq"],
   "multiReference": ["contains", "in", "notIn", "isEmpty", "isNotEmpty"],
   "reference": ["eq", "ne", "in", "notIn", "isEmpty", "isNotEmpty"],
-  "attachment": ["isEmpty", "isNotEmpty"]
+  "attachment": ["isEmpty", "isNotEmpty"],
+  "money": ["eq", "ne", "gt", "gte", "lt", "lte", "between", "isEmpty", "isNotEmpty"],
+  "image": ["isEmpty", "isNotEmpty"]
 }

@@ -214,7 +214,7 @@ internal sealed partial class ListQuerySqlBuilder
 
     private static bool IsTextual(FieldType type) => type is FieldType.Text or FieldType.Textarea or FieldType.Select;
 
-    private static bool IsArray(FieldType type) => type is FieldType.MultiSelect or FieldType.MultiReference or FieldType.Attachment;
+    private static bool IsArray(FieldType type) => type is FieldType.MultiSelect or FieldType.MultiReference or FieldType.Attachment or FieldType.Image;
 
     private string Add(object value, NpgsqlDbType type)
     {
@@ -255,7 +255,7 @@ internal sealed partial class ListQuerySqlBuilder
         {
             FieldType.Text or FieldType.Textarea or FieldType.Select or FieldType.Reference => text,
             FieldType.Integer => $"(CASE WHEN jsonb_typeof({JsonOf(field)}) = 'number' THEN {text}::numeric END)",
-            FieldType.Decimal => $"(CASE WHEN {text} ~ {DecimalRegex} THEN {text}::numeric END)",
+            FieldType.Decimal or FieldType.Money => $"(CASE WHEN {text} ~ {DecimalRegex} THEN {text}::numeric END)",
             FieldType.Date => $"((CASE WHEN {text} ~ {DateRegex} THEN {text} END) COLLATE \"C\")",
             FieldType.DateTime => $"(CASE WHEN {text} ~ {DateTimeRegex} THEN {text}::timestamptz END)",
             FieldType.Switch => $"(CASE WHEN jsonb_typeof({JsonOf(field)}) = 'boolean' THEN {text}::boolean END)",
@@ -456,7 +456,7 @@ internal sealed partial class ListQuerySqlBuilder
             FieldType.Reference or FieldType.MultiReference => (Guid.ParseExact(value.GetString()!, "D"), NpgsqlDbType.Uuid),
             FieldType.Integer when custom => ((decimal)value.GetInt64(), NpgsqlDbType.Numeric),
             FieldType.Integer => (value.GetInt64(), NpgsqlDbType.Bigint),
-            FieldType.Decimal => (decimal.Parse(value.GetString()!, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture), NpgsqlDbType.Numeric),
+            FieldType.Decimal or FieldType.Money => (decimal.Parse(value.GetString()!, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture), NpgsqlDbType.Numeric),
             FieldType.Date when custom => (value.GetString()!, NpgsqlDbType.Text),
             FieldType.Date => (DateOnly.ParseExact(value.GetString()!, "yyyy-MM-dd", CultureInfo.InvariantCulture), NpgsqlDbType.Date),
             FieldType.DateTime => (DateTimeOffset.Parse(value.GetString()!, CultureInfo.InvariantCulture).ToUniversalTime(), NpgsqlDbType.TimestampTz),

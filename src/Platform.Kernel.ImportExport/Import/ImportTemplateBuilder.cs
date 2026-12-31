@@ -73,7 +73,7 @@ internal static class ImportTemplateBuilder
                 ? messages.Format("ui.kernel.import.hint.text_max", ("max", max))
                 : messages.Format("ui.kernel.import.hint.text"),
             FieldType.Integer => messages.Format("ui.kernel.import.hint.integer"),
-            FieldType.Decimal => messages.Format("ui.kernel.import.hint.decimal", ("scale", field.Scale ?? 6)),
+            FieldType.Decimal or FieldType.Money => messages.Format("ui.kernel.import.hint.decimal", ("scale", field.Scale ?? 6)),
             FieldType.Date => messages.Format("ui.kernel.import.hint.date"),
             FieldType.DateTime => messages.Format("ui.kernel.import.hint.datetime"),
             FieldType.Select => messages.Format("ui.kernel.import.hint.select", ("options", options)),

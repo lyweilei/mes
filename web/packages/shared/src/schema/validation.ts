@@ -112,7 +112,8 @@ function checkType(
         Math.abs(value) <= MAX_SAFE_INTEGER
         ? null
         : fail(key, 'validation.integer')
-    case 'decimal': {
+    case 'decimal':
+    case 'money': {
       if (typeof value !== 'string' || !DECIMAL_SHAPE.test(value)) {
         return fail(key, 'validation.decimal')
       }
@@ -176,7 +177,7 @@ function checkRules(field: FormFieldSchema, value: JsonValue): FieldError | null
     }
   }
 
-  if (field.type === 'integer' || field.type === 'decimal') {
+  if (field.type === 'integer' || field.type === 'decimal' || field.type === 'money') {
     const decimal = typeof value === 'number' ? String(value) : (value as string)
     if (rules.min != null && compareDecimal(decimal, rules.min) < 0) {
       return fail(key, 'validation.min', { min: rules.min })

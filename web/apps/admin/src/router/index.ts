@@ -49,6 +49,7 @@ export function createAppRouter(
   auth: AuthState,
   history: RouterHistory = createWebHistory(import.meta.env.BASE_URL),
   shell?: ShellBridge,
+  printObjects: ReadonlyMap<string, string> = new Map(),
 ): Router {
   const routes: RouteRecordRaw[] = [
     {
@@ -92,7 +93,7 @@ export function createAppRouter(
   const router = createRouter({ history, routes })
   installAuthGuard(router, auth)
   if (shell) {
-    installDynamicRoutes(router, registry, shell)
+    installDynamicRoutes(router, registry, shell, printObjects)
   }
   return router
 }

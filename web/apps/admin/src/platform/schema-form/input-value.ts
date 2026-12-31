@@ -8,7 +8,7 @@ import type { FieldType, JsonValue } from '@mes/shared'
 const INTEGER_TEXT = /^-?\d+$/
 
 export function inputToValue(type: FieldType, text: string): JsonValue {
-  if (type === 'integer' || type === 'decimal') {
+  if (type === 'integer' || type === 'decimal' || type === 'money') {
     const trimmed = text.trim()
     if (trimmed === '') {
       return null

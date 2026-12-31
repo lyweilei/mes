@@ -31,6 +31,8 @@ const ALL_TYPES: FieldType[] = [
   'multiReference',
   'attachment',
   'formula',
+  'money',
+  'image',
 ]
 
 const materialList = readSample<ListSchema>('material.list.json')

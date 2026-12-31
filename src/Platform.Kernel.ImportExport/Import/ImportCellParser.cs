@@ -150,6 +150,7 @@ internal sealed class ImportCellParser(LocaleResources texts, TimeZoneInfo timeZ
                 return null;
 
             case FieldType.Decimal:
+            case FieldType.Money:
                 // 文本原样交给表单校验（形状、位数）；不舍入（舍入只能由内核在写入时完成，方案 §5.1）
                 return JsonSerializer.SerializeToElement(text);
 

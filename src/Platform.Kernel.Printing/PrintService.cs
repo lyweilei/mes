@@ -21,6 +21,8 @@ internal sealed class PrintService(
     PrintAccess access,
     IEnumerable<IPrintDataSource> dataSources,
     PrintPdfRenderer renderer,
+    PrintPdfRendererV2 rendererV2,
+    PrintRenderPreparer preparer,
     IJobCenter jobs,
     LocaleResources texts,
     IOptions<PrintOptions> options,
@@ -78,7 +80,7 @@ internal sealed class PrintService(
             return AppError.Validation(FieldError.Validation("layout", "validation.required"));
         }
 
-        if (PrintLayoutValidator.Validate(request.Layout, allowed.Value) is { Count: > 0 } errors)
+        if (PrintLayoutV2Validator.Validate(request.Layout, allowed.Value) is { Count: > 0 } errors)
         {
             return AppError.Validation(errors);
         }
@@ -96,10 +98,10 @@ internal sealed class PrintService(
         }
         else
         {
-            record = SampleData.Build(request.Layout, allowed.Value);
+            record = SampleData.Build(request.Layout, allowed.Value, request.SampleValues, request.SampleDetails);
         }
 
-        return await RenderPdfAsync(request.Layout, [record], objectCode, cancellationToken).ConfigureAwait(false);
+        return await RenderPdfAsync(new PrintStoredLayout(request.Layout, null, null), [record], objectCode, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<Result<PrintDocument>> RenderCoreAsync(RenderPrintRequest request, int maxRecords, CancellationToken cancellationToken)
@@ -118,7 +120,7 @@ internal sealed class PrintService(
             return loaded.Error;
         }
 
-        return await RenderPdfAsync(template.Layout, loaded.Value, printObject.ObjectCode, cancellationToken).ConfigureAwait(false);
+        return await RenderPdfAsync(PrintLayoutDocument.Read(template.LayoutJson), loaded.Value, printObject.ObjectCode, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>请求校验：登录与权限、记录数、模板存在。</summary>
@@ -182,13 +184,26 @@ internal sealed class PrintService(
         return ordered;
     }
 
-    private async Task<Result<PrintDocument>> RenderPdfAsync(PrintLayout layout, IReadOnlyList<PrintRecord> records, string objectCode, CancellationToken cancellationToken)
+    private async Task<Result<PrintDocument>> RenderPdfAsync(PrintStoredLayout stored, IReadOnlyList<PrintRecord> records, string objectCode, CancellationToken cancellationToken)
     {
         byte[] pdf;
         try
         {
-            // 渲染是纯 CPU 计算，放到线程池，不占住请求线程
-            pdf = await Task.Run(() => renderer.Render(layout, records), cancellationToken).ConfigureAwait(false);
+            if (stored.V2 is { } layout)
+            {
+                // 图片与系统变量渲染前一次取齐（要访问库与网络），渲染本身是纯 CPU 计算，放到线程池，不占住请求线程
+                var context = await preparer.PrepareAsync(layout, records, cancellationToken).ConfigureAwait(false);
+                pdf = await Task.Run(() => rendererV2.Render(layout, records, context), cancellationToken).ConfigureAwait(false);
+            }
+            else if (stored.Legacy is { } legacy)
+            {
+                // 无法转换的旧版模板按原样渲染
+                pdf = await Task.Run(() => renderer.Render(legacy, records), cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                return AppError.Validation(FieldError.Validation("layout", "validation.option_invalid"));
+            }
         }
         catch (PrintRenderException exception)
         {
@@ -211,44 +226,5 @@ internal sealed class PrintService(
         var safe = new string([.. Title(objectCode).Select(character => invalid.Contains(character) ? '_' : character)]);
         var zone = TimeZoneInfo.TryFindSystemTimeZoneById(Options.TimeZone, out var found) ? found : TimeZoneInfo.Utc;
         return $"{safe}_{TimeZoneInfo.ConvertTime(now, zone).ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture)}.pdf";
-    }
-}
-
-/// <summary>设计器预览用的示例数据：版面里用到的每个字段值是 <c>[字段键]</c>（ASCII，一维码也能编码），明细表给三行。</summary>
-internal static class SampleData
-{
-    public const int DetailRows = 3;
-
-    public static PrintRecord Build(PrintLayout layout, PrintObjectDefinition printObject)
-    {
-        var values = new Dictionary<string, string?>(StringComparer.Ordinal);
-        var details = new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, string?>>>(StringComparer.Ordinal);
-        foreach (var element in layout.Elements)
-        {
-            switch (element.Type)
-            {
-                case PrintElementTypes.Text or PrintElementTypes.Barcode:
-                    foreach (var key in PrintText.Keys(element.Text ?? ""))
-                    {
-                        values[key] = $"[{key}]";
-                    }
-
-                    break;
-                case PrintElementTypes.Field when element.FieldKey is { } fieldKey:
-                    values[fieldKey] = $"[{fieldKey}]";
-                    break;
-                case PrintElementTypes.Table when element.DetailKey is { } detailKey && printObject.Details.Any(detail => detail.Key == detailKey):
-                    var sampleRow = new Dictionary<string, string?>(StringComparer.Ordinal);
-                    foreach (var column in element.Columns ?? [])
-                    {
-                        sampleRow[column.FieldKey] = $"[{column.FieldKey}]";
-                    }
-
-                    details[detailKey] = [.. Enumerable.Range(1, DetailRows).Select(_ => (IReadOnlyDictionary<string, string?>)sampleRow)];
-                    break;
-            }
-        }
-
-        return new PrintRecord(Guid.Empty, values) { Details = details };
     }
 }

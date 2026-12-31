@@ -192,9 +192,9 @@ public sealed partial class AppModuleCatalog
                 yield return $"{name} 的预置字段 '{field.Key}' 不是选择类型，不能声明选项。";
             }
 
-            if (field.Scale is not null && (field.Type != Schemas.FieldType.Decimal || field.Scale is < 0 or > 6))
+            if (field.Scale is not null && (!Schemas.FieldTypeKinds.IsDecimalKind(field.Type) || field.Scale is < 0 or > 6))
             {
-                yield return $"{name} 的预置字段 '{field.Key}' 的小数位数只适用于 decimal，取值 0–6。";
+                yield return $"{name} 的预置字段 '{field.Key}' 的小数位数只适用于 decimal / money，取值 0–6。";
             }
         }
     }

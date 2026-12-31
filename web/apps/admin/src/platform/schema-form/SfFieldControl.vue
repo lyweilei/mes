@@ -50,7 +50,12 @@ const options = computed(() =>
 <template>
   <div class="sf-control">
     <el-input
-      v-if="field.type === 'text' || field.type === 'integer' || field.type === 'decimal'"
+      v-if="
+        field.type === 'text' ||
+        field.type === 'integer' ||
+        field.type === 'decimal' ||
+        field.type === 'money'
+      "
       v-model="text"
       :inputmode="field.type === 'text' ? undefined : 'decimal'"
       :placeholder="t('common.placeholder.input')"

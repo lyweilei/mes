@@ -216,7 +216,10 @@ async function submit(): Promise<void> {
             </button>
           </el-tab-pane>
           <el-tab-pane name="wechat" :label="t('ui.auth.login.scan')" lazy>
-            <ops-wechat-panel v-if="tab === 'wechat'" @error="tab === 'wechat' && showNotice($event)" />
+            <ops-wechat-panel
+              v-if="tab === 'wechat'"
+              @error="tab === 'wechat' && showNotice($event)"
+            />
           </el-tab-pane>
         </el-tabs>
       </section>

@@ -81,7 +81,7 @@ internal static class ImportPlanner
     {
         var chosen = fields
             .Where(field => field.Key == keyField || (field.Readonly != true && !excluded.Contains(field.Key)))
-            .Where(field => field.EffectiveType is not (FieldType.Attachment or FieldType.Formula) && field.Type != FieldType.Formula)
+            .Where(field => field.EffectiveType is not (FieldType.Attachment or FieldType.Image or FieldType.Formula) && field.Type != FieldType.Formula)
             .ToList();
 
         var labels = chosen.Select(field => FieldLabels.Label(field, texts)).ToList();

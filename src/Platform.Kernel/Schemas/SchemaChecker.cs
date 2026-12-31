@@ -389,7 +389,7 @@ public static partial class SchemaChecker
 
         CheckPresence(problems, path, "reference", field.Reference is not null, field.Type is FieldType.Reference or FieldType.MultiReference, field.Type);
         CheckPresence(problems, path, "formula", field.Formula is not null, field.Type == FieldType.Formula, field.Type);
-        if (field.Attachment is not null && field.Type != FieldType.Attachment)
+        if (field.Attachment is not null && !field.Type.IsAttachmentKind())
         {
             problems.Add($"{path}.attachment: not allowed for type '{Name(field.Type)}'");
         }
@@ -411,9 +411,9 @@ public static partial class SchemaChecker
 
         if (field.Scale is { } scale)
         {
-            if (field.EffectiveType != FieldType.Decimal)
+            if (!field.EffectiveType.IsDecimalKind())
             {
-                problems.Add($"{path}.scale: only allowed for decimal");
+                problems.Add($"{path}.scale: only allowed for decimal / money");
             }
             else if (scale is < 0 or > 6)
             {
@@ -538,7 +538,7 @@ public static partial class SchemaChecker
     private static void CheckRules(List<string> problems, string path, FieldType type, FieldRules rules)
     {
         var isText = type is FieldType.Text or FieldType.Textarea;
-        var isNumber = type is FieldType.Integer or FieldType.Decimal;
+        var isNumber = type is FieldType.Integer or FieldType.Decimal or FieldType.Money;
 
         if ((rules.MinLength is not null || rules.MaxLength is not null) && !isText)
         {
@@ -661,7 +661,7 @@ public static partial class SchemaChecker
     {
         FieldType.MultiSelect => IsOptionValue(field, value),
         FieldType.MultiReference => Guid.TryParseExact(StringOf(value), "D", out _),
-        FieldType.Attachment => false,
+        FieldType.Attachment or FieldType.Image => false,
         _ => IsValidValue(field, value),
     };
 
@@ -671,7 +671,7 @@ public static partial class SchemaChecker
         FieldType.Text or FieldType.Textarea => value.ValueKind == JsonValueKind.String,
         FieldType.Integer => value.ValueKind == JsonValueKind.Number
             && value.TryGetInt64(out var number) && Math.Abs(number) <= MaxSafeInteger,
-        FieldType.Decimal => StringOf(value) is { } text && DecimalPattern().IsMatch(text),
+        FieldType.Decimal or FieldType.Money => StringOf(value) is { } text && DecimalPattern().IsMatch(text),
         FieldType.Date => StringOf(value) is { } text && IsDate(text),
         FieldType.DateTime => StringOf(value) is { } text && IsDateTime(text),
         FieldType.Select => IsOptionValue(field, value),
@@ -683,7 +683,7 @@ public static partial class SchemaChecker
         FieldType.MultiReference => value.ValueKind == JsonValueKind.Array
             && value.EnumerateArray().All(item => Guid.TryParseExact(StringOf(item), "D", out _))
             && value.EnumerateArray().Select(item => item.GetString()).Distinct(StringComparer.Ordinal).Count() == value.GetArrayLength(),
-        FieldType.Attachment => value.ValueKind == JsonValueKind.Array
+        FieldType.Attachment or FieldType.Image => value.ValueKind == JsonValueKind.Array
             && value.EnumerateArray().All(item => Guid.TryParseExact(StringOf(item), "D", out _)),
         _ => false,
     };

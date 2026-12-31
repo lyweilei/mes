@@ -26,7 +26,10 @@ const menus: MenuNode[] = [
   },
 ]
 
-function setup(load: ShellBridge['load'] = () => Promise.resolve(menus)) {
+function setup(
+  load: ShellBridge['load'] = () => Promise.resolve(menus),
+  printObjects: ReadonlyMap<string, string> = new Map(),
+) {
   state.authenticated = true
   const shell = { load: vi.fn(load), reset: vi.fn() }
   const registry = new Map([
@@ -35,7 +38,7 @@ function setup(load: ShellBridge['load'] = () => Promise.resolve(menus)) {
     ['basedata.material.detail', loader],
     ['basedata.not_in_menu.list', loader],
   ])
-  const router = createAppRouter(registry, auth, createMemoryHistory(), shell)
+  const router = createAppRouter(registry, auth, createMemoryHistory(), shell, printObjects)
   return { router, shell }
 }
 
@@ -51,6 +54,18 @@ describe('pageKeyForRoute', () => {
 })
 
 describe('动态路由', () => {
+  it('登记了打印对象的页面，路由 meta 带 printObject（顶栏按钮据此显示）', async () => {
+    const { router } = setup(undefined, new Map([['basedata.material.list', 'basedata.material']]))
+    await router.push('/basedata/material')
+    expect(router.currentRoute.value.meta.printObject).toBe('basedata.material')
+  })
+
+  it('没登记的页面没有 printObject', async () => {
+    const { router } = setup()
+    await router.push('/basedata/material')
+    expect(router.currentRoute.value.meta.printObject).toBeUndefined()
+  })
+
   it('深链接：先加载菜单再装配，直接落到菜单页面而不是 404', async () => {
     const { router } = setup()
     await router.push('/basedata/material')

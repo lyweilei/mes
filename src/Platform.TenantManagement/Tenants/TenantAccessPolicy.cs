@@ -33,6 +33,18 @@ internal sealed class TenantAccessPolicy(SystemDbContext db) : ITenantAccessPoli
         return string.IsNullOrWhiteSpace(name) ? null : name;
     }
 
+    public async Task<TenantFactoryProfile?> FindFactoryProfileAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        var tenant = await db.Set<Tenant>().AsNoTracking()
+            .Where(item => item.Id == tenantId)
+            .Select(item => new { item.FactoryName, item.ContactName, item.ContactPhone })
+            .SingleOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+        return tenant is null ? null : new TenantFactoryProfile(NullIfBlank(tenant.FactoryName), NullIfBlank(tenant.ContactName), NullIfBlank(tenant.ContactPhone));
+    }
+
+    private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
     public async Task<Guid?> FindByFactoryCodeAsync(string factoryCode, CancellationToken cancellationToken)
     {
         var code = factoryCode.Trim().ToUpperInvariant();

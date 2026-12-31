@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // 打印对话框（FE-302，F-K08）：选模板 → PDF 预览 → 打印 / 下载；记录超过同步上限时改提交后台任务。
+import { Document } from '@element-plus/icons-vue'
 import { computed, ref, toRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -70,23 +71,27 @@ async function enqueue(): Promise<void> {
       data-test="no-template"
     />
     <div v-else v-loading="print.loading.value">
-      <div class="print-dialog__bar tw:flex tw:items-center tw:gap-[8px] tw:mb-[12px]">
-        <span>{{ t('ui.kernel.print.template') }}</span>
-        <el-select
-          v-model="templateModel"
-          class="print-dialog__template"
+      <div class="print-dialog__bar tw:mb-[12px]">
+        <div class="tw:mb-[6px]">{{ t('ui.kernel.print.template') }}</div>
+        <el-radio-group
+          :model-value="templateModel ?? undefined"
+          class="print-dialog__list"
           data-test="template"
-          @change="onTemplateChange"
+          @change="(id) => onTemplateChange(String(id))"
         >
-          <el-option
+          <el-radio-button
             v-for="item in print.templates.value"
             :key="item.id"
             :value="item.id"
-            :label="
-              item.isDefault ? `${item.name}（${t('ui.kernel.print_design.default')}）` : item.name
-            "
-          />
-        </el-select>
+            :data-template="item.id"
+          >
+            <el-icon class="tw:mr-[4px] tw:align-middle"><Document /></el-icon>
+            {{ item.name }}
+            <el-tag v-if="item.isSystem" size="small" type="info" class="tw:ml-[6px]">
+              {{ t('ui.kernel.print_templates.system') }}
+            </el-tag>
+          </el-radio-button>
+        </el-radio-group>
       </div>
       <el-alert
         v-if="print.overLimit.value"
@@ -148,8 +153,8 @@ async function enqueue(): Promise<void> {
 <style scoped>
 @reference '../../app/styles/index.css';
 
-.print-dialog__template {
-  @apply tw:w-[280px];
+.print-dialog__list {
+  @apply tw:flex tw:flex-wrap tw:gap-[8px];
 }
 
 .print-dialog__frame {

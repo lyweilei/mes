@@ -28,7 +28,7 @@ public static class FormulaTypes
     /// <summary>公式可引用 / 可返回的字段类型到公式类型；多选、引用、附件、计算字段本身不能直接参与公式，返回 <see langword="null"/>（计算字段请传其结果类型）。</summary>
     public static FormulaType? FromFieldType(FieldType type) => type switch
     {
-        FieldType.Integer or FieldType.Decimal => FormulaType.Number,
+        FieldType.Integer or FieldType.Decimal or FieldType.Money => FormulaType.Number,
         FieldType.Text or FieldType.Textarea or FieldType.Select => FormulaType.Text,
         FieldType.Switch => FormulaType.Boolean,
         FieldType.Date => FormulaType.Date,

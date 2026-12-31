@@ -51,6 +51,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     include: ['src/**/*.spec.ts'],
+    // 外壳页面会（异步）带进打印设计器等较重的页面，Tailwind 样式首次转换要几秒，默认 5 秒不够
+    testTimeout: 20000,
     coverage: {
       provider: 'v8',
       // 07 规范 §10：platform/schema-form、platform/schema-table 行覆盖率 ≥ 80%（页面不设硬指标）

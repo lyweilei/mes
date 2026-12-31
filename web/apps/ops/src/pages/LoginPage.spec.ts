@@ -91,7 +91,11 @@ describe('运营后台 LoginPage', () => {
     await wrapper.get('#tab-wechat').trigger('click')
     await settle()
     expect(wxLogin).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'ops-wechat-login-container', appid: 'ops', state: 'ops-state' }),
+      expect.objectContaining({
+        id: 'ops-wechat-login-container',
+        appid: 'ops',
+        state: 'ops-state',
+      }),
     )
     expect(wrapper.find('#pane-wechat input[type="checkbox"]').exists()).toBe(false)
     await wrapper.get('#tab-sms').trigger('click')

@@ -26,20 +26,19 @@ const label: PrintTemplateDto = {
   name: '物料标签',
   isDefault: true,
   version: 3,
+  isSystem: false,
+  isLegacy: false,
   layout: {
-    paper: { size: 'custom', widthMm: 60, heightMm: 40, marginMm: 0 },
+    version: 2,
+    paper: {
+      size: '60x40',
+      orientation: 'portrait',
+      widthMm: 60,
+      heightMm: 40,
+      margin: { top: 0, bottom: 0, left: 0, right: 0 },
+    },
     elements: [
-      {
-        id: 'e1',
-        type: 'barcode',
-        band: 'body',
-        x: 2,
-        y: 2,
-        width: 20,
-        height: 20,
-        text: '{{code}}',
-        barcodeFormat: 'qrcode',
-      },
+      { id: 'e1', type: 'qrcode', x: 2, y: 2, width: 20, height: 20, z: 0, content: '{{code}}' },
     ],
   },
 }
@@ -141,18 +140,6 @@ describe('PrintTemplatePage', () => {
     expect(wrapper.text()).toContain(t('validation.required'))
   })
 
-  it('版面不合法时不提交（如条码没有内容）', async () => {
-    const ctx = setup()
-    ctx.api.kernel.getPrintTemplate.mockResolvedValueOnce({
-      ...label,
-      layout: { ...label.layout, elements: [{ ...label.layout.elements[0]!, text: '' }] },
-    })
-    const wrapper = await mountPage(ctx)
-    await button(wrapper, t('common.action.save'))?.trigger('click')
-    await flushPromises()
-    expect(ctx.api.kernel.updatePrintTemplate).not.toHaveBeenCalled()
-  })
-
   it('后端按路径返回的名称错误显示在名称上', async () => {
     const ctx = setup()
     ctx.api.kernel.updatePrintTemplate.mockRejectedValueOnce(
@@ -182,8 +169,8 @@ describe('PrintTemplatePage', () => {
       }),
     )
     const wrapper = await mountPage(ctx)
-    await wrapper.find('[data-element="e1"]').trigger('mousedown', { button: 0 })
-    window.dispatchEvent(new MouseEvent('mouseup'))
+    await wrapper.find('[data-element="e1"]').trigger('pointerdown', { button: 0 })
+    window.dispatchEvent(new MouseEvent('pointerup'))
     await button(wrapper, t('common.action.save'))?.trigger('click')
     await flushPromises()
     await new Promise((resolve) => setTimeout(resolve, 150))

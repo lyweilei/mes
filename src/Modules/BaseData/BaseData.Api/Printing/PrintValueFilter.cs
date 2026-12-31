@@ -47,6 +47,44 @@ public sealed class PrintValueFilter(IObjectFieldProvider fieldProvider, IFieldA
         return values;
     }
 
+    /// <summary>可见的自定义图片 / 附件字段的文件：字段键 → 附件 ID（按显示顺序）；空数组与形态不对的值不给。</summary>
+    public static Dictionary<string, IReadOnlyList<Guid>> Attachments(JsonObject ext, ObjectFieldSet visible)
+    {
+        var result = new Dictionary<string, IReadOnlyList<Guid>>(StringComparer.Ordinal);
+        foreach (var field in visible.Fields.Where(field => field is { Source: FieldSource.Custom, Type: FieldType.Attachment or FieldType.Image }))
+        {
+            if (CustomFields.CodeOf(field.Key) is not { } code || !ext.TryGetPropertyValue(code, out var node) || node is not JsonArray array)
+            {
+                continue;
+            }
+
+            var ids = array.Select(item => item is JsonValue value && value.TryGetValue<string>(out var text) && Guid.TryParse(text, out var id) ? id : (Guid?)null)
+                .Where(id => id is not null).Select(id => id!.Value).ToList();
+            if (ids.Count > 0)
+            {
+                result[field.Key] = ids;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>被引用记录的展开值：路径 <c>引用字段.code</c>、<c>引用字段.name</c>；引用字段不可见或没有被引用记录时不给。</summary>
+    public static Dictionary<string, string?> Related(string referenceKey, ObjectFieldSet visible, string? code, string? name)
+    {
+        var result = new Dictionary<string, string?>(StringComparer.Ordinal);
+        if (code is not null || name is not null)
+        {
+            if (visible.Fields.Any(field => field.Key == referenceKey))
+            {
+                result[$"{referenceKey}.code"] = code;
+                result[$"{referenceKey}.name"] = name;
+            }
+        }
+
+        return result;
+    }
+
     private string? Text(ObjectField field, JsonNode node)
     {
         var element = node.GetValueKind() switch
@@ -62,7 +100,7 @@ public sealed class PrintValueFilter(IObjectFieldProvider fieldProvider, IFieldA
             FieldType.Select => element is null ? null : OptionLabel(field, element),
             FieldType.MultiSelect when node is JsonArray array => string.Join("、", array.Select(item => OptionLabel(field, item?.GetValue<string>() ?? string.Empty))),
             // 引用、附件在这里没有显示名 / 文件名可用，不印原始 ID
-            FieldType.Reference or FieldType.MultiReference or FieldType.Attachment => null,
+            FieldType.Reference or FieldType.MultiReference or FieldType.Attachment or FieldType.Image => null,
             _ => element,
         };
     }

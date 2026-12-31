@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { MenuNode } from '@mes/api-client'
-import { computed, onMounted } from 'vue'
+import { computed, defineAsyncComponent, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -15,6 +15,11 @@ import { LOGIN_ROUTE_NAME } from '@/router/auth-guard'
 import { useShellStore } from './shell.store'
 import SideMenu, { type DevLink } from './SideMenu.vue'
 import UserMenu from './UserMenu.vue'
+
+// 打印模板按钮连同其对话框、设计器较重，外壳不同步背这份体积
+const PrintTemplateButton = defineAsyncComponent(
+  () => import('@/platform/print-templates/PrintTemplateButton.vue'),
+)
 
 const { t, te } = useI18n()
 const router = useRouter()
@@ -118,6 +123,7 @@ onMounted(() => {
           }}</el-breadcrumb-item>
         </el-breadcrumb>
         <div class="admin-layout__tools tw:flex tw:items-center tw:gap-[12px]">
+          <PrintTemplateButton :object-code="route.meta.printObject ?? null" />
           <TaskCenter />
           <MessageBell />
           <span class="admin-layout__divider" />

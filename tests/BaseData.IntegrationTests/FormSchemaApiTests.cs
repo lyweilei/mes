@@ -39,7 +39,7 @@ public class FormSchemaApiTests(BaseDataHostFixture fixture)
         code.Readonly.ShouldBeNull();
         code.Rules!.MaxLength.ShouldBe(50);
 
-        var custom = schema.Fields[8];
+        var custom = schema.Fields[7];
         custom.Source.ShouldBe(FieldSource.Custom);
         custom.Label.ShouldBe("客户料号");
         custom.Help.ShouldBe("客户图纸上的料号");
