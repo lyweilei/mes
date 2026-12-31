@@ -36,6 +36,10 @@ public static class PrintExtensions
         services.AddTenantDbContext<PrintDbContext>(PrintDbContext.SchemaName);
         services.TryAddSingleton(provider => new PrintCatalog(provider.GetRequiredService<AppModuleCatalog>()));
         services.TryAddSingleton<PrintPdfRenderer>();
+        services.TryAddSingleton<PrintPdfRendererV2>();
+        services.TryAddSingleton<PrintImageFetcher>();
+        services.TryAddScoped<IPrintSystemInfoProvider, NullPrintSystemInfoProvider>();
+        services.TryAddScoped<PrintRenderPreparer>();
         services.TryAddScoped<PrintAccess>();
         services.TryAddScoped<PrintTemplateService>();
         services.TryAddScoped<IPrintTemplateProvisioning, PrintTemplateProvisioning>();

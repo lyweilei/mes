@@ -1,0 +1,196 @@
+using System.Globalization;
+using Microsoft.Extensions.Options;
+using Platform.Kernel.Attachments;
+
+namespace Platform.Kernel.Printing;
+
+/// <summary>系统变量里需要查询租户与登录用户才能得到的部分；由宿主侧实现（租户管理 / 身份），打印内核只依赖这个接口。Scoped。</summary>
+public interface IPrintSystemInfoProvider
+{
+    Task<PrintSystemInfo> GetAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>工厂与登录用户信息；没有的项为空，印出来就是空。</summary>
+/// <param name="UserName">登录用户名称。</param>
+/// <param name="FactoryName">工厂名称。</param>
+/// <param name="FactoryContact">工厂联系人。</param>
+/// <param name="FactoryPhone">工厂联系电话。</param>
+/// <param name="FactoryAddress">工厂联系地址。</param>
+/// <param name="FactoryLogo">工厂 Logo 文件（图片附件内容）。</param>
+public sealed record PrintSystemInfo(string? UserName, string? FactoryName, string? FactoryContact, string? FactoryPhone, string? FactoryAddress, byte[]? FactoryLogo)
+{
+    public static PrintSystemInfo Empty { get; } = new(null, null, null, null, null, null);
+}
+
+/// <summary>没有宿主实现时的默认值：系统变量只有日期，其余为空。</summary>
+internal sealed class NullPrintSystemInfoProvider : IPrintSystemInfoProvider
+{
+    public Task<PrintSystemInfo> GetAsync(CancellationToken cancellationToken) => Task.FromResult(PrintSystemInfo.Empty);
+}
+
+/// <summary>
+/// 渲染前的准备（BE-324）：系统变量取值，图片组件 / 图片列需要的文件（上传的附件、字段里的附件、地址拉取）一次取齐，
+/// 渲染器本身不碰数据库与网络。取不到的图按「没有这张图」处理。Scoped。
+/// </summary>
+internal sealed class PrintRenderPreparer(
+    IAttachmentContentReader attachments,
+    IPrintSystemInfoProvider systemInfo,
+    PrintImageFetcher fetcher,
+    IOptions<PrintOptions> options,
+    TimeProvider timeProvider)
+{
+    public async Task<PrintRenderContext> PrepareAsync(PrintLayoutV2 layout, IReadOnlyList<PrintRecord> records, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(records);
+
+        var info = await systemInfo.GetAsync(cancellationToken).ConfigureAwait(false);
+        var images = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        var cap = Math.Max(options.Value.MaxImagesPerRecord, 1);
+
+        // 先收集要读的附件 ID，一次读完，再按键分发
+        var requests = new List<(string Key, Guid Attachment)>();
+        foreach (var element in layout.Elements)
+        {
+            switch (element.Type)
+            {
+                case PrintElementTypesV2.Image:
+                    await CollectImageAsync(layout, element, records, info, cap, requests, images, cancellationToken).ConfigureAwait(false);
+                    break;
+                case PrintElementTypesV2.DynamicTable:
+                    CollectColumnImages(element, records, requests);
+                    break;
+            }
+        }
+
+        if (requests.Count > 0)
+        {
+            var files = await attachments.ReadImagesAsync([.. requests.Select(item => item.Attachment).Distinct()], PrintImageFetcher.MaxBytes, cancellationToken).ConfigureAwait(false);
+            foreach (var (key, id) in requests)
+            {
+                if (files.TryGetValue(id, out var bytes))
+                {
+                    images[key] = bytes;
+                }
+            }
+        }
+
+        return new PrintRenderContext { SystemValues = SystemValues(info), Images = images };
+    }
+
+    private async Task CollectImageAsync(
+        PrintLayoutV2 layout,
+        PrintElementV2 element,
+        IReadOnlyList<PrintRecord> records,
+        PrintSystemInfo info,
+        int cap,
+        List<(string Key, Guid Attachment)> requests,
+        Dictionary<string, byte[]> images,
+        CancellationToken cancellationToken)
+    {
+        switch (element.Source)
+        {
+            case PrintImageSources.Upload when element.AttachmentId is { } id:
+                for (var record = 0; record < records.Count; record++)
+                {
+                    requests.Add((PrintRenderContext.ImageKey(record, element.Id), id));
+                }
+
+                break;
+            case PrintImageSources.Url when element.Url is { } url:
+                if (await fetcher.FetchAsync(url, cancellationToken).ConfigureAwait(false) is { } fetched)
+                {
+                    for (var record = 0; record < records.Count; record++)
+                    {
+                        images[PrintRenderContext.ImageKey(record, element.Id)] = fetched;
+                    }
+                }
+
+                break;
+            case PrintImageSources.Field when element.Field == PrintSystemVariables.FactoryLogo:
+                if (info.FactoryLogo is { } logo)
+                {
+                    for (var record = 0; record < records.Count; record++)
+                    {
+                        images[PrintRenderContext.ImageKey(record, element.Id)] = logo;
+                    }
+                }
+
+                break;
+            case PrintImageSources.Field when element.Field is { } field:
+                for (var record = 0; record < records.Count; record++)
+                {
+                    if (!records[record].Attachments.TryGetValue(field, out var ids))
+                    {
+                        continue;
+                    }
+
+                    // 多图模式取全部（受上限），默认模式只取元素指定的那一张
+                    var wanted = layout.Mode == PrintModes.MultiImage ? Enumerable.Range(1, Math.Min(ids.Count, cap)) : [Math.Max(element.Index ?? 1, 1)];
+                    foreach (var index in wanted.Where(index => index <= ids.Count))
+                    {
+                        requests.Add((PrintRenderContext.ImageKey(record, element.Id, index), ids[index - 1]));
+                    }
+                }
+
+                break;
+        }
+    }
+
+    /// <summary>动态列表里格式为「图片」的列：内容是单个明细列键，取该行该列的第一个附件。</summary>
+    private static void CollectColumnImages(PrintElementV2 element, IReadOnlyList<PrintRecord> records, List<(string Key, Guid Attachment)> requests)
+    {
+        var columns = element.Columns ?? [];
+        for (var record = 0; record < records.Count; record++)
+        {
+            if (element.DataSource is not { } source || !records[record].DetailAttachments.TryGetValue(source, out var rows))
+            {
+                continue;
+            }
+
+            for (var row = 0; row < rows.Count; row++)
+            {
+                for (var column = 0; column < columns.Count; column++)
+                {
+                    if (columns[column].Format == PrintFormats.Image
+                        && PrintText.Parse(columns[column].Content ?? string.Empty) is [{ IsKey: true } part]
+                        && rows[row].TryGetValue(part.Text, out var ids) && ids.Count > 0)
+                    {
+                        requests.Add((PrintRenderContext.CellImageKey(record, element.Id, row, column), ids[0]));
+                    }
+                }
+            }
+        }
+    }
+
+    private Dictionary<string, string?> SystemValues(PrintSystemInfo info)
+    {
+        var zone = ResolveZone();
+        var today = TimeZoneInfo.ConvertTime(timeProvider.GetUtcNow(), zone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            [PrintSystemVariables.Date] = today,
+            [PrintSystemVariables.User] = info.UserName,
+            [PrintSystemVariables.FactoryName] = info.FactoryName,
+            [PrintSystemVariables.FactoryContact] = info.FactoryContact,
+            [PrintSystemVariables.FactoryPhone] = info.FactoryPhone,
+            [PrintSystemVariables.FactoryAddress] = info.FactoryAddress,
+        };
+    }
+
+    private TimeZoneInfo ResolveZone()
+    {
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(options.Value.TimeZone);
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            return TimeZoneInfo.Utc;
+        }
+        catch (InvalidTimeZoneException)
+        {
+            return TimeZoneInfo.Utc;
+        }
+    }
+}

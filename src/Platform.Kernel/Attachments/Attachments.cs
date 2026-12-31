@@ -51,6 +51,18 @@ public interface IAttachmentService
     Task<IReadOnlyDictionary<Guid, AttachmentInfo>> GetInfosAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// 读取附件内容（服务端渲染用，如打印把图片印进 PDF，ADR 0098）。只返回本租户已就绪的图片类附件；没有权限判断：
+/// 调用方已通过单据的查看权限拿到附件 ID。Scoped。
+/// </summary>
+public interface IAttachmentContentReader
+{
+    /// <summary>
+    /// 读取图片文件内容（png / jpg / jpeg / webp / gif / bmp / svg）。不存在、未就绪、不是图片或超过 <paramref name="maxBytesEach"/> 的 ID 不出现在结果里。
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, byte[]>> ReadImagesAsync(IReadOnlyCollection<Guid> ids, long maxBytesEach, CancellationToken cancellationToken);
+}
+
 /// <summary>一个已上传完成的附件，供全量数据导出打包（BE-407）。</summary>
 /// <param name="Id">附件 ID。</param>
 /// <param name="ObjectCode">所属业务对象代码。</param>

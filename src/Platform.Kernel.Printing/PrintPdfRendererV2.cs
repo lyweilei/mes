@@ -19,7 +19,11 @@ internal sealed record PrintRenderContext
     /// <summary>图片元素的文件，键见 <see cref="ImageKey"/>；没有的元素不印图。</summary>
     public IReadOnlyDictionary<string, byte[]> Images { get; init; } = new Dictionary<string, byte[]>();
 
-    public static string ImageKey(int recordIndex, string elementId) => $"{recordIndex}/{elementId}";
+    /// <summary>图片元素第 <paramref name="index"/> 张图（从 1 起）的键；上传 / 地址来源只有第 1 张。</summary>
+    public static string ImageKey(int recordIndex, string elementId, int index = 1) => $"{recordIndex}/{elementId}/{index}";
+
+    /// <summary>动态列表某行某列（图片列）的图片键。</summary>
+    public static string CellImageKey(int recordIndex, string elementId, int row, int column) => $"{recordIndex}/{elementId}/{row}/{column}";
 }
 
 /// <summary>
@@ -63,7 +67,17 @@ internal sealed class PrintPdfRendererV2(IOptions<PrintOptions> options)
         context ??= PrintRenderContext.Empty;
         var zone = ResolveZone();
         var families = options.Value.FontFamilies is { Length: > 0 } configured ? configured : new PrintOptions().FontFamilies;
-        var plans = records.Select((record, index) => PlanV2.Build(layout, record, index, context, zone)).ToList();
+        var cap = Math.Max(options.Value.MaxImagesPerRecord, 1);
+        var plans = new List<PlanV2>();
+        for (var index = 0; index < records.Count; index++)
+        {
+            var pages = layout.Mode == PrintModes.MultiImage ? PrintMultiImage.PageCount(layout, records[index], cap) : 1;
+            for (var page = 1; page <= pages; page++)
+            {
+                plans.Add(PlanV2.Build(layout, records[index], index, context, zone, layout.Mode == PrintModes.MultiImage ? new PageInfo(page, pages) : null));
+            }
+        }
+
         var paper = layout.Paper;
 
         var document = Document.Create(container =>
@@ -88,15 +102,40 @@ internal sealed class PrintPdfRendererV2(IOptions<PrintOptions> options)
         return document;
     }
 
-    /// <summary>正文区：页眉页脚之外、页边距之内。动态列表在这里分页（BE-324），目前只占位。</summary>
+    /// <summary>正文区：页眉页脚之外、页边距之内。动态列表在这里分页，其余元素画在前景层。</summary>
     private static void ComposeBody(IContainer body, PlanV2 plan)
     {
         var margin = plan.Layout.Paper.Margin ?? PrintMargin.Default;
         var top = margin.Top + (plan.Layout.Header?.HeightMm ?? 0);
         var bottom = margin.Bottom + (plan.Layout.Footer?.HeightMm ?? 0);
-        body.PaddingLeft((float)margin.Left, Unit.Millimetre).PaddingRight((float)margin.Right, Unit.Millimetre)
-            .PaddingTop((float)top, Unit.Millimetre).PaddingBottom((float)bottom, Unit.Millimetre)
-            .Height((float)(plan.Layout.Paper.HeightMm - top - bottom), Unit.Millimetre);
+        var padded = body.PaddingLeft((float)margin.Left, Unit.Millimetre).PaddingRight((float)margin.Right, Unit.Millimetre)
+            .PaddingTop((float)top, Unit.Millimetre).PaddingBottom((float)bottom, Unit.Millimetre);
+        if (plan.Dynamic is not { } table)
+        {
+            padded.Height((float)(plan.Layout.Paper.HeightMm - top - bottom), Unit.Millimetre);
+            return;
+        }
+
+        var element = plan.DynamicElement!;
+        var offset = Math.Max(0, element.Y - top);
+        var left = (float)Math.Max(0, element.X - margin.Left);
+        padded.Column(column =>
+        {
+            for (var index = 0; index < table.Pages.Count; index++)
+            {
+                if (index > 0)
+                {
+                    column.Item().PageBreak();
+                }
+                else if (offset > 0)
+                {
+                    column.Item().Height((float)offset, Unit.Millimetre);
+                }
+
+                var page = table.Pages[index];
+                column.Item().PaddingLeft(left, Unit.Millimetre).Width((float)element.Width, Unit.Millimetre).Element(slot => table.Compose(slot, page));
+            }
+        });
     }
 
     private static void ComposeOverlay(IContainer overlay, PlanV2 plan)
@@ -169,7 +208,7 @@ internal sealed class PrintPdfRendererV2(IOptions<PrintOptions> options)
                 style = band.Bold == true ? style.Bold() : style;
                 return band.Color is { } color ? style.FontColor(color) : style;
             });
-            Align(text, align);
+            AlignText(text, align);
             AppendTemplate(text, plan, template, format: null, dateForm: null, thousands: false, uppercase: false, decimals: null);
         });
     }
@@ -214,13 +253,13 @@ internal sealed class PrintPdfRendererV2(IOptions<PrintOptions> options)
 
         box.Text(text =>
         {
-            text.DefaultTextStyle(style => TextStyle(style, element.FontSize, element.Bold, element.Italic, element.Underline, element.Color, DefaultFontSize));
-            Align(text, element.Align);
+            text.DefaultTextStyle(style => ApplyTextStyle(style, element.FontSize, element.Bold, element.Italic, element.Underline, element.Color, DefaultFontSize));
+            AlignText(text, element.Align);
             AppendTemplate(text, plan, element.Content ?? string.Empty, element.Format, element.DateForm, element.Thousands == true, element.Uppercase == true, decimals: null);
         });
     }
 
-    private static TextStyle TextStyle(TextStyle style, double? fontSize, bool? bold, bool? italic, bool? underline, string? color, float defaultSize)
+    internal static TextStyle ApplyTextStyle(TextStyle style, double? fontSize, bool? bold, bool? italic, bool? underline, string? color, float defaultSize)
     {
         style = style.FontSize((float)(fontSize ?? defaultSize));
         style = bold == true ? style.Bold() : style;
@@ -229,7 +268,7 @@ internal sealed class PrintPdfRendererV2(IOptions<PrintOptions> options)
         return color is null ? style : style.FontColor(color);
     }
 
-    private static void Align(TextDescriptor text, string? align)
+    internal static void AlignText(TextDescriptor text, string? align)
     {
         switch (align)
         {
@@ -256,11 +295,25 @@ internal sealed class PrintPdfRendererV2(IOptions<PrintOptions> options)
             }
             else if (part.Text == PrintSystemVariables.Page)
             {
-                text.PageNumberWithinSection(plan.Section);
+                if (plan.Page is { } info)
+                {
+                    text.Span(info.Number.ToString(CultureInfo.InvariantCulture));
+                }
+                else
+                {
+                    text.PageNumberWithinSection(plan.Section);
+                }
             }
             else if (part.Text == PrintSystemVariables.Pages)
             {
-                text.TotalPagesWithinSection(plan.Section);
+                if (plan.Page is { } info)
+                {
+                    text.Span(info.Total.ToString(CultureInfo.InvariantCulture));
+                }
+                else
+                {
+                    text.TotalPagesWithinSection(plan.Section);
+                }
             }
             else
             {
@@ -322,18 +375,12 @@ internal sealed class PrintPdfRendererV2(IOptions<PrintOptions> options)
 
     private static void DrawImage(IContainer box, PlanV2 plan, PrintElementV2 element)
     {
-        if (!plan.Context.Images.TryGetValue(PrintRenderContext.ImageKey(plan.Index, element.Id), out var bytes))
+        if (!plan.Context.Images.TryGetValue(PrintRenderContext.ImageKey(plan.RecordIndex, element.Id, plan.ImageIndex(element)), out var bytes))
         {
             return;
         }
 
-        if (IsSvg(bytes))
-        {
-            box.Svg(Encoding.UTF8.GetString(bytes));
-            return;
-        }
-
-        if (element.Opacity is { } opacity and < 100)
+        if (element.Opacity is { } opacity and < 100 && !IsSvg(bytes))
         {
             // QuestPDF 没有透明度接口：把图片嵌进 SVG 再设透明度
             var mime = bytes.AsSpan().StartsWith((ReadOnlySpan<byte>)[0x89, 0x50]) ? "image/png" : "image/jpeg";
@@ -343,14 +390,26 @@ internal sealed class PrintPdfRendererV2(IOptions<PrintOptions> options)
             return;
         }
 
-        var image = box.Image(bytes);
-        if (element.KeepRatio == false)
+        DrawImageBytes(box, bytes, element.KeepRatio != false);
+    }
+
+    /// <summary>画图片文件（位图或 SVG）；保持比例时在框内等比缩放留白，否则拉伸填满。</summary>
+    internal static void DrawImageBytes(IContainer box, byte[] bytes, bool keepRatio)
+    {
+        if (IsSvg(bytes))
         {
-            image.FitUnproportionally();
+            box.Svg(Encoding.UTF8.GetString(bytes));
+            return;
+        }
+
+        var image = box.Image(bytes);
+        if (keepRatio)
+        {
+            image.FitArea();
         }
         else
         {
-            image.FitArea();
+            image.FitUnproportionally();
         }
     }
 
@@ -408,8 +467,8 @@ internal sealed class PrintPdfRendererV2(IOptions<PrintOptions> options)
 
                         styled.AlignMiddle().Text(text =>
                         {
-                            text.DefaultTextStyle(style => TextStyle(style, cell.FontSize, cell.Bold, italic: null, underline: null, cell.Color, TableFontSize));
-                            Align(text, cell.Align);
+                            text.DefaultTextStyle(style => ApplyTextStyle(style, cell.FontSize, cell.Bold, italic: null, underline: null, cell.Color, TableFontSize));
+                            AlignText(text, cell.Align);
                             AppendTemplate(text, plan, cell.Content ?? string.Empty, cell.Format, cell.DateForm, cell.Thousands == true, cell.Uppercase == true, decimals: null);
                         });
                     });
@@ -464,21 +523,35 @@ internal sealed class PrintPdfRendererV2(IOptions<PrintOptions> options)
 /// <summary>一条记录的 v2 渲染计划：二维码在这里预先编码，失败时在生成 PDF 之前就能报错。</summary>
 internal sealed class PlanV2
 {
-    private PlanV2(PrintLayoutV2 layout, PrintRecord record, int index, PrintRenderContext context, TimeZoneInfo zone)
+    private PlanV2(PrintLayoutV2 layout, PrintRecord record, int recordIndex, PrintRenderContext context, TimeZoneInfo zone, PageInfo? page)
     {
         Layout = layout;
         Record = record;
-        Index = index;
+        RecordIndex = recordIndex;
         Context = context;
         Zone = zone;
-        Section = $"r{index}";
+        Page = page;
+        Section = page is null ? $"r{recordIndex}" : $"r{recordIndex}p{page.Number}";
     }
 
     public PrintLayoutV2 Layout { get; }
 
     public PrintRecord Record { get; }
 
-    public int Index { get; }
+    /// <summary>记录在请求中的序号（从 0 起）。</summary>
+    public int RecordIndex { get; }
+
+    /// <summary>多图模式下的页信息（第几张 / 共几张）；默认模式为空，页码交给 QuestPDF 按分节计算。</summary>
+    public PageInfo? Page { get; }
+
+    /// <summary>动态列表的分页规划；没有动态列表为空。</summary>
+    public PrintDynamicTable? Dynamic { get; private set; }
+
+    public PrintElementV2? DynamicElement { get; private set; }
+
+    /// <summary>图片元素取第几张：多图模式下字段来源的图片随页码，其余按元素设置（默认第 1 张）。</summary>
+    public int ImageIndex(PrintElementV2 element) =>
+        Page is { } info && element.Source == PrintImageSources.Field ? info.Number : Math.Max(element.Index ?? 1, 1);
 
     public PrintRenderContext Context { get; }
 
@@ -506,13 +579,20 @@ internal sealed class PlanV2
         return Record.Related.TryGetValue(key, out var related) ? related : null;
     }
 
-    public static PlanV2 Build(PrintLayoutV2 layout, PrintRecord record, int index, PrintRenderContext context, TimeZoneInfo zone)
+    public static PlanV2 Build(PrintLayoutV2 layout, PrintRecord record, int index, PrintRenderContext context, TimeZoneInfo zone, PageInfo? page)
     {
-        var plan = new PlanV2(layout, record, index, context, zone);
+        var plan = new PlanV2(layout, record, index, context, zone, page);
         foreach (var element in layout.Elements)
         {
             switch (element.Type)
             {
+                case PrintElementTypesV2.DynamicTable:
+                    var margin = layout.Paper.Margin ?? PrintMargin.Default;
+                    var top = margin.Top + (layout.Header?.HeightMm ?? 0);
+                    var bodyHeight = layout.Paper.HeightMm - top - margin.Bottom - (layout.Footer?.HeightMm ?? 0);
+                    plan.DynamicElement = element;
+                    plan.Dynamic = PrintDynamicTable.Build(plan, element, bodyHeight - Math.Max(0, element.Y - top), bodyHeight);
+                    break;
                 case PrintElementTypesV2.QrCode:
                     plan.Encode(element.Id, element.Content, element, index);
                     break;
@@ -549,5 +629,27 @@ internal sealed class PlanV2
         {
             throw new PrintRenderException(recordIndex, element.Id, exception.Message);
         }
+    }
+}
+
+/// <summary>多图模式的页信息：当前是第几页、共几页。</summary>
+internal sealed record PageInfo(int Number, int Total);
+
+/// <summary>多图模式（方案 §2.5）：图片字段含多个文件时，每条数据按文件数量分页展开；张数不超过平台上限，至少一页。</summary>
+internal static class PrintMultiImage
+{
+    public static int PageCount(PrintLayoutV2 layout, PrintRecord record, int cap)
+    {
+        var count = 1;
+        foreach (var element in layout.Elements)
+        {
+            if (element.Type == PrintElementTypesV2.Image && element.Source == PrintImageSources.Field
+                && element.Field is { } field && record.Attachments.TryGetValue(field, out var files))
+            {
+                count = Math.Max(count, files.Count);
+            }
+        }
+
+        return Math.Min(count, cap);
     }
 }
