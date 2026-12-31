@@ -5,7 +5,7 @@ namespace Platform.Kernel.Printing.UnitTests;
 /// <summary>动态列表与多图模式（BE-324）：分页、序号、小计合计、自适应行高、图片 / 二维码列；设置 <c>MES_PRINT_PREVIEW_DIR</c> 输出页面 PNG。</summary>
 public sealed class PrintDynamicTableTests
 {
-    private static readonly PrintPdfRendererV2 _renderer = new(Options.Create(new PrintOptions { MaxImagesPerRecord = 3 }));
+    private static readonly PrintPdfRendererV2 _renderer = new(Options.Create(new PrintOptions()));
 
     private static PrintPaperV2 A4() => new() { Size = PrintPaperPresets.A4, WidthMm = 210, HeightMm = 297 };
 
@@ -181,11 +181,11 @@ public sealed class PrintDynamicTableTests
             Attachments = new Dictionary<string, IReadOnlyList<Guid>> { ["photos"] = [.. Enumerable.Range(0, count).Select(_ => Guid.CreateVersion7())] },
         };
 
-        PrintMultiImage.PageCount(layout, WithPhotos(0), 3).ShouldBe(1);
-        PrintMultiImage.PageCount(layout, WithPhotos(2), 3).ShouldBe(2);
-        PrintMultiImage.PageCount(layout, WithPhotos(9), 3).ShouldBe(3);
+        PrintMultiImage.PageCount(layout, WithPhotos(0)).ShouldBe(1);
+        PrintMultiImage.PageCount(layout, WithPhotos(2)).ShouldBe(2);
+        PrintMultiImage.PageCount(layout, WithPhotos(9)).ShouldBe(9);
 
-        _renderer.RenderImages(layout, [WithPhotos(2), WithPhotos(9)]).Count.ShouldBe(5);
+        _renderer.RenderImages(layout, [WithPhotos(2), WithPhotos(9)]).Count.ShouldBe(11);
     }
 
     [Fact]

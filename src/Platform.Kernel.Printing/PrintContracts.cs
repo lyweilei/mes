@@ -31,9 +31,6 @@ public sealed record PrintFieldsDto
 
     /// <summary>系统变量（系统日期、登录用户、工厂信息、页码），由内核注入，不由业务模块提供。</summary>
     public IReadOnlyList<PrintFieldDto> SystemVariables { get; init; } = [];
-
-    /// <summary>多图模式下每条数据最多展开的张数（平台配置）。</summary>
-    public int MaxImagesPerRecord { get; init; }
 }
 
 public sealed record PrintDetailFieldsDto

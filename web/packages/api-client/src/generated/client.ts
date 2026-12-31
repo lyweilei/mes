@@ -22310,7 +22310,6 @@ export interface PrintFieldsDto {
     fields: PrintFieldDto[];
     details: PrintDetailFieldsDto[];
     systemVariables?: PrintFieldDto[];
-    maxImagesPerRecord?: number;
 }
 
 /** 页眉 / 页脚：固定在纸张顶部 / 底部，左中右三块各占三分之一，占用版面。页眉边框为底边线，页脚边框为顶边线。 */

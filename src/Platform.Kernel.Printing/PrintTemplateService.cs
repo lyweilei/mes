@@ -57,7 +57,6 @@ internal sealed class PrintTemplateService(
             Fields = fields,
             Details = details,
             SystemVariables = PrintSystemVariables.All,
-            MaxImagesPerRecord = options.Value.MaxImagesPerRecord,
         };
     }
 

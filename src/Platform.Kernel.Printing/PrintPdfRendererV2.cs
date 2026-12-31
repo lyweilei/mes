@@ -67,11 +67,10 @@ internal sealed class PrintPdfRendererV2(IOptions<PrintOptions> options)
         context ??= PrintRenderContext.Empty;
         var zone = ResolveZone();
         var families = options.Value.FontFamilies is { Length: > 0 } configured ? configured : new PrintOptions().FontFamilies;
-        var cap = Math.Max(options.Value.MaxImagesPerRecord, 1);
         var plans = new List<PlanV2>();
         for (var index = 0; index < records.Count; index++)
         {
-            var pages = layout.Mode == PrintModes.MultiImage ? PrintMultiImage.PageCount(layout, records[index], cap) : 1;
+            var pages = layout.Mode == PrintModes.MultiImage ? PrintMultiImage.PageCount(layout, records[index]) : 1;
             for (var page = 1; page <= pages; page++)
             {
                 plans.Add(PlanV2.Build(layout, records[index], index, context, zone, layout.Mode == PrintModes.MultiImage ? new PageInfo(page, pages) : null));
@@ -635,10 +634,10 @@ internal sealed class PlanV2
 /// <summary>多图模式的页信息：当前是第几页、共几页。</summary>
 internal sealed record PageInfo(int Number, int Total);
 
-/// <summary>多图模式（方案 §2.5）：图片字段含多个文件时，每条数据按文件数量分页展开；张数不超过平台上限，至少一页。</summary>
+/// <summary>多图模式（方案 §2.5）：图片字段含多个文件时，每条数据按文件数量分页展开；张数不设上限，至少一页。</summary>
 internal static class PrintMultiImage
 {
-    public static int PageCount(PrintLayoutV2 layout, PrintRecord record, int cap)
+    public static int PageCount(PrintLayoutV2 layout, PrintRecord record)
     {
         var count = 1;
         foreach (var element in layout.Elements)
@@ -650,6 +649,6 @@ internal static class PrintMultiImage
             }
         }
 
-        return Math.Min(count, cap);
+        return count;
     }
 }

@@ -65,7 +65,6 @@ internal sealed class PrintRenderPreparer(
 
         var info = await systemInfo.GetAsync(cancellationToken).ConfigureAwait(false);
         var images = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        var cap = Math.Max(options.Value.MaxImagesPerRecord, 1);
 
         // 先收集要读的附件 ID，一次读完，再按键分发
         var requests = new List<(string Key, Guid Attachment)>();
@@ -74,7 +73,7 @@ internal sealed class PrintRenderPreparer(
             switch (element.Type)
             {
                 case PrintElementTypesV2.Image:
-                    await CollectImageAsync(layout, element, records, info, cap, requests, images, cancellationToken).ConfigureAwait(false);
+                    await CollectImageAsync(layout, element, records, info, requests, images, cancellationToken).ConfigureAwait(false);
                     break;
                 case PrintElementTypesV2.DynamicTable:
                     CollectColumnImages(element, records, requests);
@@ -102,7 +101,6 @@ internal sealed class PrintRenderPreparer(
         PrintElementV2 element,
         IReadOnlyList<PrintRecord> records,
         PrintSystemInfo info,
-        int cap,
         List<(string Key, Guid Attachment)> requests,
         Dictionary<string, byte[]> images,
         CancellationToken cancellationToken)
@@ -144,8 +142,8 @@ internal sealed class PrintRenderPreparer(
                         continue;
                     }
 
-                    // 多图模式取全部（受上限），默认模式只取元素指定的那一张
-                    var wanted = layout.Mode == PrintModes.MultiImage ? Enumerable.Range(1, Math.Min(ids.Count, cap)) : [Math.Max(element.Index ?? 1, 1)];
+                    // 多图模式取全部，默认模式只取元素指定的那一张
+                    var wanted = layout.Mode == PrintModes.MultiImage ? Enumerable.Range(1, ids.Count) : [Math.Max(element.Index ?? 1, 1)];
                     foreach (var index in wanted.Where(index => index <= ids.Count))
                     {
                         requests.Add((PrintRenderContext.ImageKey(record, element.Id, index), ids[index - 1]));

@@ -25,7 +25,7 @@ const props = defineProps<{
 const emit = defineEmits<{ patch: [changes: Partial<PrintElementV2>] }>()
 
 /** 打印模板图片所属的附件对象（后端在 BaseData 模块声明） */
-const ATTACHMENT_OBJECT = 'kernel.print_template'
+const ATTACHMENT_OBJECT = 'basedata.print_template'
 const IMAGE_TYPES = ['.png', '.jpg', '.jpeg', '.svg']
 const MAX_IMAGE_MB = 2
 
@@ -135,7 +135,7 @@ async function upload(options: { file: File }): Promise<void> {
         <el-input-number
           :model-value="element.index ?? 1"
           :min="1"
-          :max="fields.maxImagesPerRecord ?? 20"
+          :max="999"
           :controls="false"
           data-test="image-index"
           @change="(v) => emit('patch', { index: v ?? 1 })"

@@ -28322,10 +28322,6 @@
             "items": {
               "$ref": "#/components/schemas/PrintFieldDto"
             }
-          },
-          "maxImagesPerRecord": {
-            "type": "integer",
-            "format": "int32"
           }
         },
         "additionalProperties": false
