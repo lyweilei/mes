@@ -21,7 +21,13 @@ public sealed class PrintLayoutV2ValidatorTests
 
     private static PrintElementV2 Table(string id = "d1", string source = "lines") => new()
     {
-        Id = id, Type = PrintElementTypesV2.DynamicTable, X = 10, Y = 40, Width = 190, Height = 20, DataSource = source,
+        Id = id,
+        Type = PrintElementTypesV2.DynamicTable,
+        X = 10,
+        Y = 40,
+        Width = 190,
+        Height = 20,
+        DataSource = source,
         Columns = [new PrintColumn { Title = "数量", Content = "{{qty}}", Format = PrintFormats.Number, Decimals = 2, Total = true }],
     };
 
@@ -149,8 +155,16 @@ public sealed class PrintLayoutV2ValidatorTests
     {
         var table = new PrintElementV2
         {
-            Id = "s", Type = PrintElementTypesV2.StaticTable, X = 10, Y = 10, Width = 60, Height = 20, Rows = 2, Cols = 2,
-            RowHeights = [10, 10], ColWidths = [30, 30],
+            Id = "s",
+            Type = PrintElementTypesV2.StaticTable,
+            X = 10,
+            Y = 10,
+            Width = 60,
+            Height = 20,
+            Rows = 2,
+            Cols = 2,
+            RowHeights = [10, 10],
+            ColWidths = [30, 30],
             Cells = [[new PrintCell { Content = "a" }, new PrintCell()], [new PrintCell(), new PrintCell()]],
         };
 

@@ -38,7 +38,8 @@
   },
   "pnpm": {
     "overrides": {
-      "@intlify/eslint-plugin-vue-i18n>parse5": "8.1.1"
+      "@intlify/eslint-plugin-vue-i18n>parse5": "8.1.1",
+      "ws": ">=7.5.16 <8"
     }
   }
 }

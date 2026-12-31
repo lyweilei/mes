@@ -33,8 +33,18 @@ public sealed class PrintDynamicTableTests
         columns?.Invoke(list);
         return new PrintElementV2
         {
-            Id = "d", Type = PrintElementTypesV2.DynamicTable, X = 10, Y = 40, Width = 190, Height = 20, DataSource = "lines",
-            Columns = list, ShowHeader = true, ShowIndex = index, AutoRowHeight = auto, RowHeight = 8,
+            Id = "d",
+            Type = PrintElementTypesV2.DynamicTable,
+            X = 10,
+            Y = 40,
+            Width = 190,
+            Height = 20,
+            DataSource = "lines",
+            Columns = list,
+            ShowHeader = true,
+            ShowIndex = index,
+            AutoRowHeight = auto,
+            RowHeight = 8,
         };
     }
 

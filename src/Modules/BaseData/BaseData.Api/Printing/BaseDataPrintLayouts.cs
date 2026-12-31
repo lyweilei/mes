@@ -36,8 +36,11 @@ public static class BaseDataPrintLayouts
     {
         Paper = new PrintPaperV2
         {
-            Size = PrintPaperPresets.Label60x40, WidthMm = LabelWidth, HeightMm = LabelHeight,
-            Orientation = PrintOrientations.Portrait, Margin = new PrintMargin(2, 2, 2, 2),
+            Size = PrintPaperPresets.Label60x40,
+            WidthMm = LabelWidth,
+            HeightMm = LabelHeight,
+            Orientation = PrintOrientations.Portrait,
+            Margin = new PrintMargin(2, 2, 2, 2),
         },
         Elements =
         [
@@ -55,8 +58,11 @@ public static class BaseDataPrintLayouts
     {
         Paper = new PrintPaperV2
         {
-            Size = PrintPaperPresets.A4, WidthMm = 297, HeightMm = 210,
-            Orientation = PrintOrientations.Landscape, Margin = new PrintMargin(10, 10, 10, 10),
+            Size = PrintPaperPresets.A4,
+            WidthMm = 297,
+            HeightMm = 210,
+            Orientation = PrintOrientations.Landscape,
+            Margin = new PrintMargin(10, 10, 10, 10),
         },
         Header = new PrintHeaderFooter { HeightMm = 24, Center = "工艺路线卡", FontSize = 16, Bold = true, BorderWidth = 0.5 },
         Footer = new PrintHeaderFooter { HeightMm = 8, Center = "第 {{sys.page}} / {{sys.pages}} 页", FontSize = 9, BorderWidth = 0.5 },

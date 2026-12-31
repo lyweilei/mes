@@ -71,7 +71,15 @@ public sealed class PrintLayoutUpgraderTests
             new PrintPaper { Size = PrintPaperSizes.A4 },
             new PrintElement
             {
-                Id = "t", Type = PrintElementTypes.Table, Band = PrintBands.Body, X = 0, Y = 0, Width = 190, DetailKey = "lines", RowHeight = 8, FontSize = 9,
+                Id = "t",
+                Type = PrintElementTypes.Table,
+                Band = PrintBands.Body,
+                X = 0,
+                Y = 0,
+                Width = 190,
+                DetailKey = "lines",
+                RowHeight = 8,
+                FontSize = 9,
                 Columns = [new PrintTableColumn { Title = "数量", FieldKey = "qty", Width = 30, Align = PrintAligns.Right }, new PrintTableColumn { Title = "备注", FieldKey = "remark" }],
             });
 
@@ -120,7 +128,14 @@ public sealed class PrintLayoutUpgraderTests
             new PrintElement { Id = "title", Type = PrintElementTypes.Text, Band = PrintBands.Header, X = 0, Y = 0, Width = 200, Height = 9, Text = "标题", FontSize = 16 },
             new PrintElement
             {
-                Id = "lines", Type = PrintElementTypes.Table, Band = PrintBands.Body, X = 0, Y = 2, Width = 277, Height = 20, DetailKey = "lines",
+                Id = "lines",
+                Type = PrintElementTypes.Table,
+                Band = PrintBands.Body,
+                X = 0,
+                Y = 2,
+                Width = 277,
+                Height = 20,
+                DetailKey = "lines",
                 Columns = [new PrintTableColumn { Title = "名称", FieldKey = "name" }],
             },
             new PrintElement { Id = "page", Type = PrintElementTypes.Text, Band = PrintBands.Footer, X = 0, Y = 1, Width = 277, Height = 5, Text = "{{page}}" });

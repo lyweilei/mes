@@ -53,13 +53,13 @@ async function submit(): Promise<void> {
     <el-form-item :error="fieldErrors.password">
       <el-input
         v-model="form.password"
-        @input="fieldErrors.password = ''"
         class="ops-password__password"
         :type="visible ? 'text' : 'password'"
         maxlength="64"
         autocomplete="current-password"
         :aria-label="t('ui.auth.login.password')"
         :placeholder="t('ui.auth.login.password_placeholder')"
+        @input="fieldErrors.password = ''"
       >
         <template #prefix>
           <svg
