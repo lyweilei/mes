@@ -1,7 +1,7 @@
 import {
   isProblemDetails,
   type PrintFieldsDto,
-  type PrintLayout,
+  type PrintLayoutV2,
   type PrintObjectDto,
   type PrintTemplateDto,
   type PrintTemplateSummaryDto,
@@ -13,11 +13,7 @@ import { useI18n } from 'vue-i18n'
 
 import { useApi } from '@/platform/api/api-clients'
 import { errorText, notifyError } from '@/platform/api/errors'
-import {
-  emptyLayout,
-  MAX_TEMPLATE_NAME_LENGTH,
-  validateLayout,
-} from '@/platform/print-designer/layout-model'
+import { emptyLayoutV2, MAX_TEMPLATE_NAME_LENGTH } from '@/platform/print-designer/layout-ops'
 
 const CONCURRENCY_CONFLICT = 'common.concurrency.conflict'
 
@@ -25,15 +21,21 @@ const CONCURRENCY_CONFLICT = 'common.concurrency.conflict'
 export interface PrintTemplateDraft {
   name: string
   isDefault: boolean
-  layout: PrintLayout
+  layout: PrintLayoutV2
   version: number | null
+  /** 旧版模板且无法自动转换：版面是空白的，需在设计器里重新设计后保存 */
+  legacy: boolean
+  /** 系统模板不可编辑 */
+  system: boolean
 }
 
 const emptyDraft = (): PrintTemplateDraft => ({
   name: '',
   isDefault: false,
-  layout: emptyLayout(),
+  layout: emptyLayoutV2(),
   version: null,
+  legacy: false,
+  system: false,
 })
 
 /**
@@ -74,15 +76,16 @@ export function usePrintTemplates() {
 
   const objectLabel = (code: string): string =>
     te(`ui.${code}.title`) ? t(`ui.${code}.title`) : code
-  const detailKeys = computed(() => fields.value.details.map((detail) => detail.key))
 
   function apply(dto: PrintTemplateDto): void {
     selectedId.value = dto.id
     draft.value = {
       name: dto.name,
       isDefault: dto.isDefault,
-      layout: structuredClone(dto.layout),
+      layout: dto.layout ? structuredClone(dto.layout) : emptyLayoutV2(),
       version: dto.version,
+      legacy: dto.isLegacy,
+      system: dto.isSystem,
     }
     errorList.value = []
   }
@@ -175,9 +178,6 @@ export function usePrintTemplates() {
       errors.push(fieldError('name', 'validation.required'))
     } else if ([...name].length > MAX_TEMPLATE_NAME_LENGTH) {
       errors.push(fieldError('name', 'validation.max_length', { max: MAX_TEMPLATE_NAME_LENGTH }))
-    }
-    for (const item of validateLayout(draft.value.layout, detailKeys.value)) {
-      errors.push({ ...item, field: `layout.${item.field}` })
     }
     errorList.value = errors
     return errors.length === 0
@@ -300,11 +300,6 @@ export function usePrintTemplates() {
       return
     }
     errorList.value = []
-    const layoutProblems = validateLayout(draft.value.layout, detailKeys.value)
-    if (layoutProblems.length > 0) {
-      errorList.value = layoutProblems.map((item) => ({ ...item, field: `layout.${item.field}` }))
-      return
-    }
     previewing.value = true
     try {
       const file = await api.kernel.previewPrintLayout(code, { layout: draft.value.layout })

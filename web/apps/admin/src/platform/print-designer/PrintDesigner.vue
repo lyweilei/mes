@@ -1,49 +1,26 @@
 <script setup lang="ts">
-// 打印模板设计器（FE-301，F-K08）：工具栏（文本 / 字段 / 明细表 / 条码二维码 / 图片 / 线框，可点击或拖入画布）、
-// 纸张与页眉页脚设置、所见即所得画布、选中元素的属性面板。版面是 `v-model`，保存与预览由外层页面负责。
-import type { PrintElement, PrintFieldsDto, PrintLayout } from '@mes/api-client'
+// 打印模板设计器（FE-321，v2）：左侧组件库（只能拖入画布）、中间工具栏 + 画布、右侧属性（未选中时是模板配置）。
+// 版面是 `v-model`；保存、预览、导入导出由外层页面负责。各组件自己的配置面板在 FE-322。
+import type { PrintFieldsDto, PrintLayoutV2 } from '@mes/api-client'
 import type { FieldError } from '@mes/shared'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import PrintCanvas from './PrintCanvas.vue'
-import PrintElementProps from './PrintElementProps.vue'
-import PrintPaperForm from './PrintPaperForm.vue'
-import {
-  BANDS,
-  bandHeight,
-  createElement,
-  ELEMENT_TYPES,
-  fitElement,
-  MAX_ELEMENTS,
-  PALETTE_DRAG_TYPE,
-  printArea,
-  type Band,
-  type ElementType,
-} from './layout-model'
+import DesignerBandPanel from './DesignerBandPanel.vue'
+import DesignerCanvas from './DesignerCanvas.vue'
+import DesignerElementPanel from './DesignerElementPanel.vue'
+import DesignerTemplatePanel from './DesignerTemplatePanel.vue'
+import { canAdd, keyPart, ELEMENT_TYPES, PALETTE_DRAG_TYPE, type AlignKind } from './layout-ops'
 import { printFieldName } from './print-fields'
+import { useDesigner, ZOOM_STEP } from './useDesigner'
 
-const model = defineModel<PrintLayout>({ required: true })
-const props = defineProps<{
-  fields: PrintFieldsDto
-  errors: readonly FieldError[]
-}>()
+const model = defineModel<PrintLayoutV2>({ required: true })
+const props = defineProps<{ fields: PrintFieldsDto; errors: readonly FieldError[] }>()
 
 const { t } = useI18n()
+const designer = useDesigner(model)
+const band = ref<'header' | 'footer' | null>(null)
 
-const selectedId = ref<string | null>(null)
-const scale = ref(3)
-
-const area = computed(() => printArea(model.value.paper))
-const bands = computed<Band[]>(() =>
-  BANDS.filter((band) => band === 'body' || bandHeight(area.value, band) > 0),
-)
-const selectedIndex = computed(() =>
-  model.value.elements.findIndex((element) => element.id === selectedId.value),
-)
-const selected = computed<PrintElement | null>(
-  () => model.value.elements[selectedIndex.value] ?? null,
-)
 const errorMap = computed(() => {
   const map = new Map<string, string>()
   for (const item of props.errors) {
@@ -53,132 +30,191 @@ const errorMap = computed(() => {
   }
   return map
 })
+
 const fieldNames = computed(() => {
   const map = new Map<string, string>()
-  for (const field of props.fields.fields) {
-    map.set(field.key, printFieldName(t, field))
-  }
-  for (const detail of props.fields.details) {
-    for (const field of detail.fields) {
-      if (!map.has(field.key)) {
-        map.set(field.key, printFieldName(t, field))
+  const add = (list: PrintFieldsDto['fields']): void => {
+    for (const field of list) {
+      map.set(field.key, printFieldName(t, field))
+      if (field.children) {
+        add(field.children)
       }
     }
   }
+  add(props.fields.fields)
+  for (const detail of props.fields.details) {
+    add(detail.fields)
+  }
+  add(props.fields.systemVariables ?? [])
   return map
 })
-/** 与元素无关的版面级错误（纸张、元素数量、表格个数） */
-const layoutErrors = computed(() =>
-  [...errorMap.value].filter(([path]) => path.startsWith('paper.') || path === 'elements'),
+
+const selectedIndex = computed(() =>
+  designer.single.value ? designer.elements.value.indexOf(designer.single.value) : -1,
 )
+const multi = computed(() => designer.selected.value.length > 1)
 
-const hasTable = computed(() => model.value.elements.some((element) => element.type === 'table'))
-const atLimit = computed(() => model.value.elements.length >= MAX_ELEMENTS)
+const ALIGNS: AlignKind[] = [
+  'left',
+  'hcenter',
+  'right',
+  'top',
+  'vmiddle',
+  'bottom',
+  'hdistribute',
+  'vdistribute',
+]
 
-function setElements(elements: PrintElement[]): void {
-  model.value = { ...model.value, elements }
-}
-
-function add(type: ElementType, band: Band = 'body', at?: { x: number; y: number }): void {
-  if (atLimit.value || (type === 'table' && hasTable.value)) {
-    return
-  }
-  const element = createElement(type, band, model.value.elements, area.value, at)
-  setElements([...model.value.elements, element])
-  selectedId.value = element.id
-}
-
-function onChange(element: PrintElement): void {
-  setElements(
-    model.value.elements.map((item) =>
-      item.id === element.id ? fitElement(element, area.value) : item,
-    ),
-  )
-}
-
-function remove(id: string): void {
-  setElements(model.value.elements.filter((element) => element.id !== id))
-  if (selectedId.value === id) {
-    selectedId.value = null
-  }
-}
-
-function onPaletteDrag(event: DragEvent, type: ElementType): void {
+function onPaletteDrag(event: DragEvent, type: string): void {
   event.dataTransfer?.setData(PALETTE_DRAG_TYPE, type)
   if (event.dataTransfer) {
     event.dataTransfer.effectAllowed = 'copy'
   }
 }
 
-const disabledType = (type: ElementType): boolean =>
-  atLimit.value || (type === 'table' && hasTable.value)
+function patchBand(key: 'header' | 'footer', value: PrintLayoutV2['header']): void {
+  designer.changeLayout({ ...model.value, [key]: value })
+}
+
+const zoomLabel = computed(() => `${Math.round(designer.zoom.value * 100)}%`)
+const paperHint = computed(() => `${model.value.paper.widthMm} × ${model.value.paper.heightMm} mm`)
+
+defineExpose({ designer })
 </script>
 
 <template>
   <div class="pd">
-    <div class="pd__palette">
-      <div class="pd__title tw:m-[var(--el-spacing-sm,_8px)_0] tw:font-bold">
-        {{ t('ui.kernel.print_design.palette') }}
+    <aside class="pd__palette">
+      <div class="pd__title tw:font-bold tw:mb-ui-sm">
+        {{ t('ui.kernel.print_designer.palette') }}
       </div>
-      <el-button
+      <div
         v-for="type in ELEMENT_TYPES"
         :key="type"
         class="pd__tool"
-        :disabled="disabledType(type)"
+        :class="{ 'is-disabled': !canAdd(designer.elements.value, type) }"
         :data-tool="type"
-        draggable="true"
-        @click="add(type)"
+        :draggable="canAdd(designer.elements.value, type)"
         @dragstart="onPaletteDrag($event, type)"
       >
-        {{ t(`ui.kernel.print_design.type.${type}`) }}
-      </el-button>
-      <div class="pd__hint tw:text-ui-xs tw:leading-[1.5] tw:text-muted">
-        {{ t('ui.kernel.print_design.palette_hint') }}
+        {{ t(`ui.kernel.print_designer.type.${keyPart(type)}`) }}
       </div>
+      <div class="tw:text-ui-xs tw:text-muted tw:leading-[1.5] tw:mt-ui-sm">
+        {{ t('ui.kernel.print_designer.palette_hint') }}
+      </div>
+    </aside>
 
-      <div class="pd__title tw:m-[var(--el-spacing-sm,_8px)_0] tw:font-bold">
-        {{ t('ui.kernel.print_design.paper') }}
+    <section class="pd__main">
+      <div class="pd__toolbar">
+        <el-button-group>
+          <el-button
+            size="small"
+            :disabled="!designer.canUndo.value"
+            data-test="undo"
+            @click="designer.undo()"
+          >
+            {{ t('ui.kernel.print_designer.undo') }}
+          </el-button>
+          <el-button
+            size="small"
+            :disabled="!designer.canRedo.value"
+            data-test="redo"
+            @click="designer.redo()"
+          >
+            {{ t('ui.kernel.print_designer.redo') }}
+          </el-button>
+        </el-button-group>
+        <el-button-group v-if="multi">
+          <el-button
+            v-for="kind in ALIGNS"
+            :key="kind"
+            size="small"
+            :disabled="kind.endsWith('distribute') && designer.selected.value.length < 3"
+            :data-test="`align-${kind}`"
+            @click="designer.align(kind)"
+          >
+            {{ t(`ui.kernel.print_designer.align.${kind}`) }}
+          </el-button>
+        </el-button-group>
+        <el-button
+          v-if="multi"
+          size="small"
+          type="danger"
+          plain
+          data-test="remove-selected"
+          @click="designer.remove()"
+        >
+          {{ t('common.action.delete') }}
+        </el-button>
+        <span class="pd__spacer" />
+        <span class="tw:text-ui-xs tw:text-muted" data-test="paper-hint">{{ paperHint }}</span>
+        <el-button-group>
+          <el-button
+            size="small"
+            data-test="zoom-out"
+            @click="designer.setZoom(designer.zoom.value - ZOOM_STEP)"
+            >{{ t('ui.kernel.print_designer.zoom_out') }}</el-button
+          >
+          <el-button size="small" disabled data-test="zoom">{{ zoomLabel }}</el-button>
+          <el-button
+            size="small"
+            data-test="zoom-in"
+            @click="designer.setZoom(designer.zoom.value + ZOOM_STEP)"
+            >{{ t('ui.kernel.print_designer.zoom_in') }}</el-button
+          >
+        </el-button-group>
       </div>
-      <PrintPaperForm v-model="model" v-model:scale="scale" :errors="errorMap" />
+      <DesignerCanvas
+        class="pd__canvas"
+        :designer="designer"
+        :field-names="fieldNames"
+        :band="band"
+        @band="band = $event"
+      />
+    </section>
+
+    <aside class="pd__props">
+      <div class="pd__title tw:font-bold tw:mb-ui-sm">
+        {{ t('ui.kernel.print_designer.properties') }}
+      </div>
+      <DesignerBandPanel
+        v-if="band && model[band]"
+        :band="band"
+        :value="model[band]!"
+        :errors="errorMap"
+        @change="patchBand(band, $event)"
+        @remove="(patchBand(band, null), (band = null))"
+      />
+      <DesignerElementPanel
+        v-else-if="designer.single.value"
+        :element="designer.single.value"
+        :elements="designer.elements.value"
+        :errors="errorMap"
+        :path="`elements[${selectedIndex}]`"
+        @patch="designer.patch(designer.single.value.id, $event)"
+        @reorder="designer.reorder(designer.single.value.id, $event)"
+        @follow="designer.follow(designer.single.value.id, $event)"
+        @remove="designer.remove([designer.single.value.id])"
+      />
+      <div v-else-if="multi" class="tw:text-ui-xs tw:text-muted" data-test="multi-hint">
+        {{
+          t('ui.kernel.print_designer.multi_selected', { count: designer.selected.value.length })
+        }}
+      </div>
+      <DesignerTemplatePanel
+        v-else
+        :layout="model"
+        :errors="errorMap"
+        @change="designer.changeLayout($event)"
+      />
       <div
-        v-for="[path, message] in layoutErrors"
+        v-for="[path, message] in [...errorMap].filter(([path]) => path === 'elements')"
         :key="path"
-        class="pd__error tw:text-ui-xs tw:text-danger"
+        class="tw:text-ui-xs tw:text-danger"
       >
         {{ message }}
       </div>
-    </div>
-
-    <PrintCanvas
-      class="pd__canvas"
-      :layout="model"
-      :selected-id="selectedId"
-      :scale="scale"
-      :field-names="fieldNames"
-      @select="selectedId = $event"
-      @change="onChange"
-      @remove="remove"
-      @add="add($event.type, $event.band, { x: $event.x, y: $event.y })"
-    />
-
-    <div class="pd__props">
-      <div class="pd__title tw:m-[var(--el-spacing-sm,_8px)_0] tw:font-bold">
-        {{ t('ui.kernel.print_design.properties') }}
-      </div>
-      <PrintElementProps
-        v-if="selected"
-        :element="selected"
-        :fields="fields"
-        :bands="bands"
-        :path="`elements[${selectedIndex}]`"
-        :errors="errorMap"
-        @update="onChange"
-        @remove="remove(selected.id)"
-      />
-      <div v-else class="pd__hint tw:text-ui-xs tw:leading-[1.5] tw:text-muted">
-        {{ t('ui.kernel.print_design.select_hint') }}
-      </div>
-    </div>
+    </aside>
   </div>
 </template>
 
@@ -186,7 +222,7 @@ const disabledType = (type: ElementType): boolean =>
 @reference '../../app/styles/index.css';
 
 .pd {
-  @apply tw:grid tw:grid-cols-[240px_minmax(0,_1fr)_340px] tw:gap-ui-md tw:min-h-[480px];
+  @apply tw:grid tw:grid-cols-[160px_minmax(0,_1fr)_300px] tw:gap-ui-md tw:min-h-[520px];
 }
 
 .pd__palette,
@@ -194,11 +230,27 @@ const disabledType = (type: ElementType): boolean =>
   @apply tw:min-w-0;
 }
 
-.pd__canvas {
-  @apply tw:max-h-[720px];
+.pd__tool {
+  @apply tw:mb-ui-xs tw:px-ui-sm tw:py-ui-xs tw:text-ui-sm tw:rounded tw:bg-white tw:cursor-grab tw:select-none tw:[border:1px_solid_#dcdfe6];
 }
 
-.pd__tool {
-  @apply tw:w-[calc(50%_-_6px)] tw:m-[0_4px_4px_0];
+.pd__tool.is-disabled {
+  @apply tw:opacity-50 tw:cursor-not-allowed;
+}
+
+.pd__main {
+  @apply tw:flex tw:flex-col tw:min-w-0 tw:min-h-0;
+}
+
+.pd__toolbar {
+  @apply tw:flex tw:flex-wrap tw:items-center tw:gap-ui-sm tw:mb-ui-sm;
+}
+
+.pd__spacer {
+  @apply tw:flex-1;
+}
+
+.pd__canvas {
+  @apply tw:flex-1 tw:max-h-[75vh];
 }
 </style>
