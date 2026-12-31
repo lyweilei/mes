@@ -68,7 +68,7 @@ public class M1AcceptanceTests(BaseDataHostFixture fixture)
         {
             query.StatusCode.ShouldBe(HttpStatusCode.OK, await query.Content.ReadAsStringAsync(CancellationToken));
             var result = (await query.Content.ReadFromJsonAsync<JsonObject>(CancellationToken))!;
-            result["items"]!.AsArray().Select(item => item!["values"]!["code"]!.GetValue<string>()).ShouldBe(["BOLT0002"]);
+            result["items"]!.AsArray().Select(item => item!["values"]!["code"]!.GetValue<string>()).ShouldBe(["M0002"]);
         }
 
         // 动态表单：表单 Schema 含预置 + 自定义字段，附件字段带对象代码，由 Schema 渲染而非手写
