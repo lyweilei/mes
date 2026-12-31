@@ -12,6 +12,8 @@ export interface AppModuleDefinition {
   code: string
   /** 页面 key（`<模块>.<对象>.<页面>`）→ 页面组件 */
   pages: Record<string, PageLoader>
+  /** 页面 key → 该页面对应的可打印业务对象代码；登记后顶栏显示「打印模板」按钮 */
+  printObjects?: Record<string, string>
 }
 
 const MODULE_CODE_PATTERN = /^[a-z][a-z0-9_]*$/
@@ -30,7 +32,17 @@ export function defineModule(definition: AppModuleDefinition): AppModuleDefiniti
       )
     }
   }
+  for (const key of Object.keys(definition.printObjects ?? {})) {
+    if (!(key in pages)) {
+      throw new Error(`printObjects key "${key}" is not a page of module "${code}"`)
+    }
+  }
   return definition
+}
+
+/** 汇总所有模块的「页面 key → 打印对象」 */
+export function createPrintObjectMap(modules: readonly AppModuleDefinition[]): Map<string, string> {
+  return new Map(modules.flatMap((mod) => Object.entries(mod.printObjects ?? {})))
 }
 
 /** 汇总所有模块的页面，模块编码或页面 key 重复时报错 */

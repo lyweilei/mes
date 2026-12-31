@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createPageRegistry, defineModule } from './define-module'
+import { createPageRegistry, createPrintObjectMap, defineModule } from './define-module'
 
 const loader = () => Promise.resolve({ default: {} })
 
@@ -21,6 +21,29 @@ describe('defineModule', () => {
 
   it('拒绝不合规的模块编码', () => {
     expect(() => defineModule({ code: 'BaseData', pages: {} })).toThrow(/Invalid module code/)
+  })
+})
+
+describe('printObjects', () => {
+  it('登记页面对应的打印对象，并汇总成 页面 key → 对象 的映射', () => {
+    const mod = defineModule({
+      code: 'basedata',
+      pages: { 'basedata.material.list': loader },
+      printObjects: { 'basedata.material.list': 'basedata.material' },
+    })
+    expect([...createPrintObjectMap([mod, defineModule({ code: 'kernel', pages: {} })])]).toEqual([
+      ['basedata.material.list', 'basedata.material'],
+    ])
+  })
+
+  it('登记的页面必须是本模块已有的页面', () => {
+    expect(() =>
+      defineModule({
+        code: 'basedata',
+        pages: {},
+        printObjects: { 'basedata.material.list': 'basedata.material' },
+      }),
+    ).toThrow(/printObjects/)
   })
 })
 

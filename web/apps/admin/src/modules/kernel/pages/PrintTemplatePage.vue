@@ -8,7 +8,7 @@ import PrintDesigner from '@/platform/print-designer/PrintDesigner.vue'
 import PrintPreviewDialog from '@/platform/print-designer/PrintPreviewDialog.vue'
 import { MAX_TEMPLATE_NAME_LENGTH } from '@/platform/print-designer/layout-ops'
 
-import { usePrintTemplates } from '../components/usePrintTemplates'
+import { usePrintTemplates } from '@/platform/print-templates/usePrintTemplates'
 
 const { t } = useI18n()
 const {

@@ -49,6 +49,7 @@ export function addMenuRoutes(
   router: Router,
   menus: readonly MenuNode[],
   registry: ReadonlyMap<string, PageLoader>,
+  printObjects: ReadonlyMap<string, string> = new Map(),
 ): () => void {
   const removers: (() => void)[] = []
   const added = new Set<string>()
@@ -63,7 +64,7 @@ export function addMenuRoutes(
       path: route,
       name: key,
       component: loader,
-      meta: { menuCode: code },
+      meta: { menuCode: code, printObject: printObjects.get(key) },
     }
     removers.push(router.addRoute(LAYOUT_ROUTE_NAME, record))
   }
@@ -79,6 +80,7 @@ export function installDynamicRoutes(
   router: Router,
   registry: ReadonlyMap<string, PageLoader>,
   shell: ShellBridge,
+  printObjects: ReadonlyMap<string, string> = new Map(),
 ): void {
   let removeRoutes: (() => void) | null = null
 
@@ -96,7 +98,7 @@ export function installDynamicRoutes(
     if (!menus) {
       return true
     }
-    removeRoutes = addMenuRoutes(router, menus, registry)
+    removeRoutes = addMenuRoutes(router, menus, registry, printObjects)
     // 刚装配的路由可能就是这次要去的地方：重新解析一次
     return to.name === NOT_FOUND_ROUTE_NAME &&
       router.resolve(to.fullPath).name !== NOT_FOUND_ROUTE_NAME

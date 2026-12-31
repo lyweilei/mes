@@ -43,18 +43,27 @@ const emptyDraft = (): PrintTemplateDraft => ({
  * 打印模板设置页的状态与动作（FE-301）：选可打印对象 → 该对象的字段与模板 → 选择 / 新增 / 保存 / 删除 / 预览。
  * 保存带 `version`，409 时提示并可重新加载；前后端的字段错误按同一路径（`name`、`layout.elements[0].width`）回填。
  */
-export function usePrintTemplates() {
+export function usePrintTemplates(options: { objectCode?: string } = {}) {
   const { t, te } = useI18n()
   const api = useApi()
 
   const objects = shallowRef<PrintObjectDto[]>([])
-  const objectCode = ref<string | null>(null)
+  const objectCode = ref<string | null>(options.objectCode ?? null)
   const fields = shallowRef<PrintFieldsDto>({ objectCode: '', fields: [], details: [] })
   const templates = shallowRef<PrintTemplateSummaryDto[]>([])
   /** 选中的模板；`null` 表示正在新建 */
   const selectedId = ref<string | null>(null)
   const draft = ref<PrintTemplateDraft>(emptyDraft())
   const errorList = ref<FieldError[]>([])
+  /** 加载或保存时的草稿快照，用来判断有没有未保存的改动 */
+  const baseline = ref('')
+  const snapshot = (): string =>
+    JSON.stringify({
+      name: draft.value.name,
+      isDefault: draft.value.isDefault,
+      layout: draft.value.layout,
+    })
+  const dirty = computed(() => snapshot() !== baseline.value)
   const loading = ref(false)
   const failed = ref(false)
   const saving = ref(false)
@@ -90,12 +99,14 @@ export function usePrintTemplates() {
       system: dto.isSystem,
     }
     errorList.value = []
+    baseline.value = snapshot()
   }
 
   function startCreate(): void {
     selectedId.value = null
     draft.value = emptyDraft()
     errorList.value = []
+    baseline.value = snapshot()
   }
 
   async function loadObject(keep: string | null = null): Promise<void> {
@@ -135,10 +146,45 @@ export function usePrintTemplates() {
     }
   }
 
+  /** 在固定对象上打开某个模板（`null` 为新建）：对话框里的全屏设计器用 */
+  async function open(id: string | null): Promise<void> {
+    const code = objectCode.value
+    if (code === null) {
+      return
+    }
+    const current = ++sequence
+    loading.value = true
+    failed.value = false
+    try {
+      const [fieldList, dto] = await Promise.all([
+        api.kernel.getPrintFields(code),
+        id === null ? null : api.kernel.getPrintTemplate(id),
+      ])
+      if (current !== sequence) {
+        return
+      }
+      fields.value = fieldList
+      if (dto) {
+        apply(dto)
+      } else {
+        startCreate()
+      }
+    } catch (error) {
+      if (current === sequence) {
+        failed.value = true
+        notifyError(error, t)
+      }
+    } finally {
+      if (current === sequence) {
+        loading.value = false
+      }
+    }
+  }
+
   async function load(): Promise<void> {
     failed.value = false
     try {
-      if (objects.value.length === 0) {
+      if (objects.value.length === 0 && options.objectCode === undefined) {
         objects.value = await api.kernel.listPrintObjects()
         objectCode.value = objects.value[0]?.code ?? null
       }
@@ -333,6 +379,7 @@ export function usePrintTemplates() {
     fields,
     templates,
     selectedId,
+    dirty,
     draft,
     loading,
     failed,
@@ -345,6 +392,7 @@ export function usePrintTemplates() {
     objectLabel,
     load,
     loadObject,
+    open,
     select,
     newTemplate,
     save,

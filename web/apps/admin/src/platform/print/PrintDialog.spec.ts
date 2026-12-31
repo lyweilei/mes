@@ -118,9 +118,9 @@ describe('PrintDialog', () => {
       renderPrint: vi.fn(() => Promise.resolve(pdf())),
     }
     const wrapper = await setup(['r1'], kernel)
-    const select = wrapper.findComponent({ name: 'ElSelect' })
-    select.vm.$emit('update:modelValue', 'a')
-    select.vm.$emit('change', 'a')
+    const group = wrapper.findComponent({ name: 'ElRadioGroup' })
+    group.vm.$emit('update:modelValue', 'a')
+    group.vm.$emit('change', 'a')
     await flushPromises()
     expect(kernel.renderPrint).toHaveBeenLastCalledWith(
       expect.objectContaining({ templateId: 'a' }),
