@@ -63,6 +63,48 @@ public sealed class PresetPrintLayoutTests
     }
 
     [Fact]
+    public void V2Presets_PassKernelValidation_AndReferenceOnlyDeclaredFields()
+    {
+        var objects = _module.BusinessObjects.ToDictionary(item => item.Code, item => item.SystemFields.Select(field => field.Key).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
+        (string Name, PrintLayoutV2 Layout)[] layouts =
+        [
+            (BaseDataPrintLayouts.MaterialLabelName, BaseDataPrintLayouts.MaterialLabelV2()),
+            (BaseDataPrintLayouts.RoutingCardName, BaseDataPrintLayouts.RoutingCardV2()),
+        ];
+
+        foreach (var (name, layout) in layouts)
+        {
+            var preset = Preset(name);
+            PrintLayoutV2Validator.Validate(layout, PrintObject(preset.ObjectCode)).ShouldBeEmpty(name);
+
+            var header = objects[preset.ObjectCode];
+            var summary = new HashSet<string>(StringComparer.Ordinal) { RoutingPrintDataSource.MaterialsKey, PrintSystemVariables.Page, PrintSystemVariables.Pages };
+            foreach (var key in layout.Elements.SelectMany(element => PlaceholdersOf(element.Content)))
+            {
+                (header.Contains(key) || summary.Contains(key)).ShouldBeTrue($"{name}: {key}");
+            }
+
+            foreach (var column in layout.Elements.SelectMany(element => element.Columns ?? []))
+            {
+                var detail = PrintObject(preset.ObjectCode).Details.Single();
+                objects[detail.ObjectCode!].ShouldContain(PlaceholdersOf(column.Content).Single());
+            }
+        }
+    }
+
+    [Fact]
+    public void V1Presets_UpgradeToValidV2()
+    {
+        foreach (var preset in BaseDataPrintLayouts.Presets)
+        {
+            var upgrade = PrintLayoutUpgrader.Upgrade(preset.Layout);
+
+            upgrade.Succeeded.ShouldBeTrue(preset.Name);
+            PrintLayoutV2Validator.Validate(upgrade.Layout!, PrintObject(preset.ObjectCode)).ShouldBeEmpty(preset.Name);
+        }
+    }
+
+    [Fact]
     public void RoutingCard_UsesLandscapeA4_WithSingleStepTable()
     {
         var layout = Preset(BaseDataPrintLayouts.RoutingCardName).Layout;

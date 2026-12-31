@@ -28,6 +28,73 @@ public static class BaseDataPrintLayouts
         new(RoutingObject.Code, RoutingCardName, true, RoutingCard()),
     ];
 
+    /// <summary>
+    /// 版面 v2 的预置（ADR 0098）：与 <see cref="MaterialLabel"/> 同版式。v2 坐标相对纸张左上角（含页边距）。
+    /// 生产打印链路切到 v2 后，预置只写这一份（BE-323）。
+    /// </summary>
+    public static PrintLayoutV2 MaterialLabelV2() => new()
+    {
+        Paper = new PrintPaperV2
+        {
+            Size = PrintPaperPresets.Label60x40, WidthMm = LabelWidth, HeightMm = LabelHeight,
+            Orientation = PrintOrientations.Portrait, Margin = new PrintMargin(2, 2, 2, 2),
+        },
+        Elements =
+        [
+            new PrintElementV2 { Id = "qr", Type = PrintElementTypesV2.QrCode, X = 2, Y = 6, Width = 26, Height = 26, Z = 0, Content = "{{" + MaterialFields.Code + "}}" },
+            new PrintElementV2 { Id = "code", Type = PrintElementTypesV2.Text, X = 30, Y = 2, Width = 28, Height = 5, Z = 1, Content = "{{" + MaterialFields.Code + "}}", FontSize = 9, Bold = true },
+            new PrintElementV2 { Id = "name", Type = PrintElementTypesV2.Text, X = 30, Y = 9, Width = 28, Height = 9, Z = 2, Content = "{{" + MaterialFields.Name + "}}", FontSize = 9 },
+            new PrintElementV2 { Id = "spec", Type = PrintElementTypesV2.Text, X = 30, Y = 20, Width = 28, Height = 9, Z = 3, Content = "{{" + MaterialFields.Spec + "}}", FontSize = 8 },
+            new PrintElementV2 { Id = "uom", Type = PrintElementTypesV2.Text, X = 30, Y = 31, Width = 28, Height = 5, Z = 4, Content = "单位：{{" + MaterialFields.UomId + "}}", FontSize = 8 },
+            new PrintElementV2 { Id = "caption", Type = PrintElementTypesV2.Text, X = 2, Y = 33, Width = 26, Height = 4, Z = 5, Content = "{{" + MaterialFields.Code + "}}", FontSize = 6, Align = PrintAligns.Center },
+        ],
+    };
+
+    /// <summary>版面 v2 的工艺路线卡：A4 横向，页眉印标题，正文是表头信息 + 工序动态列表，页脚印页码。</summary>
+    public static PrintLayoutV2 RoutingCardV2() => new()
+    {
+        Paper = new PrintPaperV2
+        {
+            Size = PrintPaperPresets.A4, WidthMm = 297, HeightMm = 210,
+            Orientation = PrintOrientations.Landscape, Margin = new PrintMargin(10, 10, 10, 10),
+        },
+        Header = new PrintHeaderFooter { HeightMm = 24, Center = "工艺路线卡", FontSize = 16, Bold = true, BorderWidth = 0.5 },
+        Footer = new PrintHeaderFooter { HeightMm = 8, Center = "第 {{sys.page}} / {{sys.pages}} 页", FontSize = 9, BorderWidth = 0.5 },
+        Elements =
+        [
+            new PrintElementV2 { Id = "code", Type = PrintElementTypesV2.Text, X = 10, Y = 36, Width = 70, Height = 6, Z = 0, Content = "路线编码：{{" + RoutingFields.Code + "}}", FontSize = 10 },
+            new PrintElementV2 { Id = "name", Type = PrintElementTypesV2.Text, X = 82, Y = 36, Width = 80, Height = 6, Z = 1, Content = "路线名称：{{" + RoutingFields.Name + "}}", FontSize = 10 },
+            new PrintElementV2 { Id = "version", Type = PrintElementTypesV2.Text, X = 164, Y = 36, Width = 40, Height = 6, Z = 2, Content = "版本：{{" + RoutingFields.VersionNo + "}}", FontSize = 10 },
+            new PrintElementV2 { Id = "materials", Type = PrintElementTypesV2.Text, X = 10, Y = 44, Width = 250, Height = 6, Z = 3, Content = "适用物料：{{materials}}", FontSize = 10 },
+            new PrintElementV2 { Id = "qr", Type = PrintElementTypesV2.QrCode, X = 266, Y = 36, Width = 21, Height = 21, Z = 4, Content = "{{" + RoutingFields.Code + "}}" },
+            new PrintElementV2
+            {
+                Id = "steps", Type = PrintElementTypesV2.DynamicTable, X = 10, Y = 60, Width = 277, Height = 20, Z = 5,
+                DataSource = RoutingFields.Steps, RowHeight = 8, ShowHeader = true,
+                Columns =
+                [
+                    Column("序号", RoutingStepFields.SeqNo, 14, PrintAligns.Center),
+                    Column("工序", RoutingStepFields.ProcessId, null, null),
+                    Column("加工类型", RoutingStepFields.ProcessingType, 24, null),
+                    Column("准备工时(h)", RoutingStepFields.SetupHours, 28, PrintAligns.Right),
+                    Column("单件工时(h)", RoutingStepFields.UnitHours, 28, PrintAligns.Right),
+                    Column("标准批量", RoutingStepFields.StandardBatch, 24, PrintAligns.Right),
+                    Column("标准工时(h)", RoutingStepFields.StandardHours, 28, PrintAligns.Right),
+                    Column("备注", RoutingStepFields.Remark, 50, null),
+                ],
+            },
+        ],
+    };
+
+    private static PrintColumn Column(string title, string key, double? width, string? align) => new()
+    {
+        Title = title,
+        Content = "{{" + key + "}}",
+        Width = width,
+        HeaderStyle = new PrintTextStyle { FontSize = 10, Bold = true, Align = align },
+        RowStyle = new PrintTextStyle { FontSize = 10, Align = align },
+    };
+
     /// <summary>60 × 40 毫米标签：左侧二维码（内容为物料编码），右侧编码、名称、规格、单位。</summary>
     public static PrintLayout MaterialLabel() => new()
     {
